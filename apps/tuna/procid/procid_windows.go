@@ -94,18 +94,51 @@ func observe(pid int) (int64, State, error) {
 	if err != nil {
 		return 0, Absent, err
 	}
-	result, err := windows.WaitForSingleObject(h, 0)
+	exited, err := processExited(h)
 	if err != nil {
 		return 0, Absent, err
 	}
+	if exited {
+		return start, Zombie, nil
+	}
+	return start, Live, nil
+}
+
+func processExited(h windows.Handle) (bool, error) {
+	result, err := windows.WaitForSingleObject(h, 0)
+	if err != nil {
+		return false, err
+	}
 	switch result {
 	case windows.WAIT_OBJECT_0:
-		return start, Zombie, nil
+		return true, nil
 	case uint32(windows.WAIT_TIMEOUT):
-		return start, Live, nil
+		return false, nil
 	default:
-		return 0, Absent, fmt.Errorf("unexpected process wait result %d", result)
+		return false, fmt.Errorf("unexpected process wait result %d", result)
 	}
+}
+
+func terminateBoundProcess(h windows.Handle, terminate func(windows.Handle, uint32) error) error {
+	exited, err := processExited(h)
+	if err != nil {
+		return fmt.Errorf("check process before termination: %w", err)
+	}
+	if exited {
+		return fmt.Errorf("%w: process already exited", ErrMismatch)
+	}
+	if err := terminate(h, TerminationExitCode); err != nil {
+		exited, waitErr := processExited(h)
+		if waitErr != nil {
+			return errors.Join(fmt.Errorf("terminate process: %w", err),
+				fmt.Errorf("check process after termination: %w", waitErr))
+		}
+		if exited {
+			return fmt.Errorf("%w: process exited before termination", ErrMismatch)
+		}
+		return fmt.Errorf("terminate process: %w", err)
+	}
+	return nil
 }
 
 func Signal(p *pb.ProcessIdentity, sig syscall.Signal) error {
@@ -117,7 +150,10 @@ func Signal(p *pb.ProcessIdentity, sig syscall.Signal) error {
 		return err
 	}
 	defer windows.CloseHandle(h)
-	return windows.TerminateProcess(h, TerminationExitCode)
+	if err := terminateBoundProcess(h, windows.TerminateProcess); err != nil {
+		return fmt.Errorf("signal PID %d: %w", p.Pid, err)
+	}
+	return nil
 }
 
 func table() ([]Entry, error) {
