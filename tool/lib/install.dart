@@ -185,22 +185,12 @@ Future<void> _requireStopped(
       'No process or service was changed.',
 ]) async {
   if (context.os == 'windows') {
-    final result = await context.shell.capture('powershell.exe', [
-      '-NoProfile',
-      '-NonInteractive',
-      '-Command',
-      r'try { if ([Diagnostics.Process]::GetProcessesByName("tuna").Length -gt 0) { exit 0 }; exit 1 } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 2 }',
-    ]);
-    if (result.exitCode == 0) {
+    final running = await context.windowsServices.processes();
+    if (running.isNotEmpty) {
       throw FileSystemException(
-        'tuna.exe is running. Drain jobs and stop the broker separately; '
-        'keep it stopped until installation finishes. No process or service '
-        'was changed.',
-      );
-    }
-    if (result.exitCode != 1) {
-      throw FileSystemException(
-        'Cannot determine whether tuna.exe is running: ${result.stderr}',
+        'tuna.exe is running (PIDs ${running.map((p) => p.pid).join(', ')}) '
+        'after the supervised broker stopped. Drain jobs and stop it before '
+        'retrying.',
       );
     }
     return;
@@ -273,6 +263,7 @@ Future<int> _install(DevContext context, String target) async {
 
   final replacements = <_Replacement>[];
   RandomAccessFile? lock;
+  _WindowsSupervision? supervision;
   var safeToClean = true;
   var result = 1;
   try {
@@ -287,11 +278,19 @@ Future<int> _install(DevContext context, String target) async {
     if (await _checksums(context, context.buildRoot) != expected) {
       throw const FormatException('Artifacts changed after check all');
     }
-    await _requireStopped(context);
+    if (!windows) await _requireStopped(context);
     await bin.create(recursive: true);
     lock = await File('${bin.path}/.tuna-install.lock')
         .open(mode: FileMode.append);
     await lock.lock(FileLock.exclusive);
+    if (windows) {
+      // Refuses runners, manual brokers and foreign tasks before any change.
+      supervision = await _WindowsSupervision.inspect(
+        context,
+        '${bin.path}/tuna.exe',
+        '$location/Tuna/service.log',
+      );
+    }
     final items = windows
         ? [('tuna/tuna.exe', '${bin.path}/tuna.exe', false)]
         : [
@@ -323,6 +322,7 @@ Future<int> _install(DevContext context, String target) async {
         expected) {
       throw const FormatException('Staged artifacts do not match check all');
     }
+    await supervision?.stop();
     await _requireStopped(context);
     safeToClean = false;
     try {
@@ -345,12 +345,18 @@ Future<int> _install(DevContext context, String target) async {
       rethrow;
     }
     safeToClean = true;
-    if (windows) {
-      context.out.writeln(
-        'Installed Tuna. No services, processes, data or login settings '
-        'changed. Separately restart the broker using ${bin.path}/tuna.exe '
-        'and verify readiness on the configured port.',
-      );
+    if (supervision != null) {
+      context.out.writeln('Installed ${_windowsPath(bin.path)}\\tuna.exe.');
+      if (await context.windowsServices.userPath(
+        _windowsPath(bin.path),
+        present: true,
+      )) {
+        context.out.writeln(
+          'Added ${_windowsPath(bin.path)} to the user PATH; open a new '
+          'terminal to use tuna.',
+        );
+      }
+      await supervision.activate();
     } else {
       context.out.writeln(
         'Installed Tuna and Tuna Monitor. No services, processes, data or login '
@@ -385,6 +391,8 @@ Future<int> _install(DevContext context, String target) async {
   } on ProcessException catch (error) {
     context.err.writeln('Installation prerequisite failed: ${error.message}');
   } finally {
+    // Only an unchanged or fully restored previous executable is restarted.
+    if (safeToClean) await supervision?.restoreRunning();
     if (safeToClean) {
       for (final replacement in replacements) {
         try {

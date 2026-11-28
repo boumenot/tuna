@@ -12,9 +12,12 @@ uses the [Nix dev shell](#development-with-nix). A
 [Windows x64 development toolchain](#windows-x64-development) and native
 runner/broker adapters are available. Windows commands use unnamed
 kill-on-close jobs, identity-bound termination and native 32-bit exit codes.
-Automatic Windows service supervision remains separate work, and the
-[Windows monitor](#windows-monitor) is not installable yet. Native builds/install and console acceptance still require their recorded
-platform gates; the implementation is not a claim that those checks passed.
+Windows broker supervision uses a per-user Task Scheduler logon task
+([supervision](docs/supervision.md#windows)); the
+[Windows monitor](#windows-monitor) is not installable yet. Native
+builds/install, logon supervision and console acceptance still require their
+recorded platform gates; the implementation is not a claim that those checks
+passed.
 
 ## Repository layout
 
@@ -44,8 +47,8 @@ SDK-only Dart orchestrator, `tool/dev.dart`, with explicit application targets:
 | `dart tool/dev.dart build <app\|all>` | Compile into `build/<app>/`; runs no tests |
 | `dart tool/dev.dart test <app\|all>` | Run the application's tests; builds nothing |
 | `dart tool/dev.dart check <app\|all>` | Build, then test; reports every failure |
-| `dart tool/dev.dart install all` | Install the unchanged, validated app set; builds/tests nothing |
-| `dart tool/dev.dart uninstall all` | Remove installed apps and an unloaded macOS launch agent; keeps data |
+| `dart tool/dev.dart install all` | Install the unchanged, validated app set; builds/tests nothing. On Windows also (re)starts the supervised broker |
+| `dart tool/dev.dart uninstall all` | Remove installed apps and an unloaded macOS launch agent; on Windows also stops and removes the broker logon task and user `PATH` entry; keeps data |
 
 `all` means the applications implemented for this host. Unknown targets exit
 64; host-unsupported targets (including an empty `all`) exit 69. Aggregate
@@ -133,20 +136,27 @@ On Windows x64, `check all` selects `tuna`, the
 `tuna-contract-dotnet` library and `monitor-windows`, and a separately
 authorized `dart .\tool\dev.dart install all` installs its unchanged,
 validated `tuna.exe` under `%LOCALAPPDATA%\Tuna\bin`. The installer verifies
-the x64 executable and checksum, refuses a running `tuna.exe`, and changes no
-service, process, data, PATH or login settings. It does not install the
-test-only broker. A Windows install must be validated through a compatible
-shared broker; first bootstrap still requires explicit authorization.
+the x64 executable and checksum and refuses any `tuna.exe` other than its own
+supervised broker (runners with queued or running jobs, manual brokers). It
+then stops the per-user logon task, replaces `tuna.exe`, registers the task
+if absent, adds the `bin` directory to the user `PATH`, starts the task and
+waits for broker readiness; `uninstall all` reverses this and keeps broker
+state. See [Windows supervision](docs/supervision.md#windows). It does not
+install the test-only broker. A Windows install must be validated through a
+compatible shared broker; first bootstrap still requires explicit
+authorization.
 
 With separate authorization, `dart .\tool\dev.dart uninstall all` removes the
-installed Windows runner after jobs are drained and all `tuna.exe` processes
-are stopped separately. It refuses a registered per-user Tuna supervision
-task from the unmerged #72 work, failed process or task inspection, non-regular
-runner destinations, and leftover installer/uninstaller recovery directories.
-It never changes tasks, processes or PATH; it preserves broker data, logs,
-the singleton lock, installer lock and any runner backup. The Windows monitor
-is not installed or removed by this command. If recovery artifacts remain,
-inspect and restore them before retrying; do not delete them blindly.
+Windows installation after jobs are drained. It refuses any `tuna.exe` other
+than its own supervised broker, a logon task that does not run the installed
+runner, failed process or task inspection, non-regular runner destinations,
+and leftover installer/uninstaller recovery directories. It then disables and
+stops the logon task, removes `tuna.exe` and the user `PATH` entry, and
+unregisters the task last; if a step fails it restores the runner, `PATH`
+entry and previous task state. It preserves broker data, logs, the singleton
+lock, installer lock and any runner backup. The Windows monitor is not
+installed or removed by this command. If recovery artifacts remain, inspect
+and restore them before retrying; do not delete them blindly.
 
 An unavailable or incompatible shared broker is a build/test blocker, not
 permission to build unlocked. A first bootstrap or incompatible-version
@@ -159,6 +169,7 @@ tuna service [--port 49783] [--data-dir DIR] [--capacity N] [--backfill-limit K]
   [--event-max-age 24h] \
   [--event-max-count 100000] [--launch-timeout 30s] \
   [--cancel-ack-timeout 5s] [--cancel-completion-timeout 30s]  # per-user broker; one per user
+tuna supervise --log ABSOLUTE_PATH [service options]  # Windows: restart the broker after exit
 tuna --port 49783 [--weight heavy|light|N] [--priority N] [--repository [HOST/]OWNER/NAME] \
   [--worklog N|[HOST/]OWNER/NAME#N] [--no-wait] [--retries 0-3] \
   -- <command> [arguments...]
@@ -174,7 +185,8 @@ HTTP/2 and HTTP/1.1. It logs `ready on 127.0.0.1:PORT` once
 admission is open and stops cleanly on SIGINT/SIGTERM. A second broker exits
 75 on the lock even with a different port or data directory (the design leaves
 the exit code unspecified); a port conflict exits 70. A per-user launchd agent
-can start and supervise it at login; see the [supervision and installation
+on macOS, or a per-user logon task running `tuna supervise` on Windows, can
+start and supervise it at login; see the [supervision and installation
 guide](docs/supervision.md) for manual-check evidence and limitations.
 `--capacity` accepts a positive 32-bit integer; absent it, capacity is
 `min(processors/3, memoryGiB/4)` clamped to 2–8. `--backfill-limit` accepts a non-negative 32-bit
@@ -796,9 +808,10 @@ Go sources check out with LF so `gofmt -l` works even with
 refreshed; preserve local edits when doing so.
 
 For installation, first run the brokered `check all` command above to create
-the validation receipt, then separately authorize deployment, drain and stop
-the broker, and run `dart .\tool\dev.dart install all`. Keep it stopped until
-installation finishes; restart and verify readiness separately. Initial
+the validation receipt, then separately authorize deployment, let jobs drain,
+and run `dart .\tool\dev.dart install all`. It stops and restarts only its
+own supervised broker (logon task) and waits for readiness; see
+[Windows supervision](docs/supervision.md#windows). Initial
 bootstrap or cutover without a compatible shared broker requires explicit
 authorization. Native Windows runner/broker adapters are implemented;
 full checks and installation still require a compatible installed shared
@@ -867,7 +880,8 @@ not a required status check.
   `%LOCALAPPDATA%\Tuna\bin\tuna.exe` on Windows exists. Do not run heavy
   work unlocked.
 - **Broker unavailable (exit 69):** check `tuna status --port 49783`, the
-  launchd agent and its log ([supervision](docs/supervision.md)). An
+  launchd agent or Windows logon task and its log
+  ([supervision](docs/supervision.md)). An
   incompatible broker means the runner, broker and monitor come from
   different builds; replace them together.
 - **Waiting:** read the reason (queue, capacity, settling or resources), let

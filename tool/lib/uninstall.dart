@@ -86,28 +86,6 @@ Future<void> _requireUninstallable(DevContext context, String uid) async {
   }
 }
 
-Future<void> _requireWindowsUninstallable(DevContext context) async {
-  await _requireStopped(context);
-  final result = await context.shell.capture('powershell.exe', [
-    '-NoProfile',
-    '-NonInteractive',
-    '-Command',
-    r'''try { $ErrorActionPreference = 'Stop'; $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value; $name = "com.github.boumenot.tuna-$sid"; $tasks = @(Get-ScheduledTask -ErrorAction Stop | Where-Object { $_.TaskPath -eq '\' -and $_.TaskName -eq $name }); if ($tasks.Count -gt 0) { exit 0 }; exit 1 } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 2 }''',
-  ]);
-  if (result.exitCode == 0) {
-    throw FileSystemException(
-      'A Tuna supervision task is registered. Inspect it and separately '
-      'remove it before uninstalling; no task or process was changed.',
-    );
-  }
-  if (result.exitCode != 1) {
-    throw FileSystemException(
-      'Cannot determine whether a Tuna supervision task is registered: '
-      '${result.stderr}',
-    );
-  }
-}
-
 Future<int> _uninstall(DevContext context, String target) async {
   if (target != 'all') {
     return _rejectSingleTarget(context, target, 'uninstall');
@@ -177,6 +155,8 @@ Future<int> _uninstall(DevContext context, String target) async {
 
   final removals = <_Removal>[];
   RandomAccessFile? lock;
+  _WindowsSupervision? supervision;
+  var pathRemoved = false;
   var result = 1;
   var safeToClean = true;
   try {
@@ -202,7 +182,12 @@ Future<int> _uninstall(DevContext context, String target) async {
       removals.add(candidate);
     }
     if (windows) {
-      await _requireWindowsUninstallable(context);
+      // Refuses unknown tuna.exe processes or a task not running this runner.
+      supervision = await _WindowsSupervision.inspect(
+        context,
+        runner,
+        '$home/Tuna/service.log',
+      );
     }
     final parents = {
       bin.path,
@@ -220,10 +205,12 @@ Future<int> _uninstall(DevContext context, String target) async {
         }
       }
     }
-    if (removals.isEmpty) {
+    final task = supervision?.task;
+    if (removals.isEmpty && task == null) {
       context.out.writeln(
         windows
-            ? 'Tuna runner is not installed; nothing to remove.'
+            ? 'Tuna runner and logon task are not installed; nothing to '
+                  'remove.'
             : 'Tuna runner, monitor and launch agent are not installed; '
                   'nothing to remove.',
       );
@@ -233,8 +220,10 @@ Future<int> _uninstall(DevContext context, String target) async {
         await removal.verify();
       }
       if (windows) {
-        // Recheck immediately before removal; something may have started.
-        await _requireWindowsUninstallable(context);
+        // Disable, then stop only the supervised broker; recheck that nothing
+        // else started before removing anything.
+        await supervision!.stop();
+        await _requireStopped(context);
       } else {
         final uid = await context.shell.capture('/usr/bin/id', ['-u']);
         final id = (uid.stdout as String).trim();
@@ -251,7 +240,18 @@ Future<int> _uninstall(DevContext context, String target) async {
         for (final removal in removals) {
           await removal.remove();
         }
-      } on FileSystemException {
+        if (windows) {
+          pathRemoved = await context.windowsServices.userPath(
+            _windowsPath(binPath),
+            present: false,
+          );
+          // Last, because an unregistered task cannot be restored.
+          if (task != null) {
+            await context.windowsServices.unregisterTask(supervision!.name);
+            supervision.stopped = false;
+          }
+        }
+      } catch (_) {
         var restored = true;
         for (final removal in removals.reversed) {
           try {
@@ -263,30 +263,66 @@ Future<int> _uninstall(DevContext context, String target) async {
             );
           }
         }
+        if (pathRemoved) {
+          try {
+            await context.windowsServices.userPath(
+              _windowsPath(binPath),
+              present: true,
+            );
+          } on Exception catch (error) {
+            context.err.writeln(
+              'Cannot restore the user PATH entry ${_windowsPath(binPath)}: '
+              '$error',
+            );
+          }
+        }
         safeToClean = restored;
         rethrow;
       }
       safeToClean = true;
-      context.out.writeln(
-        'Removed ${removals.map((r) => '${r.name} (${r.path})').join(', ')}.',
-      );
+      if (removals.isNotEmpty) {
+        context.out.writeln(
+          'Removed ${removals.map((r) => '${r.name} (${r.path})').join(', ')}.',
+        );
+      }
       final absent = candidates.where((c) => !removals.contains(c));
       if (absent.isNotEmpty) {
         context.out.writeln(
           'Already absent: ${absent.map((c) => c.name).join(', ')}.',
         );
       }
-      context.out.writeln(
-        'Preserved: broker data, logs and the singleton lock under $state, '
-        'any $runner.previous backup, and PATH. No processes or jobs were '
-        'stopped. Reinstall with check all and install all.',
-      );
+      if (windows) {
+        if (task != null) {
+          context.out.writeln(
+            'Stopped and removed logon task ${supervision!.name}'
+            '${supervision.supervised ? ' and its broker' : ''}.',
+          );
+        }
+        if (pathRemoved) {
+          context.out.writeln(
+            'Removed ${_windowsPath(binPath)} from the user PATH.',
+          );
+        }
+        context.out.writeln(
+          'Preserved: broker data, logs and the singleton lock under $state '
+          'and any $runner.previous backup. Reinstall with check all and '
+          'install all.',
+        );
+      } else {
+        context.out.writeln(
+          'Preserved: broker data, logs and the singleton lock under $state, '
+          'any $runner.previous backup, and PATH. No processes or jobs were '
+          'stopped. Reinstall with check all and install all.',
+        );
+      }
       result = 0;
     }
   } on FileSystemException catch (error) {
     context.err.writeln('Uninstallation failed: ${error.message}');
+    if (safeToClean) await supervision?.restoreRunning();
   } on ProcessException catch (error) {
     context.err.writeln('Uninstallation prerequisite failed: ${error.message}');
+    if (safeToClean) await supervision?.restoreRunning();
   } finally {
     if (safeToClean) {
       for (final removal in removals) {

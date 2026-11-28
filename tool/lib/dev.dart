@@ -6,6 +6,7 @@ import 'dart:io';
 
 part 'install.dart';
 part 'uninstall.dart';
+part 'windows_supervision.dart';
 
 const usageExitCode = 64;
 const unavailableExitCode = 69;
@@ -18,9 +19,12 @@ Commands:
   build <app|all>              Compile into build/<app>/. Does not run tests.
   test <app|all>               Run the application's tests.
   check <app|all>              Build, then test; reports both results.
-  install all                 Install the unchanged artifacts from check all.
-  uninstall all               Remove installed apps and an unloaded macOS agent;
-                               keeps broker data, logs and PATH.
+  install all                  Install the unchanged artifacts from check all;
+                               on Windows also registers and (re)starts the
+                               per-user broker logon task.
+  uninstall all                Remove installed apps; on Windows also stops and
+                               removes the logon task and user PATH entry. Keeps
+                               broker data and logs.
 
 `all` selects the applications implemented for this host.''';
 
@@ -89,9 +93,12 @@ class DevContext {
     this.home,
     this.localAppData,
     this.shell = const ProcessShell(),
+    WindowsServices? windowsServices,
     StringSink? out,
     StringSink? err,
-  }) : this.out = out ?? stdout,
+  }) : this.windowsServices =
+           windowsServices ?? PowerShellWindowsServices(shell),
+       this.out = out ?? stdout,
        this.err = err ?? stderr;
 
   factory DevContext.host(String root) => DevContext(
@@ -108,6 +115,7 @@ class DevContext {
   final String? home;
   final String? localAppData;
   final Shell shell;
+  final WindowsServices windowsServices;
   final StringSink out;
   final StringSink err;
 

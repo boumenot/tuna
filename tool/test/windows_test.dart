@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
@@ -7,15 +8,7 @@ class WindowsShell implements Shell {
   final calls = <List<String>>[];
   final captured = <List<String>>[];
   final environments = <Map<String, String>?>[];
-  bool running = false;
   bool invalidExecutable = false;
-  bool processProbeFails = false;
-  bool taskPresent = false;
-  bool taskProbeFails = false;
-  int taskChecks = 0;
-  int? registerOnTaskCheck;
-  int processChecks = 0;
-  int? startOnProcessCheck;
   bool useNativeHash = false;
 
   @override
@@ -28,32 +21,6 @@ class WindowsShell implements Shell {
     String? workingDirectory,
   }) async {
     this.captured.add([executable, ...arguments]);
-    if (executable == 'powershell.exe') {
-      if (arguments.last.contains('Get-ScheduledTask')) {
-        this.taskChecks++;
-        return ProcessResult(
-          0,
-          this.taskProbeFails
-              ? 2
-              : (this.taskPresent || this.taskChecks == this.registerOnTaskCheck
-                    ? 0
-                    : 1),
-          '',
-          this.taskProbeFails ? 'Task inspection failed' : '',
-        );
-      }
-      this.processChecks++;
-      return ProcessResult(
-        0,
-        this.processProbeFails
-            ? 2
-            : (this.running || this.processChecks == this.startOnProcessCheck
-                  ? 0
-                  : 1),
-        '',
-        this.processProbeFails ? 'Process inspection failed' : '',
-      );
-    }
     if (executable == 'certutil.exe') {
       if (this.useNativeHash) {
         return const ProcessShell().capture(
@@ -115,22 +82,171 @@ List<int> windowsExecutable() {
   return bytes;
 }
 
+const sid = 'S-1-5-21-1-2-3-1001';
+const taskName = 'com.github.boumenot.tuna-$sid';
+
+/// Records PowerShell scripts instead of running them.
+class ScriptRecorder implements Shell {
+  final scripts = <String>[];
+
+  @override
+  Future<int> fileMode(String path) => throw UnimplementedError();
+
+  @override
+  Future<ProcessResult> capture(
+    String executable,
+    List<String> arguments, {
+    String? workingDirectory,
+  }) async {
+    expect(executable, 'powershell.exe');
+    this.scripts.add(arguments.last);
+    return ProcessResult(0, 0, 'changed', '');
+  }
+
+  @override
+  Future<int> run(
+    String executable,
+    List<String> arguments, {
+    String? workingDirectory,
+    Map<String, String>? environment,
+  }) => throw UnimplementedError();
+}
+
+/// Simulates Task Scheduler, tuna.exe processes and the user PATH.
+class FakeServices implements WindowsServices {
+  FakeServices(this.base);
+
+  final String base;
+  final events = <String>[];
+  final paths = <String>{};
+  final tasks = <String, WindowsTask>{};
+  final xml = <String, String>{};
+  List<WindowsProcess> running = [];
+  bool ready = true;
+  bool stopKills = true;
+  bool inspectionFails = false;
+  bool unregisterFails = false;
+  int processChecks = 0;
+  int? foreignOnProcessCheck;
+  List<int>? installedAtStop;
+  void Function()? onDisable;
+
+  String get exe => '$base\\Tuna\\bin\\tuna.exe';
+  String get log => '$base/Tuna/service.log';
+
+  void startSupervised() => this.running = [
+    WindowsProcess(
+      pid: 10,
+      parent: 1,
+      path: this.exe,
+      commandLine: '"${this.exe}" supervise --log x --port 49783',
+    ),
+    WindowsProcess(
+      pid: 11,
+      parent: 10,
+      path: this.exe,
+      commandLine: '"${this.exe}" service --port 49783',
+    ),
+  ];
+
+  @override
+  Future<String> accountSid() async => sid;
+
+  @override
+  Future<List<WindowsProcess>> processes() async {
+    if (this.inspectionFails) {
+      throw const FileSystemException('Process inspection failed');
+    }
+    if (++this.processChecks == this.foreignOnProcessCheck) {
+      this.running = [
+        const WindowsProcess(pid: 40, parent: 5, path: r'C:\x\tuna.exe'),
+      ];
+    }
+    return this.running;
+  }
+
+  @override
+  Future<WindowsTask?> task(String name) async => this.tasks[name];
+
+  @override
+  Future<void> registerTask(String name, String xml) async {
+    this.events.add('register');
+    this.xml[name] = xml;
+    final command = RegExp('<Command>(.*)</Command>').firstMatch(xml)!;
+    final arguments = RegExp('<Arguments>(.*)</Arguments>').firstMatch(xml)!;
+    this.tasks[name] = WindowsTask(
+      command: command.group(1)!,
+      arguments: arguments.group(1)!.replaceAll('&quot;', '"'),
+      actions: 1,
+    );
+  }
+
+  @override
+  Future<void> setTaskEnabled(String name, {required bool enabled}) async {
+    this.events.add(enabled ? 'enable' : 'disable');
+    if (!enabled) this.onDisable?.call();
+  }
+
+  @override
+  Future<void> startTask(String name) async {
+    this.events.add('start');
+    this.startSupervised();
+    if (this.ready) {
+      await File(this.log).parent.create(recursive: true);
+      await File(this.log).writeAsString(
+        'tuna: ready on 127.0.0.1:49783 with capacity 4\n',
+        mode: FileMode.append,
+      );
+    }
+  }
+
+  @override
+  Future<void> stopTask(String name) async {
+    this.events.add('stop');
+    final installed = File(this.exe);
+    this.installedAtStop = await installed.exists()
+        ? await installed.readAsBytes()
+        : null;
+    if (this.stopKills) this.running = [];
+  }
+
+  @override
+  Future<void> unregisterTask(String name) async {
+    this.events.add('unregister');
+    if (this.unregisterFails) {
+      throw const FileSystemException('Unregister failed');
+    }
+    this.tasks.remove(name);
+  }
+
+  @override
+  Future<bool> userPath(String directory, {required bool present}) async {
+    this.events.add(present ? 'path+' : 'path-');
+    return present ? this.paths.add(directory) : this.paths.remove(directory);
+  }
+
+  @override
+  Future<void> pause(Duration duration) async {}
+}
+
 void main() {
   late Directory temporary;
   late String root;
   late WindowsShell shell;
+  late FakeServices services;
   late StringBuffer out;
   late StringBuffer err;
 
-  Future<int> dev(List<String> arguments) => runDev(
+  Future<int> dev(List<String> arguments, {String os = 'windows'}) => runDev(
     arguments,
     DevContext(
       root: root,
-      os: 'windows',
+      os: os,
       dart: 'dart.exe',
       home: '${temporary.path}/home',
       localAppData: '${temporary.path}/local-app-data',
       shell: shell,
+      windowsServices: services,
       out: out,
       err: err,
     ),
@@ -141,6 +257,9 @@ void main() {
     root = '${temporary.path}/checkout';
     await Directory(root).create(recursive: true);
     shell = WindowsShell();
+    services = FakeServices(
+      '${temporary.path}\\local-app-data'.replaceAll('/', '\\'),
+    );
     out = StringBuffer();
     err = StringBuffer();
   });
@@ -214,16 +333,24 @@ void main() {
   });
 
   test(
-    'Windows refuses a running runner and failed process inspection',
+    'Windows refuses unsupervised tuna.exe and failed process inspection',
     () async {
       expect(await dev(['check', 'all']), 0, reason: '$err');
-      shell.running = true;
+      services.running = [
+        const WindowsProcess(
+          pid: 20,
+          parent: 5,
+          path: r'C:\elsewhere\tuna.exe',
+          commandLine: r'C:\elsewhere\tuna.exe -- go test ./...',
+        ),
+      ];
       expect(await dev(['install', 'all']), 1);
-      expect('$err', contains('tuna.exe is running'));
-      shell.running = false;
-      shell.processProbeFails = true;
+      expect('$err', contains('PIDs 20'));
+      services.running = [];
+      services.inspectionFails = true;
       expect(await dev(['install', 'all']), 1);
-      expect('$err', contains('Cannot determine'));
+      expect('$err', contains('Process inspection failed'));
+      expect(services.events, isEmpty);
       expect(
         await File('${temporary.path}/local-app-data/Tuna/bin/tuna.exe')
             .exists(),
@@ -260,7 +387,7 @@ void main() {
       ]) {
         expect(await File(entry).exists(), isTrue, reason: entry);
       }
-      expect('$out', contains('PATH'));
+      expect('$out', contains('Preserved'));
       expect(await dev(['uninstall', 'all']), 0, reason: '$err');
       expect('$out', contains('not installed'));
       expect(shell.calls, isEmpty);
@@ -270,49 +397,59 @@ void main() {
       'refuses running processes, inspection failures and a late start',
       () async {
         await write(runner(), 'runner');
-        shell.running = true;
+        services.running = [
+          const WindowsProcess(pid: 20, parent: 5, path: r'C:\x\tuna.exe'),
+        ];
         expect(await dev(['uninstall', 'all']), 1);
-        shell.running = false;
-        shell.processProbeFails = true;
+        expect('$err', contains('PIDs 20'));
+        services.running = [];
+        services.inspectionFails = true;
         expect(await dev(['uninstall', 'all']), 1);
-        shell.processProbeFails = false;
-        shell.startOnProcessCheck = shell.processChecks + 2;
+        expect('$err', contains('Process inspection failed'));
+        services.inspectionFails = false;
+        services.foreignOnProcessCheck = services.processChecks + 2;
         expect(await dev(['uninstall', 'all']), 1);
+        expect('$err', contains('PIDs 40'));
         expect(await File(runner()).readAsString(), 'runner');
-        expect('$err', contains('tuna.exe is running'));
-        expect('$err', contains('Cannot determine'));
+        expect(services.events, isEmpty);
         expect(shell.calls, isEmpty);
       },
     );
 
-    test('refuses a prior supervision task or failed inspection', () async {
+    test('refuses a logon task that runs something else', () async {
       await write(runner(), 'runner');
-      shell.taskPresent = true;
+      services.tasks[taskName] = const WindowsTask(
+        command: r'C:\other\tuna.exe',
+        arguments: 'supervise --log x',
+        actions: 1,
+      );
       expect(await dev(['uninstall', 'all']), 1);
-      shell.taskPresent = false;
-      shell.taskProbeFails = true;
-      expect(await dev(['uninstall', 'all']), 1);
-      shell.taskProbeFails = false;
-      shell.registerOnTaskCheck = shell.taskChecks + 2;
-      expect(await dev(['uninstall', 'all']), 1);
+      expect('$err', contains('does not run'));
       expect(await File(runner()).readAsString(), 'runner');
-      expect('$err', contains('task'));
-      expect(shell.calls, isEmpty);
+      expect(services.events, isEmpty);
     });
 
-    test('native task inspection executes read-only', () async {
-      await write(runner(), 'runner');
-      expect(await dev(['uninstall', 'all']), 0, reason: '$err');
-      final probe = shell.captured.firstWhere(
-        (call) => call.last.contains('Get-ScheduledTask'),
-      );
-      final result = await Process.run(probe.first, probe.sublist(1));
-      expect(
-        result.exitCode,
-        anyOf(0, 1),
-        reason: '${result.stdout}\n${result.stderr}',
-      );
-    }, skip: !Platform.isWindows ? 'requires Windows Task Scheduler' : false);
+    test('restores the runner, PATH and task when removal fails', () async {
+      expect(await dev(['check', 'all']), 0, reason: '$err');
+      expect(await dev(['install', 'all']), 0, reason: '$err');
+      services.events.clear();
+      services.unregisterFails = true;
+      expect(await dev(['uninstall', 'all']), 1);
+      expect('$err', contains('Unregister failed'));
+      expect(services.events, [
+        'disable',
+        'stop',
+        'path-',
+        'unregister',
+        'path+',
+        'enable',
+        'start',
+      ]);
+      expect(await File(runner()).exists(), isTrue);
+      expect(services.paths, hasLength(1));
+      expect(services.tasks, contains(taskName));
+      expect(services.running, isNotEmpty);
+    });
 
     test('refuses recovery artifacts without removing the runner', () async {
       await write(runner(), 'runner');
@@ -361,6 +498,229 @@ void main() {
       expect('$err', contains('absolute'));
     });
   });
+
+  test(
+    'Windows fresh install registers, starts and waits for the broker',
+    () async {
+      expect(await dev(['check', 'all']), 0, reason: '$err');
+      expect(await dev(['install', 'all']), 0, reason: '$err');
+      expect(services.events, ['path+', 'register', 'enable', 'start']);
+      expect(services.paths, [
+        '${temporary.path}\\local-app-data\\Tuna\\bin'.replaceAll('/', '\\'),
+      ]);
+      final xml = services.xml[taskName]!;
+      expect(xml, contains('<Command>${services.exe}</Command>'));
+      expect(xml, contains('<UserId>$sid</UserId>'));
+      expect('$out', contains('Broker ready on 127.0.0.1:49783'));
+      expect('$out', contains('to the user PATH'));
+    },
+  );
+
+  test('Windows upgrade stops the supervised broker only before the swap', () async {
+    expect(await dev(['check', 'all']), 0, reason: '$err');
+    expect(await dev(['install', 'all']), 0, reason: '$err');
+    final installed = File(services.exe);
+    final previous = await installed.readAsBytes();
+    final built = File('$root/build/tuna/tuna.exe');
+    await built.writeAsBytes([...await built.readAsBytes(), 7]);
+    expect(await dev(['check', 'all']), 0, reason: '$err');
+    services.events.clear();
+    out.clear();
+    expect(await dev(['install', 'all']), 0, reason: '$err');
+    // The existing task is kept, the PATH is unchanged and the broker restarts.
+    expect(services.events, ['disable', 'stop', 'path+', 'enable', 'start']);
+    expect(services.installedAtStop, previous);
+    expect(await installed.readAsBytes(), await built.readAsBytes());
+    expect('$out', isNot(contains('to the user PATH')));
+  });
+
+  test('Windows restarts the previous broker when it does not stop', () async {
+    expect(await dev(['check', 'all']), 0, reason: '$err');
+    expect(await dev(['install', 'all']), 0, reason: '$err');
+    final previous = await File(services.exe).readAsBytes();
+    final built = File('$root/build/tuna/tuna.exe');
+    await built.writeAsBytes([...await built.readAsBytes(), 7]);
+    expect(await dev(['check', 'all']), 0, reason: '$err');
+    services.events.clear();
+    services.stopKills = false;
+    expect(await dev(['install', 'all']), 1);
+    expect('$err', contains('did not exit'));
+    expect(services.events, ['disable', 'stop', 'enable', 'start']);
+    expect(await File(services.exe).readAsBytes(), previous);
+  });
+
+  test(
+    'Windows disables a stopped task before replacing its executable',
+    () async {
+      expect(await dev(['check', 'all']), 0, reason: '$err');
+      expect(await dev(['install', 'all']), 0, reason: '$err');
+      services.running = [];
+      services.events.clear();
+      expect(await dev(['install', 'all']), 0, reason: '$err');
+      expect(services.events, ['disable', 'path+', 'enable', 'start']);
+
+      services.running = [];
+      services.events.clear();
+      services.tasks[taskName] = WindowsTask(
+        command: services.exe,
+        arguments: 'supervise --log x',
+        actions: 1,
+        enabled: false,
+      );
+      services.onDisable = () => services.running = [
+        const WindowsProcess(pid: 30, parent: 5, path: r'C:\x\tuna.exe'),
+      ];
+      expect(await dev(['install', 'all']), 1);
+      expect('$err', contains('PIDs 30'));
+      // A deliberately disabled task stays disabled when installation fails.
+      expect(services.events, ['disable']);
+    },
+  );
+
+  test('Windows refuses a logon task that runs something else', () async {
+    expect(await dev(['check', 'all']), 0, reason: '$err');
+    services.tasks[taskName] = const WindowsTask(
+      command: r'C:\other\tuna.exe',
+      arguments: 'supervise --log x',
+      actions: 1,
+    );
+    expect(await dev(['install', 'all']), 1);
+    expect('$err', contains('does not run'));
+    expect(services.events, isEmpty);
+    expect(await File(services.exe).exists(), isFalse);
+  });
+
+  test('Windows reports a broker that never becomes ready', () async {
+    expect(await dev(['check', 'all']), 0, reason: '$err');
+    services.ready = false;
+    expect(await dev(['install', 'all']), 1);
+    expect('$err', contains('did not report readiness'));
+    expect('$err', contains('service.log'));
+    expect(await File(services.exe).exists(), isTrue);
+  });
+
+  test(
+    'Windows uninstall removes the task, PATH entry and executable',
+    () async {
+      expect(await dev(['check', 'all']), 0, reason: '$err');
+      expect(await dev(['install', 'all']), 0, reason: '$err');
+      services.events.clear();
+      expect(await dev(['uninstall', 'all']), 0, reason: '$err');
+      expect(services.events, ['disable', 'stop', 'path-', 'unregister']);
+      expect(services.tasks, isEmpty);
+      expect(services.paths, isEmpty);
+      expect(await File(services.exe).exists(), isFalse);
+      expect(await File(services.log).exists(), isTrue);
+      expect('$out', contains('removed logon task $taskName'));
+
+      services.events.clear();
+      expect(await dev(['uninstall', 'all']), 0, reason: '$err');
+      expect(services.events, isEmpty);
+      expect('$out', contains('not installed'));
+    },
+  );
+
+  test('Windows uninstall removes a task left without its runner', () async {
+    services.tasks[taskName] = WindowsTask(
+      command: services.exe,
+      arguments: 'supervise --log x',
+      actions: 1,
+    );
+    expect(await dev(['uninstall', 'all']), 0, reason: '$err');
+    expect(services.events, ['disable', 'path-', 'unregister']);
+    expect(services.tasks, isEmpty);
+  });
+
+  test('Windows task XML keeps the broker running indefinitely', () {
+    final xml = renderWindowsTask(
+      sid: sid,
+      executable: r'C:/Users/A & B/AppData/Local/Tuna/bin/tuna.exe',
+      log: r'C:\Users\A & B\AppData\Local\Tuna\service.log',
+    );
+    expect(
+      xml,
+      contains(
+        r'<Command>C:\Users\A &amp; B\AppData\Local\Tuna\bin\tuna.exe</Command>',
+      ),
+    );
+    expect(
+      xml,
+      contains(
+        '<Arguments>supervise --log &quot;C:\\Users\\A &amp; B\\AppData\\'
+        'Local\\Tuna\\service.log&quot; --port 49783</Arguments>',
+      ),
+    );
+    for (final setting in [
+      '<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>',
+      '<MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>',
+      '<Interval>PT1M</Interval>',
+      '<LogonType>InteractiveToken</LogonType>',
+      '<RunLevel>LeastPrivilege</RunLevel>',
+      '<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>',
+      '<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>',
+    ]) {
+      expect(xml, contains(setting));
+    }
+    expect(
+      () => renderWindowsTask(
+        sid: sid,
+        executable: r'C:\t.exe',
+        log: r'C:\a"b\service.log',
+      ),
+      throwsFormatException,
+    );
+    expect(
+      () => renderWindowsTask(sid: 'x', executable: 'a', log: 'b'),
+      throwsFormatException,
+    );
+  });
+
+  test(
+    'PowerShell services inspect this account without changing anything',
+    () async {
+      const services = PowerShellWindowsServices(ProcessShell());
+      expect(await services.accountSid(), startsWith('S-1-5-'));
+      expect(await services.task('$windowsTaskPrefix-absent-test'), isNull);
+      for (final process in await services.processes()) {
+        expect(process.pid, greaterThan(0));
+      }
+    },
+    skip: !Platform.isWindows ? 'requires Windows PowerShell' : false,
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
+
+  test(
+    'PowerShell scripts that change state parse without running',
+    () async {
+      final recorder = ScriptRecorder();
+      final services = PowerShellWindowsServices(recorder);
+      await services.registerTask(taskName, '<Task/>');
+      await services.setTaskEnabled(taskName, enabled: false);
+      await services.setTaskEnabled(taskName, enabled: true);
+      await services.startTask(taskName);
+      await services.stopTask(taskName);
+      await services.unregisterTask(taskName);
+      expect(await services.userPath(r"C:\it's\bin", present: true), isTrue);
+      await services.userPath(r'C:\bin', present: false);
+      final encoded = recorder.scripts
+          .map((script) => "'${base64Encode(utf8.encode(script))}'")
+          .join(',');
+      final parsed = await Process.run('powershell.exe', [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        'foreach (\$s in @($encoded)) { \$errors = \$null; '
+            '[void][Management.Automation.Language.Parser]::ParseInput('
+            '[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(\$s)), '
+            '[ref]\$null, [ref]\$errors); if (\$errors) { \$errors | Out-String; '
+            'exit 1 } }; exit 0',
+      ]);
+      expect(parsed.exitCode, 0, reason: '${parsed.stdout}${parsed.stderr}');
+      expect(recorder.scripts, hasLength(8));
+    },
+    skip: !Platform.isWindows ? 'requires Windows PowerShell' : false,
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 
   test(
     'Windows rejects a non-x64 executable before issuing a receipt',
