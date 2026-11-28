@@ -103,12 +103,14 @@ public sealed class MonitorStateTests
     {
         var state = new MonitorState();
         state.Apply(Snapshot(1), Now);
-        for (var index = 0; index < MonitorState.RecentLimit + 5; index++)
+        for (var index = 0; index < MonitorState.RecentFetchLimit + 5; index++)
         {
-            state.Apply(JobEvent(index + 2, Job($"f{index}", JobState.Finished)), Now);
+            var job = Job($"f{index}", JobState.Finished);
+            job.FinishedAt = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(Now.AddSeconds(index));
+            state.Apply(JobEvent(index + 2, job), Now);
         }
-        Assert.HasCount(MonitorState.RecentLimit, state.Recent);
-        Assert.AreEqual($"f{MonitorState.RecentLimit + 4}", state.Recent[0].JobId);
+        Assert.HasCount(MonitorState.RecentFetchLimit, state.Recent);
+        Assert.AreEqual($"f{MonitorState.RecentFetchLimit + 4}", state.Recent[0].JobId);
     }
 
     [TestMethod]
@@ -237,6 +239,25 @@ public sealed class PresentationTests
         var finished = Job("f", JobState.Finished);
         finished.Resources = new ResourceSummary { Elapsed = new Google.Protobuf.WellKnownTypes.Duration { Seconds = 90 } };
         CollectionAssert.Contains(Presentation.Row(finished, 2, Now, "").Details.ToList(), "Ran 1m 30s");
+    }
+
+    [TestMethod]
+    public void RuntimeAndWaitFreezeAtLastObservationAndReservedHasNoRuntime()
+    {
+        var queued = Job("q", JobState.Queued);
+        queued.QueuedAt = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(Now.AddSeconds(-20));
+        var reserved = Job("r", JobState.Reserved);
+        reserved.AdmittedAt = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(Now.AddSeconds(-10));
+        var state = new MonitorState { Connection = Connection.Unavailable("disconnected"), LastUpdate = Now };
+
+        var observed = Presentation.ObservationTime(state, Now.AddMinutes(2));
+        Assert.AreEqual(20d, Presentation.RuntimeOrWaitSeconds(queued, observed));
+        Assert.IsNull(Presentation.RuntimeOrWaitSeconds(reserved, observed));
+        Assert.Contains("queued 20s ago", Presentation.Row(queued, 2, observed, "").Summary);
+        Assert.IsNull(Presentation.ObservationTime(new MonitorState(), Now));
+
+        state.Connection = Connection.Live;
+        Assert.AreEqual(140d, Presentation.RuntimeOrWaitSeconds(queued, Presentation.ObservationTime(state, Now.AddMinutes(2))));
     }
 
     [TestMethod]

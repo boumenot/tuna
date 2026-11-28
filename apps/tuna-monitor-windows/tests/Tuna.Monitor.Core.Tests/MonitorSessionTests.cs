@@ -22,12 +22,82 @@ public sealed class MonitorSessionTests
     public async Task BecomesLiveFromSnapshotAndLoadsRecentHistory()
     {
         var broker = new FakeBroker();
-        broker.SetRecent(Job("old", JobState.Finished, forced: true));
+        broker.SetRecent(3, Job("old", JobState.Finished, forced: true));
         var (session, _) = await this.LiveSession(broker, Snapshot(3, [Job("q", JobState.Queued)]));
         Assert.IsTrue(session.State.IsLive);
-        Assert.IsTrue(await Eventually(() => session.State.Recent.Select(job => job.JobId).SequenceEqual(["old"])));
+        Assert.IsTrue(await Eventually(() => session.State is
+            { RecentLoad: RecentHistoryLoad.Available, IsRecentCurrent: true } state
+            && state.Recent.Select(job => job.JobId).SequenceEqual(["old"])));
         CollectionAssert.AreEqual(new long[] { 0 }, broker.Watches.ToList());
         Assert.AreEqual(1, broker.HealthChecks);
+    }
+
+    [TestMethod]
+    public async Task HistoryQueryFailureIsVisibleAndHeartbeatRetriesIt()
+    {
+        var broker = new FakeBroker();
+        broker.FailRecent(new BrokerFailure("unavailable", null, "history unavailable"));
+        var (session, stream) = await this.LiveSession(broker, Snapshot(3));
+        Assert.IsTrue(await Eventually(() => session.State.RecentLoad == RecentHistoryLoad.Unavailable));
+        Assert.Contains("history unavailable", session.State.RecentLoadError!);
+        Assert.IsFalse(session.State.IsRecentCurrent);
+
+        broker.SetRecent(3, Job("old", JobState.Finished));
+        await stream.WriteAsync(Heartbeat(3));
+
+        Assert.IsTrue(await Eventually(() => session.State is
+            { RecentLoad: RecentHistoryLoad.Available, IsRecentCurrent: true } state
+            && state.Recent.Select(job => job.JobId).SequenceEqual(["old"])));
+    }
+
+    [TestMethod]
+    public async Task FinishedEventsAfterHistoryFenceAreInsertedInCompletionOrder()
+    {
+        var broker = new FakeBroker();
+        var old = Job("old", JobState.Finished);
+        old.FinishedAt = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(Now.AddSeconds(-1));
+        broker.SetRecent(3, old);
+        var (session, stream) = await this.LiveSession(broker, Snapshot(3));
+
+        var newer = Job("new", JobState.Finished);
+        newer.FinishedAt = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(Now);
+        await stream.WriteAsync(JobEvent(4, newer));
+
+        Assert.IsTrue(await Eventually(() => session.State.Recent.Select(job => job.JobId).SequenceEqual(["new", "old"])));
+        Assert.IsTrue(session.State.IsRecentCurrent);
+    }
+
+    [TestMethod]
+    public async Task HistoryAheadOfSnapshotIsNotCurrentUntilStreamReachesFence()
+    {
+        var broker = new FakeBroker();
+        broker.SetRecent(5, Job("old", JobState.Finished));
+        var (session, stream) = await this.LiveSession(broker, Snapshot(3));
+        Assert.IsTrue(await Eventually(() => session.State.RecentLoad == RecentHistoryLoad.Available));
+        Assert.IsFalse(session.State.IsRecentCurrent);
+
+        await stream.WriteAsync(JobEvent(4, Job("q1", JobState.Queued)));
+        await stream.WriteAsync(JobEvent(5, Job("q2", JobState.Queued)));
+
+        Assert.IsTrue(await Eventually(() => session.State.IsRecentCurrent));
+        CollectionAssert.AreEqual(new[] { "old" }, session.State.Recent.Select(job => job.JobId).ToArray());
+    }
+
+    [TestMethod]
+    public async Task DeletingRetainedHistoryRefillsTheBoundedPage()
+    {
+        var broker = new FakeBroker();
+        broker.SetRecent(3, Job("old", JobState.Finished));
+        var (session, stream) = await this.LiveSession(broker, Snapshot(3));
+        Assert.IsTrue(await Eventually(() => session.State.IsRecentCurrent));
+        broker.SetRecent(4, Job("replacement", JobState.Finished));
+
+        await stream.WriteAsync(new BrokerEvent { EventSeq = 4, JobDeleted = "old" });
+
+        Assert.IsTrue(await Eventually(() =>
+            broker.RecentQueries == 2
+            && session.State.IsRecentCurrent
+            && session.State.Recent.Select(job => job.JobId).SequenceEqual(["replacement"])));
     }
 
     [TestMethod]

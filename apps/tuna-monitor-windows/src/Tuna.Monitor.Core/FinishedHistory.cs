@@ -1,0 +1,215 @@
+namespace Tuna.Monitor;
+
+public enum FinishedOutcome
+{
+    Succeeded,
+    Failed,
+    Cancelled,
+    Unknown,
+}
+
+public enum FinishedHistoryFilter
+{
+    All,
+    Succeeded,
+    Failed,
+    Cancelled,
+    Unknown,
+}
+
+public enum RecentHistoryLoad
+{
+    Loading,
+    Available,
+    Unavailable,
+}
+
+/// <summary>
+/// An explicit worklog identity. When the repository is unknown, the job's
+/// working directory keeps unrelated repositories from being combined.
+/// </summary>
+public sealed record FinishedWorklogKey(string? Repository, int? IssueNumber, string? RecordedValue, string? Cwd)
+{
+    public string Label => this.IssueNumber is { } number
+        ? this.Repository is { Length: > 0 } repository
+            ? $"{repository}#{number}"
+            : $"#{number} · repository unknown"
+        : this.Repository is { Length: > 0 } rawRepository
+            ? $"{rawRepository} · {this.RecordedValue}"
+            : $"{this.RecordedValue} · repository unknown";
+}
+
+public sealed record FinishedHistoryEntry(
+    Job Job,
+    FinishedOutcome Outcome,
+    double? ElapsedSeconds,
+    FinishedWorklogKey? Worklog);
+
+public sealed record FinishedHistorySummary(
+    int Total,
+    int Succeeded,
+    int Failed,
+    int Cancelled,
+    int Unknown,
+    int MeasuredCount,
+    double? MeanSeconds,
+    double? MedianSeconds,
+    double? LongestSeconds);
+
+public sealed record FinishedWorklogGroup(
+    FinishedWorklogKey? Key,
+    IReadOnlyList<FinishedHistoryEntry> Entries,
+    FinishedHistorySummary Summary)
+{
+    public int Count => this.Summary.Total;
+}
+
+/// <summary>Outcome and elapsed-time summaries for a bounded recent window.</summary>
+public sealed class FinishedHistory
+{
+    public const int DefaultLimit = 20;
+
+    public static IReadOnlyList<int> AvailableLimits { get; } = [10, 20, 25, 50];
+
+    private FinishedHistory(int limit, IReadOnlyList<FinishedHistoryEntry> entries)
+    {
+        this.Limit = limit;
+        this.Entries = entries;
+        this.Summary = Summarize(entries);
+        this.Groups = entries
+            .GroupBy(entry => entry.Worklog)
+            .Select(group =>
+            {
+                var items = (IReadOnlyList<FinishedHistoryEntry>)group.ToArray();
+                return new FinishedWorklogGroup(group.Key, items, Summarize(items));
+            })
+            .OrderByDescending(group => group.Count)
+            .ThenBy(group => group.Key?.Label ?? "No worklog", StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
+    public int Limit { get; }
+
+    public IReadOnlyList<FinishedHistoryEntry> Entries { get; }
+
+    public FinishedHistorySummary Summary { get; }
+
+    public IReadOnlyList<FinishedWorklogGroup> Groups { get; }
+
+    public IReadOnlyList<FinishedHistoryEntry> Filter(
+        FinishedHistoryFilter filter,
+        bool filterByWorklog = false,
+        FinishedWorklogKey? worklog = null)
+    {
+        IReadOnlyList<FinishedHistoryEntry> outcomeEntries = filter switch
+        {
+            FinishedHistoryFilter.All => this.Entries,
+            FinishedHistoryFilter.Succeeded => this.Entries.Where(entry => entry.Outcome == FinishedOutcome.Succeeded).ToArray(),
+            FinishedHistoryFilter.Failed => this.Entries.Where(entry => entry.Outcome == FinishedOutcome.Failed).ToArray(),
+            FinishedHistoryFilter.Cancelled => this.Entries.Where(entry => entry.Outcome == FinishedOutcome.Cancelled).ToArray(),
+            FinishedHistoryFilter.Unknown => this.Entries.Where(entry => entry.Outcome == FinishedOutcome.Unknown).ToArray(),
+            _ => throw new ArgumentOutOfRangeException(nameof(filter), filter, "Unknown finished-history filter."),
+        };
+        return filterByWorklog
+            ? outcomeEntries.Where(entry => Equals(entry.Worklog, worklog)).ToArray()
+            : outcomeEntries;
+    }
+
+    public static FinishedHistory Create(IEnumerable<Job> jobs, int limit = DefaultLimit)
+    {
+        ArgumentNullException.ThrowIfNull(jobs);
+        if (!AvailableLimits.Contains(limit))
+        {
+            throw new ArgumentOutOfRangeException(nameof(limit), limit, "The history limit must be one of the available windows.");
+        }
+
+        var entries = jobs
+            .Where(job => job.State == JobState.Finished)
+            .Take(limit)
+            .Select(job => new FinishedHistoryEntry(job, Classify(job), ElapsedSeconds(job), WorklogKey(job)))
+            .ToArray();
+        return new FinishedHistory(limit, entries);
+    }
+
+    private static FinishedOutcome Classify(Job job)
+    {
+        if (job.Outcome is not { } outcome)
+        {
+            return FinishedOutcome.Unknown;
+        }
+        return outcome.Kind switch
+        {
+            OutcomeKind.Exited when outcome.HasExitCode && outcome.ExitCode == 0 => FinishedOutcome.Succeeded,
+            OutcomeKind.Exited when outcome.HasExitCode => FinishedOutcome.Failed,
+            OutcomeKind.Exited => FinishedOutcome.Unknown,
+            OutcomeKind.Signaled when job.CancelRequestedAt is not null => FinishedOutcome.Cancelled,
+            OutcomeKind.Signaled => FinishedOutcome.Failed,
+            OutcomeKind.CancelledBeforeStart => FinishedOutcome.Cancelled,
+            OutcomeKind.RemovedDisconnected or OutcomeKind.LaunchFailed => FinishedOutcome.Failed,
+            _ => FinishedOutcome.Unknown,
+        };
+    }
+
+    private static double? ElapsedSeconds(Job job)
+    {
+        if (job.Resources?.Elapsed is not { } elapsed
+            || elapsed.Seconds < 0
+            || elapsed.Seconds > 315_576_000_000
+            || elapsed.Nanos < 0
+            || elapsed.Nanos >= 1_000_000_000)
+        {
+            return null;
+        }
+        return elapsed.Seconds + elapsed.Nanos / 1_000_000_000d;
+    }
+
+    private static FinishedWorklogKey? WorklogKey(Job job)
+    {
+        var attribution = job.Attribution;
+        if (attribution is null || !attribution.HasWorklog)
+        {
+            return null;
+        }
+
+        var reference = WorklogReference.From(job);
+        if (reference is not null)
+        {
+            return new FinishedWorklogKey(reference.Repository, reference.Number, null, reference.Repository is null ? job.Cwd : null);
+        }
+
+        var recorded = attribution.Worklog.Trim(' ', '\t');
+        return recorded.Length == 0
+            ? null
+            : new FinishedWorklogKey(
+                attribution.HasRepository ? attribution.Repository : null,
+                null,
+                recorded,
+                attribution.HasRepository ? null : job.Cwd);
+    }
+
+    private static FinishedHistorySummary Summarize(IReadOnlyList<FinishedHistoryEntry> entries)
+    {
+        var durations = entries
+            .Where(entry => entry.ElapsedSeconds is not null)
+            .Select(entry => entry.ElapsedSeconds!.Value)
+            .Order()
+            .ToArray();
+        double? mean = durations.Length == 0 ? null : durations.Average();
+        double? median = durations.Length switch
+        {
+            0 => null,
+            var count when count % 2 == 1 => durations[count / 2],
+            var count => (durations[count / 2 - 1] + durations[count / 2]) / 2,
+        };
+        return new FinishedHistorySummary(
+            entries.Count,
+            entries.Count(entry => entry.Outcome == FinishedOutcome.Succeeded),
+            entries.Count(entry => entry.Outcome == FinishedOutcome.Failed),
+            entries.Count(entry => entry.Outcome == FinishedOutcome.Cancelled),
+            entries.Count(entry => entry.Outcome == FinishedOutcome.Unknown),
+            durations.Length,
+            mean,
+            median,
+            durations.Length == 0 ? null : durations[^1]);
+    }
+}

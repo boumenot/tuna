@@ -225,7 +225,7 @@ public static class Presentation
         return path;
     }
 
-    public static JobRow Row(Job job, uint? capacity, DateTimeOffset now, string home)
+    public static JobRow Row(Job job, uint? capacity, DateTimeOffset? now, string home)
     {
         ArgumentNullException.ThrowIfNull(job);
         var summary = new List<string> { StateName(job.State) };
@@ -242,9 +242,9 @@ public static class Presentation
         {
             summary.Add($"attempt {job.Attempt}");
         }
-        if (EventTime(job) is { } since && job.State != JobState.Finished)
+        if (now is { } observedAt && EventTime(job) is { } since && job.State != JobState.Finished)
         {
-            summary.Add(Age(since.Time, now));
+            summary.Add($"{since.Label.ToLowerInvariant()} {Age(since.Time, observedAt)} ago");
         }
         if (job.State == JobState.Finished && job.Outcome is { } finishedOutcome)
         {
@@ -456,6 +456,19 @@ public static class Presentation
             default:
                 return null;
         }
+    }
+
+    public static DateTimeOffset? ObservationTime(MonitorState state, DateTimeOffset now) =>
+        state.IsLive ? now : state.LastUpdate;
+
+    public static double? RuntimeOrWaitSeconds(Job job, DateTimeOffset? observedAt)
+    {
+        var timestamp = job.State == JobState.Queued ? job.QueuedAt : job.StartedAt;
+        if (timestamp is null || observedAt is null)
+        {
+            return null;
+        }
+        return Math.Max(0, (observedAt.Value - timestamp.ToDateTimeOffset()).TotalSeconds);
     }
 
     public static string Age(DateTimeOffset date, DateTimeOffset now) =>

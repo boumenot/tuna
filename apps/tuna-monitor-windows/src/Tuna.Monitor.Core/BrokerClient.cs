@@ -15,11 +15,13 @@ public interface IBrokerClient
     /// <summary>Broker events after <paramref name="afterEventSeq"/>; 0 starts with a fresh snapshot.</summary>
     IAsyncEnumerable<BrokerEvent> EventsAsync(long afterEventSeq, CancellationToken cancellationToken);
 
-    /// <summary>The newest retained finished jobs, newest first.</summary>
-    Task<IReadOnlyList<Job>> RecentFinishedJobsAsync(uint limit, CancellationToken cancellationToken);
+    /// <summary>A bounded, completion-ordered finished-history page and its atomic event-stream fence.</summary>
+    Task<FinishedHistoryPage> RecentFinishedJobsAsync(uint limit, CancellationToken cancellationToken);
 
     Task PerformAsync(ControlAction action, CancellationToken cancellationToken);
 }
+
+public sealed record FinishedHistoryPage(long EventSeq, IReadOnlyList<Job> Jobs);
 
 /// <summary>A broker or transport failure reduced to what the monitor presents.</summary>
 public sealed class BrokerFailure : Exception
@@ -119,13 +121,13 @@ public sealed class GrpcBrokerClient : IBrokerClient, IDisposable
     public Task<Health> HealthAsync(CancellationToken cancellationToken) =>
         this.CallAsync(async options => await this.control.GetHealthAsync(new GetHealthRequest(), options), cancellationToken);
 
-    public Task<IReadOnlyList<Job>> RecentFinishedJobsAsync(uint limit, CancellationToken cancellationToken) =>
-        this.CallAsync<IReadOnlyList<Job>>(async options =>
+    public Task<FinishedHistoryPage> RecentFinishedJobsAsync(uint limit, CancellationToken cancellationToken) =>
+        this.CallAsync<FinishedHistoryPage>(async options =>
         {
-            var request = new ListJobsRequest { PageSize = limit };
+            var request = new ListJobsRequest { PageSize = limit, OrderByFinishedAt = true };
             request.States.Add(JobState.Finished);
             var response = await this.control.ListJobsAsync(request, options);
-            return [.. response.Jobs];
+            return new FinishedHistoryPage(response.EventSeq, [.. response.Jobs]);
         }, cancellationToken);
 
     public Task PerformAsync(ControlAction action, CancellationToken cancellationToken)

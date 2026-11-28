@@ -15,9 +15,12 @@ internal sealed class FakeBroker : IBrokerClient
     private readonly List<long> watches = [];
     private readonly List<ControlAction> performed = [];
     private Func<Health> health;
-    private IReadOnlyList<Job> recent = [];
+    private FinishedHistoryPage recent = new(0, []);
     private BrokerFailure? performFailure;
+    private BrokerFailure? recentFailure;
+    private bool recentIsSet;
     private int healthChecks;
+    private int recentQueries;
 
     public FakeBroker(Health? health = null)
     {
@@ -66,6 +69,17 @@ internal sealed class FakeBroker : IBrokerClient
         }
     }
 
+    public int RecentQueries
+    {
+        get
+        {
+            lock (this.gate)
+            {
+                return this.recentQueries;
+            }
+        }
+    }
+
     /// <summary>Queues the stream returned by the next watch and returns its writer.</summary>
     public ChannelWriter<BrokerEvent> OpenStream()
     {
@@ -93,11 +107,21 @@ internal sealed class FakeBroker : IBrokerClient
         }
     }
 
-    public void SetRecent(params Job[] jobs)
+    public void SetRecent(long eventSeq, params Job[] jobs)
     {
         lock (this.gate)
         {
-            this.recent = jobs;
+            this.recent = new FinishedHistoryPage(eventSeq, jobs);
+            this.recentFailure = null;
+            this.recentIsSet = true;
+        }
+    }
+
+    public void FailRecent(BrokerFailure failure)
+    {
+        lock (this.gate)
+        {
+            this.recentFailure = failure;
         }
     }
 
@@ -134,15 +158,28 @@ internal sealed class FakeBroker : IBrokerClient
         }
         await foreach (var brokerEvent in next.Reader.ReadAllAsync(cancellationToken))
         {
+            if (brokerEvent.EventCase == BrokerEvent.EventOneofCase.Snapshot)
+            {
+                lock (this.gate)
+                {
+                    if (!this.recentIsSet)
+                    {
+                        this.recent = new FinishedHistoryPage(brokerEvent.EventSeq, this.recent.Jobs);
+                    }
+                }
+            }
             yield return brokerEvent;
         }
     }
 
-    public Task<IReadOnlyList<Job>> RecentFinishedJobsAsync(uint limit, CancellationToken cancellationToken)
+    public Task<FinishedHistoryPage> RecentFinishedJobsAsync(uint limit, CancellationToken cancellationToken)
     {
         lock (this.gate)
         {
-            return Task.FromResult(this.recent);
+            this.recentQueries++;
+            return this.recentFailure is { } failure
+                ? Task.FromException<FinishedHistoryPage>(failure)
+                : Task.FromResult(this.recent);
         }
     }
 

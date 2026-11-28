@@ -104,6 +104,8 @@ public sealed class ContractTests
     [TestMethod]
     [DataRow("3.0.0-dev.1", "3.0.0-dev.1", 0u, true)]
     [DataRow("3.0.0-dev.1", "3.0.0-dev.2", 0u, false)]
+    [DataRow("3.0.0-dev.3", "3.0.0-dev.3", 0u, true)]
+    [DataRow("3.0.0-dev.3", "3.0.0-dev.2", 0u, false)]
     [DataRow("3.0.0-dev.1", "3.0.0", 0u, false)]
     [DataRow("3.0.0", "3.0.0-dev.1", 0u, false)]
     [DataRow("2.1.0", "2.3.5", 2u, true)]

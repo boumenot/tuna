@@ -16,7 +16,7 @@ public static class TunaContract
 
     public const string ServiceIdentity = "tuna";
 
-    public const string ServiceVersion = "3.0.0-dev.2";
+    public const string ServiceVersion = "3.0.0-dev.3";
 
     public static void CheckService(Health health, string clientVersion = ServiceVersion, uint minimumMinor = 0)
     {

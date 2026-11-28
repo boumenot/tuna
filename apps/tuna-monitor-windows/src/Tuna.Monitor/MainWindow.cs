@@ -11,10 +11,8 @@ using System.Windows.Threading;
 namespace Tuna.Monitor;
 
 /// <summary>
-/// The monitor window: the connection banner and queue control, then the
-/// running, queued and recently finished jobs. Job views are kept by id and
-/// updated in place so a once-a-second refresh never swaps a button out
-/// from under the pointer.
+/// The monitor window: connection and queue controls above compact workspaces
+/// for active work and finished history.
 /// </summary>
 internal sealed class MainWindow : Window
 {
@@ -33,13 +31,11 @@ internal sealed class MainWindow : Window
     private readonly TextBlock statusLine = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock notice = new() { Foreground = Orange, TextWrapping = TextWrapping.Wrap };
     private readonly Button queueButton = new() { Padding = new Thickness(10, 2, 10, 2), MinWidth = 110 };
-    private readonly Section running = new("Running", "No running jobs");
-    private readonly Section queued = new("Queued", "Queue is empty");
-    private readonly Section finished = new("Recently finished", "No retained finished jobs");
-    private readonly StackPanel sections = new() { Margin = new Thickness(10, 4, 10, 10) };
+    private readonly ActiveWorkView active;
+    private readonly FinishedHistoryView finished;
+    private readonly TabControl workspaces = new();
     private readonly TextBlock controlError = new() { Foreground = Red, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(10, 6, 10, 8) };
     private readonly Border controlErrorBar;
-    private readonly Dictionary<string, JobView> views = [];
     private readonly DispatcherTimer clock;
     private ControlAction? queueAction;
     private Indicator? shownIndicator;
@@ -50,11 +46,13 @@ internal sealed class MainWindow : Window
     {
         this.session = session;
         this.Port = port;
+        this.active = new ActiveWorkView(session, this.home);
+        this.finished = new FinishedHistoryView(this.home);
         this.Title = "Tuna monitor";
-        this.Width = 760;
-        this.Height = 720;
-        this.MinWidth = 480;
-        this.MinHeight = 320;
+        this.Width = 1080;
+        this.Height = 760;
+        this.MinWidth = 760;
+        this.MinHeight = 480;
         this.FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
         this.FontSize = 13;
         this.TaskbarItemInfo = new TaskbarItemInfo();
@@ -79,15 +77,9 @@ internal sealed class MainWindow : Window
         header.Children.Add(this.statusLine);
         header.Children.Add(this.notice);
 
-        this.sections.Children.Add(this.running.Root);
-        this.sections.Children.Add(this.queued.Root);
-        this.sections.Children.Add(this.finished.Root);
-        var scroller = new ScrollViewer
-        {
-            Content = this.sections,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-        };
+        this.workspaces.Margin = new Thickness(8, 2, 8, 8);
+        this.workspaces.Items.Add(new TabItem { Header = "Running & queued", Content = this.active.Root });
+        this.workspaces.Items.Add(new TabItem { Header = "Recently finished", Content = this.finished.Root });
         this.controlErrorBar = new Border
         {
             BorderBrush = System.Windows.Media.Brushes.LightGray,
@@ -106,7 +98,7 @@ internal sealed class MainWindow : Window
         DockPanel.SetDock(this.controlErrorBar, Dock.Bottom);
         root.Children.Add(headerBar);
         root.Children.Add(this.controlErrorBar);
-        root.Children.Add(scroller);
+        root.Children.Add(this.workspaces);
         this.Content = root;
 
         this.session.Changed += this.OnChanged;
@@ -183,49 +175,15 @@ internal sealed class MainWindow : Window
             this.queueButton.IsEnabled = state.IsLive && !inFlight.Contains(this.queueAction);
         }
 
-        var seen = new HashSet<string>();
-        uint? capacity = state.Status?.Capacity;
-        this.running.Show(this.Views(state.Active, state, inFlight, capacity, now, seen));
-        this.queued.Show(this.Views(state.Queue, state, inFlight, capacity, now, seen));
-        this.finished.Show(this.Views(state.Recent, state, inFlight, capacity, now, seen));
-        foreach (var gone in this.views.Keys.Where(id => !seen.Contains(id)).ToList())
-        {
-            _ = this.views.Remove(gone);
-        }
-        this.sections.Opacity = state.IsLive ? 1 : 0.55;
+        this.active.Update(state, inFlight);
+        this.finished.Update(state);
+        this.workspaces.Opacity = state.IsLive ? 1 : 0.72;
 
         SetText(this.controlError, state.ControlError);
         this.controlErrorBar.Visibility = this.controlError.Visibility;
 
         this.ShowIndicator(Presentation.Indicator(state), banner, state);
         this.ShowConfirmation();
-    }
-
-    private List<JobView> Views(
-        IReadOnlyList<Job> jobs, MonitorState state, IReadOnlySet<ControlAction> inFlight, uint? capacity,
-        DateTimeOffset now, HashSet<string> seen)
-    {
-        var result = new List<JobView>(jobs.Count);
-        foreach (var job in jobs)
-        {
-            // Job ids are unique across sections; a job moving between them keeps its view.
-            if (!seen.Add(job.JobId))
-            {
-                continue;
-            }
-            if (!this.views.TryGetValue(job.JobId, out var view))
-            {
-                view = new JobView(this.session);
-                this.views[job.JobId] = view;
-            }
-            view.Update(
-                Presentation.Row(job, capacity, now, this.home),
-                ControlAction.JobActions(job, state.Queue),
-                state.IsLive,
-                inFlight);
-            result.Add(view);
-        }
-        return result;
     }
 
     private void ShowIndicator(Indicator indicator, Banner banner, MonitorState state)
@@ -297,47 +255,4 @@ internal sealed class MainWindow : Window
         return link;
     }
 
-    private sealed class Section
-    {
-        private readonly StackPanel jobs = new();
-        private readonly TextBlock empty;
-
-        public Section(string title, string emptyText)
-        {
-            this.empty = new TextBlock { Text = emptyText, Foreground = Secondary, Margin = new Thickness(0, 2, 0, 6) };
-            this.Root.Children.Add(new TextBlock
-            {
-                Text = title,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = Secondary,
-                Margin = new Thickness(0, 10, 0, 4),
-            });
-            this.Root.Children.Add(this.empty);
-            this.Root.Children.Add(this.jobs);
-        }
-
-        public StackPanel Root { get; } = new();
-
-        public void Show(List<JobView> views)
-        {
-            this.empty.Visibility = views.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            for (int index = 0; index < views.Count; index++)
-            {
-                var element = views[index].Root;
-                if (index < this.jobs.Children.Count && ReferenceEquals(this.jobs.Children[index], element))
-                {
-                    continue;
-                }
-                if (element.Parent is Panel parent)
-                {
-                    parent.Children.Remove(element);
-                }
-                this.jobs.Children.Insert(Math.Min(index, this.jobs.Children.Count), element);
-            }
-            while (this.jobs.Children.Count > views.Count)
-            {
-                this.jobs.Children.RemoveAt(this.jobs.Children.Count - 1);
-            }
-        }
-    }
 }

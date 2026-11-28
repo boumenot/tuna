@@ -422,9 +422,16 @@ public sealed class MonitorSession : IDisposable
             }
         }
         var wasSnapshot = brokerEvent.EventCase == BrokerEvent.EventOneofCase.Snapshot;
+        bool refreshDeletedHistory;
+        bool retryUnavailableHistory;
         ApplyResult result;
         lock (this.gate)
         {
+            refreshDeletedHistory = brokerEvent.EventCase == BrokerEvent.EventOneofCase.JobDeleted
+                && brokerEvent.EventSeq > this.state.RecentSnapshotSeq
+                && this.state.Recent.Any(job => job.JobId == brokerEvent.JobDeleted);
+            retryUnavailableHistory = brokerEvent.EventCase == BrokerEvent.EventOneofCase.Heartbeat
+                && this.state.RecentLoad == RecentHistoryLoad.Unavailable;
             result = this.state.Apply(brokerEvent, DateTimeOffset.Now);
             if (result == ApplyResult.Unrecognized)
             {
@@ -440,7 +447,7 @@ public sealed class MonitorSession : IDisposable
                 this.OnChanged();
                 throw new RestartException(RestartKind.UnrecognizedEvent);
         }
-        if (wasSnapshot)
+        if (wasSnapshot || refreshDeletedHistory || retryUnavailableHistory)
         {
             await this.RefreshRecentAsync(cancellationToken).ConfigureAwait(false);
         }
@@ -455,13 +462,20 @@ public sealed class MonitorSession : IDisposable
 
     private async Task RefreshRecentAsync(CancellationToken cancellationToken)
     {
+        this.Mutate(state =>
+        {
+            state.RecentLoad = RecentHistoryLoad.Loading;
+            state.RecentLoadError = null;
+        });
         try
         {
-            var jobs = await this.client.RecentFinishedJobsAsync(MonitorState.RecentLimit, cancellationToken).ConfigureAwait(false);
-            this.Mutate(state => state.SetRecent(jobs));
+            var page = await this.client.RecentFinishedJobsAsync(MonitorState.RecentFetchLimit, cancellationToken).ConfigureAwait(false);
+            this.Mutate(state => state.SetRecent(page));
         }
         catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
+            var failure = BrokerFailure.From(error);
+            this.Mutate(state => state.SetRecentUnavailable(failure.ToString()));
         }
     }
 

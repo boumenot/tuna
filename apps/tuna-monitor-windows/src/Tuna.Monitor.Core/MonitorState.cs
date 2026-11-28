@@ -55,6 +55,7 @@ public enum ApplyResult
 public sealed class MonitorState
 {
     public const int RecentLimit = 20;
+    public const int RecentFetchLimit = 50;
 
     public Connection Connection { get; set; } = Connection.Connecting;
 
@@ -78,6 +79,20 @@ public sealed class MonitorState
 
     /// <summary>Retained finished jobs, newest first.</summary>
     public List<Job> Recent { get; set; } = [];
+
+    public RecentHistoryLoad RecentLoad { get; set; } = RecentHistoryLoad.Loading;
+
+    public string? RecentLoadError { get; set; }
+
+    /// <summary>The event sequence atomically observed with <see cref="Recent"/>.</summary>
+    public long RecentSnapshotSeq { get; set; }
+
+    /// <summary>Whether the finished-history page is caught up with the live event stream.</summary>
+    public bool IsRecentCurrent =>
+        this.IsLive
+        && this.HasSnapshot
+        && this.RecentLoad == RecentHistoryLoad.Available
+        && this.LastEventSeq >= this.RecentSnapshotSeq;
 
     /// <summary>The last broker event sequence reflected; 0 before the first snapshot.</summary>
     public long LastEventSeq { get; set; }
@@ -128,6 +143,9 @@ public sealed class MonitorState
         QueueState = this.QueueState,
         Active = [.. this.Active],
         Recent = [.. this.Recent],
+        RecentLoad = this.RecentLoad,
+        RecentLoadError = this.RecentLoadError,
+        RecentSnapshotSeq = this.RecentSnapshotSeq,
         LastEventSeq = this.LastEventSeq,
         LastUpdate = this.LastUpdate,
         HasSnapshot = this.HasSnapshot,
@@ -154,6 +172,8 @@ public sealed class MonitorState
                 this.LastEventSeq = brokerEvent.EventSeq;
                 this.LastUpdate = time;
                 this.HasSnapshot = true;
+                this.RecentLoad = RecentHistoryLoad.Loading;
+                this.RecentLoadError = null;
                 return ApplyResult.Applied;
             case BrokerEvent.EventOneofCase.Heartbeat:
                 if (!this.HasSnapshot || brokerEvent.EventSeq > this.LastEventSeq)
@@ -180,7 +200,7 @@ public sealed class MonitorState
         switch (brokerEvent.EventCase)
         {
             case BrokerEvent.EventOneofCase.JobChanged:
-                this.Update(brokerEvent.JobChanged);
+                this.Update(brokerEvent.JobChanged, brokerEvent.EventSeq);
                 break;
             case BrokerEvent.EventOneofCase.QueueChanged:
                 var queue = brokerEvent.QueueChanged;
@@ -197,7 +217,7 @@ public sealed class MonitorState
                 this.QueueState = status.QueueState;
                 break;
             case BrokerEvent.EventOneofCase.JobDeleted:
-                this.Remove(brokerEvent.JobDeleted);
+                this.Remove(brokerEvent.JobDeleted, brokerEvent.EventSeq);
                 break;
         }
         this.LastEventSeq = brokerEvent.EventSeq;
@@ -213,13 +233,34 @@ public sealed class MonitorState
     {
         this.LastEventSeq = 0;
         this.HasSnapshot = false;
+        this.RecentLoad = RecentHistoryLoad.Loading;
+        this.RecentLoadError = null;
         this.Notice = notice;
     }
 
-    public void SetRecent(IEnumerable<Job> jobs) =>
-        this.Recent = [.. jobs.Where(job => job.State == JobState.Finished).Take(RecentLimit)];
+    public bool SetRecent(FinishedHistoryPage page)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+        if (page.EventSeq < this.LastEventSeq)
+        {
+            this.RecentLoad = RecentHistoryLoad.Unavailable;
+            this.RecentLoadError = "Finished-history page was older than the live stream; waiting to retry.";
+            return false;
+        }
+        this.Recent = [.. page.Jobs.Where(job => job.State == JobState.Finished).Take(RecentFetchLimit)];
+        this.RecentSnapshotSeq = page.EventSeq;
+        this.RecentLoad = RecentHistoryLoad.Available;
+        this.RecentLoadError = null;
+        return true;
+    }
 
-    private void Update(Job job)
+    public void SetRecentUnavailable(string error)
+    {
+        this.RecentLoad = RecentHistoryLoad.Unavailable;
+        this.RecentLoadError = error;
+    }
+
+    private void Update(Job job, long eventSeq)
     {
         switch (job.State)
         {
@@ -244,21 +285,34 @@ public sealed class MonitorState
             case JobState.Finished:
                 this.Queue.RemoveAll(other => other.JobId == job.JobId);
                 this.Active.RemoveAll(other => other.JobId == job.JobId);
-                this.Recent.RemoveAll(other => other.JobId == job.JobId);
-                this.Recent.Insert(0, job);
-                if (this.Recent.Count > RecentLimit)
+                if (eventSeq > this.RecentSnapshotSeq)
                 {
-                    this.Recent.RemoveRange(RecentLimit, this.Recent.Count - RecentLimit);
+                    this.Recent.RemoveAll(other => other.JobId == job.JobId);
+                    this.Recent.Add(job);
+                    this.Recent = [.. this.Recent
+                        .OrderByDescending(other => other.FinishedAt?.Seconds ?? long.MinValue)
+                        .ThenByDescending(other => other.FinishedAt?.Nanos ?? int.MinValue)
+                        .ThenByDescending(other => other.JobId, StringComparer.Ordinal)
+                        .Take(RecentFetchLimit)];
+                }
+                break;
+            default:
+                if (eventSeq > this.RecentSnapshotSeq)
+                {
+                    this.Recent.RemoveAll(other => other.JobId == job.JobId);
                 }
                 break;
         }
     }
 
-    private void Remove(string id)
+    private void Remove(string id, long eventSeq)
     {
         this.Queue.RemoveAll(job => job.JobId == id);
         this.Active.RemoveAll(job => job.JobId == id);
-        this.Recent.RemoveAll(job => job.JobId == id);
+        if (eventSeq > this.RecentSnapshotSeq)
+        {
+            this.Recent.RemoveAll(job => job.JobId == id);
+        }
     }
 
     private static List<Job> SortedActive(IEnumerable<Job> jobs) =>

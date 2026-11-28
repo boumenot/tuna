@@ -615,10 +615,16 @@ it and launch it directly:
 It shares the macOS monitor's core behavior, ported to the
 `Tuna.Monitor.Core` library: the same port selection, Health compatibility
 check, snapshot/replay/gap handling, heartbeat timeout and dimmed,
-age-labelled stale state; the same status line, job rows, worklog,
-session and cwd links, `FORCED` marker, row actions and confirmations for
-cancel and force-start. Windows brokers report no load averages, so the
-status line omits them. The macOS Dock tile's equivalent appears as the
+age-labelled stale state. The compact active-work and recently finished
+tabs have selectable rows and a detail inspector, with an attention view,
+queue-order strip, job controls and confirmations for cancel and force-start.
+Finished history has outcome and worklog filters, and summaries over the
+most recent 10, 20, 25 or 50 jobs; it is
+marked current only after the event stream reaches the history query's
+sequence. The cancellation category includes signals following a cancellation
+request, which does not establish what caused the signal. Windows brokers
+report no load averages, so the status line
+omits them. The macOS Dock tile's equivalent appears as the
 notification-area icon and the taskbar button: the same ring, label and
 stop light, with the queued count as a taskbar overlay badge and the
 state in the tooltip. The notification-area menu shows the window, pauses
