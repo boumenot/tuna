@@ -1015,7 +1015,7 @@ namespace Tuna {
   /// and other clients. Every functional REST endpoint maps to exactly one RPC
   /// here; transport-level CORS preflights do not map to RPCs.
   /// All unary ControlService queries and controls also have REST endpoints.
-  /// WatchEvents is gRPC-only; REST clients poll the query endpoints.
+  /// WatchEvents is also exposed as the REST SSE /events endpoint.
   /// </summary>
   public static partial class ControlService
   {
