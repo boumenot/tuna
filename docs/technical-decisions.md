@@ -333,14 +333,16 @@ show what the monitor presents. Accessibility or screenshot automation was
 unreliable (black frames, `escape unavailable`) and slower. A file dump
 would need polling and cleanup and is harder to tie to one instance.
 
-## Windows process identity and termination (proposed)
+## Windows process identity and termination
 
-**Status.** Proposed for Windows x64 in
-[#68](https://github.com/boumenot/tuna/issues/68) and awaiting user
-approval; [#69](https://github.com/boumenot/tuna/issues/69) implements it
-only after approval. No existing rule changes.
+**Status.** The user approved the Windows x64 design and its policy
+consequences on 2026-11-28 UTC in
+[#68](https://github.com/boumenot/tuna/issues/68). This is design approval
+only, not authorization to implement
+[#69](https://github.com/boumenot/tuna/issues/69). Existing strict safety
+rules remain unchanged; native API checks in the design remain required.
 
-**Proposal.** Identity stays PID plus start time (the `GetProcessTimes`
+**Decision.** Identity stays PID plus start time (the `GetProcessTimes`
 creation time), checked against boot time and the user SID. Exit is proven
 only by an absent PID, a different creation time or a signalled process
 handle; access denied fails closed. Termination opens, checks and terminates
@@ -352,6 +354,12 @@ Release additionally requires an acquired job to be empty. Children share
 the runner's console; outcomes are exit codes only, and cancellation
 terminates with code 137. See [design](design.md) section 3 and the
 [model](model/README.md#windows-process-identity-and-termination).
+
+**Approved consequences.** Contained descendants terminate on cancellation,
+takeover, or runner death without a broker handle. Persistent build servers
+terminate and tools requiring breakaway are unsupported. Cancellation uses
+code 137. Processes launched outside the job through services, COM, WMI,
+Task Scheduler or UAC remain outside containment.
 
 **Alternatives.** Named jobs, assigning after start, a broker-only job
 handle, no kill-on-close, PID reopening, unchecked termination, putting the

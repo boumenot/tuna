@@ -1,6 +1,6 @@
 --------------------------- MODULE WindowsProcess ---------------------------
-\* Proposed Windows x64 process identity, containment and termination for one
-\* claimed job (design section 3, "Proposed: Windows process identity").
+\* Approved Windows x64 process identity, containment and termination for one
+\* claimed job (design section 3); native API validation remains required.
 \* The runner creates a job object, launches its root into it atomically and
 \* holds both the job handle and the root's process handle until it exits.
 \* The broker obtains its own job handle by duplicating the runner's handle

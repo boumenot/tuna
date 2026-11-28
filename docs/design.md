@@ -962,14 +962,14 @@ every supported platform:
   are not proof of death.
 
 Only macOS is an initial stable release target; Linux and Windows are
-later targets. The candidates for all three remain unverified; the later
-platform entries are historical context, not current implementation scope.
+later targets. The Windows x64 design below is approved but not yet
+implemented or validated against the native APIs.
 
 | Platform | Candidate mechanisms and unresolved limits |
 |---|---|
 | macOS | [kqueue `EVFILT_PROC`/`NOTE_EXIT`](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/kqueue.2.html) can report a watched PID's exit; identity binding at registration, missed exits and restart still need verification. Signalling uses fingerprint-checked `kill` with an accepted race (below). The predecessor's `ps`/freeze/snapshot approach is useful prior art, not proof against PID reuse, reparenting or incomplete scans. |
 | Linux | [`pidfd_open`](https://man7.org/linux/man-pages/man2/pidfd_open.2.html), polling a pidfd and [`pidfd_send_signal`](https://man7.org/linux/man-pages/man2/pidfd_send_signal.2.html) can bind observation and signalling to an opened process. Obtaining the correct reference after PID reuse or broker restart still requires verified correspondence to the recorded incarnation and boot; `/proc` start time has clock-tick precision. Linux version, namespaces, permissions and error handling need validation. |
-| Windows | An opened process handle, [`GetProcessTimes`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesstimes) and [`WaitForSingleObject`](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitforsingleobject) are candidates for incarnation and exit checks; [`TerminateProcess`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-terminateprocess) is asynchronous and is not itself exit proof. Handle acquisition, access rights, boot/restart identity and descendant handling need validation. A concrete x64 mechanism is proposed below, awaiting user approval. |
+| Windows | An opened process handle, [`GetProcessTimes`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesstimes) and [`WaitForSingleObject`](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitforsingleobject) are selected for incarnation and exit checks; [`TerminateProcess`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-terminateprocess) is asynchronous and is not itself exit proof. Handle acquisition, access rights, boot/restart identity and descendant handling need validation. See the approved x64 design below. |
 
 Process groups, Linux [cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html)
 and Windows [job objects](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects)
@@ -977,10 +977,9 @@ may help containment, but membership, breakaway, delegation and recovery
 must be verified; they do not justify assuming a complete tree. In
 particular, a Windows kill-on-last-handle-close policy can conflict with
 the decision that jobs survive broker crashes. The macOS `gopsutil` child
-enumeration caveat in section 8 remains applicable. No containment
-mechanism or Linux/Windows mechanism is selected here; the macOS signalling
-choice is recorded below, and a Windows proposal that resolves the
-kill-on-close conflict follows it.
+enumeration caveat in section 8 remains applicable. The macOS signalling
+choice and the approved Windows design addressing the kill-on-close
+conflict are recorded below; no Linux mechanism is selected here.
 
 **User decision: fingerprint-checked best-effort signals (macOS).** XNU
 offers no signal bound to a process incarnation: `kill` and
@@ -1044,12 +1043,14 @@ unnecessary for the mechanism chosen:
   survive. Both fall under the accepted best-effort descendant policy
   (section 5).
 
-**Proposed, awaiting user approval: Windows x64 process identity,
+**User decision: Windows x64 process identity,
 containment and termination ([#68](https://github.com/boumenot/tuna/issues/68)).**
-Nothing here is implemented or selected until the user approves it;
-[#69](https://github.com/boumenot/tuna/issues/69) implements it afterwards.
-It adds Windows rules that are at least as strict as the macOS ones and
-changes no existing rule. `docs/model/WindowsProcess.tla` checks it
+On 2026-11-28 UTC the user approved this mechanism and its policy
+consequences. This is design approval only, not implementation authorization
+for [#69](https://github.com/boumenot/tuna/issues/69); native API checks
+below remain required. It adds Windows rules that are at least as strict as
+the macOS ones and changes no existing strict safety rule.
+`docs/model/WindowsProcess.tla` checks the abstract design
 ([model README](model/README.md#windows-process-identity-and-termination)).
 
 - **Identity.** The persisted identity stays PID plus start time. On
@@ -1136,7 +1137,7 @@ changes no existing rule. `docs/model/WindowsProcess.tla` checks it
   (`WindowsDeniedExit`). Putting the runner in the job is rejected because
   the broker must never kill a live runner. Allowing breakaway is rejected
   because it voids containment.
-- **Policy effects that need approval.** All job descendants die on
+- **Approved policy effects.** All contained job descendants die on
   cancellation, on takeover, and when the runner dies while the broker holds
   no handle. This is stronger than the accepted macOS rule that untracked
   descendants may survive. Build servers that outlive a build (`VBCSCompiler`,
@@ -1159,8 +1160,8 @@ changes no existing rule. `docs/model/WindowsProcess.tla` checks it
 visibly through the queue state. Cancel a waiting job by removing it and
 returning a distinct runner outcome. For the runner's own termination
 mechanism, preserve the current process-tree approach: freeze/snapshot on
-POSIX, signal and resume appropriately. Immediate force is selected; these
-platform mechanisms are not.
+POSIX, signal and resume appropriately. Immediate force and the Windows
+mechanism above are selected; the other platform mechanisms are not.
 Untracked descendants are an explicitly accepted exception to complete tree
 verification (section 5).
 

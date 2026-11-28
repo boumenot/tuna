@@ -410,8 +410,9 @@ nix develop -c env JAVA_TOOL_OPTIONS=-Xmx256m \
 
 ## Windows process identity and termination
 
-`WindowsProcess.tla` checks the Windows x64 mechanism that design section 3
-proposes for user approval ([#68](https://github.com/boumenot/tuna/issues/68)).
+`WindowsProcess.tla` checks the Windows x64 mechanism approved in design
+section 3 ([#68](https://github.com/boumenot/tuna/issues/68)); native API
+validation remains required.
 It follows one claimed job: the runner creates a kill-on-close job object,
 starts the root inside it, and holds the job handle and the root's process
 handle until it exits. One child can fork; the broker can crash (at most
@@ -422,7 +423,7 @@ closed. `"dying"` means termination was requested but the kernel has not
 finished it: `TerminateProcess`/`TerminateJobObject` are not exit proof.
 The launch fence and outcome checks are abstracted as in `DescendantScan.tla`.
 
-| Spec | Proposed mechanism |
+| Spec | Approved design mechanism |
 |---|---|
 | `CreateJob`, `Spawn` | unnamed job with kill-on-close and no breakaway; `CreateProcess` with `PROC_THREAD_ATTRIBUTE_JOB_LIST` |
 | `Fork` | descendants inherit job membership |
