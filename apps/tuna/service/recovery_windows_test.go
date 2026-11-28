@@ -21,6 +21,7 @@ import (
 )
 
 func TestWindowsBrokerRecoversCapacityAfterRunnerDeath(t *testing.T) {
+	t.Setenv("TUNA_JOB_ID", "00000000-0000-4000-8000-000000000001")
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	broker := startWindowsBroker(t, ctx, filepath.Join(t.TempDir(), "broker"))
@@ -31,7 +32,7 @@ func TestWindowsBrokerRecoversCapacityAfterRunnerDeath(t *testing.T) {
 	defer connection.Close()
 	control := pb.NewControlServiceClient(connection)
 	work := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestWindowsServiceChild$")
-	work.Env = append(os.Environ(), "TUNA_WINDOWS_SERVICE_HELPER=runner", "TUNA_WINDOWS_SERVICE_PORT="+strconv.Itoa(broker.port))
+	work.Env = windowsServiceEnvironment("TUNA_WINDOWS_SERVICE_HELPER=runner", "TUNA_WINDOWS_SERVICE_PORT="+strconv.Itoa(broker.port))
 	work.Stderr = os.Stderr
 	input, err := work.StdinPipe()
 	if err != nil {

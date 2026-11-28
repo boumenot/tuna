@@ -67,10 +67,21 @@ type windowsBrokerChild struct {
 	port  int
 }
 
+func windowsServiceEnvironment(values ...string) []string {
+	var env []string
+	for _, value := range os.Environ() {
+		name, _, _ := strings.Cut(value, "=")
+		if !strings.EqualFold(name, runner.MarkerVariable) {
+			env = append(env, value)
+		}
+	}
+	return append(env, values...)
+}
+
 func startWindowsBroker(t *testing.T, ctx context.Context, dir string) *windowsBrokerChild {
 	t.Helper()
 	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestWindowsServiceChild$")
-	cmd.Env = append(os.Environ(), "TUNA_WINDOWS_SERVICE_HELPER=broker", "TUNA_WINDOWS_SERVICE_DIRECTORY="+dir)
+	cmd.Env = windowsServiceEnvironment("TUNA_WINDOWS_SERVICE_HELPER=broker", "TUNA_WINDOWS_SERVICE_DIRECTORY="+dir)
 	input, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -97,6 +108,7 @@ func startWindowsBroker(t *testing.T, ctx context.Context, dir string) *windowsB
 }
 
 func TestWindowsBrokerResourcesMetricsAndRestart(t *testing.T) {
+	t.Setenv("TUNA_JOB_ID", "00000000-0000-4000-8000-000000000001")
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	dir := filepath.Join(t.TempDir(), "broker")
@@ -129,7 +141,7 @@ func TestWindowsBrokerResourcesMetricsAndRestart(t *testing.T) {
 		t.Fatal("second broker started with the same singleton directory")
 	}
 	work := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestWindowsServiceChild$")
-	work.Env = append(os.Environ(), "TUNA_WINDOWS_SERVICE_HELPER=runner", "TUNA_WINDOWS_SERVICE_PORT="+strconv.Itoa(child.port))
+	work.Env = windowsServiceEnvironment("TUNA_WINDOWS_SERVICE_HELPER=runner", "TUNA_WINDOWS_SERVICE_PORT="+strconv.Itoa(child.port))
 	work.Stderr = os.Stderr
 	workInput, err := work.StdinPipe()
 	if err != nil {

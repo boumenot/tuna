@@ -1,7 +1,11 @@
+import contextlib
 import importlib.util
+import io
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -30,6 +34,31 @@ class ModelCommandTest(unittest.TestCase):
             MODEL.tlc_command(True, None)
         with self.assertRaisesRegex(SystemExit, "TLA2TOOLS_JAR"):
             MODEL.tlc_command(True, "missing-tla2tools.jar")
+
+    def test_temporal_counterexample_requires_expected_diagnostic_and_exit(self):
+        for diagnostic, code, accepted in [
+            ("Error: Temporal property AckWhileFinishBlocked was violated.", 13, True),
+            ("Error: Temporal properties were violated.", 13, True),
+            ("Error: Temporal property AnotherProperty was violated.", 13, False),
+            ("Error: Temporal property AckWhileFinishBlocked was violated.", 0, False),
+        ]:
+            with self.subTest(diagnostic=diagnostic, code=code):
+                with tempfile.TemporaryDirectory() as temporary:
+                    def run(command, **kwargs):
+                        kwargs["stdout"].write(diagnostic + "\n")
+                        return SimpleNamespace(returncode=code)
+
+                    with (
+                        patch("sys.argv", ["check.py", "RunnerFinishBlocking", "--logs", temporary]),
+                        patch.object(MODEL, "tlc_command", return_value=["tlc"]),
+                        patch.object(MODEL.subprocess, "run", side_effect=run),
+                        contextlib.redirect_stdout(io.StringIO()),
+                    ):
+                        if accepted:
+                            MODEL.main()
+                        else:
+                            with self.assertRaisesRegex(SystemExit, "unexpected TLC outcome"):
+                                MODEL.main()
 
 
 if __name__ == "__main__":

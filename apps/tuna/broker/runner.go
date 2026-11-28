@@ -395,9 +395,6 @@ func (b *Runner) ReportFinished(ctx context.Context, req *pb.ReportFinishedReque
 	if err := validOutcome(req.Outcome); err != nil {
 		return nil, err
 	}
-	if err := b.sched.AdoptContainment(ctx, req.JobId, req.GrantId, req.Runner, req.Process); err != nil {
-		return nil, b.lifecycleError(ctx, req.JobId, req.GrantId, req.Runner, err)
-	}
 	elapsed, err := contract.OptionalMilliseconds(req.Elapsed)
 	if err != nil {
 		return nil, invalid("elapsed", err.Error())
@@ -405,6 +402,9 @@ func (b *Runner) ReportFinished(ctx context.Context, req *pb.ReportFinishedReque
 	cpu, err := contract.OptionalMilliseconds(req.RootCpuTime)
 	if err != nil || cpu != nil && *cpu > math.MaxInt64/int64(time.Millisecond) {
 		return nil, invalid("root_cpu_time", "the observed root CPU time must be nonnegative, representable and have millisecond precision")
+	}
+	if err := b.sched.AdoptContainment(ctx, req.JobId, req.GrantId, req.Runner, req.Process); err != nil {
+		return nil, b.lifecycleError(ctx, req.JobId, req.GrantId, req.Runner, err)
 	}
 	commit := func(summary *pb.ResourceSummary) (*pb.Job, error) {
 		job, _, err := b.sched.ReportFinishedWithResources(ctx, req.JobId, req.GrantId, req.Runner, req.Process, req.Outcome, summary)

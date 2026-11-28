@@ -68,7 +68,7 @@ CASES = {
     "DescendantScanRestart": "NeverRestartWithKnown",
     "DescendantScanFailure": "NeverScanFailed",
     "RunnerFinishSafety": None,
-    "RunnerFinishBlocking": "temporal",
+    "RunnerFinishBlocking": "temporal:AckWhileFinishBlocked",
     "RunnerFinishDropped": "NoDroppedEarlyFinal",
     "RunnerFinishEarlyAck": "NeverEarlyAck",
     "RunnerFinishEarlyFinal": "NeverEarlyFinal",
@@ -194,9 +194,11 @@ def main():
             ok = result.returncode == 0 and (
                 "Model checking completed. No error has been found." in text
             )
-        elif expected == "temporal":
+        elif expected.startswith("temporal:"):
+            property_name = expected.removeprefix("temporal:")
             ok = result.returncode == 13 and (
                 "Error: Temporal properties were violated." in text
+                or f"Error: Temporal property {property_name} was violated." in text
             )
         else:
             ok = (

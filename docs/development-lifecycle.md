@@ -86,7 +86,7 @@ The equivalent brokered gate is:
 (on macOS, `tuna`, the Swift and .NET contract libraries and the monitor; the
 monitor's broker integration test runs when
 `build/tuna/tuna-test-broker` exists, which `check all` builds first; on
-Windows, `tuna` and the .NET contract library); use `build`,
+Windows, `tuna`, the .NET contract library and `monitor-windows`); use `build`,
 `test` or `check` with a target name for one application. The `tuna` test
 target also runs the bounded descendant-discovery, finish-report, monitor
 freshness, priority and Windows process models and their witnesses; TLC logs

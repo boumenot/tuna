@@ -130,8 +130,8 @@ singleton lock, `~/.local/bin/tuna.previous` and PATH; see
 [uninstall](docs/supervision.md#upgrade-and-uninstall). Windows is not yet
 supported.
 
-On Windows x64, `check all` currently selects `tuna` and the
-`tuna-contract-dotnet` library, and a separately
+On Windows x64, `check all` selects `tuna`, the
+`tuna-contract-dotnet` library and `monitor-windows`, and a separately
 authorized `dart .\tool\dev.dart install all` installs its unchanged,
 validated `tuna.exe` under `%LOCALAPPDATA%\Tuna\bin`. The installer verifies
 the x64 executable and checksum, refuses a running `tuna.exe`, and changes no

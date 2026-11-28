@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -70,6 +71,26 @@ func startRunner(t *testing.T, args ...string) *runnerProcess {
 	t.Cleanup(cancel)
 	p := &runnerProcess{stderr: &syncBuffer{}, done: make(chan error, 1)}
 	p.cmd = tunaCommand(ctx, args...)
+	if runtime.GOOS == "windows" {
+		p.shutdown = func() error {
+			match := submittedJob.FindStringSubmatch(p.stderr.String())
+			if match == nil {
+				return errors.New("cannot cancel test runner without its submitted job ID")
+			}
+			for i, arg := range args {
+				if arg == "--port" && i+1 < len(args) {
+					ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+					defer cancel()
+					output, err := tunaCommand(ctx, "cancel", "--port", args[i+1], "--job", match[1], "--reason", "test cleanup").CombinedOutput()
+					if err != nil {
+						return fmt.Errorf("cancel test runner: %w: %s", err, output)
+					}
+					return nil
+				}
+			}
+			return errors.New("test runner port is not set")
+		}
+	}
 	p.cmd.Cancel = func() error { return p.signal(syscall.SIGTERM) }
 	p.cmd.Stderr = p.stderr
 	if err := p.cmd.Start(); err != nil {
@@ -157,7 +178,7 @@ func TestExecutableRunnerWithControls(t *testing.T) {
 		t.Fatalf("pause = %d %q %q", code, out, errOut)
 	}
 	marker := filepath.Join(t.TempDir(), "ran")
-	if code, _, errOut := tuna(t, "--port", ps, "--no-wait", "--", "/usr/bin/touch", marker); code != 75 {
+	if code, _, errOut := tuna(t, append([]string{"--port", ps, "--no-wait", "--"}, testWork("touch", marker)...)...); code != 75 {
 		t.Fatalf("no-wait while paused = %d %q; want 75", code, errOut)
 	}
 	if _, err := os.Stat(marker); !errors.Is(err, os.ErrNotExist) {
@@ -167,11 +188,11 @@ func TestExecutableRunnerWithControls(t *testing.T) {
 		t.Fatalf("resume = %d %q %q", code, out, errOut)
 	}
 
-	a := startRunner(t, "--port", ps, "--worklog", "13", "--", "/bin/sleep", "60")
+	a := startRunner(t, append([]string{"--port", ps, "--worklog", "13", "--"}, testWork("sleep")...)...)
 	aID := a.jobID(t)
 	waitJobState(t, ps, aID, "JOB_STATE_RUNNING")
 
-	b := startRunner(t, "--port", ps, "--retries", "2", "--", "/bin/sh", "-c", "exit 3")
+	b := startRunner(t, append([]string{"--port", ps, "--retries", "2", "--"}, testWork("exit", "3")...)...)
 	bID := b.jobID(t)
 	waitJobState(t, ps, bID, "JOB_STATE_QUEUED")
 	if code, out, errOut := tuna(t, "queue", "--port", ps, "--json"); code != 0 || !strings.Contains(out, bID) {
@@ -205,13 +226,13 @@ func TestExecutablePriorityQueueDoesNotPreempt(t *testing.T) {
 	port := freePort(t)
 	startService(t, port, filepath.Join(t.TempDir(), "state"), "--capacity", "2")
 	ps := fmt.Sprint(port)
-	running := startRunner(t, "--port", ps, "--", "/bin/sleep", "60")
+	running := startRunner(t, append([]string{"--port", ps, "--"}, testWork("sleep")...)...)
 	runningID := running.jobID(t)
 	waitJobState(t, ps, runningID, "JOB_STATE_RUNNING")
-	older := startRunner(t, "--port", ps, "--", "/bin/sleep", "60")
+	older := startRunner(t, append([]string{"--port", ps, "--"}, testWork("sleep")...)...)
 	olderID := older.jobID(t)
 	waitJobState(t, ps, olderID, "JOB_STATE_QUEUED")
-	urgent := startRunner(t, "--port", ps, "--priority", "-5", "--", "/bin/sleep", "60")
+	urgent := startRunner(t, append([]string{"--port", ps, "--priority", "-5", "--"}, testWork("sleep")...)...)
 	urgentID := urgent.jobID(t)
 	waitJobState(t, ps, urgentID, "JOB_STATE_QUEUED")
 	waitJobState(t, ps, runningID, "JOB_STATE_RUNNING")
@@ -254,8 +275,7 @@ func TestBrokerRestartPreservesLiveRunnerAndReservation(t *testing.T) {
 	service := startService(t, port, dir)
 	ps := fmt.Sprint(port)
 	marker := filepath.Join(t.TempDir(), "launches")
-	r := startRunner(t, "--port", ps, "--", "/bin/sh", "-c",
-		`printf x >> "$0"; exec /bin/sleep 60`, marker)
+	r := startRunner(t, append([]string{"--port", ps, "--"}, testWork("mark-sleep", marker)...)...)
 	id := r.jobID(t)
 	waitJobState(t, ps, id, "JOB_STATE_RUNNING")
 

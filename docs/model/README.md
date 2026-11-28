@@ -77,6 +77,11 @@ which abstracts priority and uses sequence-only queue order.
 
 ## Tooling and reproduction
 
+The harness requires the expected exit code and violation diagnostic for
+negative cases. `RunnerFinishBlocking` accepts TLC's named
+`AckWhileFinishBlocked` temporal violation and the older aggregate temporal
+diagnostic; a different named property is not an expected counterexample.
+
 The pinned Nix shell includes `pkgs.tlaplus18` (TLA+ 1.8.0, TLC 2.18) and
 its Java runtime. It was realized locally on macOS aarch64; `tlc` and
 `tlasany` resolve from the shell without a global install. The wrappers use
