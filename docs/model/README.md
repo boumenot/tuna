@@ -10,6 +10,38 @@ broker-to-monitor stream, observed health, replay and stale presentation.
 The [SSE replay model](SSEReplay.md) covers listener-incarnation fencing,
 reconnect, retention gaps and delivery of the HTTP event feed.
 
+## Storage initialization
+
+`StorageInitialization.tla` models two concurrent openers and the bounded
+WAL-configuration retry in `storage.enableWAL`. `ReadWAL`, `Reserve`,
+`EnableWAL` and `Busy` abstract SQLite's journal-mode lock acquisition and
+upgrade: a conflicting upgrade may return `SQLITE_BUSY` without invoking
+the busy handler. `Busy` releases the statement's locks before `Retry`;
+the implementation finalizes `QueryRow.Scan` before waiting and retrying.
+`BeginBootstrap` and `CommitBootstrap` abstract the existing immediate
+transaction and its under-lock schema recheck. SQLite's transaction
+atomicity is assumed, not reimplemented or proved by this model.
+
+`Stop` models cancellation, non-busy errors and deadline expiry; `Tick`
+abstracts elapsed time, not the real five-second duration or retry interval.
+With two actors and two ticks, the safe profile checks types, lock ownership,
+durable WAL/schema state before success, and that a transient busy result
+alone is not returned as failure. Weak fairness for clock ticks and actor
+steps gives eventual completion (success or an explicit error), not
+guaranteed success under arbitrary contention. TLC explored 474 distinct
+states (1,485 generated). Removing the retry violates `NoTransientFailure`;
+the separate reachability witness reaches the retry state. All three
+profiles run in the Tuna test target.
+
+`TestOpenWaitsForJournalModeWriter` holds a real rollback-journal reserved
+writer lock while opening empty and current-schema databases. It reproduces
+immediate busy errors in both bootstrap WAL setup and final WAL setup
+without the fix, then checks lock release and cancellation. The original
+two-opener flake did not recur in 1,000 pre-fix repetitions; the exact
+original failing statement remains unconfirmed. This bounded model does
+not establish that every possible startup busy error originates in WAL
+configuration, or model SQLite internals, actual scheduling or larger loads.
+
 ## Finished-history synchronization
 
 `FinishedHistory.tla` checks the bounded last-X projection when a list

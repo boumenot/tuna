@@ -323,6 +323,9 @@ void main() {
             'FinishedHistorySafe',
             'FinishedHistoryNoFence',
             'FinishedHistoryAhead',
+            'StorageInitializationSafe',
+            'StorageInitializationNoRetry',
+            'StorageInitializationRetryReached',
             '--timeout',
           ]),
         );

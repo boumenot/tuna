@@ -2,7 +2,9 @@ package storage
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
@@ -10,7 +12,114 @@ import (
 	"github.com/boumenot/tuna/apps/tuna/contract"
 	pb "github.com/boumenot/tuna/apps/tuna/gen/tunapb"
 	"google.golang.org/protobuf/proto"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
+
+func TestJournalModeBusyTimeout(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "state.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	writer, err := db.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	if _, err := writer.ExecContext(ctx, "PRAGMA user_version=0; BEGIN IMMEDIATE"); err != nil {
+		t.Fatal(err)
+	}
+	defer writer.ExecContext(context.Background(), "ROLLBACK")
+	opener, err := db.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer opener.Close()
+	err = enableWAL(ctx, opener)
+	var busy *sqlite.Error
+	if !errors.Is(err, context.DeadlineExceeded) || !errors.As(err, &busy) || busy.Code() != sqlite3.SQLITE_BUSY || ctx.Err() != nil {
+		t.Fatalf("WAL retry did not exhaust its own deadline with the busy cause: %v (caller: %v)", err, ctx.Err())
+	}
+}
+
+func TestOpenWaitsForJournalModeWriter(t *testing.T) {
+	for _, existing := range []bool{false, true} {
+		for _, cancelOpen := range []bool{false, true} {
+			t.Run(fmt.Sprintf("existing=%t/cancel=%t", existing, cancelOpen), func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+				defer cancel()
+				path := filepath.Join(t.TempDir(), "state.db")
+				if existing {
+					store, err := Open(ctx, path)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err := store.Close(); err != nil {
+						t.Fatal(err)
+					}
+				}
+				db, err := sql.Open("sqlite", path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer db.Close()
+				db.SetMaxOpenConns(1)
+				if _, err := db.ExecContext(ctx, "PRAGMA journal_mode=DELETE"); err != nil {
+					t.Fatal(err)
+				}
+				if !existing {
+					if _, err := db.ExecContext(ctx, "PRAGMA user_version=0"); err != nil {
+						t.Fatal(err)
+					}
+				}
+				tx, err := db.Conn(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer tx.Close()
+				if _, err := tx.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+					t.Fatal(err)
+				}
+				defer tx.ExecContext(context.Background(), "ROLLBACK")
+				var objects int
+				if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_schema").Scan(&objects); err != nil {
+					t.Fatal(err)
+				}
+				done := make(chan error, 1)
+				openCtx, cancelOpening := context.WithCancel(ctx)
+				defer cancelOpening()
+				go func() {
+					store, err := Open(openCtx, path)
+					if err == nil {
+						err = store.Close()
+					}
+					done <- err
+				}()
+				select {
+				case err := <-done:
+					t.Fatalf("Open returned while journal-mode writer held the lock: %v", err)
+				case <-time.After(100 * time.Millisecond):
+				}
+				if cancelOpen {
+					cancelOpening()
+					if err := <-done; !errors.Is(err, context.Canceled) {
+						t.Fatalf("cancelled Open: %v", err)
+					}
+					return
+				}
+				if _, err := tx.ExecContext(ctx, "ROLLBACK"); err != nil {
+					t.Fatal(err)
+				}
+				if err := <-done; err != nil {
+					t.Fatal(err)
+				}
+			})
+		}
+	}
+}
 
 func TestConcurrentSchemaInitialization(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
