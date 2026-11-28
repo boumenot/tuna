@@ -20,7 +20,7 @@ internal sealed class JobView
     private readonly TextBlock summary = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock links = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
     private readonly StackPanel notes = new();
-    private readonly StackPanel actions = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
+    private readonly StackPanel actions = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(8, 0, 0, 0) };
     private JobRow? shownRow;
     private IReadOnlyList<ControlAction> shownActions = [];
 
