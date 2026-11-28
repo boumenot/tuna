@@ -139,9 +139,11 @@ void main() {
     expect(shell.calls.map((call) => call.take(2).join(' ')), [
       'go test',
       'python $root/docs/model/check.py',
+      'dotnet test',
+      'go test',
     ]);
-    expect(shell.calls.last, contains('DescendantScanSafety'));
-    expect(shell.calls.last, contains('QueuePriorityQuick'));
+    expect(shell.calls[1], contains('DescendantScanSafety'));
+    expect(shell.calls[1], contains('QueuePriorityQuick'));
   });
 
   test('Windows installs only the unchanged validated runner', () async {

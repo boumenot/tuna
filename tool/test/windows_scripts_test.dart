@@ -71,6 +71,7 @@ void main() {
               jsonEncode({
                 'versions': {
                   'dart': '3.14.123',
+                  'dotnet': '10.0.77',
                   'go': '1.27.50',
                   'protoc': '36.77',
                   'protoc-gen-go': '1.36.80',
@@ -84,6 +85,7 @@ void main() {
           'Dart SDK version: 3.14.123 (stable) on "windows_x64"',
         );
         await fakeCommand('go', 'go version go1.27.50 windows/amd64');
+        await fakeCommand('dotnet', '10.0.77');
         await fakeCommand('protoc', 'libprotoc 36.77');
         await fakeCommand('protoc-gen-go', 'protoc-gen-go.exe v1.36.80');
         await fakeCommand(
@@ -98,6 +100,11 @@ void main() {
         expect(drift.exitCode, isNot(0));
         expect('${drift.stdout}\n${drift.stderr}', contains('1.27.50'));
         expect('${drift.stdout}\n${drift.stderr}', contains('1.27.51'));
+        await fakeCommand('go', 'go version go1.27.50 windows/amd64');
+        await fakeCommand('dotnet', '10.0.78');
+        final sdkDrift = await runScript('check-windows-toolchain.ps1', []);
+        expect(sdkDrift.exitCode, isNot(0));
+        expect('${sdkDrift.stdout}\n${sdkDrift.stderr}', contains('10.0.78'));
       },
     );
 
@@ -162,85 +169,134 @@ void main() {
       expect(format.stdout, isEmpty);
     });
 
-    test('Go binding check detects stale output without Swift', () async {
-      final script = File('${repo.path}/tool/generate.ps1');
-      expect(
-        await script.exists(),
-        isTrue,
-        reason: 'Windows generator is missing',
-      );
-      await script.copy('${checkout.path}/tool/generate.ps1');
-      await Directory('${checkout.path}/docs').create();
-      await File('${checkout.path}/docs/tuna.proto').writeAsString('proto');
-      final target = Directory('${checkout.path}/apps/tuna/gen/tunapb');
-      await target.create(recursive: true);
-      await File('${target.path}/tuna.pb.go')
-          .writeAsString('generated-go\nnext\n');
-      await File('${target.path}/tuna_grpc.pb.go')
-          .writeAsString('generated-grpc');
-      await File('${bin.path}/protoc.cmd').writeAsString(
-        '@echo off\r\n'
-        'powershell.exe -NoProfile -NonInteractive -File '
-        '"%~dp0fake-protoc.ps1" %*\r\n'
-        'exit /b %errorlevel%\r\n',
-      );
-      await File('${bin.path}/fake-protoc.ps1').writeAsString(r'''
+    test(
+      'Go and C# binding check detects stale output without Swift',
+      () async {
+        final script = File('${repo.path}/tool/generate.ps1');
+        expect(
+          await script.exists(),
+          isTrue,
+          reason: 'Windows generator is missing',
+        );
+        await script.copy('${checkout.path}/tool/generate.ps1');
+        await Directory('${checkout.path}/docs').create();
+        await File('${checkout.path}/docs/tuna.proto').writeAsString('proto');
+        final target = Directory('${checkout.path}/apps/tuna/gen/tunapb');
+        await target.create(recursive: true);
+        await File('${target.path}/tuna.pb.go')
+            .writeAsString('generated-go\nnext\n');
+        await File('${target.path}/tuna_grpc.pb.go')
+            .writeAsString('generated-grpc');
+        final csharp = Directory(
+          '${checkout.path}/packages/tuna-contract-dotnet/src/Tuna.Contract',
+        );
+        await csharp.create(recursive: true);
+        await File('${csharp.path}/Tuna.cs').writeAsString('generated-cs\n');
+        await File('${csharp.path}/TunaGrpc.cs')
+            .writeAsString('generated-cs-grpc\n');
+        final grpcTools = Directory('${temporary.path}/nuget/grpc.tools/2.0.0');
+        await File('${grpcTools.path}/tools/windows_x64/grpc_csharp_plugin.exe')
+            .create(recursive: true);
+        await File('${bin.path}/dotnet.cmd').writeAsString(
+          '@echo off\r\n'
+          'powershell.exe -NoProfile -NonInteractive -File '
+          '"%~dp0fake-dotnet.ps1" %*\r\n'
+          'exit /b %errorlevel%\r\n',
+        );
+        await File('${bin.path}/fake-dotnet.ps1').writeAsString('''
+# powershell -File may split "-name:value" arguments, so match the joined line.
+\$line = \$args -join ' '
+if (\$args[0] -eq 'restore' -and \$line -like '*--locked-mode*') { exit 0 }
+if (\$args[0] -eq 'msbuild' -and \$line -like '*getProperty*PkgGrpc_Tools*') {
+    Write-Output '${grpcTools.path}'
+    exit 0
+}
+exit 11
+''');
+        await File('${bin.path}/protoc.cmd').writeAsString(
+          '@echo off\r\n'
+          'powershell.exe -NoProfile -NonInteractive -File '
+          '"%~dp0fake-protoc.ps1" %*\r\n'
+          'exit /b %errorlevel%\r\n',
+        );
+        await File('${bin.path}/fake-protoc.ps1').writeAsString(r'''
 $go = $args | Where-Object { $_ -like '--go_out=*' }
 $grpc = $args | Where-Object { $_ -like '--go-grpc_out=*' }
-if (-not $go -or -not $grpc) { exit 10 }
+$cs = $args | Where-Object { $_ -like '--csharp_out=*' }
+$csGrpc = $args | Where-Object { $_ -like '--grpc_out=*' }
+$plugin = $args | Where-Object { $_ -like '--plugin=protoc-gen-grpc=*' }
+if (-not $go -or -not $grpc -or -not $cs -or -not $csGrpc) { exit 10 }
+if (-not $plugin -or -not (Test-Path -LiteralPath $plugin.Substring(25))) { exit 12 }
+if (-not ($args -contains '--grpc_opt=no_server')) { exit 13 }
 [IO.File]::WriteAllText((Join-Path $go.Substring(9) 'tuna.pb.go'), "generated-go`nnext`n")
 if ($env:TUNA_FAKE_MISSING_GRPC -ne '1') {
     [IO.File]::WriteAllText((Join-Path $grpc.Substring(14) 'tuna_grpc.pb.go'), 'generated-grpc')
 }
+[IO.File]::WriteAllText((Join-Path $cs.Substring(13) 'Tuna.cs'), "generated-cs`n")
+[IO.File]::WriteAllText((Join-Path $csGrpc.Substring(11) 'TunaGrpc.cs'), "generated-cs-grpc`n")
 ''');
-      await fakeCommand('protoc-gen-go', 'unused');
-      await fakeCommand('protoc-gen-go-grpc', 'unused');
+        await fakeCommand('protoc-gen-go', 'unused');
+        await fakeCommand('protoc-gen-go-grpc', 'unused');
 
-      final clean = await runScript('generate.ps1', ['--check']);
-      expect(clean.exitCode, 0, reason: '${clean.stdout}\n${clean.stderr}');
-      await File('${target.path}/tuna.pb.go')
-          .writeAsString('generated-go\r\nnext\r\n');
-      final windowsLineEndings = await runScript('generate.ps1', ['--check']);
-      expect(
-        windowsLineEndings.exitCode,
-        0,
-        reason: '${windowsLineEndings.stdout}\n${windowsLineEndings.stderr}',
-      );
-      await File('${target.path}/tuna.pb.go').writeAsString('stale');
-      final stale = await runScript('generate.ps1', ['--check']);
-      expect(stale.exitCode, 1);
-      expect('${stale.stdout}\n${stale.stderr}', contains('Stale:'));
-      expect(await File('${target.path}/tuna.pb.go').readAsString(), 'stale');
+        final clean = await runScript('generate.ps1', ['--check']);
+        expect(clean.exitCode, 0, reason: '${clean.stdout}\n${clean.stderr}');
+        await File('${csharp.path}/TunaGrpc.cs').writeAsString('stale-cs');
+        final staleCs = await runScript('generate.ps1', ['--check']);
+        expect(staleCs.exitCode, 1);
+        expect(
+          '${staleCs.stdout}\n${staleCs.stderr}',
+          contains(r'Stale: packages\tuna-contract-dotnet'),
+        );
+        await File('${csharp.path}/TunaGrpc.cs')
+            .writeAsString('generated-cs-grpc\r\n');
+        await File('${target.path}/tuna.pb.go')
+            .writeAsString('generated-go\r\nnext\r\n');
+        final windowsLineEndings = await runScript('generate.ps1', ['--check']);
+        expect(
+          windowsLineEndings.exitCode,
+          0,
+          reason: '${windowsLineEndings.stdout}\n${windowsLineEndings.stderr}',
+        );
+        await File('${target.path}/tuna.pb.go').writeAsString('stale');
+        final stale = await runScript('generate.ps1', ['--check']);
+        expect(stale.exitCode, 1);
+        expect('${stale.stdout}\n${stale.stderr}', contains('Stale:'));
+        expect(await File('${target.path}/tuna.pb.go').readAsString(), 'stale');
 
-      final generated = await runScript('generate.ps1', []);
-      expect(
-        generated.exitCode,
-        0,
-        reason: '${generated.stdout}\n${generated.stderr}',
-      );
-      expect(
-        await File('${target.path}/tuna.pb.go').readAsString(),
-        'generated-go\nnext\n',
-      );
+        final generated = await runScript('generate.ps1', []);
+        expect(
+          generated.exitCode,
+          0,
+          reason: '${generated.stdout}\n${generated.stderr}',
+        );
+        expect(
+          await File('${target.path}/tuna.pb.go').readAsString(),
+          'generated-go\nnext\n',
+        );
 
-      await File('${target.path}/tuna.pb.go').writeAsString('old-go');
-      await File('${target.path}/tuna_grpc.pb.go').writeAsString('old-grpc');
-      environment['TUNA_FAKE_MISSING_GRPC'] = '1';
-      final incomplete = await runScript('generate.ps1', []);
-      expect(incomplete.exitCode, 1);
-      expect(await File('${target.path}/tuna.pb.go').readAsString(), 'old-go');
-      expect(
-        await File('${target.path}/tuna_grpc.pb.go').readAsString(),
-        'old-grpc',
-      );
+        await File('${target.path}/tuna.pb.go').writeAsString('old-go');
+        await File('${target.path}/tuna_grpc.pb.go').writeAsString('old-grpc');
+        environment['TUNA_FAKE_MISSING_GRPC'] = '1';
+        final incomplete = await runScript('generate.ps1', []);
+        expect(incomplete.exitCode, 1);
+        expect(
+          await File('${target.path}/tuna.pb.go').readAsString(),
+          'old-go',
+        );
+        expect(
+          await File('${target.path}/tuna_grpc.pb.go').readAsString(),
+          'old-grpc',
+        );
 
-      await File('${bin.path}/protoc-gen-go-grpc.cmd').delete();
-      final missing = await runScript('generate.ps1', ['--check']);
-      expect(missing.exitCode, 69);
-      expect(
-        '${missing.stdout}\n${missing.stderr}',
-        contains('protoc-gen-go-grpc'),
-      );
-    }, timeout: const Timeout(Duration(minutes: 2)));
+        await File('${bin.path}/protoc-gen-go-grpc.cmd').delete();
+        final missing = await runScript('generate.ps1', ['--check']);
+        expect(missing.exitCode, 69);
+        expect(
+          '${missing.stdout}\n${missing.stderr}',
+          contains('protoc-gen-go-grpc'),
+        );
+      },
+      timeout: const Timeout(Duration(minutes: 2)),
+    );
   }, skip: Platform.isWindows ? false : 'requires Windows PowerShell');
 }

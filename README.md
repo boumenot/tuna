@@ -24,6 +24,7 @@ apps/
   tuna-monitor-macos/   SwiftUI monitor and controls (Tuna Monitor.app)
 packages/
   tuna-contract-swift/  Generated Swift bindings for the contract (library)
+  tuna-contract-dotnet/ Generated .NET (C#) bindings for the contract (library)
 tool/                   Build/test orchestration and generators; not shipped
 build/                  Outputs: build/tuna/, build/tuna-monitor-macos/
 docs/                   Contract, schema, design, decisions, lifecycle, models
@@ -54,6 +55,7 @@ keeps the previous artifact.
 |---|---|
 | `tuna` | `build/tuna/tuna`, `tuna-test-broker` (integration tests only); both use `.exe` on Windows |
 | `tuna-contract-swift` | SwiftPM `.build/` only (library) |
+| `tuna-contract-dotnet` | MSBuild `bin/`/`obj/` under `packages/tuna-contract-dotnet` only (library; macOS and Windows) |
 | `tuna-monitor-macos` | `build/tuna-monitor-macos/Tuna Monitor.app` |
 
 The orchestrator does not take part in admission itself. Run builds and test
@@ -72,7 +74,8 @@ On Windows PowerShell, once a compatible shared broker is available:
 ## Install and supervision
 
 The two user-facing operations on the current Apple Silicon macOS host are
-the brokered `check all` command above (build and test all three targets) and:
+the brokered `check all` command above (build and test the Go, contract and
+monitor targets) and:
 
 ```bash
 nix develop -c dart tool/dev.dart install all
@@ -80,7 +83,7 @@ nix develop -c dart tool/dev.dart install all
 
 `install all` installs `build/tuna/tuna` as the regular executable
 `~/.local/bin/tuna` and the signed monitor bundle under
-`~/Applications/Tuna Monitor.app`. It never installs the contract library or
+`~/Applications/Tuna Monitor.app`. It never installs the contract libraries or
 the test-only broker. No compilation, manual bundle copying or per-app
 installation is needed. Prerequisites are the pinned Nix dev shell, system
 Xcode tools, an absolute normal account `$HOME`, writable destinations and
@@ -125,7 +128,8 @@ singleton lock, `~/.local/bin/tuna.previous` and PATH; see
 [uninstall](docs/supervision.md#upgrade-and-uninstall). Windows is not yet
 supported.
 
-On Windows x64, `check all` currently selects only `tuna`, and a separately
+On Windows x64, `check all` currently selects `tuna` and the
+`tuna-contract-dotnet` library, and a separately
 authorized `dart .\tool\dev.dart install all` installs its unchanged,
 validated `tuna.exe` under `%LOCALAPPDATA%\Tuna\bin`. The installer verifies
 the x64 executable and checksum, refuses a running `tuna.exe`, and changes no
@@ -403,6 +407,23 @@ are generated and committed; do not edit them by hand:
   and `swift package resolve` in both packages, and commit them all. The `protoc-gen-swift`
   and `protoc-gen-grpc-swift-2` plugins are built from those same
   dependencies, so generated code always matches the runtime.
+- C#: `packages/tuna-contract-dotnet/src/Tuna.Contract/` (`Tuna.cs` messages
+  plus `TunaGrpc.cs` clients only, namespace `Tuna`), the `net10.0` library
+  for the planned WPF Windows monitor, which targets `net10.0-windows` and
+  references it directly. `TunaContract.cs` adds the same service identity,
+  version-compatibility check and `ErrorInfo` helpers as the Swift library.
+  The repository root pins the build: `global.json` selects .NET SDK
+  10.0.404 (`dotnetCorePackages.sdk_10_0-bin` in `flake.nix`, mirrored for
+  Windows), `nuget.config` uses only nuget.org, and `Directory.Packages.props`
+  pins Google.Protobuf 3.36.2 (the runtime for protoc 36.2), Grpc.Core.Api,
+  Grpc.Net.Client, Grpc.StatusProto and Grpc.Tools 2.85.0 and MSTest 4.5.3
+  exactly. Each project commits `packages.lock.json` with content hashes, and
+  `tool/dev.dart` and the generators restore in locked mode. The C# gRPC
+  plugin is the `grpc_csharp_plugin` shipped in the pinned Grpc.Tools
+  package. To update a pin, change `Directory.Packages.props`, run
+  `dotnet restore packages/tuna-contract-dotnet/TunaContract.slnx --force-evaluate`
+  from the repository root, regenerate, and commit them all. Run `dotnet`
+  from inside the checkout so `global.json` applies.
 
 Regenerate after changing the contract, or verify the committed files:
 
@@ -411,19 +432,22 @@ Regenerate after changing the contract, or verify the committed files:
 "$HOME/.local/bin/tuna" --port 49783 -- nix develop -c tool/generate.sh --check  # exit 1 if stale
 ```
 
-On Windows x64, the PowerShell generator needs only the pinned `protoc` and
-Go plugins, not Swift. It generates/checks the Go outputs; Swift generation
-and its check remain macOS-only. The check tolerates CRLF checkout conversion
-but still detects content drift.
+On Windows x64, the PowerShell generator needs the pinned `protoc`, Go
+plugins and .NET SDK, not Swift. It generates/checks the Go and C# outputs;
+Swift generation and its check remain macOS-only. The check tolerates CRLF
+checkout conversion but still detects content drift.
 
 ```powershell
 & "$env:LOCALAPPDATA\Tuna\bin\tuna.exe" --port 49783 -- powershell.exe -NoProfile -File .\tool\generate.ps1
 & "$env:LOCALAPPDATA\Tuna\bin\tuna.exe" --port 49783 -- powershell.exe -NoProfile -File .\tool\generate.ps1 --check
 ```
 
-Both binding tests assert the same golden wire encoding, so a cross-language
-mismatch fails `dart tool/dev.dart check all`. Run the additional Swift
-gRPC/REST interoperability probe through the shared broker:
+All three binding tests assert the same golden wire encoding, so a
+cross-language mismatch fails `dart tool/dev.dart check all`. The
+`tuna-contract-dotnet` test step also runs the .NET gRPC/REST
+interoperability probe (`TestDotnetGRPCCompatibility`, which needs `go` and
+`dotnet` on PATH) against the Go server on one shared port. Run the
+additional Swift probe through the shared broker:
 
 ```bash
 "$HOME/.local/bin/tuna" --port 49783 -- nix develop -c env TUNA_TEST_SWIFT=1 \
@@ -668,7 +692,7 @@ and `nix flake check` fail if its versions drift.
 
 Install Python 3 and Java separately, and ensure `python`, `java`, and
 Windows `tar.exe` are on PATH. The setup script downloads the pinned Dart,
-Go, protoc, Go plugins and TLA+ jar into a **new** absolute directory,
+.NET SDK, Go, protoc, Go plugins and TLA+ jar into a **new** absolute directory,
 verifies each SHA-256, and changes no PATH, registry, services, or machine
 settings. Choose a directory you explicitly want to create:
 
@@ -685,8 +709,14 @@ $env:GOPATH = Join-Path $Sdk 'go-work'
 $env:GOCACHE = Join-Path $Sdk 'go-build-cache'
 $env:PUB_CACHE = Join-Path $Sdk 'pub-cache'
 $env:TLA2TOOLS_JAR = Join-Path $Sdk 'tla2tools.jar'
+$env:DOTNET_ROOT = Join-Path $Sdk 'dotnet'
+$env:DOTNET_CLI_HOME = Join-Path $Sdk 'dotnet-home'
+$env:NUGET_PACKAGES = Join-Path $Sdk 'nuget-packages'
+$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
+$env:DOTNET_NOLOGO = '1'
 $env:Path = (@(
   (Join-Path $Sdk 'dart-sdk\bin')
+  (Join-Path $Sdk 'dotnet')
   (Join-Path $Sdk 'go\bin')
   (Join-Path $Sdk 'protoc\bin')
   (Join-Path $Sdk 'plugins')
@@ -708,8 +738,10 @@ dart format --output=none --set-exit-if-changed tool
 gofmt -l apps\tuna
 go -C apps\tuna vet ./...
 dart test tool\test\dev_test.dart
+dotnet test packages\tuna-contract-dotnet\TunaContract.slnx -p:RestoreLockedMode=true
 python .\tool\test\model_command_test.py
 & "$env:LOCALAPPDATA\Tuna\bin\tuna.exe" --port 49783 -- dart .\tool\dev.dart check tuna
+& "$env:LOCALAPPDATA\Tuna\bin\tuna.exe" --port 49783 -- dart .\tool\dev.dart check tuna-contract-dotnet
 ```
 
 Go sources check out with LF so `gofmt -l` works even with

@@ -233,7 +233,7 @@ int _rejectSingleTarget(DevContext context, String target, String command) {
     return unavailableExitCode;
   }
   context.err.writeln(
-    target == 'tuna-contract-swift'
+    !app.installable
         ? '$target is a non-installable library.'
         : 'Use $command all to keep matching Tuna and monitor artifacts together.',
   );
@@ -358,8 +358,12 @@ Future<int> _install(DevContext context, String target) async {
         'Existing agents pointing elsewhere require explicit reconfiguration.',
       );
     }
+    final libraries = [
+      for (final app in apps)
+        if (app.support == Support.implemented && !app.installable) app.name,
+    ];
     context.out.writeln(
-      'Skipping tuna-contract-swift: non-installable library; '
+      'Skipping ${libraries.join(', ')}: non-installable libraries; '
       'monitor-windows and monitor-linux: not implemented.',
     );
     result = 0;

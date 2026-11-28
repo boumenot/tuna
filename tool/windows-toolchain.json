@@ -1,6 +1,7 @@
 {
   "versions": {
     "dart": "3.14.0",
+    "dotnet": "10.0.404",
     "go": "1.27.3",
     "protoc": "36.2",
     "protoc-gen-go": "1.36.12",
@@ -9,6 +10,7 @@
   },
   "sha256": {
     "dart": "9364024364325137b0db4cbfd36b178dd76ade7ec2f496846fc1e7e5bea6a681",
+    "dotnet": "f94f02eb8451605a893164bbd9c14e7f00ac8914c370c322822e6ac91b106bcc",
     "go": "f26081f438319757f8a1b46d7d0b2c5ec7583d4038e485e0aa725cfde7885fff",
     "protoc": "f0c128dc0d8492eceece83bb459a4c0e316764b929ffbf1aa416357fd644edd3",
     "protoc-gen-go": "ab2aa2c53df000ad47c6a546e56556d9adb1767e38136f7c9a042e0a1c22793f",

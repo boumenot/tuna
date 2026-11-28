@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Generated C# bindings for docs/tuna.proto (messages and gRPC clients
+    only). Tuna.cs and TunaGrpc.cs are committed; regenerate them with
+    tool/generate.sh or tool\generate.ps1, never by hand. The library
+    targets plain net10.0 so it builds on macOS and Windows; the WPF
+    monitor (net10.0-windows) references it directly.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Tuna</RootNamespace>
+    <AssemblyName>Tuna.Contract</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Google.Protobuf" />
+    <PackageReference Include="Grpc.Core.Api" />
+    <PackageReference Include="Grpc.StatusProto" />
+    <!--
+      Not used by the build. The generators read $(PkgGrpc_Tools) to locate
+      the pinned grpc_csharp_plugin.
+    -->
+    <PackageReference Include="Grpc.Tools" GeneratePathProperty="true" PrivateAssets="all" ExcludeAssets="all" />
+  </ItemGroup>
+</Project>

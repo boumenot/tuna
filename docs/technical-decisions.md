@@ -137,11 +137,12 @@ with `--only-use-versions-from-resolved-file`, so SwiftPM cannot drift from
 the verified file. The
 Swift protoc plugins are built with Xcode's Swift from those same pinned
 packages rather than taken from Nix. Only messages and clients are
-generated: the monitor never serves the API. Generated files in both languages are committed. `tool/generate.sh`
-regenerates or checks Go and Swift on macOS, while `tool\generate.ps1`
-regenerates or checks Go only on Windows; both run under the shared gate and
+generated: the monitor never serves the API. Generated files in every language are committed. `tool/generate.sh`
+regenerates or checks Go, Swift and C# on macOS, while `tool\generate.ps1`
+regenerates or checks Go and C# on Windows (see [.NET contract
+library](#net-contract-library)); both run under the shared gate and
 support `--check` to detect drift. `tool/dev.dart` builds and tests `tuna`
-and the Swift library on supported hosts.
+and the contract libraries on supported hosts.
 
 **Alternatives.** Nixpkgs has `protoc-gen-swift` but no gRPC Swift 2
 generator, and realizing it required ~1.3 GiB of downloads for a Nix Swift
@@ -160,6 +161,56 @@ remain a system prerequisite. New Swift dependencies must be added as flake
 inputs too, or flake evaluation fails. The `vendorHash` must be updated
 when the vendored Go package set changes, even if `go.sum` does not. Only
 this Mac has been exercised.
+
+## .NET contract library
+
+**Context.** The Windows monitor (#74) needs native contract bindings, as
+the macOS monitor uses `packages/tuna-contract-swift`. The user confirmed
+that the Windows monitor will use WPF. The remaining choices were delegated
+(#73).
+
+**Decision.** Generated C# bindings live in a separate library,
+`packages/tuna-contract-dotnet/src/Tuna.Contract`, targeting plain
+`net10.0`. A WPF app targets `net10.0-windows` and can reference it
+directly, while the library and its MSTest tests still build and run on
+macOS, so the cross-language golden encodings are checked on both hosts.
+.NET 10 is the current LTS. Only messages and clients are generated
+(`--grpc_opt=no_server`), in namespace `Tuna`; the proto gains no
+`csharp_namespace` option, so Go and Swift descriptors are unchanged. A
+handwritten `TunaContract.cs` ports the Swift identity, SemVer
+compatibility and `ErrorInfo` helpers.
+
+The SDK is 10.0.404, pinned in root `global.json` (`rollForward: disable`).
+Nix supplies `dotnetCorePackages.sdk_10_0-bin`; flake evaluation throws if
+its version differs from `global.json` or the Windows mirror. Windows uses
+Microsoft's official SDK archive, verified by SHA-256. NuGet pins are exact
+(`[x.y.z]`) in root `Directory.Packages.props` with central transitive
+pinning: Google.Protobuf 3.36.2 matches protoc 36.2, and Grpc.Core.Api,
+Grpc.Net.Client, Grpc.StatusProto and Grpc.Tools are 2.85.0. Each project
+commits `packages.lock.json`, which records content hashes, and every
+scripted restore uses locked mode. Root `nuget.config` limits sources to
+nuget.org. The C# gRPC plugin is the `grpc_csharp_plugin` that ships in
+the pinned Grpc.Tools package; the generators locate it through
+`PkgGrpc_Tools` and run one `protoc` invocation with the Go (and, on macOS,
+Swift) outputs. Generated `Tuna.cs` and `TunaGrpc.cs` are committed and
+checked with `--check` on both hosts. `tool/dev.dart` builds and tests
+`tuna-contract-dotnet` on macOS and Windows. Its test step also runs the
+Go `TestDotnetGRPCCompatibility` probe, which drives the .NET client
+against the Go server on one shared port.
+
+**Alternatives.** Building the C# gRPC plugin from Nix's grpc would take
+another toolchain, and Nix has no Windows build. Grpc.Tools' MSBuild
+integration would regenerate on every build, unlike the committed Go and
+Swift bindings. A `net10.0-windows` library would prevent checking the
+bindings on macOS. Nix's source-built `sdk_10_0` (10.0.1xx) has no matching
+official Windows archive.
+
+**Limits.** NuGet, not Nix, fetches the packages; the lock files and exact
+pins enforce versions, but a pin change needs `Directory.Packages.props`,
+both lock files and a regeneration together. `dotnet` must run with cwd
+inside the checkout so `global.json` applies. Nix flake evaluation and the
+macOS generator check were not run when this was introduced, because no Nix
+or macOS host was available (#73).
 
 ## Shared-port contract
 

@@ -228,14 +228,19 @@
           value
         else
           throw "apps/tuna/go.mod must match modernc.org/sqlite ${sqliteVersion} in flake.nix";
+      # Microsoft's .NET SDK binaries; the source-built `sdk_10_0` is a
+      # different feature band. global.json selects exactly this SDK.
+      dotnetSdk = pkgs: pkgs.dotnetCorePackages.sdk_10_0-bin;
       # Windows cannot evaluate Nix natively. This mirror is checked against
       # the locked nixpkgs packages whenever the flake is evaluated.
       windowsToolchainPins = builtins.fromJSON (builtins.readFile ./tool/windows-toolchain.json);
+      globalJsonSdk = (lib.importJSON ./global.json).sdk.version;
       checkWindowsToolchainPins =
         pkgs: value:
         let
           nixVersions = {
             dart = lib.getVersion pkgs.dart;
+            dotnet = lib.getVersion (dotnetSdk pkgs);
             go = lib.getVersion pkgs.go;
             protoc = lib.getVersion pkgs.protobuf;
             protoc-gen-go = lib.getVersion pkgs.protoc-gen-go;
@@ -243,10 +248,12 @@
             tlaplus = lib.getVersion pkgs.tlaplus18;
           };
         in
-        if windowsToolchainPins.versions == nixVersions then
-          value
+        if windowsToolchainPins.versions != nixVersions then
+          throw "Windows toolchain mirror differs from locked nixpkgs: ${builtins.toJSON nixVersions}"
+        else if globalJsonSdk != nixVersions.dotnet then
+          throw "global.json selects .NET SDK ${globalJsonSdk}; nixpkgs provides ${nixVersions.dotnet}"
         else
-          throw "Windows toolchain mirror differs from locked nixpkgs: ${builtins.toJSON nixVersions}";
+          value;
     in
     {
       devShells = forAllSystems (pkgs: {
@@ -257,6 +264,7 @@
             pkgs.mkShellNoCC {
               packages = [
                 pkgs.dart
+                (dotnetSdk pkgs)
                 pkgs.go
                 pkgs.protobuf
                 pkgs.protoc-gen-go

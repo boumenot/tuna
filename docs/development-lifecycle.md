@@ -1,8 +1,9 @@
 # Development lifecycle
 
 This lifecycle covers the Tuna broker and runner (`apps/tuna`), its macOS
-monitor (`apps/tuna-monitor-macos`), the Swift contract library
-(`packages/tuna-contract-swift`) and the `tool/` orchestrator.
+monitor (`apps/tuna-monitor-macos`), the Swift and .NET contract libraries
+(`packages/tuna-contract-swift`, `packages/tuna-contract-dotnet`) and the
+`tool/` orchestrator.
 
 ## Ready, implementation and done
 
@@ -62,7 +63,7 @@ its own safety rules:
 
 On macOS, run gates inside the Nix dev shell (`nix develop`, or prefix each
 command with `nix develop -c`); see [flake.nix](../flake.nix). It provides
-the pinned Go, protoc and Dart toolchains. Swift comes from system Xcode.
+the pinned Go, protoc, .NET SDK and Dart toolchains. Swift comes from system Xcode.
 
 ```bash
 dart pub get
@@ -82,10 +83,10 @@ The equivalent brokered gate is:
 ```
 
 `check all` builds and tests every application implemented for the host
-(on macOS, `tuna`, the Swift contract library and the monitor; the
+(on macOS, `tuna`, the Swift and .NET contract libraries and the monitor; the
 monitor's broker integration test runs when
 `build/tuna/tuna-test-broker` exists, which `check all` builds first; on
-Windows, currently only `tuna`); use `build`,
+Windows, `tuna` and the .NET contract library); use `build`,
 `test` or `check` with a target name for one application. The `tuna` test
 target also runs the bounded descendant-discovery, finish-report, monitor
 freshness, priority and Windows process models and their witnesses; TLC logs
@@ -109,8 +110,9 @@ never inferred from another worklog.
 Regenerate contract bindings through the shared runner with
 `nix develop -c tool/generate.sh` on macOS, or
 `powershell.exe -NoProfile -File .\tool\generate.ps1` on Windows; add
-`--check` to verify them. Windows checks Go bindings only; macOS checks Go
-and Swift. The opt-in Swift gRPC interoperability probe
+`--check` to verify them. Windows checks Go and C# bindings; macOS checks
+Go, Swift and C#. The `tuna-contract-dotnet` test target runs the .NET gRPC
+interoperability probe. The opt-in Swift gRPC interoperability probe
 in the [README](../README.md#contract-bindings) is an
 integration test and also uses the shared broker.
 

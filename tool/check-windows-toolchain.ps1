@@ -16,6 +16,13 @@ try {
             Pattern = '^Dart SDK version: ' + [regex]::Escape($pins.dart) + '\s.* on "windows_x64"$'
         },
         @{
+            Name = '.NET SDK'
+            Executable = 'dotnet'
+            Arguments = @('--version')
+            Version = $pins.dotnet
+            Pattern = '^' + [regex]::Escape($pins.dotnet) + '$'
+        },
+        @{
             Name = 'Go'
             Executable = 'go'
             Arguments = @('version')

@@ -34,7 +34,7 @@ try {
     $manifest = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'windows-toolchain.json') | ConvertFrom-Json
     $versions = $manifest.versions
     $hashes = $manifest.sha256
-    foreach ($name in @('dart', 'go', 'protoc', 'protoc-gen-go', 'protoc-gen-go-grpc', 'tlaplus')) {
+    foreach ($name in @('dart', 'dotnet', 'go', 'protoc', 'protoc-gen-go', 'protoc-gen-go-grpc', 'tlaplus')) {
         if (-not $versions.$name -or $hashes.$name -notmatch '^[0-9a-f]{64}$') {
             throw "Missing or invalid Windows toolchain pin: $name"
         }
@@ -51,6 +51,11 @@ try {
             Name = 'dart.zip'
             Url = "https://storage.googleapis.com/dart-archive/channels/stable/release/$($versions.dart)/sdk/dartsdk-windows-x64-release.zip"
             Hash = $hashes.dart
+        },
+        @{
+            Name = 'dotnet.zip'
+            Url = "https://builds.dotnet.microsoft.com/dotnet/Sdk/$($versions.dotnet)/dotnet-sdk-$($versions.dotnet)-win-x64.zip"
+            Hash = $hashes.dotnet
         },
         @{
             Name = 'go.zip'
@@ -89,6 +94,7 @@ try {
     }
 
     [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $downloads 'dart.zip'), $Destination)
+    [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $downloads 'dotnet.zip'), (Join-Path $Destination 'dotnet'))
     [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $downloads 'go.zip'), $Destination)
     [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $downloads 'protoc.zip'), (Join-Path $Destination 'protoc'))
     $plugins = Join-Path $Destination 'plugins'

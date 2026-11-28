@@ -8,6 +8,7 @@ import 'package:test/test.dart';
 class FakeShell implements Shell {
   final calls = <List<String>>[];
   final environments = <Map<String, String>?>[];
+  final directories = <String?>[];
   final failing = <String>{};
   final failingArguments = <String>{};
   final running = <String>{};
@@ -81,6 +82,7 @@ class FakeShell implements Shell {
     final call = [executable.split('/').last, ...arguments];
     this.calls.add(call);
     this.environments.add(environment);
+    this.directories.add(workingDirectory);
     final key = call.take(2).join(' ');
     if (this.failing.contains(key) ||
         call.any(this.failingArguments.contains)) {
@@ -170,11 +172,35 @@ void main() {
         'go test',
         'python3 $root/docs/model/check.py',
         'swift test',
+        'dotnet test',
+        'go test',
         'swift test',
       ]);
       expect(shell.calls[2].last, '$root/packages/tuna-contract-swift');
       expect(shell.calls[2], contains(SwiftContractApp.resolvedOnly));
       expect(shell.calls.last.last, '$root/apps/tuna-monitor-macos');
+    });
+
+    test('dotnet contract restores locked pins and probes the Go server', () async {
+      expect(await dev(['check', 'tuna-contract-dotnet'], os: 'windows'), 0);
+      expect(shell.steps, ['dotnet build', 'dotnet test', 'go test']);
+      expect(shell.calls[0], [
+        'dotnet',
+        'build',
+        '$root/packages/tuna-contract-dotnet/src/Tuna.Contract/Tuna.Contract.csproj',
+        DotnetContractApp.lockedRestore,
+      ]);
+      expect(shell.calls[1], contains(DotnetContractApp.lockedRestore));
+      expect(shell.directories.take(2), [root, root]);
+      expect(shell.calls[2], contains(r'^TestDotnetGRPCCompatibility$'));
+      expect(shell.directories[2], '$root/apps/tuna');
+      expect(shell.environments[2], {'TUNA_TEST_DOTNET': '1'});
+
+      shell.calls.clear();
+      shell.failing.add('dotnet test');
+      expect(await dev(['test', 'tuna-contract-dotnet']), 1);
+      expect(shell.steps, ['dotnet test']);
+      expect('$err', contains('test tuna-contract-dotnet (exit 3)'));
     });
 
     test(
@@ -386,6 +412,8 @@ void main() {
         expect('$out', contains('==> test tuna'));
         expect('$out', contains('==> build tuna-contract-swift'));
         expect('$out', contains('==> test tuna-contract-swift'));
+        expect('$out', contains('==> build tuna-contract-dotnet'));
+        expect('$out', contains('==> test tuna-contract-dotnet'));
         expect('$out', contains('==> build tuna-monitor-macos'));
         expect('$out', contains('==> test tuna-monitor-macos'));
         expect(shell.environments.whereType<Map<String, String>>().last, {
@@ -643,6 +671,14 @@ void main() {
         unavailableExitCode,
       );
       expect('$err', contains('library'));
+      expect(
+        await dev(['install', 'tuna-contract-dotnet'], os: 'windows'),
+        unavailableExitCode,
+      );
+      expect(
+        '$err',
+        contains('tuna-contract-dotnet is a non-installable library'),
+      );
       expect(await dev(['install', 'all'], os: 'linux'), unavailableExitCode);
       expect('$err', contains('No supported applications'));
       expect(await dev(['install', 'monitor-linux']), unavailableExitCode);

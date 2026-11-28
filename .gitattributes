@@ -1,3 +1,5 @@
 *.go text eol=lf
 apps/tuna/gen/**/*.pb.go linguist-generated=true
 packages/tuna-contract-swift/Sources/TunaContract/tuna.*.swift linguist-generated=true
+packages/tuna-contract-dotnet/src/Tuna.Contract/Tuna.cs linguist-generated=true
+packages/tuna-contract-dotnet/src/Tuna.Contract/TunaGrpc.cs linguist-generated=true

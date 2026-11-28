@@ -135,6 +135,7 @@ abstract class App {
 final List<App> apps = [
   const TunaApp(),
   const SwiftContractApp(),
+  const DotnetContractApp(),
   const TunaMonitorApp(),
   const FutureApp('monitor-windows', 'Windows status monitor', 'windows'),
   const FutureApp('monitor-linux', 'Linux status monitor', 'linux'),
@@ -501,6 +502,58 @@ class SwiftContractApp extends App {
   /// Builds only the dependency versions in Package.resolved, which flake.nix
   /// verifies against its Swift pins.
   static const resolvedOnly = '--only-use-versions-from-resolved-file';
+}
+
+/// Generated .NET bindings for the Tuna contract, for the Windows monitor.
+/// Commands run from the repository root so global.json selects the pinned
+/// SDK and nuget.config the pinned feed.
+class DotnetContractApp extends App {
+  const DotnetContractApp();
+
+  @override
+  String get name => 'tuna-contract-dotnet';
+  @override
+  String get description => 'Tuna contract .NET bindings (library)';
+  @override
+  bool get installable => false;
+  @override
+  Set<String> get hosts => const {'macos', 'windows'};
+
+  static const _package = 'packages/tuna-contract-dotnet';
+
+  /// Restores only the versions in each committed packages.lock.json.
+  static const lockedRestore = '-p:RestoreLockedMode=true';
+
+  @override
+  Future<int> build(DevContext context) => context.shell.run('dotnet', [
+    'build',
+    '${context.root}/$_package/src/Tuna.Contract/Tuna.Contract.csproj',
+    lockedRestore,
+  ], workingDirectory: context.root);
+
+  /// Runs the unit tests, then the shared-port probe that drives the .NET
+  /// client against the Go gRPC server.
+  @override
+  Future<int> test(DevContext context) async {
+    final code = await context.shell.run('dotnet', [
+      'test',
+      '${context.root}/$_package/tests/Tuna.Contract.Tests/Tuna.Contract.Tests.csproj',
+      lockedRestore,
+    ], workingDirectory: context.root);
+    if (code != 0) return code;
+    return context.shell.run(
+      'go',
+      [
+        'test',
+        './transport',
+        '-run',
+        '^TestDotnetGRPCCompatibility\$',
+        '-count=1',
+      ],
+      workingDirectory: '${context.root}/apps/tuna',
+      environment: {'TUNA_TEST_DOTNET': '1'},
+    );
+  }
 }
 
 /// The Tuna macOS monitor.
