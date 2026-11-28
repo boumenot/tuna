@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 	"sync"
@@ -17,6 +18,22 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
+
+func TestAttemptCommandHelper(t *testing.T) {
+	switch os.Getenv("TUNA_ATTEMPT_HELPER") {
+	case "success":
+		os.Exit(0)
+	case "wait":
+		time.Sleep(time.Minute)
+		os.Exit(0)
+	}
+}
+
+func attemptTestCommand(mode string) *exec.Cmd {
+	cmd := exec.Command(os.Args[0], "-test.run=^TestAttemptCommandHelper$")
+	cmd.Env = append(os.Environ(), "TUNA_ATTEMPT_HELPER="+mode)
+	return cmd
+}
 
 type blockedCancelAck struct {
 	pb.RunnerServiceClient
@@ -269,7 +286,7 @@ func TestCancelAcknowledgesWhileFinishReportIsBlocked(t *testing.T) {
 		{name: "cancellation in finish reply", fromReply: true},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
-			cmd := exec.Command("/usr/bin/true")
+			cmd := attemptTestCommand("success")
 			if err := cmd.Run(); err != nil {
 				t.Fatal(err)
 			}
@@ -470,9 +487,17 @@ func TestLoopDrainsCancellationReplyBeforeReturning(t *testing.T) {
 func TestCancelStopsChildWhileAcknowledgmentIsBlocked(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	client := &blockedCancelAck{entered: make(chan struct{}), finished: make(chan struct{})}
-	cmd := exec.Command("/bin/sleep", "30")
+	cmd := attemptTestCommand("wait")
 	start := time.Now()
-	if err := cmd.Start(); err != nil {
+	if err := startCommand(cmd); err != nil {
+		t.Fatal(err)
+	}
+	defer closeCommand(cmd)
+	identity, err := commandIdentity(cmd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := resumeCommand(cmd, nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -492,7 +517,7 @@ func TestCancelStopsChildWhileAcknowledgmentIsBlocked(t *testing.T) {
 		grant:   &pb.Grant{GrantId: "grant"},
 		running: true,
 		cmd:     cmd,
-		proc:    &pb.ProcessIdentity{Pid: int64(cmd.Process.Pid), StartTime: contract.Timestamp(1)},
+		proc:    identity,
 	}
 	go func() {
 		exited <- waitForCommand(cmd, start, func() { a.r.disarmChild(cmd.Process) }, a.r.logf)
@@ -506,7 +531,7 @@ func TestCancelStopsChildWhileAcknowledgmentIsBlocked(t *testing.T) {
 		select {
 		case <-exited:
 		default:
-			_ = a.r.signalChild(cmd.Process, syscall.SIGTERM)
+			_ = a.r.killChild(cmd.Process)
 			<-exited
 		}
 		<-done
@@ -553,9 +578,10 @@ func TestSpawnDoesNotBlockCancellationWhileSealReportStalls(t *testing.T) {
 	a := &attempt{
 		r: &runner{
 			client: client,
-			o:      Options{Command: []string{"/bin/sleep", "30"}, ReconnectWindow: time.Minute},
-			inc:    &pb.RunnerIncarnation{},
-			logf:   func(string, ...any) {},
+			o: Options{Command: []string{os.Args[0], "-test.run=^TestAttemptCommandHelper$"},
+				Env: append(os.Environ(), "TUNA_ATTEMPT_HELPER=wait"), ReconnectWindow: time.Minute},
+			inc:  &pb.RunnerIncarnation{},
+			logf: func(string, ...any) {},
 		},
 		jobID:   "job",
 		grant:   &pb.Grant{GrantId: "grant"},
@@ -573,7 +599,7 @@ func TestSpawnDoesNotBlockCancellationWhileSealReportStalls(t *testing.T) {
 		select {
 		case <-a.exited:
 		default:
-			_ = a.r.signalChild(a.cmd.Process, syscall.SIGTERM)
+			_ = a.r.killChild(a.cmd.Process)
 			<-a.exited
 		}
 		a.waitReports(context.Background())
