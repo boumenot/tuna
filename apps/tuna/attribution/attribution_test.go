@@ -216,7 +216,7 @@ func TestClientText(t *testing.T) {
 
 func TestOSVersion(t *testing.T) {
 	got := OSVersion()
-	if runtime.GOOS == "darwin" && (got == "" || strings.ContainsAny(got, " \n")) {
+	if (runtime.GOOS == "darwin" || runtime.GOOS == "windows") && (got == "" || strings.ContainsAny(got, " \n")) {
 		t.Errorf("OSVersion = %q", got)
 	}
 }

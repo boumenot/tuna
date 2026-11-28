@@ -2,15 +2,19 @@
 
 Machine-wide admission for expensive development commands. One per-user
 broker (`tuna service`) queues and admits heavy work from every repository
-and agent session on this Mac, so builds, full test suites and emulators do
+and agent session on the machine, so builds, full test suites and emulators do
 not overwhelm it. The `tuna` runner submits a command, waits for admission
 and runs it; `Tuna Monitor.app` shows the queue and controls it.
 
 The target is Apple Silicon macOS 26+, exercised on macOS 26.7.3/arm64 with
 Xcode 27.2 (Swift 6.4.2), Go 1.27.3 and `protoc` 36.2. Repository development
 uses the [Nix dev shell](#development-with-nix). A
-[Windows x64 development toolchain](#windows-x64-development) is available,
-but the Windows runner/broker runtime port and monitor are not yet complete.
+[Windows x64 development toolchain](#windows-x64-development) and native
+runner/broker adapters are available. Windows commands use unnamed
+kill-on-close jobs, identity-bound termination and native 32-bit exit codes.
+Automatic Windows service supervision and the Windows monitor remain separate
+work. Native builds/install and console acceptance still require their recorded
+platform gates; the implementation is not a claim that those checks passed.
 
 ## Repository layout
 
@@ -126,8 +130,8 @@ authorized `dart .\tool\dev.dart install all` installs its unchanged,
 validated `tuna.exe` under `%LOCALAPPDATA%\Tuna\bin`. The installer verifies
 the x64 executable and checksum, refuses a running `tuna.exe`, and changes no
 service, process, data, PATH or login settings. It does not install the
-test-only broker. A Windows install cannot be validated until the runtime
-port and a compatible shared broker are available.
+test-only broker. A Windows install must be validated through a compatible
+shared broker; first bootstrap still requires explicit authorization.
 
 An unavailable or incompatible shared broker is a build/test blocker, not
 permission to build unlocked. A first bootstrap or incompatible-version
@@ -146,9 +150,10 @@ tuna --port 49783 [--weight heavy|light|N] [--priority N] [--repository [HOST/]O
 ```
 
 `tuna service` takes the non-blocking per-user singleton lock
-(`broker.lock`, never unlinked) in the OS account's home directory and opens
+(`broker.lock`, never unlinked) in the OS account's data directory and opens
 `broker.db` in the data directory (default
-`~/Library/Application Support/tuna`), then serves control gRPC,
+`~/Library/Application Support/tuna` on macOS, or the account-derived
+Local AppData `Tuna` directory on Windows), then serves control gRPC,
 unary REST and the runner service on one IPv4 loopback port using plaintext
 HTTP/2 and HTTP/1.1. It logs `ready on 127.0.0.1:PORT` once
 admission is open and stops cleanly on SIGINT/SIGTERM. A second broker exits
@@ -716,8 +721,12 @@ the validation receipt, then separately authorize deployment, drain and stop
 the broker, and run `dart .\tool\dev.dart install all`. Keep it stopped until
 installation finishes; restart and verify readiness separately. Initial
 bootstrap or cutover without a compatible shared broker requires explicit
-authorization. The current Windows runtime port is incomplete, so native
-Go vet, full checks and installation remain blocked until that work lands.
+authorization. Native Windows runner/broker adapters are implemented;
+full checks and installation still require a compatible installed shared
+broker. Windows has no Unix load average: the existing optional status fields
+are omitted, while native memory availability and interval CPU utilization
+govern resource sharing. Process CPU time and observed working-set peaks are
+historical metrics, not release evidence.
 
 ## Troubleshooting
 

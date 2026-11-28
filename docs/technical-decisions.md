@@ -385,3 +385,25 @@ validated handle fails closed. Acquired handles remain held until tracked
 exit proof and empty-job accounting permit release. The root is atomically
 assigned through `PROC_THREAD_ATTRIBUTE_JOB_LIST` and held suspended until
 the start report is acknowledged. No wire schema or durable schema changes.
+
+## Windows broker platform resources and state
+
+**Decision (#70).** Resolve Local AppData through the account's known-folder
+API, not environment variables. Use a stable, non-inheritable `broker.lock`
+handle and an exclusive non-blocking `LockFileEx` byte lock; never unlink it.
+New broker directories have a protected inheritable DACL for the owning SID
+and LocalSystem only. Existing DACLs may also grant local administrators
+(the Windows equivalent of privileged root access); ordinary other principals
+are rejected. Existing directories/files are inspected and rejected
+when ownership, DACL or reparse checks fail; no existing ACL is silently
+rewritten. SQLite file URIs normalize Windows separators while retaining WAL,
+foreign keys and synchronous FULL. Darwin alone keeps fullfsync.
+
+Windows has no load average. Existing protobuf/JSON fields are already
+optional and existing Go/Swift consumers accept absence, so Windows omits
+them without a contract change. Native available physical memory and interval
+CPU utilization determine sharing. Identity-bound process CPU/working-set
+samples feed the existing historical aggregate and retain its incompleteness
+warnings. `RtlGetVersion` provides native OS version attribution.
+Console interrupt/close events use Go's interrupt/SIGTERM mappings;
+Windows service-manager supervision remains #72.

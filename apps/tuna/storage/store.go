@@ -60,7 +60,11 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	if err := file.Close(); err != nil {
 		return nil, err
 	}
-	u := url.URL{Scheme: "file", Path: path}
+	uriPath := path
+	if runtime.GOOS == "windows" {
+		uriPath = "/" + filepath.ToSlash(path)
+	}
+	u := url.URL{Scheme: "file", Path: uriPath}
 	query := url.Values{}
 	for _, pragma := range []string{
 		"foreign_keys(ON)", "synchronous(FULL)", "busy_timeout(5000)",
