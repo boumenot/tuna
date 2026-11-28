@@ -10,10 +10,13 @@ import (
 	"syscall"
 
 	pb "github.com/boumenot/tuna/apps/tuna/gen/tunapb"
+	"github.com/boumenot/tuna/apps/tuna/procid"
 	"golang.org/x/sys/unix"
 )
 
 func (r *runner) killChild(p *os.Process) error { return r.signalChild(p, syscall.SIGKILL) }
+
+func commandIdentity(cmd *exec.Cmd) (*pb.ProcessIdentity, error) { return procid.Of(cmd.Process.Pid) }
 
 func startCommand(cmd *exec.Cmd) error                                { return cmd.Start() }
 func resumeCommand(_ *exec.Cmd, err error) error                      { return err }

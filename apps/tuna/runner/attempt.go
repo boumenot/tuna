@@ -13,7 +13,6 @@ import (
 
 	"github.com/boumenot/tuna/apps/tuna/contract"
 	pb "github.com/boumenot/tuna/apps/tuna/gen/tunapb"
-	"github.com/boumenot/tuna/apps/tuna/procid"
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/types/known/durationpb"
 )
@@ -445,7 +444,7 @@ func (a *attempt) spawn(ctx context.Context) (result, bool) {
 	}
 	a.running, a.cmd = true, cmd
 	// Observe the root before it can be reaped, so its identity is exact.
-	proc, perr := procid.Of(cmd.Process.Pid)
+	proc, perr := commandIdentity(cmd)
 	go func() {
 		a.exited <- waitForCommand(cmd, start, func() { a.r.disarmChild(cmd.Process) }, a.r.logf)
 	}()

@@ -15,6 +15,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/boumenot/tuna/apps/tuna/contract"
 	pb "github.com/boumenot/tuna/apps/tuna/gen/tunapb"
 	"github.com/boumenot/tuna/apps/tuna/procid"
 	"golang.org/x/sys/windows"
@@ -34,6 +35,19 @@ var windowsCommands sync.Map // *os.Process -> *windowsCommand; handles live unt
 func (r *runner) killChild(p *os.Process) error { return r.stopTree(p, nil) }
 
 func forwardSignal(syscall.Signal) bool { return false }
+
+func commandIdentity(cmd *exec.Cmd) (*pb.ProcessIdentity, error) {
+	value, ok := windowsCommands.Load(cmd.Process)
+	if !ok {
+		return nil, errors.New("Windows command containment is missing")
+	}
+	state := value.(*windowsCommand)
+	start, err := procid.ProcessCreation(state.process)
+	if err != nil {
+		return nil, resumeCommand(cmd, err)
+	}
+	return &pb.ProcessIdentity{Pid: int64(cmd.Process.Pid), StartTime: contract.Timestamp(start)}, nil
+}
 
 func startCommand(cmd *exec.Cmd) (err error) {
 	if cmd.Err != nil {
