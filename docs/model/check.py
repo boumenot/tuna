@@ -11,6 +11,9 @@ import tempfile
 
 
 CASES = {
+    "StorageInitializationSafe": None,
+    "StorageInitializationNoRetry": "NoTransientFailure",
+    "StorageInitializationRetryReached": "NeverRetry",
     "Safety": None,
     "Scheduling": None,
     "StorageSchedulingSafety": None,
@@ -158,7 +161,7 @@ def main():
                     *tlc, "-workers", "1", "-fpmem", "0.05",
                     "-noGenerateSpecTE", "-metadir", tmp,
                 ]
-                if case.startswith(("Monitor", "RunnerExit", "QueuePriority", "SSEReplay", "FinishedHistory", "Windows")):
+                if case.startswith(("Monitor", "RunnerExit", "QueuePriority", "SSEReplay", "FinishedHistory", "Windows", "StorageInitialization")):
                     command.extend(["-coverage", "1"])
                 command.extend([
                     "-config", f"{case}.cfg",
@@ -171,6 +174,7 @@ def main():
                         else "SSEReplay.tla" if case.startswith("SSEReplay")
                         else "FinishedHistory.tla" if case.startswith("FinishedHistory")
                         else "WindowsProcess.tla" if case.startswith("Windows")
+                        else "StorageInitialization.tla" if case.startswith("StorageInitialization")
                         else "BrokerRunner.tla"
                     ),
                 ])

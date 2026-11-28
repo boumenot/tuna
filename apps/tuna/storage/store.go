@@ -17,7 +17,8 @@ import (
 	"time"
 
 	pb "github.com/boumenot/tuna/apps/tuna/gen/tunapb"
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 //go:generate cp ../../../docs/schema.sql schema.sql
@@ -128,12 +129,8 @@ func (s *Store) initialize(ctx context.Context) (err error) {
 	if err := validateSchema(ctx, conn, expected); err != nil {
 		return err
 	}
-	var journal string
-	if err = conn.QueryRowContext(ctx, "PRAGMA journal_mode = WAL").Scan(&journal); err != nil {
+	if err := enableWAL(ctx, conn); err != nil {
 		return err
-	}
-	if journal != "wal" {
-		return fmt.Errorf("WAL unavailable: %s", journal)
 	}
 	rows, err := conn.QueryContext(ctx, "PRAGMA foreign_key_check")
 	if err != nil {
@@ -173,14 +170,57 @@ func (s *Store) initialize(ctx context.Context) (err error) {
 	return nil
 }
 
+func enableWAL(ctx context.Context, conn *sql.Conn) error {
+	// Journal-mode lock upgrades can return BUSY without invoking SQLite's
+	// busy handler. Retry the finalized statement, not a transaction or DDL.
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	var busyErr error
+	for {
+		var journal string
+		err := conn.QueryRowContext(ctx, "PRAGMA journal_mode = WAL").Scan(&journal)
+		if err == nil {
+			if journal != "wal" {
+				return fmt.Errorf("WAL unavailable: %s", journal)
+			}
+			return nil
+		}
+		var sqliteErr *sqlite.Error
+		if !errors.As(err, &sqliteErr) || sqliteErr.Code() != sqlite3.SQLITE_BUSY {
+			if ctx.Err() != nil {
+				err = errors.Join(err, busyErr, ctx.Err())
+			}
+			return fmt.Errorf("enable WAL: %w", err)
+		}
+		busyErr = err
+		timer := time.NewTimer(10 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return fmt.Errorf("enable WAL: %w", errors.Join(err, ctx.Err()))
+		case <-timer.C:
+		}
+	}
+}
+
 func bootstrap(ctx context.Context, conn *sql.Conn) (err error) {
 	settings, body, ok := strings.Cut(schema, "BEGIN IMMEDIATE;")
 	if !ok {
 		return errors.New("schema is missing its bootstrap transaction")
 	}
 	body = strings.TrimSuffix(strings.TrimSpace(body), "COMMIT;")
-	if _, err := conn.ExecContext(ctx, settings); err != nil {
+	beforeWAL, afterWAL, ok := strings.Cut(settings, "PRAGMA journal_mode = WAL;")
+	if !ok {
+		return errors.New("schema is missing its WAL configuration")
+	}
+	if _, err := conn.ExecContext(ctx, beforeWAL); err != nil {
+		return fmt.Errorf("configure bootstrap database: %w", err)
+	}
+	if err := enableWAL(ctx, conn); err != nil {
 		return err
+	}
+	if _, err := conn.ExecContext(ctx, afterWAL); err != nil {
+		return fmt.Errorf("configure bootstrap database: %w", err)
 	}
 	if _, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
 		return err
