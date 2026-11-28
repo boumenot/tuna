@@ -212,6 +212,46 @@ inside the checkout so `global.json` applies. Nix flake evaluation and the
 macOS generator check were not run when this was introduced, because no Nix
 or macOS host was available (#73).
 
+## Windows monitor
+
+**Context.** Windows needs the macOS monitor's core (#74): connection and
+version-compatible health, live status and jobs, queue controls, the error
+banner and an indicator equivalent to the Dock tile, under the
+[freshness rules](model/MonitorFreshness.md). The user chose WPF; Windows x64
+only.
+
+**Decision.** `apps/tuna-monitor-windows` has three projects. The
+`Tuna.Monitor.Core` library (`net10.0`) ports the Swift
+`TunaMonitorCore`: `MonitorState`, `MonitorSession`, presentation, controls
+and links, over an `IBrokerClient` seam with a `Grpc.Net.Client`
+implementation that references `packages/tuna-contract-dotnet`. Its MSTest
+suite mirrors the Swift tests, including replay, gaps, unrecognized
+events, heartbeat timeout and stale presentation. The `Tuna.Monitor` WPF app
+(`net10.0-windows`, `win-x64`, framework-dependent `TunaMonitor.exe`) only
+renders that state. The session raises `Changed` on arbitrary threads and
+the UI marshals to the dispatcher; job rows are kept by id and updated in
+place, so the 1-second age refresh never replaces a button under the
+pointer. The Dock tile's equivalent is drawn once and used in two places:
+the notification-area icon (with a tooltip and a Show/Pause or
+Resume/Exit menu) and the taskbar button, whose overlay carries the queued
+count. Closing the window hides it to the notification area. Load averages
+are optional on the wire and Windows reports none, so the status line omits
+them rather than showing zeros. `tool/dev.dart` builds
+`tuna-monitor-windows` with a locked-mode `dotnet publish` into
+`build/tuna-monitor-windows/`, keeping the previous output on failure, and
+tests the core library.
+
+**Alternatives.** WinUI 3 needs the Windows App SDK runtime and packaging;
+WinForms lacks WPF's layout. Sharing Swift code is not possible. Putting the
+core in the WPF project would make its tests Windows-only.
+
+**Limits.** Install, login start and supervision are not implemented, so
+`install all` skips the Windows monitor. Omitted from the macOS monitor:
+the `gh` issue-title lookup, git checkout/branch resolution of the cwd and
+the diagnostics endpoint; worklogs link to their recorded `https` URL and
+the cwd opens in File Explorer. The WPF layer has no automated tests; its
+appearance and interaction need the user's manual check on Windows.
+
 ## Shared-port contract
 
 **Decision.** A Go `net/http` listener binds `127.0.0.1` and accepts HTTP/1.1

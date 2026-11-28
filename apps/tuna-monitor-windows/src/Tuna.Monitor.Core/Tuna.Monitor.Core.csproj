@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The Windows monitor's UI-independent logic: connection and freshness
+    (docs/model/MonitorFreshness.md), event application, controls and the
+    text it presents. Plain net10.0 so its tests need no desktop runtime.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Tuna.Monitor</RootNamespace>
+    <AssemblyName>Tuna.Monitor.Core</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Grpc.Net.Client" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\packages\tuna-contract-dotnet\src\Tuna.Contract\Tuna.Contract.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Tuna.Monitor.Core.Tests" />
+  </ItemGroup>
+</Project>

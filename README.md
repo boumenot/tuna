@@ -12,8 +12,8 @@ uses the [Nix dev shell](#development-with-nix). A
 [Windows x64 development toolchain](#windows-x64-development) and native
 runner/broker adapters are available. Windows commands use unnamed
 kill-on-close jobs, identity-bound termination and native 32-bit exit codes.
-Automatic Windows service supervision and the Windows monitor remain separate
-work. Native builds/install and console acceptance still require their recorded
+Automatic Windows service supervision remains separate work, and the
+[Windows monitor](#windows-monitor) is not installable yet. Native builds/install and console acceptance still require their recorded
 platform gates; the implementation is not a claim that those checks passed.
 
 ## Repository layout
@@ -22,11 +22,12 @@ platform gates; the implementation is not a claim that those checks passed.
 apps/
   tuna/                 Go runner, control CLI and broker (`tuna service`)
   tuna-monitor-macos/   SwiftUI monitor and controls (Tuna Monitor.app)
+  tuna-monitor-windows/ WPF monitor and controls (TunaMonitor.exe)
 packages/
   tuna-contract-swift/  Generated Swift bindings for the contract (library)
   tuna-contract-dotnet/ Generated .NET (C#) bindings for the contract (library)
 tool/                   Build/test orchestration and generators; not shipped
-build/                  Outputs: build/tuna/, build/tuna-monitor-macos/
+build/                  Outputs: build/tuna/, build/tuna-monitor-macos/, build/tuna-monitor-windows/
 docs/                   Contract, schema, design, decisions, lifecycle, models
 skills/                 Portable consumer skills
 ```
@@ -57,6 +58,7 @@ keeps the previous artifact.
 | `tuna-contract-swift` | SwiftPM `.build/` only (library) |
 | `tuna-contract-dotnet` | MSBuild `bin/`/`obj/` under `packages/tuna-contract-dotnet` only (library; macOS and Windows) |
 | `tuna-monitor-macos` | `build/tuna-monitor-macos/Tuna Monitor.app` |
+| `tuna-monitor-windows` | `build/tuna-monitor-windows/TunaMonitor.exe` (Windows only; not installable yet) |
 
 The orchestrator does not take part in admission itself. Run builds and test
 suites through the shared broker:
@@ -409,7 +411,7 @@ are generated and committed; do not edit them by hand:
   dependencies, so generated code always matches the runtime.
 - C#: `packages/tuna-contract-dotnet/src/Tuna.Contract/` (`Tuna.cs` messages
   plus `TunaGrpc.cs` clients only, namespace `Tuna`), the `net10.0` library
-  for the planned WPF Windows monitor, which targets `net10.0-windows` and
+  for the WPF [Windows monitor](#windows-monitor), which targets `net10.0-windows` and
   references it directly. `TunaContract.cs` adds the same service identity,
   version-compatibility check and `ErrorInfo` helpers as the Swift library.
   The repository root pins the build: `global.json` selects .NET SDK
@@ -596,6 +598,36 @@ build requires an isolated `TUNA_TEST_LOCK_DIR`, so the test never takes the
 account's real singleton lock; never point the test at a production `tuna`.
 The monitor integration test covers cancellation of a single running root,
 not process-tree cancellation or recovery.
+
+## Windows monitor
+
+`apps/tuna-monitor-windows` builds `TunaMonitor.exe`, a WPF window for a
+running `tuna service` on Windows x64, framework-dependent on the pinned
+.NET 10 runtime. It has no installer and is not started at login; build
+it and launch it directly:
+
+```powershell
+& "$env:LOCALAPPDATA\Tuna\bin\tuna.exe" --port 49783 -- dart .\tool\dev.dart build tuna-monitor-windows
+.\build\tuna-monitor-windows\TunaMonitor.exe                 # port 49783
+.\build\tuna-monitor-windows\TunaMonitor.exe --port 49917
+```
+
+It shares the macOS monitor's core behavior, ported to the
+`Tuna.Monitor.Core` library: the same port selection, Health compatibility
+check, snapshot/replay/gap handling, heartbeat timeout and dimmed,
+age-labelled stale state; the same status line, job rows, worklog,
+session and cwd links, `FORCED` marker, row actions and confirmations for
+cancel and force-start. Windows brokers report no load averages, so the
+status line omits them. The macOS Dock tile's equivalent appears as the
+notification-area icon and the taskbar button: the same ring, label and
+stop light, with the queued count as a taskbar overlay badge and the
+state in the tooltip. The notification-area menu shows the window, pauses
+or resumes the queue and exits; closing the window hides it there. Not
+ported: the `gh` issue-title lookup (worklogs link to the recorded `https`
+URL), git checkout/branch resolution (the cwd opens in File Explorer) and
+the diagnostics endpoint. `dart tool/dev.dart test tuna-monitor-windows`
+runs the core's state, presentation and session tests against a scripted
+broker; the WPF layer is checked manually.
 
 ## Global Copilot skill
 

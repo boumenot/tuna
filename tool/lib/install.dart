@@ -233,8 +233,10 @@ int _rejectSingleTarget(DevContext context, String target, String command) {
     return unavailableExitCode;
   }
   context.err.writeln(
-    !app.installable
+    app.library
         ? '$target is a non-installable library.'
+        : !app.installable
+        ? '$target has no install support yet; run it from ${context.buildRoot}/$target.'
         : 'Use $command all to keep matching Tuna and monitor artifacts together.',
   );
   return unavailableExitCode;
@@ -360,11 +362,20 @@ Future<int> _install(DevContext context, String target) async {
     }
     final libraries = [
       for (final app in apps)
-        if (app.support == Support.implemented && !app.installable) app.name,
+        if (app.support == Support.implemented && app.library) app.name,
+    ];
+    final uninstallable = [
+      for (final app in apps)
+        if (app.support == Support.implemented &&
+            !app.library &&
+            !app.installable &&
+            app.hosts.contains(context.os))
+          app.name,
     ];
     context.out.writeln(
       'Skipping ${libraries.join(', ')}: non-installable libraries; '
-      'monitor-windows and monitor-linux: not implemented.',
+      '${uninstallable.isEmpty ? '' : '${uninstallable.join(', ')}: install not implemented yet; '}'
+      'monitor-linux: not implemented.',
     );
     result = 0;
   } on FileSystemException catch (error) {

@@ -1,0 +1,371 @@
+using System.Diagnostics;
+using System.Threading.Channels;
+using static Tuna.Monitor.Tests.Fixtures;
+
+namespace Tuna.Monitor.Tests;
+
+[TestClass]
+public sealed class MonitorSessionTests
+{
+    private readonly List<MonitorSession> sessions = [];
+
+    [TestCleanup]
+    public async Task StopSessions()
+    {
+        foreach (var session in this.sessions)
+        {
+            await session.StopAsync();
+        }
+    }
+
+    [TestMethod]
+    public async Task BecomesLiveFromSnapshotAndLoadsRecentHistory()
+    {
+        var broker = new FakeBroker();
+        broker.SetRecent(Job("old", JobState.Finished, forced: true));
+        var (session, _) = await this.LiveSession(broker, Snapshot(3, [Job("q", JobState.Queued)]));
+        Assert.IsTrue(session.State.IsLive);
+        Assert.IsTrue(await Eventually(() => session.State.Recent.Select(job => job.JobId).SequenceEqual(["old"])));
+        CollectionAssert.AreEqual(new long[] { 0 }, broker.Watches.ToList());
+        Assert.AreEqual(1, broker.HealthChecks);
+    }
+
+    [TestMethod]
+    public async Task GapRewatchesFromSnapshotWithNotice()
+    {
+        var broker = new FakeBroker();
+        var (session, first) = await this.LiveSession(broker, Snapshot(3));
+        var second = broker.OpenStream();
+        await first.WriteAsync(JobEvent(5, Job("x", JobState.Queued)));
+        Assert.IsTrue(await Eventually(() => broker.Watches.SequenceEqual([0L, 0L])));
+        Assert.Contains("Missed broker events", session.State.Notice!);
+        await second.WriteAsync(Snapshot(9, [Job("x", JobState.Queued)]));
+        Assert.IsTrue(await Eventually(() => session.State is { IsLive: true, LastEventSeq: 9 }));
+        Assert.AreEqual(2, broker.HealthChecks);
+    }
+
+    [TestMethod]
+    public async Task GapIsNeverShownAsLive()
+    {
+        var broker = new FakeBroker();
+        var (session, first) = await this.LiveSession(broker, Snapshot(3));
+        broker.OpenStream();
+        await first.WriteAsync(JobEvent(5, Job("x", JobState.Queued)));
+        Assert.IsTrue(await Eventually(() => broker.Watches.Count == 2));
+        Assert.IsFalse(session.State.IsLive);
+        Assert.IsFalse(session.State.HasSnapshot);
+        Assert.AreEqual(QueueState.Unspecified, session.State.CurrentQueueState);
+    }
+
+    [TestMethod]
+    public async Task ExpiredReplayRefreshesFromSnapshot()
+    {
+        var broker = new FakeBroker();
+        var (session, first) = await this.LiveSession(broker, Snapshot(3));
+        broker.OpenStream();
+        first.Complete(new BrokerFailure("outOfRange", "EVENTS_EXPIRED", "expired"));
+        Assert.IsTrue(await Eventually(() => broker.Watches.SequenceEqual([0L, 0L])));
+        Assert.Contains("Event replay expired", session.State.Notice!);
+    }
+
+    [TestMethod]
+    public async Task DisconnectResumesAfterLastSequenceKeepingStaleData()
+    {
+        var broker = new FakeBroker();
+        var (session, first) = await this.LiveSession(broker, Snapshot(3, [Job("q", JobState.Queued)]));
+        broker.FailHealth(new BrokerFailure("unavailable", null, "connection refused"));
+        first.Complete(new BrokerFailure("unavailable", null, "connection refused"));
+        Assert.IsTrue(await Eventually(() =>
+            session.State.Connection == Connection.Unavailable("cannot connect; is `tuna service` running?")));
+        CollectionAssert.AreEqual(new[] { "q" }, MonitorStateTests.Ids(session.State.Queue));
+
+        var resumed = broker.OpenStream();
+        broker.SetHealth(FakeBroker.LiveHealth());
+        Assert.IsTrue(await Eventually(() => broker.Watches.SequenceEqual([0L, 3L])));
+        Assert.IsFalse(session.State.IsLive);
+        await resumed.WriteAsync(Heartbeat(3));
+        Assert.IsTrue(await Eventually(() => session.State.IsLive));
+    }
+
+    [TestMethod]
+    public async Task UnknownReplayedEventRequiresFreshSnapshot()
+    {
+        var broker = new FakeBroker();
+        var known = Status();
+        known.QueueMode = QueueMode.Enabled;
+        var (session, first) = await this.LiveSession(broker, Snapshot(3, status: known));
+
+        var resumed = broker.OpenStream();
+        first.Complete(new BrokerFailure("unavailable", null, "disconnected"));
+        Assert.IsTrue(await Eventually(() => !session.State.IsLive));
+        Assert.IsTrue(await Eventually(() => broker.Watches.SequenceEqual([0L, 3L])));
+        Assert.IsGreaterThanOrEqualTo(2, broker.HealthChecks);
+
+        // Field 20 represents an event oneof case unknown to these bindings.
+        var future = BrokerEvent.Parser.ParseFrom([0x08, 0x04, 0xa2, 0x01, 0x00]);
+        Assert.AreEqual(BrokerEvent.EventOneofCase.None, future.EventCase);
+        var refreshed = broker.OpenStream();
+        await resumed.WriteAsync(future);
+        Assert.IsTrue(await Eventually(() => broker.Watches.SequenceEqual([0L, 3L, 0L])));
+        var state = session.State;
+        Assert.IsFalse(state.IsLive);
+        Assert.AreEqual(0, state.LastEventSeq);
+        Assert.IsFalse(state.HasSnapshot);
+        Assert.AreEqual(QueueMode.Enabled, state.Status!.QueueMode);
+        Assert.Contains("unrecognized", state.Notice!);
+        var banner = Presentation.Banner(state, 1, DateTimeOffset.Now);
+        Assert.AreEqual(Tone.Error, banner.Tone);
+        Assert.Contains("it is not live", banner.Detail!);
+        session.Request(ControlAction.Pause);
+        Assert.IsEmpty(broker.Performed);
+        Assert.IsNotNull(session.State.ControlError);
+        var paused = Status();
+        paused.QueueMode = QueueMode.Paused;
+        await refreshed.WriteAsync(Snapshot(4, status: paused));
+        Assert.IsTrue(await Eventually(() => session.State is { IsLive: true, Status.QueueMode: QueueMode.Paused }));
+    }
+
+    [TestMethod]
+    public async Task UnknownLiveEventImmediatelyInvalidatesCachedState()
+    {
+        var broker = new FakeBroker();
+        var (session, stream) = await this.LiveSession(broker, Snapshot(3));
+        var refreshed = broker.OpenStream();
+        await stream.WriteAsync(BrokerEvent.Parser.ParseFrom([0x08, 0x04, 0xa2, 0x01, 0x00]));
+        Assert.IsTrue(await Eventually(() => broker.Watches.SequenceEqual([0L, 0L])));
+        Assert.IsFalse(session.State.IsLive);
+        Assert.IsFalse(session.State.HasSnapshot);
+        Assert.AreEqual(0, session.State.LastEventSeq);
+        await refreshed.WriteAsync(Snapshot(4));
+        Assert.IsTrue(await Eventually(() => session.State is { IsLive: true, LastEventSeq: 4 }));
+    }
+
+    [TestMethod]
+    public async Task EmptyFirstEventRequiresFreshSnapshot()
+    {
+        var broker = new FakeBroker();
+        var stream = broker.OpenStream();
+        var refreshed = broker.OpenStream();
+        var session = this.Track(new MonitorSession(broker, TimeSpan.FromMilliseconds(20)));
+        session.Start();
+
+        await stream.WriteAsync(new BrokerEvent());
+        Assert.IsTrue(await Eventually(() => broker.Watches.SequenceEqual([0L, 0L])));
+        Assert.IsFalse(session.State.IsLive);
+        Assert.IsFalse(session.State.HasSnapshot);
+        Assert.AreEqual(0, session.State.LastEventSeq);
+        Assert.Contains("unrecognized", session.State.Notice!);
+        await refreshed.WriteAsync(Snapshot(1));
+        Assert.IsTrue(await Eventually(() => session.State is { IsLive: true, HasSnapshot: true }));
+    }
+
+    [TestMethod]
+    public async Task UnrecognizedEventRetriesWithReconnectDelay()
+    {
+        var broker = new FakeBroker();
+        var stream = broker.OpenStream();
+        broker.OpenStream();
+        var session = this.Track(new MonitorSession(broker, TimeSpan.FromMilliseconds(500)));
+        session.Start();
+
+        await stream.WriteAsync(new BrokerEvent());
+        Assert.IsTrue(await Eventually(() => session.State.Connection == Connection.Unavailable("unrecognized broker event; refreshing")));
+        var observed = Stopwatch.StartNew();
+        CollectionAssert.AreEqual(new long[] { 0 }, broker.Watches.ToList());
+        Assert.IsTrue(await Eventually(() => broker.Watches.SequenceEqual([0L, 0L])));
+        Assert.IsGreaterThanOrEqualTo(TimeSpan.FromMilliseconds(350), observed.Elapsed);
+        Assert.IsFalse(session.State.IsLive);
+    }
+
+    [TestMethod]
+    public async Task BrokerWithDifferentMajorIsIncompatible()
+    {
+        var health = FakeBroker.LiveHealth();
+        health.ServiceVersion = "2.0.0";
+        var broker = new FakeBroker(health);
+        var session = this.Track(new MonitorSession(broker, TimeSpan.FromMilliseconds(20)));
+        session.Start();
+        Assert.IsTrue(await Eventually(() => session.State.Connection ==
+            Connection.Incompatible("the broker's API version is not supported by this monitor")));
+        Assert.IsEmpty(broker.Watches);
+    }
+
+    [TestMethod]
+    public async Task InvalidHeartbeatMarksConnectionUnavailable()
+    {
+        var broker = new FakeBroker();
+        var (session, stream) = await this.LiveSession(broker, Snapshot(1));
+        var heartbeat = Heartbeat(1, 1_000);
+        heartbeat.Heartbeat.HeartbeatInterval.Nanos = 1_000_000_000;
+        await stream.WriteAsync(heartbeat);
+        Assert.IsTrue(await Eventually(() => session.State.Connection is { Kind: ConnectionKind.Unavailable } connection
+            && connection.Message.Contains("invalid heartbeat interval", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public async Task FailedBrokerStorageIsAnErrorAndNotWatched()
+    {
+        var health = FakeBroker.LiveHealth();
+        health.Ready = false;
+        health.StorageDetail = "disk I/O error";
+        var broker = new FakeBroker(health);
+        var session = this.Track(new MonitorSession(broker, TimeSpan.FromMilliseconds(20)));
+        session.Start();
+        Assert.IsTrue(await Eventually(() => session.State.Connection == Connection.BrokerError("disk I/O error")));
+        Assert.AreEqual(QueueState.Error, session.State.CurrentQueueState);
+        Assert.AreEqual(QueueLight.Stalled, Presentation.Indicator(session.State).Light);
+        Assert.IsEmpty(broker.Watches);
+        broker.SetHealth(FakeBroker.LiveHealth());
+        Assert.IsTrue(await Eventually(() => broker.Watches.SequenceEqual([0L])));
+    }
+
+    [TestMethod]
+    public async Task IncompatibleServiceIsReportedAndNotWatched()
+    {
+        var health = FakeBroker.LiveHealth();
+        health.ServiceIdentity = "something.else";
+        var broker = new FakeBroker(health);
+        var session = this.Track(new MonitorSession(broker, TimeSpan.FromMilliseconds(20)));
+        session.Start();
+        Assert.IsTrue(await Eventually(() => session.State.Connection ==
+            Connection.Incompatible("the service on this port is not a Tuna broker")));
+        Assert.IsEmpty(broker.Watches);
+    }
+
+    [TestMethod]
+    public async Task MissingHeartbeatsMarkTheBrokerUnavailable()
+    {
+        var broker = new FakeBroker();
+        var stream = broker.OpenStream();
+        var session = this.Track(new MonitorSession(broker, TimeSpan.FromSeconds(60), TimeSpan.FromMilliseconds(200)));
+        session.Start();
+        await stream.WriteAsync(Snapshot(1));
+        Assert.IsTrue(await Eventually(() => session.State.IsLive));
+        Assert.IsTrue(await Eventually(() => session.State.Connection is { Kind: ConnectionKind.Unavailable } connection
+            && connection.Message.Contains("no heartbeat", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public async Task HeartbeatsKeepTheBrokerLive()
+    {
+        var broker = new FakeBroker();
+        var stream = broker.OpenStream();
+        var session = this.Track(new MonitorSession(broker, TimeSpan.FromSeconds(60), TimeSpan.FromMilliseconds(200)));
+        session.Start();
+        await stream.WriteAsync(Snapshot(1));
+        Assert.IsTrue(await Eventually(() => session.State.IsLive));
+        for (var index = 0; index < 8; index++)
+        {
+            await Task.Delay(75);
+            await stream.WriteAsync(Heartbeat(1));
+        }
+        Assert.IsTrue(session.State.IsLive);
+    }
+
+    [TestMethod]
+    public async Task RoutineControlsAreSentImmediately()
+    {
+        var broker = new FakeBroker();
+        var (session, _) = await this.LiveSession(broker, Snapshot(1));
+        var queued = JobReference.From(Job("q", JobState.Queued));
+        session.Request(ControlAction.Pause);
+        session.Request(ControlAction.MoveToFront(queued));
+        Assert.IsNull(session.PendingConfirmation);
+        Assert.IsTrue(await Eventually(() => broker.Performed.SequenceEqual([ControlAction.Pause, ControlAction.MoveToFront(queued)])));
+    }
+
+    [TestMethod]
+    public async Task CancelAndForceStartWaitForConfirmation()
+    {
+        var broker = new FakeBroker();
+        var (session, _) = await this.LiveSession(broker, Snapshot(1));
+        var queued = JobReference.From(Job("q", JobState.Queued));
+        var running = JobReference.From(Job("r", JobState.Running));
+
+        session.Request(ControlAction.ForceStart(queued));
+        Assert.AreEqual(ControlAction.ForceStart(queued), session.PendingConfirmation);
+        session.DismissPending();
+        Assert.IsNull(session.PendingConfirmation);
+
+        session.Request(ControlAction.Cancel(running));
+        Assert.AreEqual(ControlAction.Cancel(running), session.PendingConfirmation);
+        await Task.Delay(50);
+        Assert.IsEmpty(broker.Performed);
+
+        session.ConfirmPending();
+        Assert.IsTrue(await Eventually(() => broker.Performed.SequenceEqual([ControlAction.Cancel(running)])));
+    }
+
+    [TestMethod]
+    public async Task ControlsAreRefusedWhileNotLive()
+    {
+        var broker = new FakeBroker();
+        broker.FailHealth(new BrokerFailure("internal", null, "down"));
+        var session = this.Track(new MonitorSession(broker, TimeSpan.FromSeconds(60)));
+        session.Start();
+        Assert.IsTrue(await Eventually(() => session.State.Connection == Connection.Unavailable("down")));
+        session.Request(ControlAction.Pause);
+        session.Request(ControlAction.Cancel(JobReference.From(Job("q", JobState.Queued))));
+        Assert.IsNull(session.PendingConfirmation);
+        Assert.Contains("not live", session.State.ControlError!);
+        await Task.Delay(50);
+        Assert.IsEmpty(broker.Performed);
+    }
+
+    [TestMethod]
+    public async Task ConfirmationIsNotSentIfTheBrokerWentAway()
+    {
+        var broker = new FakeBroker();
+        var (session, stream) = await this.LiveSession(broker, Snapshot(1));
+        session.Request(ControlAction.Cancel(JobReference.From(Job("q", JobState.Queued))));
+        broker.FailHealth(new BrokerFailure("unavailable", null, "down"));
+        stream.Complete(new BrokerFailure("unavailable", null, "down"));
+        Assert.IsTrue(await Eventually(() => !session.State.IsLive));
+        session.ConfirmPending();
+        await Task.Delay(50);
+        Assert.IsEmpty(broker.Performed);
+        Assert.Contains("no longer live", session.State.ControlError!);
+    }
+
+    [TestMethod]
+    public async Task ControlFailuresAreShown()
+    {
+        var broker = new FakeBroker();
+        broker.FailControls(new BrokerFailure("failedPrecondition", "JOB_NOT_QUEUED", "not queued"));
+        var (session, _) = await this.LiveSession(broker, Snapshot(1));
+        session.Request(ControlAction.MoveToBack(JobReference.From(Job("q", JobState.Queued))));
+        Assert.IsTrue(await Eventually(() => session.State.ControlError == "Move to Back failed: JOB_NOT_QUEUED: not queued"));
+        Assert.IsEmpty(session.InFlight);
+    }
+
+    [TestMethod]
+    public async Task UnreachableBrokerAsksWhetherTheServiceIsRunning()
+    {
+        var broker = new FakeBroker();
+        broker.FailHealth(BrokerFailure.From(new Grpc.Core.RpcException(new Grpc.Core.Status(Grpc.Core.StatusCode.Unavailable, "refused"))));
+        var session = this.Track(new MonitorSession(broker, TimeSpan.FromSeconds(60)));
+        session.Start();
+        Assert.IsTrue(await Eventually(() =>
+            session.State.Connection == Connection.Unavailable("cannot connect; is `tuna service` running?")));
+        Assert.AreEqual(
+            "Broker unavailable: cannot connect; is `tuna service` running?",
+            Presentation.Banner(session.State, 49783, DateTimeOffset.Now).Title);
+        Assert.AreEqual("No broker state has been received.", Presentation.Banner(session.State, 49783, DateTimeOffset.Now).Detail);
+    }
+
+    private MonitorSession Track(MonitorSession session)
+    {
+        this.sessions.Add(session);
+        return session;
+    }
+
+    private async Task<(MonitorSession Session, ChannelWriter<BrokerEvent> Stream)> LiveSession(FakeBroker broker, BrokerEvent snapshot)
+    {
+        var stream = broker.OpenStream();
+        var session = this.Track(new MonitorSession(broker, TimeSpan.FromMilliseconds(20)));
+        session.Start();
+        await stream.WriteAsync(snapshot);
+        Assert.IsTrue(await Eventually(() => session.State.IsLive));
+        return (session, stream);
+    }
+}

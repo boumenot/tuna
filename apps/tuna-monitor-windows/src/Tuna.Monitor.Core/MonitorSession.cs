@@ -1,0 +1,496 @@
+using System.Diagnostics;
+using System.Globalization;
+
+namespace Tuna.Monitor;
+
+/// <summary>
+/// Keeps the monitor state synchronized with the broker: checks health,
+/// follows <c>WatchEvents</c>, resumes after disconnects, refreshes from a
+/// snapshot after a replay gap and sends controls, confirming those that
+/// require it. All members are thread-safe; <see cref="Changed"/> is raised
+/// on an arbitrary thread after the state changes.
+/// </summary>
+public sealed class MonitorSession : IDisposable
+{
+    private readonly object gate = new();
+    private readonly IBrokerClient client;
+    private readonly TimeSpan reconnectDelay;
+    private readonly TimeSpan minimumHeartbeatTimeout;
+    private readonly Stopwatch clock = Stopwatch.StartNew();
+    private readonly MonitorState state = new();
+    private readonly HashSet<ControlAction> inFlight = [];
+    private CancellationTokenSource? cancellation;
+    private Task? task;
+    private Task lastControl = Task.CompletedTask;
+    private ControlAction? pendingConfirmation;
+    private TimeSpan lastMessage;
+    private TimeSpan heartbeatInterval = TimeSpan.Zero;
+    private TimeSpan? timedOut;
+
+    public MonitorSession(IBrokerClient client, TimeSpan? reconnectDelay = null, TimeSpan? minimumHeartbeatTimeout = null)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        this.client = client;
+        this.reconnectDelay = reconnectDelay ?? TimeSpan.FromSeconds(2);
+        this.minimumHeartbeatTimeout = minimumHeartbeatTimeout ?? TimeSpan.FromSeconds(15);
+    }
+
+    public event EventHandler? Changed;
+
+    /// <summary>A copy of the current state.</summary>
+    public MonitorState State
+    {
+        get
+        {
+            lock (this.gate)
+            {
+                return this.state.Clone();
+            }
+        }
+    }
+
+    /// <summary>A control waiting for the user's confirmation; nothing is sent until <see cref="ConfirmPending"/>.</summary>
+    public ControlAction? PendingConfirmation
+    {
+        get
+        {
+            lock (this.gate)
+            {
+                return this.pendingConfirmation;
+            }
+        }
+    }
+
+    /// <summary>Controls sent and not yet answered.</summary>
+    public IReadOnlySet<ControlAction> InFlight
+    {
+        get
+        {
+            lock (this.gate)
+            {
+                return this.inFlight.ToHashSet();
+            }
+        }
+    }
+
+    public void Start()
+    {
+        lock (this.gate)
+        {
+            if (this.task is not null)
+            {
+                return;
+            }
+            this.cancellation = new CancellationTokenSource();
+            var token = this.cancellation.Token;
+            this.task = Task.Run(() => this.RunAsync(token), CancellationToken.None);
+        }
+    }
+
+    /// <summary>Stops the connection loop and waits for it to finish.</summary>
+    public async Task StopAsync()
+    {
+        Task? running;
+        lock (this.gate)
+        {
+            this.cancellation?.Cancel();
+            running = this.task;
+            this.task = null;
+        }
+        if (running is not null)
+        {
+            await running.ConfigureAwait(false);
+        }
+        lock (this.gate)
+        {
+            this.cancellation?.Dispose();
+            this.cancellation = null;
+        }
+    }
+
+    public void Dispose()
+    {
+        lock (this.gate)
+        {
+            this.cancellation?.Cancel();
+        }
+    }
+
+    // Controls
+
+    /// <summary>
+    /// Sends a routine control at once; a cancellation or force-start waits
+    /// for <see cref="ConfirmPending"/>.
+    /// </summary>
+    public void Request(ControlAction action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        lock (this.gate)
+        {
+            if (!this.state.IsLive)
+            {
+                this.state.ControlError = $"The broker is not live; {action.Name} was not sent.";
+            }
+            else if (action.Confirmation is not null)
+            {
+                this.pendingConfirmation = action;
+            }
+            else
+            {
+                this.SendLocked(action);
+            }
+        }
+        this.OnChanged();
+    }
+
+    public void ConfirmPending()
+    {
+        lock (this.gate)
+        {
+            if (this.pendingConfirmation is not { } action)
+            {
+                return;
+            }
+            this.pendingConfirmation = null;
+            if (!this.state.IsLive)
+            {
+                this.state.ControlError = $"The broker is no longer live; {action.Name} was not sent.";
+            }
+            else
+            {
+                this.SendLocked(action);
+            }
+        }
+        this.OnChanged();
+    }
+
+    public void DismissPending()
+    {
+        lock (this.gate)
+        {
+            this.pendingConfirmation = null;
+        }
+        this.OnChanged();
+    }
+
+    /// <summary>Waits until every control sent so far has been answered.</summary>
+    public Task ControlsSettledAsync()
+    {
+        lock (this.gate)
+        {
+            return this.lastControl;
+        }
+    }
+
+    // Each control waits for the previous one so the broker receives them in
+    // the order they were requested.
+    private void SendLocked(ControlAction action)
+    {
+        this.state.ControlError = null;
+        this.inFlight.Add(action);
+        var previous = this.lastControl;
+        this.lastControl = Task.Run(async () =>
+        {
+            await previous.ConfigureAwait(false);
+            string? error = null;
+            try
+            {
+                await this.client.PerformAsync(action, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception failure)
+            {
+                error = $"{action.Name} failed: {BrokerFailure.From(failure)}";
+            }
+            lock (this.gate)
+            {
+                this.inFlight.Remove(action);
+                if (error is not null)
+                {
+                    this.state.ControlError = error;
+                }
+            }
+            this.OnChanged();
+        });
+    }
+
+    // Connection loop
+
+    private enum RestartKind
+    {
+        Gap,
+        StreamEnded,
+        HeartbeatTimeout,
+        InvalidHeartbeat,
+        UnrecognizedEvent,
+    }
+
+    private sealed class RestartException(RestartKind kind, TimeSpan timeout = default) : Exception(kind.ToString())
+    {
+        public RestartKind Kind { get; } = kind;
+
+        public TimeSpan Timeout { get; } = timeout;
+    }
+
+    private async Task RunAsync(CancellationToken cancellationToken)
+    {
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                var health = await this.client.HealthAsync(cancellationToken).ConfigureAwait(false);
+                string? incompatible = null;
+                try
+                {
+                    TunaContract.CheckService(health);
+                }
+                catch (Exception error) when (error is not OperationCanceledException)
+                {
+                    incompatible = Describe(error);
+                }
+                if (incompatible is not null)
+                {
+                    this.Mutate(state => state.Connection = Connection.Incompatible(incompatible));
+                    await Task.Delay(this.reconnectDelay, cancellationToken).ConfigureAwait(false);
+                    continue;
+                }
+                this.Mutate(state => state.Health = health);
+                if (health.HasStorageDetail)
+                {
+                    // Failed storage is sticky until the broker restarts and it
+                    // cannot stream events, so poll health instead.
+                    this.Mutate(state => state.Connection = Connection.BrokerError(health.StorageDetail));
+                    await Task.Delay(this.reconnectDelay, cancellationToken).ConfigureAwait(false);
+                    continue;
+                }
+                await this.WatchAsync(cancellationToken).ConfigureAwait(false);
+                throw new RestartException(RestartKind.StreamEnded);
+            }
+            catch (Exception error)
+            {
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    return;
+                }
+                if (error is RestartException restart)
+                {
+                    switch (restart.Kind)
+                    {
+                        case RestartKind.Gap:
+                            this.Mutate(state =>
+                            {
+                                state.RequireSnapshot("Missed broker events; refreshed from a new snapshot.");
+                                state.Connection = Connection.Unavailable("missed events; refreshing");
+                            });
+                            continue;
+                        case RestartKind.StreamEnded:
+                            this.MarkUnavailable("the broker closed the event stream");
+                            break;
+                        case RestartKind.HeartbeatTimeout:
+                            this.MarkUnavailable($"no heartbeat from the broker for {Seconds(restart.Timeout)}");
+                            break;
+                        case RestartKind.InvalidHeartbeat:
+                            this.MarkUnavailable("the broker sent an invalid heartbeat interval");
+                            break;
+                        case RestartKind.UnrecognizedEvent:
+                            break;
+                    }
+                }
+                else if (error is BrokerFailure { IsEventsExpired: true })
+                {
+                    this.Mutate(state =>
+                    {
+                        state.RequireSnapshot(
+                            "Event replay expired; refreshed from a new snapshot. Intermediate changes are not shown.");
+                        state.Connection = Connection.Unavailable("event replay expired; refreshing");
+                    });
+                    continue;
+                }
+                else
+                {
+                    var failure = BrokerFailure.From(error);
+                    this.MarkUnavailable(failure.Code == "unavailable" && failure.Reason is null
+                        ? "cannot connect; is `tuna service` running?"
+                        : failure.ToString());
+                }
+            }
+            try
+            {
+                await Task.Delay(this.reconnectDelay, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+        }
+    }
+
+    private void MarkUnavailable(string message) =>
+        this.Mutate(state => state.Connection = Connection.Unavailable(message));
+
+    private async Task WatchAsync(CancellationToken cancellationToken)
+    {
+        long after;
+        lock (this.gate)
+        {
+            after = this.state.LastEventSeq;
+            this.lastMessage = this.clock.Elapsed;
+            this.timedOut = null;
+        }
+        using var watch = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var watchdog = Task.Run(async () =>
+        {
+            while (!watch.IsCancellationRequested)
+            {
+                try
+                {
+                    await Task.Delay(100, watch.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+                lock (this.gate)
+                {
+                    var timeout = this.HeartbeatTimeout;
+                    if (this.clock.Elapsed - this.lastMessage > timeout)
+                    {
+                        this.timedOut = timeout;
+                    }
+                }
+                if (this.TimedOut is not null)
+                {
+                    await watch.CancelAsync().ConfigureAwait(false);
+                    return;
+                }
+            }
+        }, CancellationToken.None);
+        try
+        {
+            await foreach (var brokerEvent in this.client.EventsAsync(after, watch.Token).WithCancellation(watch.Token).ConfigureAwait(false))
+            {
+                await this.ReceiveAsync(brokerEvent, watch.Token).ConfigureAwait(false);
+            }
+        }
+        catch (Exception) when (this.TimedOut is { } timeout && !cancellationToken.IsCancellationRequested)
+        {
+            throw new RestartException(RestartKind.HeartbeatTimeout, timeout);
+        }
+        finally
+        {
+            await watch.CancelAsync().ConfigureAwait(false);
+            await watchdog.ConfigureAwait(false);
+        }
+        if (this.TimedOut is { } expired && !cancellationToken.IsCancellationRequested)
+        {
+            throw new RestartException(RestartKind.HeartbeatTimeout, expired);
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+    }
+
+    private TimeSpan? TimedOut
+    {
+        get
+        {
+            lock (this.gate)
+            {
+                return this.timedOut;
+            }
+        }
+    }
+
+    private async Task ReceiveAsync(BrokerEvent brokerEvent, CancellationToken cancellationToken)
+    {
+        lock (this.gate)
+        {
+            this.lastMessage = this.clock.Elapsed;
+        }
+        if (brokerEvent.EventCase == BrokerEvent.EventOneofCase.Heartbeat
+            && brokerEvent.Heartbeat.HeartbeatInterval is { } interval)
+        {
+            if (interval.Seconds < 0 || interval.Seconds > 315_576_000_000 || interval.Nanos < 0 || interval.Nanos >= 1_000_000_000)
+            {
+                throw new RestartException(RestartKind.InvalidHeartbeat);
+            }
+            if (interval.Seconds > 0 || interval.Nanos > 0)
+            {
+                lock (this.gate)
+                {
+                    this.heartbeatInterval = interval.Seconds >= TimeSpan.MaxValue.TotalSeconds / 4
+                        ? TimeSpan.MaxValue / 4
+                        : TimeSpan.FromSeconds(interval.Seconds) + TimeSpan.FromTicks(interval.Nanos / 100);
+                }
+            }
+        }
+        var wasSnapshot = brokerEvent.EventCase == BrokerEvent.EventOneofCase.Snapshot;
+        ApplyResult result;
+        lock (this.gate)
+        {
+            result = this.state.Apply(brokerEvent, DateTimeOffset.Now);
+            if (result == ApplyResult.Unrecognized)
+            {
+                this.state.RequireSnapshot("Received an unrecognized broker event; refreshing from a new snapshot.");
+                this.state.Connection = Connection.Unavailable("unrecognized broker event; refreshing");
+            }
+        }
+        switch (result)
+        {
+            case ApplyResult.Gap:
+                throw new RestartException(RestartKind.Gap);
+            case ApplyResult.Unrecognized:
+                this.OnChanged();
+                throw new RestartException(RestartKind.UnrecognizedEvent);
+        }
+        if (wasSnapshot)
+        {
+            await this.RefreshRecentAsync(cancellationToken).ConfigureAwait(false);
+        }
+        this.Mutate(state =>
+        {
+            if (!state.IsLive)
+            {
+                state.Connection = Connection.Live;
+            }
+        });
+    }
+
+    private async Task RefreshRecentAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var jobs = await this.client.RecentFinishedJobsAsync(MonitorState.RecentLimit, cancellationToken).ConfigureAwait(false);
+            this.Mutate(state => state.SetRecent(jobs));
+        }
+        catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+        }
+    }
+
+    /// <summary>Three missed broker heartbeats, but never less than the minimum.</summary>
+    private TimeSpan HeartbeatTimeout =>
+        this.heartbeatInterval > TimeSpan.MaxValue / 4
+            ? TimeSpan.MaxValue / 4
+            : TimeSpan.FromTicks(Math.Max(this.minimumHeartbeatTimeout.Ticks, this.heartbeatInterval.Ticks * 3));
+
+    private void Mutate(Action<MonitorState> change)
+    {
+        lock (this.gate)
+        {
+            change(this.state);
+        }
+        this.OnChanged();
+    }
+
+    private void OnChanged() => this.Changed?.Invoke(this, EventArgs.Empty);
+
+    private static string Seconds(TimeSpan timeout) =>
+        string.Create(CultureInfo.InvariantCulture, $"{timeout.TotalSeconds:0.###}s");
+
+    private static string Describe(Exception error) => (error as ServiceCompatibilityException)?.Error switch
+    {
+        ServiceCompatibilityError.IdentityMismatch => "the service on this port is not a Tuna broker",
+        ServiceCompatibilityError.IncompatibleVersion => "the broker's API version is not supported by this monitor",
+        ServiceCompatibilityError.MissingServiceVersion => "the broker did not report its version",
+        ServiceCompatibilityError.NotLive => "the broker reports that it is not live",
+        _ => BrokerFailure.From(error).ToString(),
+    };
+}

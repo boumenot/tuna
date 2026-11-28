@@ -5,8 +5,8 @@ plus a macOS monitor (Swift).
 Follow [docs/development-lifecycle.md](docs/development-lifecycle.md).
 
 - Work only in the host-provided checkout/branch; preserve unrelated changes.
-- The broker and runner `tuna` live in `apps/tuna`, its macOS monitor in
-  `apps/tuna-monitor-macos/` and the generated Swift and .NET contract
+- The broker and runner `tuna` live in `apps/tuna`, its monitors in
+  `apps/tuna-monitor-macos/` and `apps/tuna-monitor-windows/` (WPF) and the generated Swift and .NET contract
   libraries in `packages/tuna-contract-swift` and
   `packages/tuna-contract-dotnet`; the contract is `docs/tuna.proto`.
   Regenerate bindings with `tool/generate.sh` on macOS or

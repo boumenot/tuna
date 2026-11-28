@@ -1,0 +1,518 @@
+using System.Globalization;
+
+namespace Tuna.Monitor;
+
+public enum Tone
+{
+    Normal,
+    Warning,
+    Error,
+}
+
+public sealed record Banner(string Title, string? Detail, Tone Tone);
+
+public sealed record JobRow(
+    string Id,
+    string Command,
+    string Summary,
+    bool Forced,
+    WorklogReference? Worklog,
+    string? Cwd,
+    string? CwdDisplay,
+    AgentSession? Session,
+    IReadOnlyList<string> Details,
+    IReadOnlyList<string> Warnings);
+
+public enum TileStyle
+{
+    Idle,
+    Running,
+    NotLive,
+}
+
+/// <summary>The indicator's stop light, from the broker's explicit queue state.</summary>
+public enum QueueLight
+{
+    /// <summary>Idle or running: nothing queued is waiting that could not start.</summary>
+    Go,
+
+    /// <summary>Blocked, recovering or in error.</summary>
+    Stalled,
+
+    /// <summary>The queue is paused.</summary>
+    Stopped,
+
+    /// <summary>The broker is not live, so its queue state is unknown.</summary>
+    Unknown,
+}
+
+/// <summary>
+/// What the tray and taskbar indicator shows (the macOS Dock tile's
+/// equivalent): the worklog of the longest-running job, how many other jobs
+/// run beside it, the queue's stop light and the queued count as a badge.
+/// </summary>
+public sealed record Indicator(TileStyle Style, string Label, int OtherRunning, string? Badge, QueueLight Light);
+
+/// <summary>Text the monitor shows, kept separate from WPF so it can be tested.</summary>
+public static class Presentation
+{
+    public static Banner Banner(MonitorState state, int port, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        var connection = state.Connection;
+        switch (connection.Kind)
+        {
+            case ConnectionKind.Connecting:
+                return new Banner($"Connecting to the tuna broker on 127.0.0.1:{port}…", null, Tone.Normal);
+            case ConnectionKind.Incompatible:
+                return new Banner($"Incompatible service on 127.0.0.1:{port}", connection.Message, Tone.Error);
+            case ConnectionKind.BrokerError:
+                return new Banner(
+                    "Broker error: durable state failed",
+                    $"{connection.Message}\nAdmissions are held until the broker is restarted. The state shown is not live.",
+                    Tone.Error);
+            case ConnectionKind.Unavailable:
+                var shown = state.LastUpdate is { } last
+                    ? $"Showing the last known state from {Age(last, now)} ago; it is not live."
+                    : "No broker state has been received.";
+                return new Banner($"Broker unavailable: {connection.Message}", shown, Tone.Error);
+        }
+        var lines = new List<string>();
+        if (state.Health is { } health)
+        {
+            if (!health.Ready)
+            {
+                lines.Add("Not ready: " + (health.HasRecoveryDetail ? health.RecoveryDetail : "recovering"));
+            }
+            if (health.HasStorageDetail)
+            {
+                lines.Add($"Storage: {health.StorageDetail}");
+            }
+        }
+        if (state.Status is { } status)
+        {
+            if (status.StorageUnavailable)
+            {
+                lines.Add("Durable state is unavailable; admissions are held.");
+            }
+            if (status.Recovering)
+            {
+                lines.Add("Recovering; admissions are held.");
+            }
+            if (status.UnreconciledReservations > 0)
+            {
+                lines.Add($"{status.UnreconciledReservations} reservation(s) not yet reconciled since restart.");
+            }
+        }
+        var version = state.Health is { } h ? $" · broker {h.ServiceVersion}" : "";
+        return new Banner(
+            $"Live{version}",
+            lines.Count == 0 ? null : string.Join("\n", lines),
+            lines.Count == 0 ? Tone.Normal : Tone.Warning);
+    }
+
+    /// <summary>
+    /// Queue and capacity summary, or null before any status is known. Load
+    /// averages and free memory are optional broker fields (a Windows broker
+    /// reports no load averages) and are shown only when present.
+    /// </summary>
+    public static string? StatusLine(MonitorState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.Status is not { } status)
+        {
+            return null;
+        }
+        var occupied = state.Occupied;
+        var parts = new List<string> { $"Capacity {occupied}/{status.Capacity}" };
+        if (occupied > status.Capacity)
+        {
+            parts.Add("over capacity (force-started work)");
+        }
+        parts.Add($"{state.RunningCount} running");
+        parts.Add($"{state.QueuedCount} queued");
+        parts.Add($"queue {QueueStateName(state.CurrentQueueState).ToLowerInvariant()}");
+        if (status.HasFreeMemoryBytes)
+        {
+            parts.Add($"{Bytes(status.FreeMemoryBytes)} free");
+        }
+        var loads = new List<string>();
+        if (status.HasLoadAverage1M)
+        {
+            loads.Add(string.Create(CultureInfo.InvariantCulture, $"1m {status.LoadAverage1M:0.00}"));
+        }
+        if (status.HasLoadAverage5M)
+        {
+            loads.Add(string.Create(CultureInfo.InvariantCulture, $"5m {status.LoadAverage5M:0.00}"));
+        }
+        if (status.HasLoadAverage15M)
+        {
+            loads.Add(string.Create(CultureInfo.InvariantCulture, $"15m {status.LoadAverage15M:0.00}"));
+        }
+        if (loads.Count > 0)
+        {
+            parts.Add("load " + string.Join(" / ", loads));
+        }
+        var line = string.Join(" · ", parts);
+        if (BlockedText(state.HeadBlockedReason, null, status.Capacity) is { } head)
+        {
+            line += $"\nQueue head: {head}";
+        }
+        return line;
+    }
+
+    public static Indicator Indicator(MonitorState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        var running = state.Active.Where(job => job.State == JobState.Running).ToList();
+        var label = running.Count > 0 ? WorklogReference.From(running[0])?.Label ?? "#?" : null;
+        var badge = state.IsLive && state.Queue.Count > 0 ? state.Queue.Count.ToString(CultureInfo.InvariantCulture) : null;
+        var light = QueueLightOf(state);
+        if (!state.IsLive)
+        {
+            return new Indicator(TileStyle.NotLive, label ?? "!", Math.Max(0, running.Count - 1), null, light);
+        }
+        if (label is null)
+        {
+            return new Indicator(TileStyle.Idle, "—", 0, badge, light);
+        }
+        return new Indicator(TileStyle.Running, label, running.Count - 1, badge, light);
+    }
+
+    public static QueueLight QueueLightOf(MonitorState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        return state.CurrentQueueState switch
+        {
+            QueueState.Idle or QueueState.Running => QueueLight.Go,
+            QueueState.Blocked or QueueState.Recovering or QueueState.Error => QueueLight.Stalled,
+            QueueState.Paused => QueueLight.Stopped,
+            _ => QueueLight.Unknown,
+        };
+    }
+
+    public static string QueueStateName(QueueState state) => state switch
+    {
+        QueueState.Idle => "Idle",
+        QueueState.Running => "Running",
+        QueueState.Blocked => "Blocked",
+        QueueState.Paused => "Paused",
+        QueueState.Recovering => "Recovering",
+        QueueState.Error => "Error",
+        _ => "Unknown",
+    };
+
+    /// <summary><paramref name="path"/> with the home directory replaced by <c>~</c>.</summary>
+    public static string HomeRelative(string path, string home)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(home);
+        home = home.TrimEnd('\\', '/');
+        if (home.Length == 0)
+        {
+            return path;
+        }
+        if (string.Equals(path, home, StringComparison.OrdinalIgnoreCase))
+        {
+            return "~";
+        }
+        if (path.Length > home.Length
+            && path.StartsWith(home, StringComparison.OrdinalIgnoreCase)
+            && (path[home.Length] == '\\' || path[home.Length] == '/'))
+        {
+            return "~" + path[home.Length..];
+        }
+        return path;
+    }
+
+    public static JobRow Row(Job job, uint? capacity, DateTimeOffset now, string home)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        var summary = new List<string> { StateName(job.State) };
+        if (job.State == JobState.Queued && job.HasQueuePosition)
+        {
+            summary[0] += $" #{job.QueuePosition + 1}";
+        }
+        summary.Add($"weight {job.Weight}");
+        if (job.State == JobState.Queued)
+        {
+            summary.Add($"priority {job.Priority}");
+        }
+        if (job.Attempt > 1)
+        {
+            summary.Add($"attempt {job.Attempt}");
+        }
+        if (EventTime(job) is { } since && job.State != JobState.Finished)
+        {
+            summary.Add(Age(since.Time, now));
+        }
+        if (job.State == JobState.Finished && job.Outcome is { } finishedOutcome)
+        {
+            summary.Add(OutcomeText(finishedOutcome));
+        }
+
+        var worklog = WorklogReference.From(job);
+        var details = new List<string>();
+        var attribution = job.Attribution;
+        if (attribution is not null)
+        {
+            var facts = new List<string>();
+            if (attribution.HasRepository)
+            {
+                facts.Add(attribution.Repository);
+            }
+            if (attribution.HasBranch)
+            {
+                facts.Add(attribution.Branch);
+            }
+            if (attribution.HasCommitSha)
+            {
+                facts.Add(attribution.CommitSha.Length > 7 ? attribution.CommitSha[..7] : attribution.CommitSha);
+            }
+            // A worklog that is not an issue reference cannot be linked.
+            if (attribution.HasWorklog && worklog is null)
+            {
+                facts.Add($"worklog {attribution.Worklog}");
+            }
+            if (facts.Count > 0)
+            {
+                details.Add(string.Join(" · ", facts));
+            }
+        }
+        if (ClientText(job) is { } client)
+        {
+            details.Add(client);
+        }
+        if (EventTime(job) is { } time)
+        {
+            var local = time.Time.ToLocalTime();
+            details.Add($"{time.Label} {local.ToString("d", CultureInfo.CurrentCulture)} {local.ToString("T", CultureInfo.CurrentCulture)}");
+        }
+        if (job.State == JobState.Finished && job.Resources?.Elapsed is { } elapsed)
+        {
+            details.Add($"Ran {Duration(elapsed.Seconds)}");
+        }
+        if (job.AdmittedByBackfill)
+        {
+            details.Add("Admitted by backfill");
+        }
+
+        var warnings = new List<string>();
+        if (job.State == JobState.Queued)
+        {
+            var oversized = capacity is { } limit && job.Weight > limit;
+            var reason = oversized ? BlockedReason.WeightExceedsCapacity : job.BlockedReason;
+            if (BlockedText(reason, job, capacity) is { } blocked)
+            {
+                warnings.Add(blocked);
+            }
+        }
+        // The broker projects runner connectivity only for queued jobs.
+        if (job.State == JobState.Queued && !job.RunnerConnected)
+        {
+            warnings.Add("Runner disconnected"
+                + (job.GraceRemaining is { } grace ? $"; {Duration(grace.Seconds)} grace left" : ""));
+        }
+        if (job.CancelRequestedAt is not null && job.State != JobState.Finished)
+        {
+            var text = "Cancellation requested";
+            if (job.CancelAcknowledgedAt is not null)
+            {
+                text += " and acknowledged";
+            }
+            warnings.Add(text + "; not yet complete");
+        }
+        if (job.HasCancelFailureDetail)
+        {
+            warnings.Add($"Cancellation failed: {job.CancelFailureDetail}");
+        }
+        if (job.BrokerTermination is { } termination)
+        {
+            var reason = TerminationReasonText(termination.Reason) is { } text ? $": {text}" : "";
+            if (job.State == JobState.Finished)
+            {
+                details.Add("Broker took over termination" + reason);
+            }
+            else
+            {
+                warnings.Add("Broker is terminating the job's processes" + reason);
+            }
+        }
+        if (job.Outcome is { Kind: OutcomeKind.Unknown })
+        {
+            warnings.Add(job.State == JobState.Finished ? "Outcome unknown" : "Outcome unknown; capacity may still be held");
+        }
+
+        return new JobRow(
+            job.JobId,
+            job.Command,
+            string.Join(" · ", summary),
+            job.Forced,
+            worklog,
+            job.HasCwd ? job.Cwd : null,
+            job.HasCwd ? HomeRelative(job.Cwd, home) : null,
+            AgentSession.From(job),
+            details,
+            warnings);
+    }
+
+    /// <summary>
+    /// The submitting client, e.g. <c>Windows 10.0.26100 · amd64 · tuna 3.0.0</c>,
+    /// or null when nothing about it was recorded.
+    /// </summary>
+    public static string? ClientText(Job job)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        if (job.Client is not { } client)
+        {
+            return null;
+        }
+        string? os = client.Os switch
+        {
+            ClientOS.Macos => "macOS",
+            ClientOS.Linux => "Linux",
+            ClientOS.Windows => "Windows",
+            ClientOS.Other => "Other OS",
+            _ => null,
+        };
+        string? architecture = client.Architecture switch
+        {
+            ClientArchitecture.Arm64 => "arm64",
+            ClientArchitecture.Amd64 => "amd64",
+            ClientArchitecture.Other => "other architecture",
+            _ => null,
+        };
+        var parts = new[]
+        {
+            string.Join(" ", new[] { os, client.HasOsVersion ? client.OsVersion : null }.OfType<string>()),
+            architecture ?? "",
+            string.Join(" ", new[] { client.HasName ? client.Name : null, client.HasVersion ? client.Version : null }.OfType<string>()),
+        }.Where(part => part.Length > 0).ToList();
+        return parts.Count == 0 ? null : string.Join(" · ", parts);
+    }
+
+    /// <summary>Why the broker took over termination, or null when unrecorded.</summary>
+    public static string? TerminationReasonText(BrokerTermination.Types.Reason reason) => reason switch
+    {
+        BrokerTermination.Types.Reason.RunnerDead => "runner died",
+        BrokerTermination.Types.Reason.CancelAckDeadline => "cancellation not acknowledged in time",
+        BrokerTermination.Types.Reason.CancelCompletionDeadline => "cancellation did not complete in time",
+        BrokerTermination.Types.Reason.CancelRunnerFailed => "runner failed to cancel",
+        _ => null,
+    };
+
+    public static string StateName(JobState state) => state switch
+    {
+        JobState.Queued => "Queued",
+        JobState.Reserved => "Reserved",
+        JobState.Running => "Running",
+        JobState.Finishing => "Finishing",
+        JobState.Finished => "Finished",
+        _ => "Unknown",
+    };
+
+    public static string OutcomeText(Outcome outcome)
+    {
+        ArgumentNullException.ThrowIfNull(outcome);
+        return outcome.Kind switch
+        {
+            OutcomeKind.Exited => outcome.HasExitCode ? $"exit {outcome.ExitCode}" : "exited",
+            OutcomeKind.Signaled => outcome.HasSignalName ? $"signal {outcome.SignalName}" : "signaled",
+            OutcomeKind.CancelledBeforeStart => "cancelled before start",
+            OutcomeKind.RemovedDisconnected => "removed: runner disconnected",
+            OutcomeKind.LaunchFailed => "launch failed",
+            _ => "outcome unknown",
+        };
+    }
+
+    /// <summary>Whether a finished job succeeded (exit 0).</summary>
+    public static bool Succeeded(Job job)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        return job.Outcome is { Kind: OutcomeKind.Exited, HasExitCode: true, ExitCode: 0 };
+    }
+
+    /// <summary>Why a queued job or the queue head is not being admitted.</summary>
+    public static string? BlockedText(BlockedReason reason, Job? job, uint? capacity)
+    {
+        switch (reason)
+        {
+            case BlockedReason.Paused:
+                return "Paused";
+            case BlockedReason.InsufficientSlots:
+                return "Waiting for capacity";
+            case BlockedReason.ResourceCheck:
+                return "Waiting for memory/load checks";
+            case BlockedReason.Recovering:
+                return "Broker recovering";
+            case BlockedReason.RunnerDisconnected:
+                return "Runner disconnected";
+            case BlockedReason.StorageUnavailable:
+                return "Durable state unavailable";
+            case BlockedReason.WeightExceedsCapacity:
+                var weight = job is null ? "Weight" : $"Weight {job.Weight}";
+                var limit = capacity is { } value ? $" exceeds capacity {value}" : " exceeds capacity";
+                return $"{weight}{limit}: normal admission will not start this job. Force-start or cancel it.";
+            default:
+                return null;
+        }
+    }
+
+    public static string Age(DateTimeOffset date, DateTimeOffset now) =>
+        Duration((long)Math.Max(0, (now - date).TotalSeconds));
+
+    public static string Duration(long seconds)
+    {
+        seconds = Math.Max(0, seconds);
+        if (seconds < 60)
+        {
+            return $"{seconds}s";
+        }
+        if (seconds < 3600)
+        {
+            return $"{seconds / 60}m {seconds % 60}s";
+        }
+        return $"{seconds / 3600}h {seconds % 3600 / 60}m";
+    }
+
+    /// <summary>A memory size in binary units, e.g. <c>12.3 GB</c>.</summary>
+    public static string Bytes(long bytes)
+    {
+        string[] units = ["bytes", "KB", "MB", "GB", "TB"];
+        double value = Math.Max(0, bytes);
+        var unit = 0;
+        while (value >= 1024 && unit < units.Length - 1)
+        {
+            value /= 1024;
+            unit++;
+        }
+        return unit == 0
+            ? string.Create(CultureInfo.InvariantCulture, $"{value:0} {units[unit]}")
+            : string.Create(CultureInfo.InvariantCulture, $"{value:0.#} {units[unit]}");
+    }
+
+    private static (string Label, DateTimeOffset Time)? EventTime(Job job)
+    {
+        if (job.State == JobState.Queued && job.QueuedAt is { } queued)
+        {
+            return ("Queued", queued.ToDateTimeOffset());
+        }
+        if (job.State == JobState.Running && job.StartedAt is { } started)
+        {
+            return ("Started", started.ToDateTimeOffset());
+        }
+        if (job.State == JobState.Finished && job.FinishedAt is { } finished)
+        {
+            return ("Finished", finished.ToDateTimeOffset());
+        }
+        if (job.AdmittedAt is { } admitted)
+        {
+            return ("Admitted", admitted.ToDateTimeOffset());
+        }
+        if (job.QueuedAt is { } fallback)
+        {
+            return ("Queued", fallback.ToDateTimeOffset());
+        }
+        return null;
+    }
+}

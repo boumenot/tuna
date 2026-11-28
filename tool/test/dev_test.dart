@@ -94,6 +94,11 @@ class FakeShell implements Shell {
         await const ProcessShell().run('chmod', ['755', arguments[3]]);
       }
     }
+    if (key == 'dotnet publish') {
+      final output = arguments[arguments.indexOf('-o') + 1];
+      await File('$output/${WindowsMonitorApp.executable}')
+          .create(recursive: true);
+    }
     if (call.first == 'chmod' && !Platform.isWindows)
       return const ProcessShell().run(executable, arguments);
     return 0;
@@ -201,6 +206,52 @@ void main() {
       expect(await dev(['test', 'tuna-contract-dotnet']), 1);
       expect(shell.steps, ['dotnet test']);
       expect('$err', contains('test tuna-contract-dotnet (exit 3)'));
+    });
+
+    test('windows monitor publishes locked output and keeps it on failure', () async {
+      final target = '$root/build/tuna-monitor-windows';
+      expect(await dev(['check', 'tuna-monitor-windows'], os: 'windows'), 0);
+      expect(shell.steps, ['dotnet publish', 'dotnet test']);
+      expect(shell.calls[0], contains(DotnetContractApp.lockedRestore));
+      expect(
+        shell.calls[0][2],
+        '$root/apps/tuna-monitor-windows/src/Tuna.Monitor/Tuna.Monitor.csproj',
+      );
+      expect(shell.calls[1], [
+        'dotnet',
+        'test',
+        '$root/apps/tuna-monitor-windows/tests/Tuna.Monitor.Core.Tests/Tuna.Monitor.Core.Tests.csproj',
+        DotnetContractApp.lockedRestore,
+      ]);
+      expect(
+        await File('$target/${WindowsMonitorApp.executable}').exists(),
+        isTrue,
+      );
+      expect(
+        Directory('$root/build').listSync().map((entry) => entry.path),
+        isNot(contains(contains('.staging-'))),
+      );
+
+      shell.calls.clear();
+      shell.failing.add('dotnet publish');
+      expect(await dev(['build', 'tuna-monitor-windows'], os: 'windows'), 1);
+      expect(
+        await File('$target/${WindowsMonitorApp.executable}').exists(),
+        isTrue,
+      );
+      expect(await dev(['build', 'tuna-monitor-windows']), unavailableExitCode);
+      expect(
+        '$err',
+        contains('tuna-monitor-windows is not supported on macos'),
+      );
+      expect(
+        await dev(['install', 'tuna-monitor-windows'], os: 'windows'),
+        unavailableExitCode,
+      );
+      expect(
+        '$err',
+        contains('tuna-monitor-windows has no install support yet'),
+      );
     });
 
     test(
@@ -361,8 +412,8 @@ void main() {
     test('unknown, future and unsupported targets fail clearly', () async {
       expect(await dev(['build', 'nope']), usageExitCode);
       expect('$err', contains('Unknown application: nope'));
-      expect(await dev(['build', 'monitor-windows']), unavailableExitCode);
-      expect('$err', contains('monitor-windows is not implemented yet'));
+      expect(await dev(['build', 'monitor-linux']), unavailableExitCode);
+      expect('$err', contains('monitor-linux is not implemented yet'));
       expect(await dev(['build', 'tuna'], os: 'linux'), unavailableExitCode);
       expect('$err', contains('not supported on linux'));
       expect(await dev(['install', 'tuna']), unavailableExitCode);
@@ -419,7 +470,10 @@ void main() {
         expect(shell.environments.whereType<Map<String, String>>().last, {
           'TUNA_MONITOR_TEST_TUNA': '$root/build/tuna/${TunaApp.testBroker}',
         });
-        expect('$out', contains('Skipping monitor-windows: not implemented'));
+        expect(
+          '$out',
+          contains('Skipping tuna-monitor-windows: unsupported on macos'),
+        );
         expect('$out', contains('Skipping monitor-linux: not implemented'));
       },
     );

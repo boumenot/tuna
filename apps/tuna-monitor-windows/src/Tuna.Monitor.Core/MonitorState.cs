@@ -1,0 +1,269 @@
+namespace Tuna.Monitor;
+
+public enum ConnectionKind
+{
+    /// <summary>Establishing (or re-establishing) the connection.</summary>
+    Connecting,
+
+    /// <summary>Health was checked and the event stream is delivering updates.</summary>
+    Live,
+
+    /// <summary>The broker could not be reached or the stream failed.</summary>
+    Unavailable,
+
+    /// <summary>Something answered that is not a compatible Tuna broker.</summary>
+    Incompatible,
+
+    /// <summary>
+    /// The broker is running but its durable state failed, so it holds every
+    /// admission and cannot stream events until it is restarted.
+    /// </summary>
+    BrokerError,
+}
+
+public sealed record Connection(ConnectionKind Kind, string Message = "")
+{
+    public static readonly Connection Connecting = new(ConnectionKind.Connecting);
+    public static readonly Connection Live = new(ConnectionKind.Live);
+
+    public static Connection Unavailable(string message) => new(ConnectionKind.Unavailable, message);
+
+    public static Connection Incompatible(string message) => new(ConnectionKind.Incompatible, message);
+
+    public static Connection BrokerError(string message) => new(ConnectionKind.BrokerError, message);
+}
+
+public enum ApplyResult
+{
+    Applied,
+
+    /// <summary>Already reflected; ignored.</summary>
+    Duplicate,
+
+    /// <summary>One or more events are missing; state must be refreshed from a snapshot.</summary>
+    Gap,
+
+    /// <summary>The event is empty or uses a oneof case this monitor does not understand.</summary>
+    Unrecognized,
+}
+
+/// <summary>
+/// The monitor's last known broker state. Everything except
+/// <see cref="Connection"/> describes past observations; only a live
+/// connection means it is currently being kept up to date.
+/// </summary>
+public sealed class MonitorState
+{
+    public const int RecentLimit = 20;
+
+    public Connection Connection { get; set; } = Connection.Connecting;
+
+    public Health? Health { get; set; }
+
+    public BrokerStatus? Status { get; set; }
+
+    /// <summary>Queue order, head first.</summary>
+    public List<Job> Queue { get; set; } = [];
+
+    public BlockedReason HeadBlockedReason { get; set; }
+
+    /// <summary>
+    /// The broker's operational queue state, from whichever status or queue
+    /// event arrived last; both carry the state at their commit.
+    /// </summary>
+    public QueueState QueueState { get; set; }
+
+    /// <summary>Reserved, running and finishing jobs.</summary>
+    public List<Job> Active { get; set; } = [];
+
+    /// <summary>Retained finished jobs, newest first.</summary>
+    public List<Job> Recent { get; set; } = [];
+
+    /// <summary>The last broker event sequence reflected; 0 before the first snapshot.</summary>
+    public long LastEventSeq { get; set; }
+
+    /// <summary>When the last stream message (including a heartbeat) arrived.</summary>
+    public DateTimeOffset? LastUpdate { get; set; }
+
+    /// <summary>Whether a snapshot has been applied since the cursor was last reset.</summary>
+    public bool HasSnapshot { get; set; }
+
+    /// <summary>Set when the state was rebuilt after missing events.</summary>
+    public string? Notice { get; set; }
+
+    /// <summary>The most recent failed control, until the next control is sent.</summary>
+    public string? ControlError { get; set; }
+
+    public bool IsLive => this.Connection.Kind == ConnectionKind.Live;
+
+    /// <summary>
+    /// The queue state to show now: the broker's own while live,
+    /// <see cref="QueueState.Error"/> when it reports failed storage and
+    /// unspecified (unknown) otherwise.
+    /// </summary>
+    public QueueState CurrentQueueState => this.Connection.Kind switch
+    {
+        ConnectionKind.Live => this.QueueState,
+        ConnectionKind.BrokerError => QueueState.Error,
+        _ => QueueState.Unspecified,
+    };
+
+    // The broker does not emit status_changed for every reservation, start
+    // or finish, so counts come from the event-maintained queue and active
+    // jobs rather than from the last BrokerStatus.
+    public int QueuedCount => this.Queue.Count;
+
+    public int RunningCount => this.Active.Count(job => job.State == JobState.Running);
+
+    /// <summary>Capacity held by reserved, running and finishing jobs.</summary>
+    public uint Occupied => this.Active.Aggregate(0u, (sum, job) => sum + job.Weight);
+
+    public MonitorState Clone() => new()
+    {
+        Connection = this.Connection,
+        Health = this.Health,
+        Status = this.Status,
+        Queue = [.. this.Queue],
+        HeadBlockedReason = this.HeadBlockedReason,
+        QueueState = this.QueueState,
+        Active = [.. this.Active],
+        Recent = [.. this.Recent],
+        LastEventSeq = this.LastEventSeq,
+        LastUpdate = this.LastUpdate,
+        HasSnapshot = this.HasSnapshot,
+        Notice = this.Notice,
+        ControlError = this.ControlError,
+    };
+
+    /// <summary>
+    /// Applies one event from WatchEvents. Sequence checks are repeated here
+    /// so a missing event is never silently skipped.
+    /// </summary>
+    public ApplyResult Apply(BrokerEvent brokerEvent, DateTimeOffset time)
+    {
+        ArgumentNullException.ThrowIfNull(brokerEvent);
+        switch (brokerEvent.EventCase)
+        {
+            case BrokerEvent.EventOneofCase.Snapshot:
+                var snapshot = brokerEvent.Snapshot;
+                this.Status = snapshot.Status;
+                this.Queue = [.. snapshot.Queue?.Jobs ?? []];
+                this.HeadBlockedReason = snapshot.Queue?.HeadBlockedReason ?? BlockedReason.Unspecified;
+                this.QueueState = snapshot.Queue?.QueueState ?? QueueState.Unspecified;
+                this.Active = SortedActive(snapshot.ActiveJobs);
+                this.LastEventSeq = brokerEvent.EventSeq;
+                this.LastUpdate = time;
+                this.HasSnapshot = true;
+                return ApplyResult.Applied;
+            case BrokerEvent.EventOneofCase.Heartbeat:
+                if (!this.HasSnapshot || brokerEvent.EventSeq > this.LastEventSeq)
+                {
+                    return ApplyResult.Gap;
+                }
+                this.LastUpdate = time;
+                return ApplyResult.Applied;
+            case BrokerEvent.EventOneofCase.None:
+                return ApplyResult.Unrecognized;
+        }
+        if (!this.HasSnapshot)
+        {
+            return ApplyResult.Gap;
+        }
+        if (brokerEvent.EventSeq <= this.LastEventSeq)
+        {
+            return ApplyResult.Duplicate;
+        }
+        if (brokerEvent.EventSeq != this.LastEventSeq + 1)
+        {
+            return ApplyResult.Gap;
+        }
+        switch (brokerEvent.EventCase)
+        {
+            case BrokerEvent.EventOneofCase.JobChanged:
+                this.Update(brokerEvent.JobChanged);
+                break;
+            case BrokerEvent.EventOneofCase.QueueChanged:
+                var queue = brokerEvent.QueueChanged;
+                this.Queue = [.. queue.Jobs];
+                this.HeadBlockedReason = queue.HeadBlockedReason;
+                this.QueueState = queue.QueueState;
+                var queued = queue.Jobs.Select(job => job.JobId).ToHashSet();
+                this.Active.RemoveAll(job => queued.Contains(job.JobId));
+                break;
+            case BrokerEvent.EventOneofCase.StatusChanged:
+                var status = brokerEvent.StatusChanged;
+                this.Status = status;
+                this.HeadBlockedReason = status.HeadBlockedReason;
+                this.QueueState = status.QueueState;
+                break;
+            case BrokerEvent.EventOneofCase.JobDeleted:
+                this.Remove(brokerEvent.JobDeleted);
+                break;
+        }
+        this.LastEventSeq = brokerEvent.EventSeq;
+        this.LastUpdate = time;
+        return ApplyResult.Applied;
+    }
+
+    /// <summary>
+    /// Forgets the event position so the next watch starts from a snapshot.
+    /// The displayed data is kept, flagged by <see cref="Connection"/>, until it arrives.
+    /// </summary>
+    public void RequireSnapshot(string notice)
+    {
+        this.LastEventSeq = 0;
+        this.HasSnapshot = false;
+        this.Notice = notice;
+    }
+
+    public void SetRecent(IEnumerable<Job> jobs) =>
+        this.Recent = [.. jobs.Where(job => job.State == JobState.Finished).Take(RecentLimit)];
+
+    private void Update(Job job)
+    {
+        switch (job.State)
+        {
+            case JobState.Queued:
+                this.Active.RemoveAll(other => other.JobId == job.JobId);
+                var index = this.Queue.FindIndex(other => other.JobId == job.JobId);
+                if (index >= 0)
+                {
+                    this.Queue[index] = job;
+                }
+                else
+                {
+                    var position = job.HasQueuePosition ? (int)Math.Min(job.QueuePosition, int.MaxValue) : this.Queue.Count;
+                    this.Queue.Insert(Math.Min(position, this.Queue.Count), job);
+                }
+                break;
+            case JobState.Reserved or JobState.Running or JobState.Finishing:
+                this.Queue.RemoveAll(other => other.JobId == job.JobId);
+                this.Active.RemoveAll(other => other.JobId == job.JobId);
+                this.Active = SortedActive([.. this.Active, job]);
+                break;
+            case JobState.Finished:
+                this.Queue.RemoveAll(other => other.JobId == job.JobId);
+                this.Active.RemoveAll(other => other.JobId == job.JobId);
+                this.Recent.RemoveAll(other => other.JobId == job.JobId);
+                this.Recent.Insert(0, job);
+                if (this.Recent.Count > RecentLimit)
+                {
+                    this.Recent.RemoveRange(RecentLimit, this.Recent.Count - RecentLimit);
+                }
+                break;
+        }
+    }
+
+    private void Remove(string id)
+    {
+        this.Queue.RemoveAll(job => job.JobId == id);
+        this.Active.RemoveAll(job => job.JobId == id);
+        this.Recent.RemoveAll(job => job.JobId == id);
+    }
+
+    private static List<Job> SortedActive(IEnumerable<Job> jobs) =>
+        [.. jobs
+            .OrderBy(job => job.AdmittedAt?.Seconds ?? long.MaxValue)
+            .ThenBy(job => job.AdmittedAt?.Nanos ?? int.MaxValue)
+            .ThenBy(job => job.JobId, StringComparer.Ordinal)];
+}
