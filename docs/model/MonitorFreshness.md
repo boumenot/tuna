@@ -165,7 +165,7 @@ the shared gate; `--timeout` fails explicitly if any case exceeds its
 individual budget and leaves its log for diagnosis:
 
 ```bash
-/Users/boumenot/.local/bin/tuna --port 49783 -- nix develop -c \
+"$HOME/.local/bin/tuna" --port 49783 -- nix develop -c \
   env JAVA_TOOL_OPTIONS=-Xmx256m python3 docs/model/check.py \
   MonitorDelivery MonitorLoss MonitorRestart MonitorStorage MonitorGap \
   MonitorUnknownSafe MonitorEmptySafe \
@@ -181,7 +181,7 @@ The fuller fair and additional reachability witnesses remain available in
 the command above. The scripted Swift regressions can be run with:
 
 ```bash
-/Users/boumenot/.local/bin/tuna --port 49783 -- nix develop -c swift test \
+"$HOME/.local/bin/tuna" --port 49783 -- nix develop -c swift test \
   --only-use-versions-from-resolved-file --package-path apps/tuna-monitor-macos \
   --filter MonitorSessionTests
 ```

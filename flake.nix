@@ -228,12 +228,31 @@
           value
         else
           throw "apps/tuna/go.mod must match modernc.org/sqlite ${sqliteVersion} in flake.nix";
+      # Windows cannot evaluate Nix natively. This mirror is checked against
+      # the locked nixpkgs packages whenever the flake is evaluated.
+      windowsToolchainPins = builtins.fromJSON (builtins.readFile ./tool/windows-toolchain.json);
+      checkWindowsToolchainPins =
+        pkgs: value:
+        let
+          nixVersions = {
+            dart = lib.getVersion pkgs.dart;
+            go = lib.getVersion pkgs.go;
+            protoc = lib.getVersion pkgs.protobuf;
+            protoc-gen-go = lib.getVersion pkgs.protoc-gen-go;
+            protoc-gen-go-grpc = lib.getVersion pkgs.protoc-gen-go-grpc;
+            tlaplus = lib.getVersion pkgs.tlaplus18;
+          };
+        in
+        if windowsToolchainPins.versions == nixVersions then
+          value
+        else
+          throw "Windows toolchain mirror differs from locked nixpkgs: ${builtins.toJSON nixVersions}";
     in
     {
       devShells = forAllSystems (pkgs: {
         # mkShellNoCC avoids injecting a Nix C toolchain/SDK, so the macOS
         # monitor keeps using the system Xcode `swift`.
-        default = checkGoPins (
+        default = checkWindowsToolchainPins pkgs (checkGoPins (
           checkSwiftPins (
             pkgs.mkShellNoCC {
               packages = [
@@ -250,14 +269,14 @@
               ];
             }
           )
-        );
+        ));
       });
 
       # Builds tuna from the Go manifests; vendorHash pins the
       # module dependencies used by apps/tuna. Update it when the vendored
       # package set changes, even if go.sum does not.
       packages = forAllSystems (pkgs: {
-        tuna = checkGoPins (
+        tuna = checkWindowsToolchainPins pkgs (checkGoPins (
           pkgs.buildGoModule {
             pname = "tuna";
             version = "0.0.0";
@@ -267,15 +286,16 @@
             # Tests run through `dart tool/dev.dart test tuna`.
             doCheck = false;
           }
-        );
+        ));
       });
 
       # `nix flake check` also reports Swift pin drift.
       checks = forAllSystems (
         pkgs:
-        checkGoPins (checkSwiftPins {
+        checkWindowsToolchainPins pkgs (checkGoPins (checkSwiftPins {
           swift-pins = pkgs.runCommand "swift-pins" { } "touch $out";
-        })
+          windows-toolchain-pins = pkgs.runCommand "windows-toolchain-pins" { } "touch $out";
+        }))
       );
 
       formatter = forAllSystems (pkgs: pkgs.nixfmt);

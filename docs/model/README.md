@@ -119,7 +119,7 @@ Larger focused checks, batches, and the wider `Safety`, `Recovery` and
 will remain quick after a model change. For example:
 
 ```bash
-/Users/boumenot/.local/bin/tuna --port 49783 -- nix develop -c bash -c \
+"$HOME/.local/bin/tuna" --port 49783 -- nix develop -c bash -c \
   'export JAVA_TOOL_OPTIONS=-Xmx768m
    python3 docs/model/check.py Safety Recovery \
      --logs /tmp/tuna-tlc-full'

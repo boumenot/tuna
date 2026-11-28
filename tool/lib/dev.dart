@@ -27,6 +27,8 @@ Commands:
 /// Runs external commands. Abstracted so tests can observe the sequence of
 /// commands without compiling anything.
 abstract class Shell {
+  Future<int> fileMode(String path);
+
   Future<ProcessResult> capture(
     String executable,
     List<String> arguments, {
@@ -44,6 +46,9 @@ abstract class Shell {
 
 class ProcessShell implements Shell {
   const ProcessShell();
+
+  @override
+  Future<int> fileMode(String path) async => (await File(path).stat()).mode;
 
   @override
   Future<ProcessResult> capture(
@@ -82,6 +87,7 @@ class DevContext {
     required this.os,
     required this.dart,
     this.home,
+    this.localAppData,
     this.shell = const ProcessShell(),
     StringSink? out,
     StringSink? err,
@@ -92,13 +98,15 @@ class DevContext {
     root: root,
     os: Platform.operatingSystem,
     dart: Platform.resolvedExecutable,
-    home: Platform.environment['HOME'],
+    home: Platform.environment[Platform.isWindows ? 'USERPROFILE' : 'HOME'],
+    localAppData: Platform.environment['LOCALAPPDATA'],
   );
 
   final String root;
   final String os;
   final String dart;
   final String? home;
+  final String? localAppData;
   final Shell shell;
   final StringSink out;
   final StringSink err;
@@ -319,7 +327,7 @@ class TunaApp extends App {
   @override
   String get description => 'Tuna runner and broker (Go)';
   @override
-  Set<String> get hosts => const {'macos'};
+  Set<String> get hosts => const {'macos', 'windows'};
 
   /// Broker for integration tests outside the Go test binary, such as the
   /// monitor's. Its build tag requires `TUNA_TEST_LOCK_DIR`, so it never
@@ -334,9 +342,10 @@ class TunaApp extends App {
   Future<int> build(DevContext context) async {
     final output = Directory('${context.buildRoot}/tuna');
     await output.create(recursive: true);
+    final extension = context.os == 'windows' ? '.exe' : '';
     final executables = <String, List<String>>{
-      'tuna': const [],
-      testBroker: const ['-tags', testBrokerTag],
+      'tuna$extension': const [],
+      '$testBroker$extension': const ['-tags', testBrokerTag],
     };
     final staged = <String, String>{};
     try {
@@ -344,14 +353,14 @@ class TunaApp extends App {
           in executables.entries) {
         final temporary = '${output.path}/.$executable.$pid.tmp';
         staged[executable] = temporary;
-        final code = await context.shell.run('go', [
-          'build',
-          '-trimpath',
-          '-o',
-          temporary,
-          ...flags,
-          '.',
-        ], workingDirectory: this._package(context));
+        final code = await context.shell.run(
+          'go',
+          ['build', '-trimpath', '-o', temporary, ...flags, '.'],
+          workingDirectory: this._package(context),
+          environment: context.os == 'windows'
+              ? {'GOOS': 'windows', 'GOARCH': 'amd64'}
+              : null,
+        );
         if (code != 0 || !await File(temporary).exists()) {
           context.err.writeln(
             'Build failed; existing executables were not replaced.',
@@ -383,7 +392,7 @@ class TunaApp extends App {
     ], workingDirectory: this._package(context));
     if (code != 0) return code;
     return context.shell.run(
-      'python3',
+      context.os == 'windows' ? 'python' : 'python3',
       [
         '${context.root}/docs/model/check.py',
         'DescendantScanSafety',
@@ -434,6 +443,18 @@ class TunaApp extends App {
         'SSEReplayFair',
         'SSEReplayOldEpoch',
         'SSEReplayReached',
+        'WindowsSafety',
+        'WindowsReopenKill',
+        'WindowsUncheckedKill',
+        'WindowsLateAssign',
+        'WindowsNoKillOnClose',
+        'WindowsBrokerOnlyHandle',
+        'WindowsByName',
+        'WindowsSkipJob',
+        'WindowsDeniedExit',
+        'WindowsDyingFork',
+        'WindowsJobRelease',
+        'WindowsFallbackRelease',
         '--timeout',
         '45',
         '--logs',

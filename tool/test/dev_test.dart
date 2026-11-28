@@ -16,6 +16,12 @@ class FakeShell implements Shell {
   bool invalidNative = false;
   int? probeExitCode;
   int launchctlExitCode = 113;
+  int? modeOverride;
+
+  @override
+  Future<int> fileMode(String path) async =>
+      this.modeOverride ??
+      (Platform.isWindows ? 0x1ed : (await File(path).stat()).mode);
 
   @override
   Future<ProcessResult> capture(
@@ -45,6 +51,19 @@ class FakeShell implements Shell {
         '',
       );
     }
+    if (call.first == 'shasum' && Platform.isWindows) {
+      final bytes = await File(arguments.last).readAsBytes();
+      final digest = bytes.fold<int>(
+        0,
+        (value, byte) => (value * 31 + byte) & 0x7fffffff,
+      );
+      return ProcessResult(
+        0,
+        0,
+        '${digest.toRadixString(16).padLeft(64, '0')}  ${arguments.last}',
+        '',
+      );
+    }
     return const ProcessShell().capture(
       executable,
       arguments,
@@ -69,9 +88,11 @@ class FakeShell implements Shell {
     }
     if (key == 'go build') {
       await File(arguments[3]).writeAsString('tuna');
-      await const ProcessShell().run('chmod', ['755', arguments[3]]);
+      if (!Platform.isWindows) {
+        await const ProcessShell().run('chmod', ['755', arguments[3]]);
+      }
     }
-    if (call.first == 'chmod')
+    if (call.first == 'chmod' && !Platform.isWindows)
       return const ProcessShell().run(executable, arguments);
     return 0;
   }
@@ -204,6 +225,23 @@ void main() {
             'FinishedHistoryNoFence',
             'FinishedHistoryAhead',
             '--timeout',
+          ]),
+        );
+        expect(
+          shell.calls.last,
+          containsAll([
+            'WindowsSafety',
+            'WindowsReopenKill',
+            'WindowsUncheckedKill',
+            'WindowsLateAssign',
+            'WindowsNoKillOnClose',
+            'WindowsBrokerOnlyHandle',
+            'WindowsByName',
+            'WindowsSkipJob',
+            'WindowsDeniedExit',
+            'WindowsDyingFork',
+            'WindowsJobRelease',
+            'WindowsFallbackRelease',
           ]),
         );
 
@@ -365,7 +403,7 @@ void main() {
         expect(await dev(['install', 'all']), 0, reason: '$err');
         expect(await File(installedTuna()).readAsString(), 'tuna');
         expect(await File(installedMonitor()).exists(), isTrue);
-        expect((await File(installedTuna()).stat()).mode & 0x49, 0x49);
+        expect(await shell.fileMode(installedTuna()) & 0x49, 0x49);
         expect(
           await File('${temporary.path}/home/.local/bin/tuna-test-broker')
               .exists(),
@@ -471,7 +509,10 @@ void main() {
         if (call.first == 'pgrep' && ++checks == 4) {
           final parent = Directory('${temporary.path}/home/Applications');
           final staging = parent.listSync().whereType<Directory>().singleWhere(
-            (entry) => entry.path.split('/').last.startsWith('.tuna-install-'),
+            (entry) => entry.path
+                .split(RegExp(r'[/\\]'))
+                .last
+                .startsWith('.tuna-install-'),
           );
           Directory('${staging.path}/Tuna Monitor.app')
               .deleteSync(recursive: true);
@@ -514,16 +555,24 @@ void main() {
         expect(await dev(['install', 'all']), 1);
         expect('$err', contains('Mach-O'));
         shell.invalidNative = false;
-        await const ProcessShell().run('chmod', [
-          '644',
-          '$root/build/tuna/tuna',
-        ]);
+        if (Platform.isWindows) {
+          shell.modeOverride = 0x1a4;
+        } else {
+          await const ProcessShell().run('chmod', [
+            '644',
+            '$root/build/tuna/tuna',
+          ]);
+        }
         expect(await dev(['install', 'all']), 1);
         expect('$err', contains('Executable permissions required'));
-        await const ProcessShell().run('chmod', [
-          '755',
-          '$root/build/tuna/tuna',
-        ]);
+        if (Platform.isWindows) {
+          shell.modeOverride = null;
+        } else {
+          await const ProcessShell().run('chmod', [
+            '755',
+            '$root/build/tuna/tuna',
+          ]);
+        }
         shell.probeExitCode = 2;
         expect(await dev(['install', 'all']), 1);
         expect('$err', contains('Cannot determine'));

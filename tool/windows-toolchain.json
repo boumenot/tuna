@@ -1,0 +1,18 @@
+{
+  "versions": {
+    "dart": "3.14.0",
+    "go": "1.27.3",
+    "protoc": "36.2",
+    "protoc-gen-go": "1.36.12",
+    "protoc-gen-go-grpc": "1.6.2",
+    "tlaplus": "1.8.0"
+  },
+  "sha256": {
+    "dart": "9364024364325137b0db4cbfd36b178dd76ade7ec2f496846fc1e7e5bea6a681",
+    "go": "f26081f438319757f8a1b46d7d0b2c5ec7583d4038e485e0aa725cfde7885fff",
+    "protoc": "f0c128dc0d8492eceece83bb459a4c0e316764b929ffbf1aa416357fd644edd3",
+    "protoc-gen-go": "ab2aa2c53df000ad47c6a546e56556d9adb1767e38136f7c9a042e0a1c22793f",
+    "protoc-gen-go-grpc": "58dad1ef6c53e508224378c1bc3f85bf47f8f860e32988dfd8abdec20da148f0",
+    "tlaplus": "df7cef5d37bcca879817424c001696e07fd094d68a72690449af3045fd972469"
+  }
+}

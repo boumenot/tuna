@@ -3,7 +3,11 @@ part of 'dev.dart';
 const _monitorArtifact = 'tuna-monitor-macos/${TunaMonitorApp.bundleName}';
 
 bool _checkInstallTargets(DevContext context) {
-  const handled = {'tuna', 'tuna-monitor-macos'};
+  final handled = switch (context.os) {
+    'macos' => const {'tuna', 'tuna-monitor-macos'},
+    'windows' => const {'tuna'},
+    _ => const <String>{},
+  };
   final supported = {
     for (final app in apps)
       if (app.support == Support.implemented &&
@@ -28,35 +32,58 @@ Future<String> _checksums(
   String? tuna,
   String? monitor,
 }) async {
-  final bundle = monitor ?? '$buildRoot/$_monitorArtifact';
-  final paths = {'tuna/tuna': tuna ?? '$buildRoot/tuna/tuna'};
-  await for (final entry in Directory(
-    bundle,
-  ).list(recursive: true, followLinks: false)) {
-    if (entry is Link) {
-      throw FileSystemException('Symlink in app artifact: ${entry.path}');
-    }
-    if (entry is File) {
-      if ((await entry.stat()).type != FileSystemEntityType.file) {
-        throw FileSystemException('Non-regular app artifact: ${entry.path}');
+  final windows = context.os == 'windows';
+  final executable = windows ? 'tuna.exe' : 'tuna';
+  final paths = {'tuna/$executable': tuna ?? '$buildRoot/tuna/$executable'};
+  if (!windows) {
+    final bundle = monitor ?? '$buildRoot/$_monitorArtifact';
+    await for (final entry in Directory(
+      bundle,
+    ).list(recursive: true, followLinks: false)) {
+      if (entry is Link) {
+        throw FileSystemException('Symlink in app artifact: ${entry.path}');
       }
-      paths['$_monitorArtifact/${entry.path.substring(bundle.length + 1)}'] =
-          entry.path;
+      if (entry is File) {
+        if ((await entry.stat()).type != FileSystemEntityType.file) {
+          throw FileSystemException('Non-regular app artifact: ${entry.path}');
+        }
+        paths['$_monitorArtifact/${entry.path.substring(bundle.length + 1)}'] =
+            entry.path;
+      }
     }
   }
   final names = paths.keys.toList()..sort();
   final checksums = StringBuffer();
   for (final name in names) {
-    final result = await context.shell.capture('/usr/bin/shasum', [
-      '-a',
-      '256',
-      paths[name]!,
-    ]);
-    final hash = RegExp(r'^[0-9a-f]{64}').firstMatch(result.stdout as String);
+    final result = windows
+        ? await context.shell.capture('certutil.exe', [
+            '-hashfile',
+            paths[name]!,
+            'SHA256',
+          ])
+        : await context.shell.capture('/usr/bin/shasum', [
+            '-a',
+            '256',
+            paths[name]!,
+          ]);
+    String? hash;
+    if (windows) {
+      for (final line in (result.stdout as String).split('\n')) {
+        final candidate = line.replaceAll(RegExp(r'\s+'), '').toLowerCase();
+        if (RegExp(r'^[0-9a-f]{64}$').hasMatch(candidate)) {
+          hash = candidate;
+          break;
+        }
+      }
+    } else {
+      hash = RegExp(r'^[0-9a-f]{64}')
+          .firstMatch(result.stdout as String)
+          ?.group(0);
+    }
     if (result.exitCode != 0 || hash == null) {
       throw FileSystemException('Artifact hashing failed: ${result.stderr}');
     }
-    checksums.writeln('${hash.group(0)}  $name');
+    checksums.writeln('$hash  $name');
   }
   return checksums.toString();
 }
@@ -67,6 +94,10 @@ Future<void> _validateArtifacts(
   String? tuna,
   String? monitor,
 }) async {
+  if (context.os == 'windows') {
+    await _validateWindowsExecutable(tuna ?? '$buildRoot/tuna/tuna.exe');
+    return;
+  }
   final bundle = monitor ?? '$buildRoot/$_monitorArtifact';
   if (await FileSystemEntity.type(bundle, followLinks: false) !=
       FileSystemEntityType.directory) {
@@ -80,7 +111,7 @@ Future<void> _validateArtifacts(
         FileSystemEntityType.file) {
       throw FileSystemException('Missing regular executable: $binary');
     }
-    if ((await File(binary).stat()).mode & 0x49 != 0x49) {
+    if (await context.shell.fileMode(binary) & 0x49 != 0x49) {
       throw FileSystemException('Executable permissions required: $binary');
     }
     final result = await context.shell.capture('/usr/bin/file', ['-b', binary]);
@@ -105,6 +136,47 @@ Future<void> _validateArtifacts(
   }
 }
 
+Future<void> _validateWindowsExecutable(String path) async {
+  if (await FileSystemEntity.type(path, followLinks: false) !=
+      FileSystemEntityType.file) {
+    throw FileSystemException('Missing regular executable: $path');
+  }
+  final file = await File(path).open();
+  var valid = false;
+  try {
+    final length = await file.length();
+    if (length >= 64) {
+      final dos = await file.read(64);
+      final offset =
+          dos[0x3c] | (dos[0x3d] << 8) | (dos[0x3e] << 16) | (dos[0x3f] << 24);
+      if (dos[0] == 0x4d &&
+          dos[1] == 0x5a &&
+          offset >= 64 &&
+          offset <= length - 26) {
+        await file.setPosition(offset);
+        final pe = await file.read(26);
+        final flags = pe[22] | (pe[23] << 8);
+        valid =
+            pe[0] == 0x50 &&
+            pe[1] == 0x45 &&
+            pe[2] == 0 &&
+            pe[3] == 0 &&
+            pe[4] == 0x64 &&
+            pe[5] == 0x86 &&
+            flags & 0x0002 != 0 &&
+            flags & 0x2000 == 0 &&
+            pe[24] == 0x0b &&
+            pe[25] == 0x02;
+      }
+    }
+  } finally {
+    await file.close();
+  }
+  if (!valid) {
+    throw FileSystemException('Expected a Windows x64 PE executable: $path');
+  }
+}
+
 Future<void> _requireStopped(
   DevContext context, [
   String advice =
@@ -112,6 +184,27 @@ Future<void> _requireStopped(
       'and quit the monitor; keep both stopped until installation finishes. '
       'No process or service was changed.',
 ]) async {
+  if (context.os == 'windows') {
+    final result = await context.shell.capture('powershell.exe', [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      r'try { if ([Diagnostics.Process]::GetProcessesByName("tuna").Length -gt 0) { exit 0 }; exit 1 } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 2 }',
+    ]);
+    if (result.exitCode == 0) {
+      throw FileSystemException(
+        'tuna.exe is running. Drain jobs and stop the broker separately; '
+        'keep it stopped until installation finishes. No process or service '
+        'was changed.',
+      );
+    }
+    if (result.exitCode != 1) {
+      throw FileSystemException(
+        'Cannot determine whether tuna.exe is running: ${result.stderr}',
+      );
+    }
+    return;
+  }
   for (final name in ['tuna', 'TunaMonitor']) {
     final result = await context.shell.capture('/usr/bin/pgrep', ['-x', name]);
     if (result.exitCode == 0) {
@@ -151,7 +244,7 @@ Future<int> _install(DevContext context, String target) async {
   if (target != 'all') {
     return _rejectSingleTarget(context, target, 'install');
   }
-  if (context.os != 'macos') {
+  if (context.os != 'macos' && context.os != 'windows') {
     context.err.writeln('No supported applications on ${context.os}.');
     return unavailableExitCode;
   }
@@ -163,11 +256,18 @@ Future<int> _install(DevContext context, String target) async {
     );
     return unavailableExitCode;
   }
-  final home = context.home;
-  if (home == null || home.isEmpty || !home.startsWith('/')) {
-    context.err.writeln('Installation requires an absolute account HOME.');
+  final windows = context.os == 'windows';
+  final location = windows ? context.localAppData : context.home;
+  if (location == null || location.isEmpty || !Directory(location).isAbsolute) {
+    context.err.writeln(
+      'Installation requires an absolute account '
+      '${windows ? 'LOCALAPPDATA' : 'HOME'}.',
+    );
     return unavailableExitCode;
   }
+  final bin = Directory(
+    windows ? '$location/Tuna/bin' : '$location/.local/bin',
+  );
 
   final replacements = <_Replacement>[];
   RandomAccessFile? lock;
@@ -186,19 +286,21 @@ Future<int> _install(DevContext context, String target) async {
       throw const FormatException('Artifacts changed after check all');
     }
     await _requireStopped(context);
-    final bin = Directory('$home/.local/bin');
     await bin.create(recursive: true);
     lock = await File('${bin.path}/.tuna-install.lock')
         .open(mode: FileMode.append);
     await lock.lock(FileLock.exclusive);
-    for (final item in [
-      ('tuna/tuna', '${bin.path}/tuna', false),
-      (
-        _monitorArtifact,
-        '$home/Applications/${TunaMonitorApp.bundleName}',
-        true,
-      ),
-    ]) {
+    final items = windows
+        ? [('tuna/tuna.exe', '${bin.path}/tuna.exe', false)]
+        : [
+            ('tuna/tuna', '${bin.path}/tuna', false),
+            (
+              _monitorArtifact,
+              '$location/Applications/${TunaMonitorApp.bundleName}',
+              true,
+            ),
+          ];
+    for (final item in items) {
       final replacement = _Replacement(item.$2, item.$3);
       replacements.add(replacement);
       await replacement.stage('${context.buildRoot}/${item.$1}');
@@ -208,13 +310,13 @@ Future<int> _install(DevContext context, String target) async {
       context,
       context.buildRoot,
       tuna: replacements[0].staged,
-      monitor: replacements[1].staged,
+      monitor: windows ? null : replacements[1].staged,
     );
     if (await _checksums(
           context,
           context.buildRoot,
           tuna: replacements[0].staged,
-          monitor: replacements[1].staged,
+          monitor: windows ? null : replacements[1].staged,
         ) !=
         expected) {
       throw const FormatException('Staged artifacts do not match check all');
@@ -241,13 +343,21 @@ Future<int> _install(DevContext context, String target) async {
       rethrow;
     }
     safeToClean = true;
-    context.out.writeln(
-      'Installed Tuna and Tuna Monitor. No services, processes, data or login '
-      'settings changed. Separately restart the broker using ${bin.path}/tuna, '
-      'verify readiness on the configured port, then open '
-      '$home/Applications/${TunaMonitorApp.bundleName}. '
-      'Existing agents pointing elsewhere require explicit reconfiguration.',
-    );
+    if (windows) {
+      context.out.writeln(
+        'Installed Tuna. No services, processes, data or login settings '
+        'changed. Separately restart the broker using ${bin.path}/tuna.exe '
+        'and verify readiness on the configured port.',
+      );
+    } else {
+      context.out.writeln(
+        'Installed Tuna and Tuna Monitor. No services, processes, data or login '
+        'settings changed. Separately restart the broker using ${bin.path}/tuna, '
+        'verify readiness on the configured port, then open '
+        '$location/Applications/${TunaMonitorApp.bundleName}. '
+        'Existing agents pointing elsewhere require explicit reconfiguration.',
+      );
+    }
     context.out.writeln(
       'Skipping tuna-contract-swift: non-installable library; '
       'monitor-windows and monitor-linux: not implemented.',
@@ -294,7 +404,7 @@ Future<int> _install(DevContext context, String target) async {
 Future<void> _copyDirectory(String source, String target) async {
   await Directory(target).create();
   await for (final entry in Directory(source).list(followLinks: false)) {
-    final destination = '$target/${entry.path.split('/').last}';
+    final destination = '$target/${_baseName(entry.path)}';
     if (entry is File) {
       await entry.copy(destination);
     } else if (entry is Directory) {
@@ -305,6 +415,9 @@ Future<void> _copyDirectory(String source, String target) async {
   }
 }
 
+String _baseName(String path) =>
+    path.split(Platform.isWindows ? RegExp(r'[/\\]') : RegExp(r'/')).last;
+
 class _Replacement {
   _Replacement(this.target, this.directory);
 
@@ -314,7 +427,7 @@ class _Replacement {
   bool saved = false;
   bool installed = false;
 
-  String get staged => '${this.staging!.path}/${this.target.split('/').last}';
+  String get staged => '${this.staging!.path}/${_baseName(this.target)}';
   String get backup => '${this.staging!.path}/previous';
 
   Future<void> stage(String source) async {
@@ -333,7 +446,7 @@ class _Replacement {
     final parent = Directory(File(this.target).parent.path);
     await parent.create(recursive: true);
     await for (final entry in parent.list(followLinks: false)) {
-      if (entry.path.split('/').last.startsWith('.tuna-install-')) {
+      if (_baseName(entry.path).startsWith('.tuna-install-')) {
         throw FileSystemException(
           'Recovery artifacts found at ${entry.path}; keep apps stopped and '
           'inspect/restore the previous pair before retrying.',

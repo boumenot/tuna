@@ -128,11 +128,11 @@ From the repository, using the shared installed gate (absolute path when it
 is absent from PATH):
 
 ```sh
-/Users/boumenot/.local/bin/tuna --port 49783 -- nix develop -c go -C apps/tuna test ./storage -count=1
-/Users/boumenot/.local/bin/tuna --port 49783 -- nix develop -c go -C apps/tuna test -race ./storage -count=1
-/Users/boumenot/.local/bin/tuna --port 49783 -- nix develop -c python3 docs/test_schema.py
-/Users/boumenot/.local/bin/tuna --port 49783 -- nix develop -c dart tool/dev.dart check tuna
-/Users/boumenot/.local/bin/tuna --port 49783 -- nix build .#tuna --no-link
+"$HOME/.local/bin/tuna" --port 49783 -- nix develop -c go -C apps/tuna test ./storage -count=1
+"$HOME/.local/bin/tuna" --port 49783 -- nix develop -c go -C apps/tuna test -race ./storage -count=1
+"$HOME/.local/bin/tuna" --port 49783 -- nix develop -c python3 docs/test_schema.py
+"$HOME/.local/bin/tuna" --port 49783 -- nix develop -c dart tool/dev.dart check tuna
+"$HOME/.local/bin/tuna" --port 49783 -- nix build .#tuna --no-link
 ```
 
 The focused tests cover rollback, actual deferred-constraint commit failure,

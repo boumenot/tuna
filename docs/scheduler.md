@@ -239,8 +239,8 @@ events already reflected by its snapshot.
 ## Verification
 
 ```bash
-/Users/boumenot/.local/bin/tuna --port 49783 -- nix develop -c go -C apps/tuna test -race ./scheduler ./storage -count=1
-/Users/boumenot/.local/bin/tuna --port 49783 -- nix develop -c dart tool/dev.dart check tuna
+"$HOME/.local/bin/tuna" --port 49783 -- nix develop -c go -C apps/tuna test -race ./scheduler ./storage -count=1
+"$HOME/.local/bin/tuna" --port 49783 -- nix develop -c dart tool/dev.dart check tuna
 ```
 
 Tests cover the policy table, resource parsing and thresholds, backfill,
