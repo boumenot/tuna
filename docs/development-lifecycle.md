@@ -136,6 +136,13 @@ shared default port when changing runner behavior. Use temporary brokers
 only for isolated tests. Record the platforms actually exercised. No fixed coverage percentage or named-model
 review requirements are imported.
 
+Disposable GitHub-hosted Windows x64 PR jobs have a narrowly scoped bootstrap
+exception: `tool\ci-windows.ps1` builds one same-checkout production broker in
+job-local temporary storage, without installation or service registration,
+then runs binding checks and full test/build gates through it at port 49783.
+This is not permission to bootstrap on developer or persistent self-hosted
+machines; see [Windows pull-request CI](../README.md#windows-pull-request-ci).
+
 ## Worklog state
 
 Use exactly one `status:*` label and at most one `size:*`. Labels and

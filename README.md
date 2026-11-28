@@ -807,6 +807,35 @@ are omitted, while native memory availability and interval CPU utilization
 govern resource sharing. Process CPU time and observed working-set peaks are
 historical metrics, not release evidence.
 
+### Windows pull-request CI
+
+The `Windows pull request gates` workflow runs on disposable GitHub-hosted
+Windows x64 runners for pull requests, pushes to `master` and manual dispatch.
+It uses read-only repository permissions, does not persist checkout credentials,
+and needs no secrets. Actions are pinned to commits; Python and Java use exact
+versions, while the core SDKs, Go plugins and TLA+ jar use the existing
+checksum-verified Windows toolchain mirror.
+
+`tool\ci-windows.ps1` checks tool versions, locked Dart dependencies, analyzers,
+Dart/Go formatting and `go vet`. The **CI-only bootstrap exception** builds one
+same-checkout production runner/broker in the job's temporary directory, then
+starts it directly with private job-local state and the shared default port
+49783. It waits for live/ready health and checks contract compatibility; binding
+staleness, the tool tests and `dev.dart check all` then run through that broker.
+The bootstrap binary is separate from gate outputs to avoid replacing a running
+Windows executable. Every failed command or formatting/staleness check fails
+the job; broker logs are printed on success and failure.
+
+The helper refuses non-hosted/non-Windows-x64 environments. It installs no
+service, task or persistent runner, stops only its own broker after the gates,
+and relies on disposable job teardown on cancellation. This exception does not
+authorize unlocked developer builds, persistent self-hosted CI or changes to
+the installed shared broker. The workflow does not depend on Windows service
+supervision. macOS/Swift and Nix mirror verification remain separate gates:
+the required Xcode/Nix host is not provisioned by this Windows job. Hosted
+acceptance requires both a clean run and a deliberately broken Windows test
+that fails the workflow; adding the workflow alone is not evidence of either.
+
 ## Troubleshooting
 
 - **Runner missing:** confirm `~/.local/bin/tuna` on macOS or
