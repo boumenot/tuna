@@ -22,7 +22,6 @@ import (
 	"github.com/boumenot/tuna/apps/tuna/contract"
 	pb "github.com/boumenot/tuna/apps/tuna/gen/tunapb"
 	"github.com/boumenot/tuna/apps/tuna/procid"
-	"golang.org/x/sys/unix"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -145,8 +144,8 @@ func Run(ctx context.Context, o Options) int {
 		logf("%v", err)
 		return ExitUsage
 	}
-	if runtime.GOOS != "darwin" {
-		logf("the Tuna runner is implemented only on macOS")
+	if runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
+		logf("the Tuna runner is implemented only on macOS and Windows")
 		return ExitSoftware
 	}
 
@@ -246,7 +245,7 @@ func (r *runner) routeSignals() {
 					r.signal = sig
 				}
 				var err error
-				if child != nil && r.childSignalable && sig != syscall.SIGINT {
+				if child != nil && r.childSignalable && forwardSignal(sig) {
 					err = child.Signal(sig)
 				}
 				r.mu.Unlock()
@@ -286,10 +285,6 @@ func (r *runner) signalChild(p *os.Process, sig os.Signal) error {
 		return os.ErrProcessDone
 	}
 	return p.Signal(sig)
-}
-
-func (r *runner) killChild(p *os.Process) error {
-	return r.signalChild(p, syscall.SIGKILL)
 }
 
 func (r *runner) signalled() bool {
@@ -473,25 +468,3 @@ func architecture() pb.ClientArchitecture {
 }
 
 func ptr[T any](v T) *T { return &v }
-
-// exitStatus maps a reaped child's status to the runner's exit code and the
-// reported outcome.
-func exitStatus(state *os.ProcessState) (int, *pb.Outcome) {
-	if ws, ok := state.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
-		sig := ws.Signal()
-		return 128 + int(sig), &pb.Outcome{
-			Kind:         pb.OutcomeKind_OUTCOME_KIND_SIGNALED,
-			SignalNumber: ptr(int32(sig)),
-			SignalName:   ptr(signalName(sig)),
-		}
-	}
-	code := state.ExitCode()
-	return code, &pb.Outcome{Kind: pb.OutcomeKind_OUTCOME_KIND_EXITED, ExitCode: ptr(int64(code))}
-}
-
-func signalName(sig syscall.Signal) string {
-	if name := unix.SignalName(sig); name != "" {
-		return name
-	}
-	return "SIG" + strconv.Itoa(int(sig))
-}

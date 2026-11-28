@@ -243,6 +243,10 @@ func Run(ctx context.Context, o Options) (err error) {
 	if o.CancelCompletionTimeout != 0 {
 		cfg.CancelCompletionTimeout = o.CancelCompletionTimeout
 	}
+	containment := procid.NewJobRegistry()
+	if containment != nil {
+		defer func() { err = errors.Join(err, containment.Close()) }()
+	}
 	sched, _, err := scheduler.Start(ctx, store, scheduler.Options{
 		Config:         cfg,
 		ServiceVersion: o.ServiceVersion,
@@ -251,6 +255,7 @@ func Run(ctx context.Context, o Options) (err error) {
 		Publish:        hub.Publish,
 		Processes:      procid.Probe{},
 		Terminator:     procid.Terminator{},
+		Containment:    containment,
 		Warnf:          logf,
 	})
 	if err != nil {

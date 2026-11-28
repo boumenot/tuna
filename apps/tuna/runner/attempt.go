@@ -122,7 +122,7 @@ func (a *attempt) open(ctx context.Context) (<-chan streamMsg, context.CancelFun
 		// duplicate returns the committed job or the committed busy result.
 		stream, err = a.r.client.TrySubmitAndWatch(sctx, a.req)
 	} else {
-		stream, err = a.r.client.WatchJob(sctx, &pb.WatchJobRequest{JobId: a.jobID, Runner: a.r.inc})
+		stream, err = a.r.client.WatchJob(commandContext(sctx, a.cmd), &pb.WatchJobRequest{JobId: a.jobID, Runner: a.r.inc})
 	}
 	ch := make(chan streamMsg, 16)
 	go func() {
@@ -162,6 +162,11 @@ func (a *attempt) loop(ctx context.Context) result {
 		stop()
 		a.cancelClaim()
 		a.waitReports(ctx)
+		if a.cmd != nil {
+			if err := closeCommand(a.cmd); err != nil {
+				a.r.logf("close command containment: %v", err)
+			}
+		}
 	}()
 	connect := func() {
 		stop()
@@ -426,7 +431,7 @@ func (a *attempt) spawn(ctx context.Context) (result, bool) {
 	err := cmd.Err
 	start := time.Now()
 	if err == nil {
-		err = cmd.Start()
+		err = startCommand(cmd)
 	}
 	if err == nil {
 		a.r.child = cmd.Process
@@ -456,9 +461,10 @@ func (a *attempt) spawn(ctx context.Context) (result, bool) {
 	}
 	a.proc = proc
 	a.report("start", func() (*pb.Job, error) {
-		return retry(ctx, r.o.ReconnectWindow, func(c context.Context) (*pb.Job, error) {
-			return r.client.ReportStarted(c, &pb.ReportStartedRequest{JobId: jobID, GrantId: grant, Process: proc, Runner: r.inc})
+		job, err := retry(ctx, r.o.ReconnectWindow, func(c context.Context) (*pb.Job, error) {
+			return r.client.ReportStarted(commandContext(c, cmd), &pb.ReportStartedRequest{JobId: jobID, GrantId: grant, Process: proc, Runner: r.inc})
 		})
+		return job, resumeCommand(cmd, err)
 	})
 	return result{}, false
 }
@@ -587,7 +593,7 @@ func (a *attempt) childExited(exit childExit) (result, bool) {
 	a.report("finish", func() (*pb.Job, error) {
 		// Once the outcome is known, a runner signal must not drop it.
 		return retry(context.WithoutCancel(r.interrupt), r.o.ReconnectWindow, func(c context.Context) (*pb.Job, error) {
-			return r.client.ReportFinished(c, &pb.ReportFinishedRequest{
+			return r.client.ReportFinished(commandContext(c, a.cmd), &pb.ReportFinishedRequest{
 				JobId: jobID, GrantId: grant, Outcome: outcome, Runner: r.inc, Process: proc,
 				Elapsed: optionalMilliseconds(exit.elapsedMs), RootCpuTime: optionalMilliseconds(exit.rootCPUMs),
 			})
@@ -702,12 +708,21 @@ func direct(o Options, logf func(string, ...any)) int {
 	err := cmd.Err
 	start := time.Now()
 	if err == nil {
-		err = cmd.Start()
+		err = startCommand(cmd)
+		if err == nil {
+			err = resumeCommand(cmd, nil)
+		}
 	}
 	if err != nil {
 		logf("launch failed: %v", err)
+		_ = closeCommand(cmd)
 		return launchExitCode(err)
 	}
+	defer func() {
+		if err := closeCommand(cmd); err != nil {
+			logf("close command containment: %v", err)
+		}
+	}()
 	owner := &runner{child: cmd.Process, childSignalable: true, logf: logf}
 	done := make(chan struct{})
 	defer close(done)
@@ -718,7 +733,7 @@ func direct(o Options, logf func(string, ...any)) int {
 				case <-done:
 					return
 				case s := <-o.Signals:
-					if sig, ok := s.(syscall.Signal); ok && sig != syscall.SIGINT {
+					if sig, ok := s.(syscall.Signal); ok && forwardSignal(sig) {
 						if err := owner.signalChild(cmd.Process, sig); err != nil && !errors.Is(err, os.ErrProcessDone) {
 							logf("could not forward signal to the command: %v", err)
 						}

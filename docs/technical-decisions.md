@@ -374,3 +374,14 @@ Task Scheduler or UAC remain outside containment.
 handle, no kill-on-close, PID reopening, unchecked termination, putting the
 runner in the job and allowing breakaway; each is rejected in the design,
 most with a TLC counterexample.
+
+**Implementation refinement (#69).** The user approved Windows-only gRPC
+job-handle metadata on lifecycle and watch/reconnect calls. The broker first
+checks the stored runner incarnation, creation time, boot and user SID, then
+duplicates the unnamed handle. It verifies the duplicate's job type,
+kill-on-close/no-breakaway limits and the root's membership (and the runner's
+non-membership). Invalid handles are discarded; a live runner without a
+validated handle fails closed. Acquired handles remain held until tracked
+exit proof and empty-job accounting permit release. The root is atomically
+assigned through `PROC_THREAD_ATTRIBUTE_JOB_LIST` and held suspended until
+the start report is acknowledged. No wire schema or durable schema changes.

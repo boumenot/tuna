@@ -1100,6 +1100,21 @@ the macOS ones and changes no existing strict safety rule.
   from the live runner. After the runner dies, the job cannot be re-acquired,
   but if the broker held no handle the kernel has already terminated every
   member.
+- **Job-handle transport (approved #69 refinement).** The runner sends its
+  process-local job handle in Windows-only `tuna-windows-job-handle` gRPC
+  metadata on start, finish and watch/reconnect calls. No protobuf or
+  persisted schema changes are needed. Before duplication the broker checks
+  the request against the stored grant/incarnation, then verifies the runner's
+  PID, creation time, boot and user SID through its bound process handle.
+  After `DuplicateHandle`, `QueryInformationJobObject` must succeed, the job
+  must enforce kill-on-close without breakaway, and `IsProcessInJob` must
+  confirm the identity-checked root is a member and the runner is not.
+  Wrong, non-job or stale handles are closed and rejected. The root starts
+  suspended inside `PROC_THREAD_ATTRIBUTE_JOB_LIST` containment and resumes
+  only after start reporting succeeds, allowing adoption even for very short
+  commands. A failed start report terminates the suspended command.
+  A live or unverifiable runner without a valid handle prevents both release
+  and takeover; absence of metadata is never evidence of an empty job.
 - **Release.** The existing rule is unchanged: the root and every tracked
   process must be verified exited. Added: while the broker holds or can
   acquire the job, release also requires the job to be empty

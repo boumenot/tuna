@@ -177,6 +177,9 @@ func (b *Runner) WatchJob(req *pb.WatchJobRequest, stream grpc.ServerStreamingSe
 		return err
 	}
 	ctx := stream.Context()
+	if err := b.sched.AdoptContainment(ctx, req.JobId, "", req.Runner, nil); err != nil {
+		return b.watchError(err)
+	}
 	sub := b.hub.Subscribe(streamBuffer)
 	defer sub.Close()
 	reg, job, _, err := b.sched.Watch(ctx, req.JobId, req.Runner)
@@ -345,6 +348,9 @@ func (b *Runner) ReportStarted(ctx context.Context, req *pb.ReportStartedRequest
 	if err := validProcess("process", req.Process); err != nil {
 		return nil, err
 	}
+	if err := b.sched.AdoptContainment(ctx, req.JobId, req.GrantId, req.Runner, req.Process); err != nil {
+		return nil, b.lifecycleError(ctx, req.JobId, req.GrantId, req.Runner, err)
+	}
 	job, _, err := b.sched.ReportStarted(ctx, req.JobId, req.GrantId, req.Runner, req.Process)
 	return b.result(ctx, req.JobId, req.GrantId, req.Runner, job, err)
 }
@@ -388,6 +394,9 @@ func (b *Runner) ReportFinished(ctx context.Context, req *pb.ReportFinishedReque
 	}
 	if err := validOutcome(req.Outcome); err != nil {
 		return nil, err
+	}
+	if err := b.sched.AdoptContainment(ctx, req.JobId, req.GrantId, req.Runner, req.Process); err != nil {
+		return nil, b.lifecycleError(ctx, req.JobId, req.GrantId, req.Runner, err)
 	}
 	elapsed, err := contract.OptionalMilliseconds(req.Elapsed)
 	if err != nil {

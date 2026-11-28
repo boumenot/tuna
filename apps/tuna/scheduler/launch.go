@@ -439,6 +439,13 @@ func (s *Scheduler) cleanupNeeded(ctx context.Context, tx *storage.Tx, job *pb.J
 		return false, err
 	}
 	needed := false
+	if s.containment != nil {
+		empty, err := s.containment.Empty(ctx, job)
+		needed = err != nil || !empty
+		if err != nil {
+			*warnings = append(*warnings, probeWarning{jobID: job.JobId, identity: probeIdentity{role: "job containment"}, err: err})
+		}
+	}
 	for _, p := range processes {
 		if p.Role == "runner" || p.ExitedVerifiedAt != nil {
 			continue
@@ -499,6 +506,15 @@ func (s *Scheduler) reconcile(ctx context.Context, tx *storage.Tx, id string, wa
 	if !verified {
 		return false, nil
 	}
+	if s.containment != nil {
+		empty, err := s.containment.Empty(ctx, job)
+		if err != nil {
+			*warnings = append(*warnings, probeWarning{jobID: id, identity: probeIdentity{role: "job containment"}, err: err})
+		}
+		if err != nil || !empty {
+			return false, nil
+		}
+	}
 	var reason string
 	switch kind := job.GetOutcome().GetKind(); {
 	case res.NoLaunchProof != nil && kind == pb.OutcomeKind_OUTCOME_KIND_LAUNCH_FAILED:
@@ -515,6 +531,9 @@ func (s *Scheduler) reconcile(ctx context.Context, tx *storage.Tx, id string, wa
 	err = tx.Release(id, reason)
 	if errors.Is(err, storage.ErrUnreconciled) {
 		return false, nil
+	}
+	if err == nil && s.containment != nil {
+		err = s.containment.Forget(id)
 	}
 	return err == nil, err
 }

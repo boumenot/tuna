@@ -11,6 +11,7 @@ import (
 
 	"github.com/boumenot/tuna/apps/tuna/contract"
 	pb "github.com/boumenot/tuna/apps/tuna/gen/tunapb"
+	"github.com/boumenot/tuna/apps/tuna/procid"
 	"github.com/boumenot/tuna/apps/tuna/storage"
 )
 
@@ -56,7 +57,8 @@ type Options struct {
 	// Terminator force-stops the processes of jobs the broker has taken
 	// over. Without it Terminate signals nothing and takeover capacity stays
 	// held until exit is verified some other way.
-	Terminator ProcessTerminator
+	Terminator  ProcessTerminator
+	Containment procid.JobContainment
 	// Warnf receives process-observation failures without changing lifecycle
 	// RPC results or native outcomes. It runs outside the scheduler lock, must
 	// be safe for concurrent calls, and defaults to the standard logger.
@@ -109,6 +111,7 @@ type Scheduler struct {
 	probeFailures map[string]map[probeIdentity]string
 	discovery     map[string]discoveryState
 	terminator    ProcessTerminator
+	containment   procid.JobContainment
 	termination   map[string]*terminationState
 	lastSeq       int64
 }
@@ -136,7 +139,7 @@ func Start(ctx context.Context, store *storage.Store, o Options) (*Scheduler, []
 		sampler: o.Sampler, streams: map[string]*Registration{}, grace: map[string]disconnected{},
 		launch: map[string]time.Duration{}, cancellation: map[string]cancelClock{}, publish: o.Publish, processes: o.Processes,
 		warnf: o.Warnf, probeFailures: map[string]map[probeIdentity]string{}, discovery: map[string]discoveryState{},
-		terminator: o.Terminator, termination: map[string]*terminationState{}}
+		terminator: o.Terminator, containment: o.Containment, termination: map[string]*terminationState{}}
 	now := s.clock()
 	// The previous admission time is unknown after a restart; settle from now.
 	s.lastAdmission = now
