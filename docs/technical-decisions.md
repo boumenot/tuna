@@ -237,8 +237,8 @@ Resume/Exit menu) and the taskbar button, whose overlay carries the queued
 count. Closing the window hides it to the notification area. Load averages
 are optional on the wire and Windows reports none, so the status line omits
 them rather than showing zeros. `tool/dev.dart` builds
-`tuna-monitor-windows` with a locked-mode `dotnet publish` into
-`build/tuna-monitor-windows/`, keeping the previous output on failure, and
+`monitor-windows` with a locked-mode `dotnet publish` into
+`build/monitor-windows/`, keeping the previous output on failure, and
 tests the core library.
 
 **Alternatives.** WinUI 3 needs the Windows App SDK runtime and packaging;

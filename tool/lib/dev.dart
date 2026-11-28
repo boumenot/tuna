@@ -565,7 +565,7 @@ class DotnetContractApp extends App {
 }
 
 /// The Tuna Windows monitor (WPF). Its build publishes a framework-dependent
-/// x64 application into `build/tuna-monitor-windows`, keeping the previous
+/// x64 application into `build/monitor-windows`, keeping the previous
 /// output on failure. Installation is not implemented yet.
 class WindowsMonitorApp extends App {
   const WindowsMonitorApp();
@@ -574,7 +574,7 @@ class WindowsMonitorApp extends App {
   static const _package = 'apps/tuna-monitor-windows';
 
   @override
-  String get name => 'tuna-monitor-windows';
+  String get name => 'monitor-windows';
   @override
   String get description => 'Tuna Windows monitor and controls';
   @override
@@ -584,7 +584,7 @@ class WindowsMonitorApp extends App {
 
   @override
   Future<int> build(DevContext context) async {
-    final target = '${context.buildRoot}/tuna-monitor-windows';
+    final target = '${context.buildRoot}/${this.name}';
     final output = Directory(File(target).parent.path);
     await output.create(recursive: true);
     final staging = await output.createTemp('.staging-monitor-windows-');

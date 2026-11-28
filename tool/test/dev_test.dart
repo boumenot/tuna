@@ -209,8 +209,8 @@ void main() {
     });
 
     test('windows monitor publishes locked output and keeps it on failure', () async {
-      final target = '$root/build/tuna-monitor-windows';
-      expect(await dev(['check', 'tuna-monitor-windows'], os: 'windows'), 0);
+      final target = '$root/build/monitor-windows';
+      expect(await dev(['check', 'monitor-windows'], os: 'windows'), 0);
       expect(shell.steps, ['dotnet publish', 'dotnet test']);
       expect(shell.calls[0], contains(DotnetContractApp.lockedRestore));
       expect(
@@ -234,24 +234,18 @@ void main() {
 
       shell.calls.clear();
       shell.failing.add('dotnet publish');
-      expect(await dev(['build', 'tuna-monitor-windows'], os: 'windows'), 1);
+      expect(await dev(['build', 'monitor-windows'], os: 'windows'), 1);
       expect(
         await File('$target/${WindowsMonitorApp.executable}').exists(),
         isTrue,
       );
-      expect(await dev(['build', 'tuna-monitor-windows']), unavailableExitCode);
+      expect(await dev(['build', 'monitor-windows']), unavailableExitCode);
+      expect('$err', contains('monitor-windows is not supported on macos'));
       expect(
-        '$err',
-        contains('tuna-monitor-windows is not supported on macos'),
-      );
-      expect(
-        await dev(['install', 'tuna-monitor-windows'], os: 'windows'),
+        await dev(['install', 'monitor-windows'], os: 'windows'),
         unavailableExitCode,
       );
-      expect(
-        '$err',
-        contains('tuna-monitor-windows has no install support yet'),
-      );
+      expect('$err', contains('monitor-windows has no install support yet'));
     });
 
     test(
@@ -472,7 +466,7 @@ void main() {
         });
         expect(
           '$out',
-          contains('Skipping tuna-monitor-windows: unsupported on macos'),
+          contains('Skipping monitor-windows: unsupported on macos'),
         );
         expect('$out', contains('Skipping monitor-linux: not implemented'));
       },

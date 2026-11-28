@@ -27,7 +27,7 @@ packages/
   tuna-contract-swift/  Generated Swift bindings for the contract (library)
   tuna-contract-dotnet/ Generated .NET (C#) bindings for the contract (library)
 tool/                   Build/test orchestration and generators; not shipped
-build/                  Outputs: build/tuna/, build/tuna-monitor-macos/, build/tuna-monitor-windows/
+build/                  Outputs: build/tuna/, build/tuna-monitor-macos/, build/monitor-windows/
 docs/                   Contract, schema, design, decisions, lifecycle, models
 skills/                 Portable consumer skills
 ```
@@ -58,7 +58,7 @@ keeps the previous artifact.
 | `tuna-contract-swift` | SwiftPM `.build/` only (library) |
 | `tuna-contract-dotnet` | MSBuild `bin/`/`obj/` under `packages/tuna-contract-dotnet` only (library; macOS and Windows) |
 | `tuna-monitor-macos` | `build/tuna-monitor-macos/Tuna Monitor.app` |
-| `tuna-monitor-windows` | `build/tuna-monitor-windows/TunaMonitor.exe` (Windows only; not installable yet) |
+| `monitor-windows` | `build/monitor-windows/TunaMonitor.exe` (Windows only; not installable yet) |
 
 The orchestrator does not take part in admission itself. Run builds and test
 suites through the shared broker:
@@ -607,9 +607,9 @@ running `tuna service` on Windows x64, framework-dependent on the pinned
 it and launch it directly:
 
 ```powershell
-& "$env:LOCALAPPDATA\Tuna\bin\tuna.exe" --port 49783 -- dart .\tool\dev.dart build tuna-monitor-windows
-.\build\tuna-monitor-windows\TunaMonitor.exe                 # port 49783
-.\build\tuna-monitor-windows\TunaMonitor.exe --port 49917
+& "$env:LOCALAPPDATA\Tuna\bin\tuna.exe" --port 49783 -- dart .\tool\dev.dart build monitor-windows
+.\build\monitor-windows\TunaMonitor.exe            # port 49783
+.\build\monitor-windows\TunaMonitor.exe --port 49917
 ```
 
 It shares the macOS monitor's core behavior, ported to the
@@ -625,7 +625,7 @@ state in the tooltip. The notification-area menu shows the window, pauses
 or resumes the queue and exits; closing the window hides it there. Not
 ported: the `gh` issue-title lookup (worklogs link to the recorded `https`
 URL), git checkout/branch resolution (the cwd opens in File Explorer) and
-the diagnostics endpoint. `dart tool/dev.dart test tuna-monitor-windows`
+the diagnostics endpoint. `dart tool/dev.dart test monitor-windows`
 runs the core's state, presentation and session tests against a scripted
 broker; the WPF layer is checked manually.
 
