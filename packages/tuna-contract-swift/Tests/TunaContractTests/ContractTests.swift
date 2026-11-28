@@ -106,6 +106,8 @@ private func hex(_ data: Data) -> String {
     for (client, server, minimumMinor, compatible) in [
         ("3.0.0-dev.1", "3.0.0-dev.1", 0, true),
         ("3.0.0-dev.1", "3.0.0-dev.2", 0, false),
+        ("3.0.0-dev.2", "3.0.0-dev.3", 0, false),
+        ("3.0.0-dev.3", "3.0.0-dev.3", 0, true),
         ("3.0.0-dev.1", "3.0.0", 0, false),
         ("3.0.0", "3.0.0-dev.1", 0, false),
         ("2.1.0", "2.3.5", 2, true),

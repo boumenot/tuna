@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Tuna.Monitor.Core/Tuna.Monitor.Core.csproj" />
+    <Project Path="src/Tuna.Monitor/Tuna.Monitor.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Tuna.Monitor.Core.Tests/Tuna.Monitor.Core.Tests.csproj" />
+  </Folder>
+</Solution>

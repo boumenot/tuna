@@ -44,7 +44,7 @@ and test all supported apps through the shared broker, then separately
 authorize deployment, stop/drain any old broker and quit the monitor:
 
 ```sh
-/Users/boumenot/.local/bin/tuna --port 49783 -- nix develop -c dart tool/dev.dart check all
+"$HOME/.local/bin/tuna" --port 49783 -- nix develop -c dart tool/dev.dart check all
 nix develop -c dart tool/dev.dart install all
 ```
 
@@ -97,7 +97,7 @@ tail -n 50 "$log"
 ```
 
 Clients, the `tuna` skill and this agent use the same regular executable
-at `/Users/boumenot/.local/bin/tuna`; no extra symlink is needed.
+at `~/.local/bin/tuna`; no extra symlink is needed.
 
 The log must show `ready on 127.0.0.1:PORT`; `launchctl bootstrap` by itself
 does not prove readiness. If startup fails, inspect the log, the selected port

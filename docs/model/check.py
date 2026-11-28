@@ -3,6 +3,7 @@
 
 import argparse
 import math
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -67,7 +68,7 @@ CASES = {
     "DescendantScanRestart": "NeverRestartWithKnown",
     "DescendantScanFailure": "NeverScanFailed",
     "RunnerFinishSafety": None,
-    "RunnerFinishBlocking": "temporal",
+    "RunnerFinishBlocking": "temporal:AckWhileFinishBlocked",
     "RunnerFinishDropped": "NoDroppedEarlyFinal",
     "RunnerFinishEarlyAck": "NeverEarlyAck",
     "RunnerFinishEarlyFinal": "NeverEarlyFinal",
@@ -115,7 +116,27 @@ CASES = {
     "FinishedHistorySafe": None,
     "FinishedHistoryNoFence": "CorrectProjection",
     "FinishedHistoryAhead": "NeverAhead",
+    "WindowsSafety": None,
+    "WindowsReopenKill": "NoForeignKill",
+    "WindowsUncheckedKill": "NoForeignKill",
+    "WindowsLateAssign": "NoLiveDescendantUnreserved",
+    "WindowsNoKillOnClose": "NoLiveDescendantUnreserved",
+    "WindowsBrokerOnlyHandle": "NoKillWhileRunnerLive",
+    "WindowsByName": "NoForeignKill",
+    "WindowsSkipJob": "NoLiveDescendantUnreserved",
+    "WindowsDeniedExit": "NoTrackedLiveUnreserved",
+    "WindowsDyingFork": "NoLiveDescendantUnreserved",
+    "WindowsJobRelease": "NeverJobRelease",
+    "WindowsFallbackRelease": "NeverFallbackRelease",
 }
+
+
+def tlc_command(windows, jar):
+    if not windows:
+        return ["tlc"]
+    if not jar or not Path(jar).is_file():
+        raise SystemExit("TLA2TOOLS_JAR must name the pinned tla2tools.jar file")
+    return ["java", "-cp", str(Path(jar).resolve()), "tlc2.TLC"]
 
 
 def main():
@@ -126,6 +147,7 @@ def main():
     args = parser.parse_args()
     if args.timeout is not None and (not math.isfinite(args.timeout) or args.timeout <= 0):
         parser.error("--timeout must be finite and positive")
+    tlc = tlc_command(os.name == "nt", os.environ.get("TLA2TOOLS_JAR"))
     args.logs.mkdir(parents=True, exist_ok=True)
 
     for case in args.cases:
@@ -133,10 +155,10 @@ def main():
         with tempfile.TemporaryDirectory(prefix=f"tuna-{case}-") as tmp:
             with log.open("w") as output:
                 command = [
-                    "tlc", "-workers", "1", "-fpmem", "0.05",
+                    *tlc, "-workers", "1", "-fpmem", "0.05",
                     "-noGenerateSpecTE", "-metadir", tmp,
                 ]
-                if case.startswith(("Monitor", "RunnerExit", "QueuePriority", "SSEReplay", "FinishedHistory")):
+                if case.startswith(("Monitor", "RunnerExit", "QueuePriority", "SSEReplay", "FinishedHistory", "Windows")):
                     command.extend(["-coverage", "1"])
                 command.extend([
                     "-config", f"{case}.cfg",
@@ -148,6 +170,7 @@ def main():
                         else "QueuePriority.tla" if case.startswith("QueuePriority")
                         else "SSEReplay.tla" if case.startswith("SSEReplay")
                         else "FinishedHistory.tla" if case.startswith("FinishedHistory")
+                        else "WindowsProcess.tla" if case.startswith("Windows")
                         else "BrokerRunner.tla"
                     ),
                 ])
@@ -162,6 +185,8 @@ def main():
                     )
                 except subprocess.TimeoutExpired:
                     raise SystemExit(f"{case}: exceeded {args.timeout}s; log: {log}")
+                except FileNotFoundError as error:
+                    raise SystemExit(f"Cannot run {command[0]}: {error}")
         text = log.read_text()
         expected = CASES[case]
         violation = re.search(r"Error: Invariant (\w+) is violated\.", text)
@@ -169,9 +194,11 @@ def main():
             ok = result.returncode == 0 and (
                 "Model checking completed. No error has been found." in text
             )
-        elif expected == "temporal":
+        elif expected.startswith("temporal:"):
+            property_name = expected.removeprefix("temporal:")
             ok = result.returncode == 13 and (
                 "Error: Temporal properties were violated." in text
+                or f"Error: Temporal property {property_name} was violated." in text
             )
         else:
             ok = (

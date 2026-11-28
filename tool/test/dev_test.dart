@@ -8,6 +8,7 @@ import 'package:test/test.dart';
 class FakeShell implements Shell {
   final calls = <List<String>>[];
   final environments = <Map<String, String>?>[];
+  final directories = <String?>[];
   final failing = <String>{};
   final failingArguments = <String>{};
   final running = <String>{};
@@ -16,6 +17,12 @@ class FakeShell implements Shell {
   bool invalidNative = false;
   int? probeExitCode;
   int launchctlExitCode = 113;
+  int? modeOverride;
+
+  @override
+  Future<int> fileMode(String path) async =>
+      this.modeOverride ??
+      (Platform.isWindows ? 0x1ed : (await File(path).stat()).mode);
 
   @override
   Future<ProcessResult> capture(
@@ -37,11 +44,52 @@ class FakeShell implements Shell {
     if (call.first == 'launchctl') {
       return ProcessResult(0, this.launchctlExitCode, '', '');
     }
+    if (Platform.isWindows && call.first == 'id') {
+      return ProcessResult(0, 0, '501', '');
+    }
+    if (Platform.isWindows &&
+        call.first == 'plutil' &&
+        arguments.first == '-extract') {
+      final contents = await File(arguments.last).readAsString();
+      final key = arguments[1];
+      String? value;
+      if (key.startsWith('ProgramArguments.')) {
+        final array = RegExp(
+          r'<key>ProgramArguments</key><array>(.*?)</array>',
+          dotAll: true,
+        ).firstMatch(contents)?.group(1);
+        final values = RegExp(
+          r'<string>(.*?)</string>',
+          dotAll: true,
+        ).allMatches(array ?? '').map((match) => match.group(1)).toList();
+        final index = int.parse(key.split('.').last);
+        if (index < values.length) value = values[index];
+      } else {
+        value = RegExp(
+          '<key>${RegExp.escape(key)}</key><string>(.*?)</string>',
+          dotAll: true,
+        ).firstMatch(contents)?.group(1);
+      }
+      return ProcessResult(0, value == null ? 1 : 0, value ?? '', '');
+    }
     if (call.first == 'file') {
       return ProcessResult(
         0,
         0,
         this.invalidNative ? 'ASCII text' : 'Mach-O 64-bit executable arm64',
+        '',
+      );
+    }
+    if (call.first == 'shasum' && Platform.isWindows) {
+      final bytes = await File(arguments.last).readAsBytes();
+      final digest = bytes.fold<int>(
+        0,
+        (value, byte) => (value * 31 + byte) & 0x7fffffff,
+      );
+      return ProcessResult(
+        0,
+        0,
+        '${digest.toRadixString(16).padLeft(64, '0')}  ${arguments.last}',
         '',
       );
     }
@@ -62,6 +110,7 @@ class FakeShell implements Shell {
     final call = [executable.split('/').last, ...arguments];
     this.calls.add(call);
     this.environments.add(environment);
+    this.directories.add(workingDirectory);
     final key = call.take(2).join(' ');
     if (this.failing.contains(key) ||
         call.any(this.failingArguments.contains)) {
@@ -69,9 +118,16 @@ class FakeShell implements Shell {
     }
     if (key == 'go build') {
       await File(arguments[3]).writeAsString('tuna');
-      await const ProcessShell().run('chmod', ['755', arguments[3]]);
+      if (!Platform.isWindows) {
+        await const ProcessShell().run('chmod', ['755', arguments[3]]);
+      }
     }
-    if (call.first == 'chmod')
+    if (key == 'dotnet publish') {
+      final output = arguments[arguments.indexOf('-o') + 1];
+      await File('$output/${WindowsMonitorApp.executable}')
+          .create(recursive: true);
+    }
+    if (call.first == 'chmod' && !Platform.isWindows)
       return const ProcessShell().run(executable, arguments);
     return 0;
   }
@@ -149,11 +205,75 @@ void main() {
         'go test',
         'python3 $root/docs/model/check.py',
         'swift test',
+        'dotnet test',
+        'go test',
         'swift test',
       ]);
       expect(shell.calls[2].last, '$root/packages/tuna-contract-swift');
       expect(shell.calls[2], contains(SwiftContractApp.resolvedOnly));
       expect(shell.calls.last.last, '$root/apps/tuna-monitor-macos');
+    });
+
+    test('dotnet contract restores locked pins and probes the Go server', () async {
+      expect(await dev(['check', 'tuna-contract-dotnet'], os: 'windows'), 0);
+      expect(shell.steps, ['dotnet build', 'dotnet test', 'go test']);
+      expect(shell.calls[0], [
+        'dotnet',
+        'build',
+        '$root/packages/tuna-contract-dotnet/src/Tuna.Contract/Tuna.Contract.csproj',
+        DotnetContractApp.lockedRestore,
+      ]);
+      expect(shell.calls[1], contains(DotnetContractApp.lockedRestore));
+      expect(shell.directories.take(2), [root, root]);
+      expect(shell.calls[2], contains(r'^TestDotnetGRPCCompatibility$'));
+      expect(shell.directories[2], '$root/apps/tuna');
+      expect(shell.environments[2], {'TUNA_TEST_DOTNET': '1'});
+
+      shell.calls.clear();
+      shell.failing.add('dotnet test');
+      expect(await dev(['test', 'tuna-contract-dotnet']), 1);
+      expect(shell.steps, ['dotnet test']);
+      expect('$err', contains('test tuna-contract-dotnet (exit 3)'));
+    });
+
+    test('windows monitor publishes locked output and keeps it on failure', () async {
+      final target = '$root/build/monitor-windows';
+      expect(await dev(['check', 'monitor-windows'], os: 'windows'), 0);
+      expect(shell.steps, ['dotnet publish', 'dotnet test']);
+      expect(shell.calls[0], contains(DotnetContractApp.lockedRestore));
+      expect(
+        shell.calls[0][2],
+        '$root/apps/tuna-monitor-windows/src/Tuna.Monitor/Tuna.Monitor.csproj',
+      );
+      expect(shell.calls[1], [
+        'dotnet',
+        'test',
+        '$root/apps/tuna-monitor-windows/tests/Tuna.Monitor.Core.Tests/Tuna.Monitor.Core.Tests.csproj',
+        DotnetContractApp.lockedRestore,
+      ]);
+      expect(
+        await File('$target/${WindowsMonitorApp.executable}').exists(),
+        isTrue,
+      );
+      expect(
+        Directory('$root/build').listSync().map((entry) => entry.path),
+        isNot(contains(contains('.staging-'))),
+      );
+
+      shell.calls.clear();
+      shell.failing.add('dotnet publish');
+      expect(await dev(['build', 'monitor-windows'], os: 'windows'), 1);
+      expect(
+        await File('$target/${WindowsMonitorApp.executable}').exists(),
+        isTrue,
+      );
+      expect(await dev(['build', 'monitor-windows']), unavailableExitCode);
+      expect('$err', contains('monitor-windows is not supported on macos'));
+      expect(
+        await dev(['install', 'monitor-windows'], os: 'windows'),
+        unavailableExitCode,
+      );
+      expect('$err', contains('monitor-windows has no install support yet'));
     });
 
     test(
@@ -204,6 +324,23 @@ void main() {
             'FinishedHistoryNoFence',
             'FinishedHistoryAhead',
             '--timeout',
+          ]),
+        );
+        expect(
+          shell.calls.last,
+          containsAll([
+            'WindowsSafety',
+            'WindowsReopenKill',
+            'WindowsUncheckedKill',
+            'WindowsLateAssign',
+            'WindowsNoKillOnClose',
+            'WindowsBrokerOnlyHandle',
+            'WindowsByName',
+            'WindowsSkipJob',
+            'WindowsDeniedExit',
+            'WindowsDyingFork',
+            'WindowsJobRelease',
+            'WindowsFallbackRelease',
           ]),
         );
 
@@ -297,8 +434,8 @@ void main() {
     test('unknown, future and unsupported targets fail clearly', () async {
       expect(await dev(['build', 'nope']), usageExitCode);
       expect('$err', contains('Unknown application: nope'));
-      expect(await dev(['build', 'monitor-windows']), unavailableExitCode);
-      expect('$err', contains('monitor-windows is not implemented yet'));
+      expect(await dev(['build', 'monitor-linux']), unavailableExitCode);
+      expect('$err', contains('monitor-linux is not implemented yet'));
       expect(await dev(['build', 'tuna'], os: 'linux'), unavailableExitCode);
       expect('$err', contains('not supported on linux'));
       expect(await dev(['install', 'tuna']), unavailableExitCode);
@@ -348,12 +485,17 @@ void main() {
         expect('$out', contains('==> test tuna'));
         expect('$out', contains('==> build tuna-contract-swift'));
         expect('$out', contains('==> test tuna-contract-swift'));
+        expect('$out', contains('==> build tuna-contract-dotnet'));
+        expect('$out', contains('==> test tuna-contract-dotnet'));
         expect('$out', contains('==> build tuna-monitor-macos'));
         expect('$out', contains('==> test tuna-monitor-macos'));
         expect(shell.environments.whereType<Map<String, String>>().last, {
           'TUNA_MONITOR_TEST_TUNA': '$root/build/tuna/${TunaApp.testBroker}',
         });
-        expect('$out', contains('Skipping monitor-windows: not implemented'));
+        expect(
+          '$out',
+          contains('Skipping monitor-windows: unsupported on macos'),
+        );
         expect('$out', contains('Skipping monitor-linux: not implemented'));
       },
     );
@@ -365,7 +507,7 @@ void main() {
         expect(await dev(['install', 'all']), 0, reason: '$err');
         expect(await File(installedTuna()).readAsString(), 'tuna');
         expect(await File(installedMonitor()).exists(), isTrue);
-        expect((await File(installedTuna()).stat()).mode & 0x49, 0x49);
+        expect(await shell.fileMode(installedTuna()) & 0x49, 0x49);
         expect(
           await File('${temporary.path}/home/.local/bin/tuna-test-broker')
               .exists(),
@@ -471,7 +613,10 @@ void main() {
         if (call.first == 'pgrep' && ++checks == 4) {
           final parent = Directory('${temporary.path}/home/Applications');
           final staging = parent.listSync().whereType<Directory>().singleWhere(
-            (entry) => entry.path.split('/').last.startsWith('.tuna-install-'),
+            (entry) => entry.path
+                .split(RegExp(r'[/\\]'))
+                .last
+                .startsWith('.tuna-install-'),
           );
           Directory('${staging.path}/Tuna Monitor.app')
               .deleteSync(recursive: true);
@@ -514,16 +659,24 @@ void main() {
         expect(await dev(['install', 'all']), 1);
         expect('$err', contains('Mach-O'));
         shell.invalidNative = false;
-        await const ProcessShell().run('chmod', [
-          '644',
-          '$root/build/tuna/tuna',
-        ]);
+        if (Platform.isWindows) {
+          shell.modeOverride = 0x1a4;
+        } else {
+          await const ProcessShell().run('chmod', [
+            '644',
+            '$root/build/tuna/tuna',
+          ]);
+        }
         expect(await dev(['install', 'all']), 1);
         expect('$err', contains('Executable permissions required'));
-        await const ProcessShell().run('chmod', [
-          '755',
-          '$root/build/tuna/tuna',
-        ]);
+        if (Platform.isWindows) {
+          shell.modeOverride = null;
+        } else {
+          await const ProcessShell().run('chmod', [
+            '755',
+            '$root/build/tuna/tuna',
+          ]);
+        }
         shell.probeExitCode = 2;
         expect(await dev(['install', 'all']), 1);
         expect('$err', contains('Cannot determine'));
@@ -594,6 +747,14 @@ void main() {
         unavailableExitCode,
       );
       expect('$err', contains('library'));
+      expect(
+        await dev(['install', 'tuna-contract-dotnet'], os: 'windows'),
+        unavailableExitCode,
+      );
+      expect(
+        '$err',
+        contains('tuna-contract-dotnet is a non-installable library'),
+      );
       expect(await dev(['install', 'all'], os: 'linux'), unavailableExitCode);
       expect('$err', contains('No supported applications'));
       expect(await dev(['install', 'monitor-linux']), unavailableExitCode);
@@ -711,7 +872,9 @@ void main() {
           '${home()}/Library/LaunchAgents',
         ]) {
           expect(
-            Directory(parent).listSync().map((e) => e.path.split('/').last),
+            Directory(parent)
+                .listSync()
+                .map((e) => File(e.path).uri.pathSegments.last),
             isNot(contains(startsWith('.tuna-uninstall-'))),
           );
         }
@@ -729,12 +892,16 @@ void main() {
       expect(await dev(['uninstall', 'all']), 0, reason: '$err');
       expect('$out', contains('not installed'));
       expect(
-        Directory(home()).listSync(recursive: true).map((e) => e.path),
-        unorderedEquals([
-          '${home()}/.local',
-          '${home()}/.local/bin',
-          '${home()}/.local/bin/.tuna-install.lock',
-        ]),
+        Directory(home())
+            .listSync(recursive: true)
+            .map((e) => File(e.path).uri),
+        unorderedEquals(
+          [
+            '${home()}/.local',
+            '${home()}/.local/bin',
+            '${home()}/.local/bin/.tuna-install.lock',
+          ].map((path) => File(path).uri),
+        ),
         reason: 'only the shared installer lock is created',
       );
       await write(runner(), 'tuna');
@@ -829,7 +996,7 @@ void main() {
       expect(
         Directory('${home()}/.local/bin')
             .listSync()
-            .map((e) => e.path.split('/').last),
+            .map((e) => File(e.path).uri.pathSegments.last),
         isNot(contains(startsWith('.tuna-uninstall-'))),
       );
       await expectPreserved();
@@ -847,5 +1014,26 @@ void main() {
       expect(await dev(['uninstall']), usageExitCode);
       expect(shell.captured, isEmpty);
     });
+
+    test(
+      'a relative home is refused before inspecting or removing apps',
+      () async {
+        final invalid = DevContext(
+          root: root,
+          os: 'macos',
+          dart: '/sdk/bin/dart',
+          home: 'relative-home',
+          shell: shell,
+          out: out,
+          err: err,
+        );
+        expect(
+          await runDev(['uninstall', 'all'], invalid),
+          unavailableExitCode,
+        );
+        expect('$err', contains('absolute account HOME'));
+        expect(shell.captured, isEmpty);
+      },
+    );
   });
 }

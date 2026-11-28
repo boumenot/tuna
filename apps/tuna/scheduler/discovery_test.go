@@ -226,6 +226,49 @@ func TestDiscoveryDoesNotFollowReusedAnchorPID(t *testing.T) {
 	}
 }
 
+// Windows keeps a dead parent's PID in its children's records, so an older
+// process can name a reused PID that now belongs to a job process.
+func TestDiscoveryDoesNotAdoptOlderProcessThroughReusedParentPID(t *testing.T) {
+	probe := &fakeProbe{}
+	h, _ := launchHarness(t, 2, probe)
+	l := h.granted(2)
+	h.start1(&l, 4242)
+	root := observedProcess(4242, 5242, 1)
+	child := observedProcess(4243, 5243, 4242)
+	sameInstant := observedProcess(4246, 5242, 4242)
+	older := observedProcess(4244, 1000, 4242)
+	olderChild := observedProcess(4245, 1001, 4244)
+	if err := h.s.Discover(h.ctx, discoverySnapshot(root, child, sameInstant, older, olderChild)); err != nil {
+		t.Fatal(err)
+	}
+	tracked := h.tracked(l.id)
+	if !hasTracked(tracked, child.Identity.PID, "descendant") ||
+		!hasTracked(tracked, sameInstant.Identity.PID, "descendant") {
+		t.Fatalf("real descendants were not persisted: %+v", tracked)
+	}
+	for _, pid := range []int64{older.Identity.PID, olderChild.Identity.PID} {
+		if hasTracked(tracked, pid, "descendant") {
+			t.Fatalf("process %d older than the job root was adopted through a reused parent PID", pid)
+		}
+	}
+	probe.exit(root.Identity.PID)
+	probe.exit(child.Identity.PID)
+	probe.exit(sameInstant.Identity.PID)
+	j, _, err := h.s.ReportFinished(h.ctx, l.id, l.grant, l.req.Runner, l.proc, exited(0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.s.Discover(h.ctx, discoverySnapshot(older, olderChild)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.s.Reconcile(h.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if j = h.job(l.id); j.State != pb.JobState_JOB_STATE_FINISHED {
+		t.Fatalf("unrelated older processes held the reservation: %v", j.State)
+	}
+}
+
 func TestDiscoveryAllowsMetricsOnlyGaps(t *testing.T) {
 	h, _ := launchHarness(t, 2, &fakeProbe{})
 	l := h.granted(2)

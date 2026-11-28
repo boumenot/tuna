@@ -159,7 +159,9 @@ The confirmed-no-launch path does not need a scan.
 The service scans every second, separately from historical resource sampling.
 It anchors traversal at matching, stable root and previously tracked
 descendant PID/start identities, including reparented known descendants, and
-persists newly observed stable descendants. Metrics-only gaps do not make an
+persists newly observed stable descendants. A child that started before its
+parent is skipped: it names a reused PID of an exited parent (Windows keeps
+orphans' stale parent PIDs). Metrics-only gaps do not make an
 identity unstable. A source failure, global identity-verification failure,
 or an invalid, duplicate or unstable reachable identity prevents release for
 the affected jobs and is logged. Stable siblings are still persisted. A later
@@ -239,8 +241,8 @@ events already reflected by its snapshot.
 ## Verification
 
 ```bash
-/Users/boumenot/.local/bin/tuna --port 49783 -- nix develop -c go -C apps/tuna test -race ./scheduler ./storage -count=1
-/Users/boumenot/.local/bin/tuna --port 49783 -- nix develop -c dart tool/dev.dart check tuna
+"$HOME/.local/bin/tuna" --port 49783 -- nix develop -c go -C apps/tuna test -race ./scheduler ./storage -count=1
+"$HOME/.local/bin/tuna" --port 49783 -- nix develop -c dart tool/dev.dart check tuna
 ```
 
 Tests cover the policy table, resource parsing and thresholds, backfill,

@@ -77,6 +77,11 @@ which abstracts priority and uses sequence-only queue order.
 
 ## Tooling and reproduction
 
+The harness requires the expected exit code and violation diagnostic for
+negative cases. `RunnerFinishBlocking` accepts TLC's named
+`AckWhileFinishBlocked` temporal violation and the older aggregate temporal
+diagnostic; a different named property is not an expected counterexample.
+
 The pinned Nix shell includes `pkgs.tlaplus18` (TLA+ 1.8.0, TLC 2.18) and
 its Java runtime. It was realized locally on macOS aarch64; `tlc` and
 `tlasany` resolve from the shell without a global install. The wrappers use
@@ -119,7 +124,7 @@ Larger focused checks, batches, and the wider `Safety`, `Recovery` and
 will remain quick after a model change. For example:
 
 ```bash
-/Users/boumenot/.local/bin/tuna --port 49783 -- nix develop -c bash -c \
+"$HOME/.local/bin/tuna" --port 49783 -- nix develop -c bash -c \
   'export JAVA_TOOL_OPTIONS=-Xmx768m
    python3 docs/model/check.py Safety Recovery \
      --logs /tmp/tuna-tlc-full'
@@ -406,6 +411,75 @@ nix develop -c env JAVA_TOOL_OPTIONS=-Xmx256m \
   python3 docs/model/check.py RunnerExitSafety RunnerExitFailureSafety \
   RunnerExitOldRule RunnerExitNoBarrier RunnerExitCleanRelease \
   RunnerExitDeathTakeover --logs /tmp/tuna-runner-exit
+```
+
+## Windows process identity and termination
+
+`WindowsProcess.tla` checks the Windows x64 mechanism approved in design
+section 3 ([#68](https://github.com/boumenot/tuna/issues/68)); native API
+validation remains required.
+It follows one claimed job: the runner creates a kill-on-close job object,
+starts the root inside it, and holds the job handle and the root's process
+handle until it exits. One child can fork; the broker can crash (at most
+`MaxBrokerCrashes` times) and restart, open its own job handle by
+duplicating the runner's, cancel, terminate and release. A PID can be reused
+by an unrelated process only after the root exited and every handle to it
+closed. `"dying"` means termination was requested but the kernel has not
+finished it: `TerminateProcess`/`TerminateJobObject` are not exit proof.
+The launch fence and outcome checks are abstracted as in `DescendantScan.tla`.
+
+| Spec | Approved design mechanism |
+|---|---|
+| `CreateJob`, `Spawn` | unnamed job with kill-on-close and no breakaway; `CreateProcess` with `PROC_THREAD_ATTRIBUTE_JOB_LIST` |
+| `Fork` | descendants inherit job membership |
+| `OpenJob` | `DuplicateHandle` from the identity-verified runner (`Acquirable`) |
+| `RunnerDies`, `BrokerCrash` | closing the last job handle terminates every member |
+| `RunnerTerminate`, `BrokerTerminate` | `TerminateJobObject` plus identity-bound `TerminateProcess` (open, compare creation time, terminate through that handle) |
+| `Release` | root and tracked processes verified exited; with an acquired job it must also be empty, otherwise it falls back to identities only when the job cannot be acquired |
+
+Invariants: `NoForeignKill` (no reused PID or squatter's job is killed),
+`NoKillWhileRunnerLive` (a broker crash alone never kills a live job),
+`NoTrackedLiveUnreserved` (the existing release rule) and
+`NoLiveDescendantUnreserved` (no descendant is left running and unkilled
+after release; stronger than the macOS best-effort rule).
+
+| Case | Changed constant | Result |
+|---|---|---|
+| `WindowsSafety` | none | passes: 3,389 generated / 1,092 distinct states, depth 17 |
+| `WindowsReopenKill` | `KillMode = "reopen"` | `NoForeignKill` (734 distinct, depth 10): verify, root exits, PID reused, kill by reopened PID |
+| `WindowsUncheckedKill` | `KillMode = "nocheck"` | `NoForeignKill` (307, depth 8): terminate a reused PID without the creation-time check |
+| `WindowsLateAssign` | `AtomicAssign = FALSE` | `NoLiveDescendantUnreserved` (484, depth 8): a child forked before assignment is outside the empty job |
+| `WindowsNoKillOnClose` | `KillOnClose = FALSE` | `NoLiveDescendantUnreserved` (245, depth 8): an untracked child outlives its runner and release |
+| `WindowsBrokerOnlyHandle` | `RunnerHoldsHandle = FALSE` | `NoKillWhileRunnerLive` (113, depth 6): a broker crash closes the last handle of a live job |
+| `WindowsByName` | `AcquireByName = TRUE` | `NoForeignKill` (127, depth 6): a squatter's job under a freed name is terminated |
+| `WindowsSkipJob` | `ConsultJob = FALSE` | `NoLiveDescendantUnreserved` (135, depth 7): release on identities while the job still holds a child |
+| `WindowsDeniedExit` | `DeniedIsExited = TRUE` | `NoTrackedLiveUnreserved` (103, depth 6): access denied counted as exit |
+| `WindowsDyingFork` | `DyingCanFork = TRUE` | `NoLiveDescendantUnreserved` (348, depth 8): a member being killed creates a live child after kill-on-close |
+| `WindowsJobRelease` | none | witness `NeverJobRelease` reached (177, depth 7) |
+| `WindowsFallbackRelease` | none | witness `NeverFallbackRelease` reached (181, depth 7) |
+
+Coverage of `WindowsSafety` showed every action enabled except the
+mutation-only `LateAssign`, `Squat`, `RunnerDropHandle`, `BrokerVerify` and
+`BrokerKillByPid`. `WindowsDyingFork` is an assumption about Windows, not a
+design choice: #69 must confirm that a terminating process cannot create a
+live job member before relying on the identity fallback.
+
+These results were produced on Windows with TLC 2026.11.27 (`tla2tools.jar`)
+and Java 21 through a local copy of `check.py`, because the Nix shell and
+the shared broker are not yet available on Windows
+([#67](https://github.com/boumenot/tuna/issues/67)); they have not been
+rerun with the pinned `tlaplus18` or through the broker. Abstracted: Windows
+API failures other than access denied, nested jobs, multiple jobs, outcome
+reporting, console events and broker handle duplication across logon
+sessions. Run them with:
+
+```bash
+nix develop -c env JAVA_TOOL_OPTIONS=-Xmx256m \
+  python3 docs/model/check.py WindowsSafety WindowsReopenKill \
+  WindowsUncheckedKill WindowsLateAssign WindowsNoKillOnClose \
+  WindowsBrokerOnlyHandle WindowsByName WindowsSkipJob WindowsDeniedExit \
+  WindowsDyingFork WindowsJobRelease WindowsFallbackRelease \
+  --logs /tmp/tuna-windows-process
 ```
 
 ## Invariants and profiles

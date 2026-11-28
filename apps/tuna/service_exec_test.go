@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -27,8 +28,20 @@ const execEnv = "TUNA_TEST_EXEC_MAIN"
 // TestMain lets the test binary act as the real tuna executable, so the
 // public entry point is exercised in separate processes.
 func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && os.Args[1] == "--test-work" {
+		os.Exit(runTestWork(os.Args[2:]))
+	}
 	if os.Getenv(execEnv) == "1" {
 		os.Exit(runWithService(os.Args[1:], os.Stdout, os.Stderr, func(ctx context.Context, o service.Options) error {
+			if os.Getenv("TUNA_TEST_SERVICE_STDIN") == "1" {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithCancel(ctx)
+				defer cancel()
+				go func() {
+					_, _ = io.Copy(io.Discard, os.Stdin)
+					cancel()
+				}()
+			}
 			o.LockDir = os.Getenv("TUNA_TEST_LOCK_DIR")
 			if o.LockDir == "" {
 				return fmt.Errorf("test singleton directory is not set")
@@ -40,6 +53,48 @@ func TestMain(m *testing.M) {
 		}))
 	}
 	os.Exit(m.Run())
+}
+
+func testWork(args ...string) []string {
+	return append([]string{os.Args[0], "--test-work"}, args...)
+}
+
+func runTestWork(args []string) int {
+	if len(args) == 1 && args[0] == "sleep" {
+		time.Sleep(60 * time.Second)
+		return 0
+	}
+	if len(args) == 2 {
+		switch args[0] {
+		case "exit":
+			code, err := strconv.Atoi(args[1])
+			if err == nil {
+				return code
+			}
+		case "touch":
+			if err := os.WriteFile(args[1], nil, 0o600); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+			return 0
+		case "mark-sleep":
+			file, err := os.OpenFile(args[1], os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+			_, writeErr := file.WriteString("x")
+			closeErr := file.Close()
+			if err := errors.Join(writeErr, closeErr); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+			time.Sleep(60 * time.Second)
+			return 0
+		}
+	}
+	fmt.Fprintln(os.Stderr, "invalid test work arguments")
+	return 2
 }
 
 type syncBuffer struct {
@@ -64,7 +119,8 @@ func tunaCommand(ctx context.Context, args ...string) *exec.Cmd {
 	// Drop an inherited nesting marker, e.g. when the suite itself runs under
 	// a broker, so child runners always contact their test broker.
 	for _, kv := range os.Environ() {
-		if !strings.HasPrefix(kv, "TUNA_JOB_ID=") {
+		name, _, _ := strings.Cut(kv, "=")
+		if !strings.EqualFold(name, "TUNA_JOB_ID") {
 			cmd.Env = append(cmd.Env, kv)
 		}
 	}
@@ -103,6 +159,7 @@ type fencedTestProcess struct {
 	cmd        *exec.Cmd
 	mu         sync.Mutex
 	signalable bool
+	shutdown   func() error
 }
 
 func (p *fencedTestProcess) signal(sig syscall.Signal) error {
@@ -110,6 +167,9 @@ func (p *fencedTestProcess) signal(sig syscall.Signal) error {
 	defer p.mu.Unlock()
 	if !p.signalable {
 		return os.ErrProcessDone
+	}
+	if runtime.GOOS == "windows" && p.shutdown != nil {
+		return p.shutdown()
 	}
 	return p.cmd.Process.Signal(sig)
 }
@@ -127,7 +187,11 @@ func (p *fencedTestProcess) wait() error {
 		p.signalable = false
 		p.mu.Unlock()
 	}
-	return p.cmd.Wait()
+	err := p.cmd.Wait()
+	p.mu.Lock()
+	p.signalable = false
+	p.mu.Unlock()
+	return err
 }
 
 type serviceProcess struct {
@@ -144,6 +208,15 @@ func startService(t *testing.T, port int, dir string, args ...string) *servicePr
 	}
 	p := &serviceProcess{stderr: &syncBuffer{}, done: make(chan error, 1)}
 	p.cmd = tunaCommand(context.Background(), append([]string{"service", "--port", fmt.Sprint(port), "--data-dir", dir}, args...)...)
+	if runtime.GOOS == "windows" {
+		// Test-only EOF cancels the broker without unsupported Process.Signal.
+		input, err := p.cmd.StdinPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.cmd.Env = append(p.cmd.Env, "TUNA_TEST_SERVICE_STDIN=1")
+		p.shutdown = input.Close
+	}
 	p.cmd.Stdout, p.cmd.Stderr = io.Discard, p.stderr
 	if err := p.cmd.Start(); err != nil {
 		t.Fatal(err)

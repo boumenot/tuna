@@ -18,7 +18,8 @@ nix develop -c go -C apps/tuna test ./scheduler -run '^TestSpecificBehavior$' -c
 ```
 
 Focused tests run directly. Full suites and native builds go through the
-shared broker (`/Users/boumenot/.local/bin/tuna --port 49783 -- ...`).
+shared broker (`"$HOME/.local/bin/tuna" --port 49783 -- ...` on macOS;
+`& "$env:LOCALAPPDATA\Tuna\bin\tuna.exe" --port 49783 -- ...` on Windows).
 
 Use real child processes and isolated temporary brokers for admission,
 nesting, exit-code and cancellation behavior. Use existing fake process

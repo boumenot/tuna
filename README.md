@@ -2,13 +2,19 @@
 
 Machine-wide admission for expensive development commands. One per-user
 broker (`tuna service`) queues and admits heavy work from every repository
-and agent session on this Mac, so builds, full test suites and emulators do
+and agent session on the machine, so builds, full test suites and emulators do
 not overwhelm it. The `tuna` runner submits a command, waits for admission
 and runs it; `Tuna Monitor.app` shows the queue and controls it.
 
 The target is Apple Silicon macOS 26+, exercised on macOS 26.7.3/arm64 with
 Xcode 27.2 (Swift 6.4.2), Go 1.27.3 and `protoc` 36.2. Repository development
-uses the [Nix dev shell](#development-with-nix).
+uses the [Nix dev shell](#development-with-nix). A
+[Windows x64 development toolchain](#windows-x64-development) and native
+runner/broker adapters are available. Windows commands use unnamed
+kill-on-close jobs, identity-bound termination and native 32-bit exit codes.
+Automatic Windows service supervision remains separate work, and the
+[Windows monitor](#windows-monitor) is not installable yet. Native builds/install and console acceptance still require their recorded
+platform gates; the implementation is not a claim that those checks passed.
 
 ## Repository layout
 
@@ -16,19 +22,21 @@ uses the [Nix dev shell](#development-with-nix).
 apps/
   tuna/                 Go runner, control CLI and broker (`tuna service`)
   tuna-monitor-macos/   SwiftUI monitor and controls (Tuna Monitor.app)
+  tuna-monitor-windows/ WPF monitor and controls (TunaMonitor.exe)
 packages/
   tuna-contract-swift/  Generated Swift bindings for the contract (library)
+  tuna-contract-dotnet/ Generated .NET (C#) bindings for the contract (library)
 tool/                   Build/test orchestration and generators; not shipped
-build/                  Outputs: build/tuna/, build/tuna-monitor-macos/
+build/                  Outputs: build/tuna/, build/tuna-monitor-macos/, build/monitor-windows/
 docs/                   Contract, schema, design, decisions, lifecycle, models
 skills/                 Portable consumer skills
 ```
 
 ## Build
 
-Builds use the pinned [Nix dev shell](#development-with-nix) and a small
-SDK-only Dart orchestrator, `tool/dev.dart`, with explicit application
-targets:
+Builds use the pinned [Nix dev shell](#development-with-nix) on macOS, or
+the [native Windows toolchain](#windows-x64-development), and a small
+SDK-only Dart orchestrator, `tool/dev.dart`, with explicit application targets:
 
 | Command | Effect |
 |---|---|
@@ -46,21 +54,30 @@ keeps the previous artifact.
 
 | App | Build output |
 |---|---|
-| `tuna` | `build/tuna/tuna`, `tuna-test-broker` (integration tests only) |
+| `tuna` | `build/tuna/tuna`, `tuna-test-broker` (integration tests only); both use `.exe` on Windows |
 | `tuna-contract-swift` | SwiftPM `.build/` only (library) |
+| `tuna-contract-dotnet` | MSBuild `bin/`/`obj/` under `packages/tuna-contract-dotnet` only (library; macOS and Windows) |
 | `tuna-monitor-macos` | `build/tuna-monitor-macos/Tuna Monitor.app` |
+| `monitor-windows` | `build/monitor-windows/TunaMonitor.exe` (Windows only; not installable yet) |
 
 The orchestrator does not take part in admission itself. Run builds and test
 suites through the shared broker:
 
 ```bash
-/Users/boumenot/.local/bin/tuna --port 49783 -- nix develop -c dart tool/dev.dart check all
+"$HOME/.local/bin/tuna" --port 49783 -- nix develop -c dart tool/dev.dart check all
+```
+
+On Windows PowerShell, once a compatible shared broker is available:
+
+```powershell
+& "$env:LOCALAPPDATA\Tuna\bin\tuna.exe" --port 49783 -- dart .\tool\dev.dart check all
 ```
 
 ## Install and supervision
 
 The two user-facing operations on the current Apple Silicon macOS host are
-the brokered `check all` command above (build and test all three targets) and:
+the brokered `check all` command above (build and test the Go, contract and
+monitor targets) and:
 
 ```bash
 nix develop -c dart tool/dev.dart install all
@@ -68,7 +85,7 @@ nix develop -c dart tool/dev.dart install all
 
 `install all` installs `build/tuna/tuna` as the regular executable
 `~/.local/bin/tuna` and the signed monitor bundle under
-`~/Applications/Tuna Monitor.app`. It never installs the contract library or
+`~/Applications/Tuna Monitor.app`. It never installs the contract libraries or
 the test-only broker. No compilation, manual bundle copying or per-app
 installation is needed. Prerequisites are the pinned Nix dev shell, system
 Xcode tools, an absolute normal account `$HOME`, writable destinations and
@@ -113,6 +130,15 @@ singleton lock, `~/.local/bin/tuna.previous` and PATH; see
 [uninstall](docs/supervision.md#upgrade-and-uninstall). Windows is not yet
 supported.
 
+On Windows x64, `check all` selects `tuna`, the
+`tuna-contract-dotnet` library and `monitor-windows`, and a separately
+authorized `dart .\tool\dev.dart install all` installs its unchanged,
+validated `tuna.exe` under `%LOCALAPPDATA%\Tuna\bin`. The installer verifies
+the x64 executable and checksum, refuses a running `tuna.exe`, and changes no
+service, process, data, PATH or login settings. It does not install the
+test-only broker. A Windows install must be validated through a compatible
+shared broker; first bootstrap still requires explicit authorization.
+
 An unavailable or incompatible shared broker is a build/test blocker, not
 permission to build unlocked. A first bootstrap or incompatible-version
 cutover needs explicit coordinated authorization.
@@ -130,9 +156,10 @@ tuna --port 49783 [--weight heavy|light|N] [--priority N] [--repository [HOST/]O
 ```
 
 `tuna service` takes the non-blocking per-user singleton lock
-(`broker.lock`, never unlinked) in the OS account's home directory and opens
+(`broker.lock`, never unlinked) in the OS account's data directory and opens
 `broker.db` in the data directory (default
-`~/Library/Application Support/tuna`), then serves control gRPC,
+`~/Library/Application Support/tuna` on macOS, or the account-derived
+Local AppData `Tuna` directory on Windows), then serves control gRPC,
 unary REST and the runner service on one IPv4 loopback port using plaintext
 HTTP/2 and HTTP/1.1. It logs `ready on 127.0.0.1:PORT` once
 admission is open and stops cleanly on SIGINT/SIGTERM. A second broker exits
@@ -254,7 +281,7 @@ aggregation or checkpoint writes; cost can grow with the process table.
 Reproduce with:
 
 ```bash
-/Users/boumenot/.local/bin/tuna --port 49783 -- nix develop -c go -C apps/tuna test ./jobmetrics -run '^$' \
+"$HOME/.local/bin/tuna" --port 49783 -- nix develop -c go -C apps/tuna test ./jobmetrics -run '^$' \
   -bench '^BenchmarkDarwinSnapshot$' -benchtime=30x -benchmem -count=3
 ```
 
@@ -382,25 +409,55 @@ are generated and committed; do not edit them by hand:
   and `swift package resolve` in both packages, and commit them all. The `protoc-gen-swift`
   and `protoc-gen-grpc-swift-2` plugins are built from those same
   dependencies, so generated code always matches the runtime.
+- C#: `packages/tuna-contract-dotnet/src/Tuna.Contract/` (`Tuna.cs` messages
+  plus `TunaGrpc.cs` clients only, namespace `Tuna`), the `net10.0` library
+  for the WPF [Windows monitor](#windows-monitor), which targets `net10.0-windows` and
+  references it directly. `TunaContract.cs` adds the same service identity,
+  version-compatibility check and `ErrorInfo` helpers as the Swift library.
+  The repository root pins the build: `global.json` selects .NET SDK
+  10.0.404 (`dotnetCorePackages.sdk_10_0-bin` in `flake.nix`, mirrored for
+  Windows), `nuget.config` uses only nuget.org, and `Directory.Packages.props`
+  pins Google.Protobuf 3.36.2 (the runtime for protoc 36.2), Grpc.Core.Api,
+  Grpc.Net.Client, Grpc.StatusProto and Grpc.Tools 2.85.0 and MSTest 4.5.3
+  exactly. Each project commits `packages.lock.json` with content hashes, and
+  `tool/dev.dart` and the generators restore in locked mode. The C# gRPC
+  plugin is the `grpc_csharp_plugin` shipped in the pinned Grpc.Tools
+  package. To update a pin, change `Directory.Packages.props`, run
+  `dotnet restore packages/tuna-contract-dotnet/TunaContract.slnx --force-evaluate`
+  from the repository root, regenerate, and commit them all. Run `dotnet`
+  from inside the checkout so `global.json` applies.
 
 Regenerate after changing the contract, or verify the committed files:
 
 ```bash
-/Users/boumenot/.local/bin/tuna --port 49783 -- nix develop -c tool/generate.sh          # regenerate
-/Users/boumenot/.local/bin/tuna --port 49783 -- nix develop -c tool/generate.sh --check  # exit 1 if stale
+"$HOME/.local/bin/tuna" --port 49783 -- nix develop -c tool/generate.sh          # regenerate
+"$HOME/.local/bin/tuna" --port 49783 -- nix develop -c tool/generate.sh --check  # exit 1 if stale
 ```
 
-Both binding tests assert the same golden wire encoding, so a cross-language
-mismatch fails `dart tool/dev.dart check all`. Run the additional Swift
-gRPC/REST interoperability probe through the shared broker:
+On Windows x64, the PowerShell generator needs the pinned `protoc`, Go
+plugins and .NET SDK, not Swift. It generates/checks the Go and C# outputs;
+Swift generation and its check remain macOS-only. The check tolerates CRLF
+checkout conversion but still detects content drift.
+
+```powershell
+& "$env:LOCALAPPDATA\Tuna\bin\tuna.exe" --port 49783 -- powershell.exe -NoProfile -File .\tool\generate.ps1
+& "$env:LOCALAPPDATA\Tuna\bin\tuna.exe" --port 49783 -- powershell.exe -NoProfile -File .\tool\generate.ps1 --check
+```
+
+All three binding tests assert the same golden wire encoding, so a
+cross-language mismatch fails `dart tool/dev.dart check all`. The
+`tuna-contract-dotnet` test step also runs the .NET gRPC/REST
+interoperability probe (`TestDotnetGRPCCompatibility`, which needs `go` and
+`dotnet` on PATH) against the Go server on one shared port. Run the
+additional Swift probe through the shared broker:
 
 ```bash
-/Users/boumenot/.local/bin/tuna --port 49783 -- nix develop -c env TUNA_TEST_SWIFT=1 \
+"$HOME/.local/bin/tuna" --port 49783 -- nix develop -c env TUNA_TEST_SWIFT=1 \
   go -C apps/tuna test ./transport -run '^TestSwiftGRPCCompatibility$' -count=1 -v
 ```
 
 Real-browser CORS behavior was not verified because browser access approval
-was denied; native preflight tests pass. `/Users/boumenot/.local/bin/tuna --port 49783 -- nix build .#tuna`
+was denied; native preflight tests pass. `"$HOME/.local/bin/tuna" --port 49783 -- nix build .#tuna`
 builds the executable from the flake; its `vendorHash` pins the Go module
 dependencies and must be updated when the vendored package set changes,
 even if `apps/tuna/go.sum` does not.
@@ -423,7 +480,7 @@ published once, in commit order, to the broker's live event hub. Run the Go
 tests through the shared broker:
 
 ```bash
-/Users/boumenot/.local/bin/tuna --port 49783 -- nix develop -c go -C apps/tuna test -race ./... -count=1
+"$HOME/.local/bin/tuna" --port 49783 -- nix develop -c go -C apps/tuna test -race ./... -count=1
 ```
 
 ## macOS monitor
@@ -433,7 +490,7 @@ for a running `tuna service`. It needs macOS 26+ and is not started at
 login; launch the build, or a copy of it, directly:
 
 ```bash
-/Users/boumenot/.local/bin/tuna --port 49783 -- nix develop -c dart tool/dev.dart build tuna-monitor-macos
+"$HOME/.local/bin/tuna" --port 49783 -- nix develop -c dart tool/dev.dart build tuna-monitor-macos
 open "build/tuna-monitor-macos/Tuna Monitor.app"              # port 49783
 open "build/tuna-monitor-macos/Tuna Monitor.app" --args --port 49917
 ```
@@ -542,13 +599,49 @@ account's real singleton lock; never point the test at a production `tuna`.
 The monitor integration test covers cancellation of a single running root,
 not process-tree cancellation or recovery.
 
+## Windows monitor
+
+`apps/tuna-monitor-windows` builds `TunaMonitor.exe`, a WPF window for a
+running `tuna service` on Windows x64, framework-dependent on the pinned
+.NET 10 runtime. It has no installer and is not started at login; build
+it and launch it directly:
+
+```powershell
+& "$env:LOCALAPPDATA\Tuna\bin\tuna.exe" --port 49783 -- dart .\tool\dev.dart build monitor-windows
+.\build\monitor-windows\TunaMonitor.exe            # port 49783
+.\build\monitor-windows\TunaMonitor.exe --port 49917
+```
+
+It shares the macOS monitor's core behavior, ported to the
+`Tuna.Monitor.Core` library: the same port selection, Health compatibility
+check, snapshot/replay/gap handling, heartbeat timeout and dimmed,
+age-labelled stale state. The compact active-work and recently finished
+tabs have selectable rows and a detail inspector, with an attention view,
+queue-order strip, job controls and confirmations for cancel and force-start.
+Finished history has outcome and worklog filters, and summaries over the
+most recent 10, 20, 25 or 50 jobs; it is
+marked current only after the event stream reaches the history query's
+sequence. The cancellation category includes signals following a cancellation
+request, which does not establish what caused the signal. Windows brokers
+report no load averages, so the status line
+omits them. The macOS Dock tile's equivalent appears as the
+notification-area icon and the taskbar button: the same ring, label and
+stop light, with the queued count as a taskbar overlay badge and the
+state in the tooltip. The notification-area menu shows the window, pauses
+or resumes the queue and exits; closing the window hides it there. Not
+ported: the `gh` issue-title lookup (worklogs link to the recorded `https`
+URL), git checkout/branch resolution (the cwd opens in File Explorer) and
+the diagnostics endpoint. `dart tool/dev.dart test monitor-windows`
+runs the core's state, presentation and session tests against a scripted
+broker; the WPF layer is checked manually.
+
 ## Global Copilot skill
 
 The portable consumer skill is [skills/tuna/SKILL.md](skills/tuna/SKILL.md).
-It runs the installed runner by absolute path,
-`/Users/boumenot/.local/bin/tuna --port 49783 -- <command>`, so install the
-broker and that link first ([supervision](docs/supervision.md#install)).
-Then, from this checkout, choose **one** of:
+It uses the installed runner by absolute path: `~/.local/bin/tuna` on macOS
+or `%LOCALAPPDATA%\Tuna\bin\tuna.exe` on Windows. Install a compatible broker
+and runner first ([macOS supervision](docs/supervision.md#install)).
+Then, on macOS, choose **one** of:
 
 ```bash
 # Copy (repeat after upgrades):
@@ -558,6 +651,17 @@ cp skills/tuna/SKILL.md "$HOME/.copilot/skills/tuna/SKILL.md"
 # Or symlink (only if the destination does not already exist):
 mkdir -p "$HOME/.copilot/skills"
 ln -s "$PWD/skills/tuna" "$HOME/.copilot/skills/tuna"
+```
+
+On Windows, from this checkout, a first-time copy can be made with:
+
+```powershell
+$Skill = Join-Path $env:USERPROFILE '.copilot\skills\tuna'
+if (Test-Path -LiteralPath $Skill) {
+  throw "Skill destination already exists: $Skill"
+}
+New-Item -ItemType Directory -Path $Skill | Out-Null
+Copy-Item -LiteralPath .\skills\tuna\SKILL.md -Destination $Skill
 ```
 
 Back up an existing personal skill before replacing it. If you previously
@@ -581,7 +685,7 @@ See [AGENTS.md](AGENTS.md), the
 
 ### Development with Nix
 
-Repository development uses the [flake](flake.nix) dev shell. It requires
+macOS/Linux development uses the [flake](flake.nix) dev shell. It requires
 Nix with the `nix-command` and `flakes` features enabled and provides Dart,
 Go, the Protocol Buffers compiler (`protoc`) and the Go protobuf/gRPC plugins
 (from pinned `nixpkgs-unstable`, see [flake.lock](flake.lock)), Python 3,
@@ -609,16 +713,96 @@ dart analyze
 dart format --output=none --set-exit-if-changed tool
 gofmt -l apps/tuna
 go -C apps/tuna vet ./...
-/Users/boumenot/.local/bin/tuna --port 49783 -- dart tool/dev.dart check all
+"$HOME/.local/bin/tuna" --port 49783 -- dart tool/dev.dart check all
 ```
 
 The root `pubspec.yaml` is a pub workspace over `tool`. Focused tests, such
-as `cd tool && dart test` or a single Go package, run directly.
+as `dart test tool/test/dev_test.dart` or a single Go package, run directly.
+
+### Windows x64 development
+
+Nix is not native to Windows. `flake.nix` and `flake.lock` remain authoritative:
+Nix evaluation checks the version mirror in `tool/windows-toolchain.json`
+against the locked packages. The mirror also pins SHA-256 hashes for the
+official Windows x64 archives and TLA+ jar. When updating Nix pins, update
+that mirror and verify the corresponding vendor checksums; `nix develop`
+and `nix flake check` fail if its versions drift.
+
+Install Python 3 and Java separately, and ensure `python`, `java`, and
+Windows `tar.exe` are on PATH. The setup script downloads the pinned Dart,
+.NET SDK, Go, protoc, Go plugins and TLA+ jar into a **new** absolute directory,
+verifies each SHA-256, and changes no PATH, registry, services, or machine
+settings. Choose a directory you explicitly want to create:
+
+```powershell
+$Sdk = Join-Path $env:USERPROFILE 'dev\tuna-toolchain'
+powershell.exe -NoProfile -File .\tool\setup-windows-toolchain.ps1 -Destination $Sdk
+
+# These environment changes affect this PowerShell session only.
+$env:GOROOT = Join-Path $Sdk 'go'
+$env:GOTOOLCHAIN = 'local'
+$env:GOENV = 'off'
+$env:GOTELEMETRY = 'off'
+$env:GOPATH = Join-Path $Sdk 'go-work'
+$env:GOCACHE = Join-Path $Sdk 'go-build-cache'
+$env:PUB_CACHE = Join-Path $Sdk 'pub-cache'
+$env:TLA2TOOLS_JAR = Join-Path $Sdk 'tla2tools.jar'
+$env:DOTNET_ROOT = Join-Path $Sdk 'dotnet'
+$env:DOTNET_CLI_HOME = Join-Path $Sdk 'dotnet-home'
+$env:NUGET_PACKAGES = Join-Path $Sdk 'nuget-packages'
+$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
+$env:DOTNET_NOLOGO = '1'
+$env:Path = (@(
+  (Join-Path $Sdk 'dart-sdk\bin')
+  (Join-Path $Sdk 'dotnet')
+  (Join-Path $Sdk 'go\bin')
+  (Join-Path $Sdk 'protoc\bin')
+  (Join-Path $Sdk 'plugins')
+) + $env:Path) -join ';'
+powershell.exe -NoProfile -File .\tool\check-windows-toolchain.ps1
+```
+
+The checker verifies the native core-tool versions and the x64 host/SDK reports.
+The model harness runs the pinned jar with Java on Windows; it uses `tlc`
+from Nix unchanged on macOS/Linux. Setup failures retain the explicitly
+chosen directory for inspection and never overwrite an existing destination.
+
+From a fresh checkout, after configuring the toolchain:
+
+```powershell
+dart pub get
+dart analyze
+dart format --output=none --set-exit-if-changed tool
+gofmt -l apps\tuna
+go -C apps\tuna vet ./...
+dart test tool\test\dev_test.dart
+dotnet test packages\tuna-contract-dotnet\TunaContract.slnx -p:RestoreLockedMode=true
+python .\tool\test\model_command_test.py
+& "$env:LOCALAPPDATA\Tuna\bin\tuna.exe" --port 49783 -- dart .\tool\dev.dart check tuna
+& "$env:LOCALAPPDATA\Tuna\bin\tuna.exe" --port 49783 -- dart .\tool\dev.dart check tuna-contract-dotnet
+```
+
+Go sources check out with LF so `gofmt -l` works even with
+`core.autocrlf=true`. An older checkout may retain CRLF until it is safely
+refreshed; preserve local edits when doing so.
+
+For installation, first run the brokered `check all` command above to create
+the validation receipt, then separately authorize deployment, drain and stop
+the broker, and run `dart .\tool\dev.dart install all`. Keep it stopped until
+installation finishes; restart and verify readiness separately. Initial
+bootstrap or cutover without a compatible shared broker requires explicit
+authorization. Native Windows runner/broker adapters are implemented;
+full checks and installation still require a compatible installed shared
+broker. Windows has no Unix load average: the existing optional status fields
+are omitted, while native memory availability and interval CPU utilization
+govern resource sharing. Process CPU time and observed working-set peaks are
+historical metrics, not release evidence.
 
 ## Troubleshooting
 
-- **Runner missing:** confirm `/Users/boumenot/.local/bin/tuna` exists and
-  links to the installed executable. Do not run heavy work unlocked.
+- **Runner missing:** confirm `~/.local/bin/tuna` on macOS or
+  `%LOCALAPPDATA%\Tuna\bin\tuna.exe` on Windows exists. Do not run heavy
+  work unlocked.
 - **Broker unavailable (exit 69):** check `tuna status --port 49783`, the
   launchd agent and its log ([supervision](docs/supervision.md)). An
   incompatible broker means the runner, broker and monitor come from

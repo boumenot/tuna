@@ -29,7 +29,7 @@ func waitForCommandUsing(cmd *exec.Cmd, start time.Time, beforeWait func(), logf
 		waitUntilExited(cmd.Process.Pid, logf, observeProcess)
 	}
 	beforeWait()
-	err := cmd.Wait()
+	err := waitCommand(cmd)
 	result := childExit{state: cmd.ProcessState, err: err, timingErr: timingErr}
 	if timingErr == nil {
 		elapsed := exitedAt.Sub(start)

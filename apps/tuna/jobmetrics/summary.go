@@ -177,7 +177,12 @@ func (a *Aggregate) tree(snapshot Snapshot) []Process {
 			a.reason("unstable ancestry prevented discovery of new descendants")
 		} else {
 			a.known[p.Identity] = struct{}{}
-			queue = append(queue, children[pid]...)
+			for _, child := range children[pid] {
+				// A process cannot predate its parent; it names a reused PID.
+				if byPID[child].Identity.StartTimeUnixNs >= p.Identity.StartTimeUnixNs {
+					queue = append(queue, child)
+				}
+			}
 		}
 	}
 	if len(tree) == 0 {

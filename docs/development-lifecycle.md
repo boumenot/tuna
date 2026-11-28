@@ -1,8 +1,9 @@
 # Development lifecycle
 
 This lifecycle covers the Tuna broker and runner (`apps/tuna`), its macOS
-monitor (`apps/tuna-monitor-macos`), the Swift contract library
-(`packages/tuna-contract-swift`) and the `tool/` orchestrator.
+monitor (`apps/tuna-monitor-macos`), the Swift and .NET contract libraries
+(`packages/tuna-contract-swift`, `packages/tuna-contract-dotnet`) and the
+`tool/` orchestrator.
 
 ## Ready, implementation and done
 
@@ -45,23 +46,24 @@ monitor (`apps/tuna-monitor-macos`), the Swift contract library
 Repository gates and criteria for the `ship-worklog` loop, in addition to
 its own safety rules:
 
-- Heavy checks run through the shared broker,
-  `/Users/boumenot/.local/bin/tuna --port 49783 -- <command>`; never unlocked.
-- `/Users/boumenot/.local/bin/tuna --port 49783 -- nix develop -c dart tool/dev.dart check <app|all>` passes
-  for every affected application, with analyzer and formatter clean (see
+- Heavy checks run through the installed shared runner at
+  `~/.local/bin/tuna` on macOS or `%LOCALAPPDATA%\Tuna\bin\tuna.exe` on
+  Windows; never unlocked.
+- The brokered `dart tool/dev.dart check <app|all>` passes for every
+  affected application, with analyzer and formatter clean (see
   [Gates](#gates)).
-- When `apps/tuna`, its Go dependencies or `flake.nix` change:
-  `/Users/boumenot/.local/bin/tuna --port 49783 -- nix build .#tuna` and the race tests
-  `/Users/boumenot/.local/bin/tuna --port 49783 -- nix develop -c go -C apps/tuna test -race ./scheduler ./storage -count=1`.
+- When `apps/tuna`, its Go dependencies or `flake.nix` change, run the
+  brokered `nix build .#tuna` and
+  `nix develop -c go -C apps/tuna test -race ./scheduler ./storage -count=1`
+  on the Nix/macOS host.
 - The worklog records the checks run and not run, with their results.
 - The worklog has exactly one `status:*` label at every phase.
 
 ## Gates
 
-Run gates inside the Nix dev shell (`nix develop`, or prefix each command
-with `nix develop -c`); see [flake.nix](../flake.nix). It provides the
-pinned Go, protoc and Dart toolchains. Swift comes from the system Xcode
-toolchain on macOS.
+On macOS, run gates inside the Nix dev shell (`nix develop`, or prefix each
+command with `nix develop -c`); see [flake.nix](../flake.nix). It provides
+the pinned Go, protoc, .NET SDK and Dart toolchains. Swift comes from system Xcode.
 
 ```bash
 dart pub get
@@ -69,33 +71,48 @@ dart analyze
 dart format --output=none --set-exit-if-changed tool
 gofmt -l apps/tuna
 go -C apps/tuna vet ./...
-/Users/boumenot/.local/bin/tuna --port 49783 -- dart tool/dev.dart check all
+"$HOME/.local/bin/tuna" --port 49783 -- dart tool/dev.dart check all
+```
+
+On Windows x64, use the pinned native toolchain and PowerShell commands in
+the [Windows development instructions](../README.md#windows-x64-development).
+The equivalent brokered gate is:
+
+```powershell
+& "$env:LOCALAPPDATA\Tuna\bin\tuna.exe" --port 49783 -- dart .\tool\dev.dart check all
 ```
 
 `check all` builds and tests every application implemented for the host
-(on macOS, `tuna`, the Swift contract library and the monitor; the
+(on macOS, `tuna`, the Swift and .NET contract libraries and the monitor; the
 monitor's broker integration test runs when
-`build/tuna/tuna-test-broker` exists, which `check all` builds first); use `build`,
+`build/tuna/tuna-test-broker` exists, which `check all` builds first; on
+Windows, `tuna`, the .NET contract library and `monitor-windows`); use `build`,
 `test` or `check` with a target name for one application. The `tuna` test
-target also runs the bounded descendant-discovery, finish-report and monitor
-freshness models and their witnesses; TLC logs go under `build/tuna-model`.
-Focused tests run directly, e.g. `cd tool && dart test` for the orchestrator.
-The two host-wide operations are
-`/Users/boumenot/.local/bin/tuna --port 49783 -- nix develop -c dart tool/dev.dart check all`
-(brokered build and test), then
-`nix develop -c dart tool/dev.dart install all` (deploy the unchanged validated
-artifacts, without builds/tests). Installation is not a verification gate
+target also runs the bounded descendant-discovery, finish-report, monitor
+freshness, priority and Windows process models and their witnesses; TLC logs
+go under `build/tuna-model`.
+Focused tests run directly, e.g. `dart test tool/test/dev_test.dart` for the
+orchestrator.
+The two host-wide operations are brokered `check all` (build and test),
+then `dart tool/dev.dart install all` (deploy the unchanged validated
+artifacts, without builds/tests); use `nix develop -c` on macOS.
+Installation is not a verification gate
 and requires separate deployment authorization; use temporary destinations
-in tooling tests. It stages the runner at `~/.local/bin/tuna` and the monitor
-at `~/Applications/Tuna Monitor.app`, refuses running apps and legacy
-symlinks, and never manages launchd, login settings or state. Stop/drain and
+in tooling tests. It stages the macOS runner at `~/.local/bin/tuna` and the
+monitor at `~/Applications/Tuna Monitor.app`; on Windows it stages the runner
+at `%LOCALAPPDATA%\Tuna\bin\tuna.exe`. It refuses running apps and legacy
+symlinks, and never manages services, login settings or state. Stop/drain and
 restart steps remain explicit; see [installation](../README.md#install-and-supervision).
 Record unperformed live-install/restart checks separately from focused
 installer tests. An unavailable/incompatible shared broker blocks heavy
 validation; bootstrap/cutover exceptions must be explicitly authorized,
 never inferred from another worklog.
-Regenerate contract bindings with `/Users/boumenot/.local/bin/tuna --port 49783 -- nix develop -c tool/generate.sh`,
-or add `--check` to verify them. The opt-in Swift gRPC interoperability probe
+Regenerate contract bindings through the shared runner with
+`nix develop -c tool/generate.sh` on macOS, or
+`powershell.exe -NoProfile -File .\tool\generate.ps1` on Windows; add
+`--check` to verify them. Windows checks Go and C# bindings; macOS checks
+Go, Swift and C#. The `tuna-contract-dotnet` test target runs the .NET gRPC
+interoperability probe. The opt-in Swift gRPC interoperability probe
 in the [README](../README.md#contract-bindings) is an
 integration test and also uses the shared broker.
 

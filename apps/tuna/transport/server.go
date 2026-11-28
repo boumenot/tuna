@@ -11,7 +11,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/boumenot/tuna/apps/tuna/contract"
@@ -47,7 +46,7 @@ func Listen(port int, broker Broker) (*Server, error) {
 	}
 	listener, err := net.Listen("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
 	if err != nil {
-		if errors.Is(err, syscall.EADDRINUSE) {
+		if isAddressInUse(err) {
 			return nil, fmt.Errorf("%w on 127.0.0.1:%d: %w", ErrPortInUse, port, err)
 		}
 		return nil, fmt.Errorf("listen on broker loopback port %d: %w", port, err)

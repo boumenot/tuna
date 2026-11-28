@@ -27,6 +27,8 @@ Commands:
 /// Runs external commands. Abstracted so tests can observe the sequence of
 /// commands without compiling anything.
 abstract class Shell {
+  Future<int> fileMode(String path);
+
   Future<ProcessResult> capture(
     String executable,
     List<String> arguments, {
@@ -44,6 +46,9 @@ abstract class Shell {
 
 class ProcessShell implements Shell {
   const ProcessShell();
+
+  @override
+  Future<int> fileMode(String path) async => (await File(path).stat()).mode;
 
   @override
   Future<ProcessResult> capture(
@@ -82,6 +87,7 @@ class DevContext {
     required this.os,
     required this.dart,
     this.home,
+    this.localAppData,
     this.shell = const ProcessShell(),
     StringSink? out,
     StringSink? err,
@@ -92,13 +98,15 @@ class DevContext {
     root: root,
     os: Platform.operatingSystem,
     dart: Platform.resolvedExecutable,
-    home: Platform.environment['HOME'],
+    home: Platform.environment[Platform.isWindows ? 'USERPROFILE' : 'HOME'],
+    localAppData: Platform.environment['LOCALAPPDATA'],
   );
 
   final String root;
   final String os;
   final String dart;
   final String? home;
+  final String? localAppData;
   final Shell shell;
   final StringSink out;
   final StringSink err;
@@ -117,6 +125,10 @@ abstract class App {
   Support get support => Support.implemented;
   bool get installable => true;
 
+  /// Whether this is a library consumed by other applications rather than
+  /// an application of its own.
+  bool get library => false;
+
   /// Hosts on which this application can be built and tested.
   Set<String> get hosts;
 
@@ -127,8 +139,9 @@ abstract class App {
 final List<App> apps = [
   const TunaApp(),
   const SwiftContractApp(),
+  const DotnetContractApp(),
   const TunaMonitorApp(),
-  const FutureApp('monitor-windows', 'Windows status monitor', 'windows'),
+  const WindowsMonitorApp(),
   const FutureApp('monitor-linux', 'Linux status monitor', 'linux'),
 ];
 
@@ -319,7 +332,7 @@ class TunaApp extends App {
   @override
   String get description => 'Tuna runner and broker (Go)';
   @override
-  Set<String> get hosts => const {'macos'};
+  Set<String> get hosts => const {'macos', 'windows'};
 
   /// Broker for integration tests outside the Go test binary, such as the
   /// monitor's. Its build tag requires `TUNA_TEST_LOCK_DIR`, so it never
@@ -334,9 +347,10 @@ class TunaApp extends App {
   Future<int> build(DevContext context) async {
     final output = Directory('${context.buildRoot}/tuna');
     await output.create(recursive: true);
+    final extension = context.os == 'windows' ? '.exe' : '';
     final executables = <String, List<String>>{
-      'tuna': const [],
-      testBroker: const ['-tags', testBrokerTag],
+      'tuna$extension': const [],
+      '$testBroker$extension': const ['-tags', testBrokerTag],
     };
     final staged = <String, String>{};
     try {
@@ -344,14 +358,14 @@ class TunaApp extends App {
           in executables.entries) {
         final temporary = '${output.path}/.$executable.$pid.tmp';
         staged[executable] = temporary;
-        final code = await context.shell.run('go', [
-          'build',
-          '-trimpath',
-          '-o',
-          temporary,
-          ...flags,
-          '.',
-        ], workingDirectory: this._package(context));
+        final code = await context.shell.run(
+          'go',
+          ['build', '-trimpath', '-o', temporary, ...flags, '.'],
+          workingDirectory: this._package(context),
+          environment: context.os == 'windows'
+              ? {'GOOS': 'windows', 'GOARCH': 'amd64'}
+              : null,
+        );
         if (code != 0 || !await File(temporary).exists()) {
           context.err.writeln(
             'Build failed; existing executables were not replaced.',
@@ -383,7 +397,7 @@ class TunaApp extends App {
     ], workingDirectory: this._package(context));
     if (code != 0) return code;
     return context.shell.run(
-      'python3',
+      context.os == 'windows' ? 'python' : 'python3',
       [
         '${context.root}/docs/model/check.py',
         'DescendantScanSafety',
@@ -434,6 +448,18 @@ class TunaApp extends App {
         'SSEReplayFair',
         'SSEReplayOldEpoch',
         'SSEReplayReached',
+        'WindowsSafety',
+        'WindowsReopenKill',
+        'WindowsUncheckedKill',
+        'WindowsLateAssign',
+        'WindowsNoKillOnClose',
+        'WindowsBrokerOnlyHandle',
+        'WindowsByName',
+        'WindowsSkipJob',
+        'WindowsDeniedExit',
+        'WindowsDyingFork',
+        'WindowsJobRelease',
+        'WindowsFallbackRelease',
         '--timeout',
         '45',
         '--logs',
@@ -455,6 +481,8 @@ class SwiftContractApp extends App {
   String get description => 'Tuna contract Swift bindings (library)';
   @override
   bool get installable => false;
+  @override
+  bool get library => true;
   @override
   Set<String> get hosts => const {'macos'};
 
@@ -480,6 +508,119 @@ class SwiftContractApp extends App {
   /// Builds only the dependency versions in Package.resolved, which flake.nix
   /// verifies against its Swift pins.
   static const resolvedOnly = '--only-use-versions-from-resolved-file';
+}
+
+/// Generated .NET bindings for the Tuna contract, for the Windows monitor.
+/// Commands run from the repository root so global.json selects the pinned
+/// SDK and nuget.config the pinned feed.
+class DotnetContractApp extends App {
+  const DotnetContractApp();
+
+  @override
+  String get name => 'tuna-contract-dotnet';
+  @override
+  String get description => 'Tuna contract .NET bindings (library)';
+  @override
+  bool get installable => false;
+  @override
+  bool get library => true;
+  @override
+  Set<String> get hosts => const {'macos', 'windows'};
+
+  static const _package = 'packages/tuna-contract-dotnet';
+
+  /// Restores only the versions in each committed packages.lock.json.
+  static const lockedRestore = '-p:RestoreLockedMode=true';
+
+  @override
+  Future<int> build(DevContext context) => context.shell.run('dotnet', [
+    'build',
+    '${context.root}/$_package/src/Tuna.Contract/Tuna.Contract.csproj',
+    lockedRestore,
+  ], workingDirectory: context.root);
+
+  /// Runs the unit tests, then the shared-port probe that drives the .NET
+  /// client against the Go gRPC server.
+  @override
+  Future<int> test(DevContext context) async {
+    final code = await context.shell.run('dotnet', [
+      'test',
+      '${context.root}/$_package/tests/Tuna.Contract.Tests/Tuna.Contract.Tests.csproj',
+      lockedRestore,
+    ], workingDirectory: context.root);
+    if (code != 0) return code;
+    return context.shell.run(
+      'go',
+      [
+        'test',
+        './transport',
+        '-run',
+        '^TestDotnetGRPCCompatibility\$',
+        '-count=1',
+      ],
+      workingDirectory: '${context.root}/apps/tuna',
+      environment: {'TUNA_TEST_DOTNET': '1'},
+    );
+  }
+}
+
+/// The Tuna Windows monitor (WPF). Its build publishes a framework-dependent
+/// x64 application into `build/monitor-windows`, keeping the previous
+/// output on failure. Installation is not implemented yet.
+class WindowsMonitorApp extends App {
+  const WindowsMonitorApp();
+
+  static const executable = 'TunaMonitor.exe';
+  static const _package = 'apps/tuna-monitor-windows';
+
+  @override
+  String get name => 'monitor-windows';
+  @override
+  String get description => 'Tuna Windows monitor and controls';
+  @override
+  bool get installable => false;
+  @override
+  Set<String> get hosts => const {'windows'};
+
+  @override
+  Future<int> build(DevContext context) async {
+    final target = '${context.buildRoot}/${this.name}';
+    final output = Directory(File(target).parent.path);
+    await output.create(recursive: true);
+    final staging = await output.createTemp('.staging-monitor-windows-');
+    try {
+      final code = await context.shell.run('dotnet', [
+        'publish',
+        '${context.root}/$_package/src/Tuna.Monitor/Tuna.Monitor.csproj',
+        '-c',
+        'Release',
+        '-o',
+        staging.path,
+        DotnetContractApp.lockedRestore,
+      ], workingDirectory: context.root);
+      if (code != 0) return code;
+      if (!await File('${staging.path}/$executable').exists()) {
+        context.err.writeln('Publish produced no $executable.');
+        return 1;
+      }
+      final result = await replaceDirectory(staging.path, target);
+      if (result != null) {
+        context.err.writeln(result);
+        return 1;
+      }
+    } finally {
+      if (await staging.exists()) await staging.delete(recursive: true);
+    }
+    context.out.writeln('Built: $target/$executable');
+    return 0;
+  }
+
+  @override
+  Future<int> test(DevContext context) => context.shell.run('dotnet', [
+    'test',
+    '${context.root}/$_package/tests/Tuna.Monitor.Core.Tests/Tuna.Monitor.Core.Tests.csproj',
+    DotnetContractApp.lockedRestore,
+  ], workingDirectory: context.root);
 }
 
 /// The Tuna macOS monitor.

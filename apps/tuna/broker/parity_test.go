@@ -353,8 +353,8 @@ func TestSSECurlSnapshotReplayAndRestart(t *testing.T) {
 		var once sync.Once
 		stop := func() {
 			once.Do(func() {
-				if err := cmd.Process.Signal(os.Interrupt); err != nil && !errors.Is(err, os.ErrProcessDone) {
-					t.Errorf("interrupt curl: %v", err)
+				if err := cmd.Process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
+					t.Errorf("stop curl: %v", err)
 				}
 				_ = cmd.Wait()
 			})

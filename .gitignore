@@ -4,6 +4,12 @@ packages/tuna-contract-swift/.build/
 packages/tuna-contract-swift/.swiftpm/
 apps/tuna-monitor-macos/.build/
 apps/tuna-monitor-macos/.swiftpm/
+packages/tuna-contract-dotnet/**/bin/
+packages/tuna-contract-dotnet/**/obj/
+packages/tuna-contract-dotnet/**/TestResults/
+apps/tuna-monitor-windows/**/bin/
+apps/tuna-monitor-windows/**/obj/
+apps/tuna-monitor-windows/**/TestResults/
 .DS_Store
 .direnv/
 .envrc

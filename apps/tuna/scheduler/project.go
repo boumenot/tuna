@@ -100,7 +100,10 @@ func (s *Scheduler) projectStatus(r *storage.Reader, st *pb.BrokerStatus, ready 
 	if sample := s.lastSample; sample != nil {
 		free := int64(min(sample.AvailableMemoryBytes, math.MaxInt64))
 		load1, load5, load15 := sample.LoadAverage1m, sample.LoadAverage5m, sample.LoadAverage15m
-		st.FreeMemoryBytes, st.LoadAverage_1M, st.LoadAverage_5M, st.LoadAverage_15M = &free, &load1, &load5, &load15
+		st.FreeMemoryBytes = &free
+		if !sample.LoadAverageUnavailable {
+			st.LoadAverage_1M, st.LoadAverage_5M, st.LoadAverage_15M = &load1, &load5, &load15
+		}
 	}
 	return nil
 }

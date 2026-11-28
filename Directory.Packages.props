@@ -1,0 +1,23 @@
+<Project>
+  <!--
+    Exact NuGet pins for every .NET project in this repository. Each project
+    also commits packages.lock.json (with content hashes); tool/dev.dart and
+    the binding generators restore with locked mode, so transitive versions
+    cannot drift either. Update a pin here, then run a force-evaluated
+    restore in each project and commit both files.
+  -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Google.Protobuf 3.36.x is the C# runtime for protoc 36.x. -->
+    <PackageVersion Include="Google.Protobuf" Version="[3.36.2]" />
+    <PackageVersion Include="Grpc.Core.Api" Version="[2.85.0]" />
+    <PackageVersion Include="Grpc.Net.Client" Version="[2.85.0]" />
+    <PackageVersion Include="Grpc.StatusProto" Version="[2.85.0]" />
+    <!-- Supplies grpc_csharp_plugin to the binding generators only. -->
+    <PackageVersion Include="Grpc.Tools" Version="[2.85.0]" />
+    <PackageVersion Include="MSTest" Version="[4.5.3]" />
+  </ItemGroup>
+</Project>

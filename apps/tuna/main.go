@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -97,7 +98,11 @@ func runWithService(args []string, stdout, stderr io.Writer, runService func(con
 		},
 		runner: func(o runner.Options) int {
 			signals := make(chan os.Signal, 4)
-			signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
+			watched := []os.Signal{syscall.SIGINT, syscall.SIGTERM}
+			if runtime.GOOS != "windows" {
+				watched = append(watched, syscall.SIGHUP)
+			}
+			signal.Notify(signals, watched...)
 			defer signal.Stop(signals)
 			o.Signals = signals
 			return runner.Run(context.Background(), o)

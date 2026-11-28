@@ -95,7 +95,7 @@ Future<int> _uninstall(DevContext context, String target) async {
     return unavailableExitCode;
   }
   final home = context.home;
-  if (home == null || home.isEmpty || !home.startsWith('/')) {
+  if (home == null || home.isEmpty || !Directory(home).isAbsolute) {
     context.err.writeln('Uninstallation requires an absolute account HOME.');
     return unavailableExitCode;
   }
@@ -170,7 +170,7 @@ Future<int> _uninstall(DevContext context, String target) async {
     };
     for (final parent in parents) {
       await for (final entry in Directory(parent).list(followLinks: false)) {
-        final name = entry.path.split('/').last;
+        final name = File(entry.path).uri.pathSegments.last;
         if (name.startsWith('.tuna-install-') ||
             name.startsWith('.tuna-uninstall-')) {
           throw FileSystemException(

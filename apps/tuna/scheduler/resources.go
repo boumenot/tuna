@@ -74,13 +74,14 @@ func (c Config) validate() error {
 
 // Sample is a point-in-time view of machine load.
 type Sample struct {
-	TotalMemoryBytes     uint64
-	AvailableMemoryBytes uint64
-	LoadAverage1m        float64
-	LoadAverage5m        float64
-	LoadAverage15m       float64
+	TotalMemoryBytes       uint64
+	AvailableMemoryBytes   uint64
+	LoadAverage1m          float64
+	LoadAverage5m          float64
+	LoadAverage15m         float64
+	LoadAverageUnavailable bool
 	// CPULoadPercent is runnable work relative to the processor count; it
-	// may exceed 100.
+	// may exceed 100 on macOS. Windows uses interval CPU utilization.
 	CPULoadPercent float64
 }
 

@@ -1,3 +1,5 @@
+//go:build !windows
+
 package scheduler
 
 import (
@@ -6,8 +8,6 @@ import (
 	"fmt"
 	"syscall"
 
-	pb "github.com/boumenot/tuna/apps/tuna/gen/tunapb"
-	"github.com/boumenot/tuna/apps/tuna/procid"
 	"github.com/boumenot/tuna/apps/tuna/storage"
 )
 
@@ -15,19 +15,6 @@ import (
 // settle, stopping newly found processes, before the broker kills the
 // tracked processes anyway.
 const MaxFreezeRounds = 10
-
-// ProcessTerminator delivers a fingerprint-checked signal to a tracked
-// process. A nil error means the signal was sent, not that the process
-// exited; only the ProcessProbe can verify exit. Errors wrapping
-// ErrSignalMismatch mean the PID no longer carries the recorded identity and
-// nothing was signalled.
-type ProcessTerminator interface {
-	Signal(ctx context.Context, p *pb.ProcessIdentity, sig syscall.Signal) error
-}
-
-// ErrSignalMismatch is wrapped by terminators that skipped a signal because
-// the PID did not match its recorded identity.
-var ErrSignalMismatch = procid.ErrMismatch
 
 type terminationState struct {
 	stopped  map[probeIdentity]bool
@@ -186,10 +173,6 @@ func (s *Scheduler) Terminate(ctx context.Context) error {
 		s.warnf("%s", message)
 	}
 	return nil
-}
-
-func probeKey(p storage.Process) probeIdentity {
-	return probeIdentity{role: p.Role, pid: p.Identity.GetPid(), start: startNanos(p.Identity)}
 }
 
 func signalName(sig syscall.Signal) string {

@@ -385,3 +385,34 @@ func TestSwiftGRPCCompatibility(t *testing.T) {
 		t.Fatalf("Swift did not affect the shared broker: %v, %v", state, err)
 	}
 }
+
+func TestDotnetGRPCCompatibility(t *testing.T) {
+	if os.Getenv("TUNA_TEST_DOTNET") != "1" {
+		t.Skip("run explicitly through the shared gate with TUNA_TEST_DOTNET=1")
+	}
+	broker := &fakeBroker{}
+	server, _ := startProbe(t, broker)
+	root, err := filepath.Abs("../../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	// The repository root selects the pinned SDK (global.json) and NuGet feed.
+	cmd := exec.CommandContext(ctx, "dotnet", "test",
+		filepath.Join(root, "packages", "tuna-contract-dotnet", "tests", "Tuna.Contract.Tests", "Tuna.Contract.Tests.csproj"),
+		"-p:RestoreLockedMode=true", "--filter", "Name=DotnetGrpcSharedPort", "--logger", "console;verbosity=normal")
+	cmd.Dir = root
+	cmd.Env = append(os.Environ(), "TUNA_TEST_DOTNET_PORT="+strconv.Itoa(server.Port()))
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf(".NET gRPC probe failed: %v\n%s", err, output)
+	}
+	if !strings.Contains(string(output), "Passed DotnetGrpcSharedPort") {
+		t.Fatalf(".NET gRPC probe did not run:\n%s", output)
+	}
+	state, err := broker.GetStatus(ctx, &tunapb.GetStatusRequest{})
+	if err != nil || !state.Paused {
+		t.Fatalf(".NET did not affect the shared broker: %v, %v", state, err)
+	}
+}

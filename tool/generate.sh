@@ -1,5 +1,5 @@
 #!/bin/bash
-# Regenerates the committed Go and Swift bindings for docs/tuna.proto.
+# Regenerates the committed Go, Swift and C# bindings for docs/tuna.proto.
 #
 #   tuna --port 49783 -- nix develop -c tool/generate.sh          # regenerate
 #   tuna --port 49783 -- nix develop -c tool/generate.sh --check  # verify only
@@ -8,7 +8,10 @@
 # built with Xcode's swift from packages/tuna-contract-swift, whose dependencies
 # (pinned in flake.nix and checked against Package.resolved) also provide the
 # Swift runtime libraries. Building them is
-# heavy, so run this script through the shared heavy-work gate.
+# heavy, so run this script through the shared heavy-work gate. The C# gRPC
+# plugin comes from the Grpc.Tools package pinned in Directory.Packages.props
+# and packages/tuna-contract-dotnet's packages.lock.json; global.json selects
+# the Nix .NET SDK.
 set -euo pipefail
 
 usage() {
@@ -25,8 +28,9 @@ esac
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 swift_package="$root/packages/tuna-contract-swift"
+dotnet_project="$root/packages/tuna-contract-dotnet/src/Tuna.Contract/Tuna.Contract.csproj"
 
-for tool in protoc protoc-gen-go protoc-gen-go-grpc swift; do
+for tool in protoc protoc-gen-go protoc-gen-go-grpc swift dotnet; do
   if ! command -v "$tool" >/dev/null 2>&1; then
     echo "$tool not found; run inside \`nix develop\` on macOS with Xcode." >&2
     exit 69
@@ -43,7 +47,14 @@ plugins="$("${swift_build[@]}" --show-bin-path)"
 
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
-mkdir -p "$out/go" "$out/swift"
+mkdir -p "$out/go" "$out/swift" "$out/csharp" "$out/bin"
+
+# The repository root holds global.json and nuget.config.
+(cd "$root" && dotnet restore "$dotnet_project" --locked-mode --verbosity quiet)
+grpc_tools="$(cd "$root" && dotnet msbuild "$dotnet_project" -getProperty:PkgGrpc_Tools)"
+# NuGet does not preserve the executable bit, so run a private copy.
+cp "$grpc_tools/tools/macosx_universal/grpc_csharp_plugin" "$out/bin/"
+chmod 755 "$out/bin/grpc_csharp_plugin"
 
 # The contract's go_package option names apps/tuna/gen/tunapb; outputs are
 # written relative to the proto and copied into place below.
@@ -55,6 +66,9 @@ protoc -I "$root/docs" \
   --plugin=protoc-gen-grpc-swift-2="$plugins/protoc-gen-grpc-swift-2" \
   --grpc-swift-2_out="$out/swift" \
   --grpc-swift-2_opt=Visibility=Public,Client=true,Server=false \
+  --csharp_out="$out/csharp" \
+  --plugin=protoc-gen-grpc="$out/bin/grpc_csharp_plugin" \
+  --grpc_out="$out/csharp" --grpc_opt=no_server \
   tuna.proto
 
 targets=(
@@ -62,6 +76,8 @@ targets=(
   "go/tuna_grpc.pb.go:apps/tuna/gen/tunapb/tuna_grpc.pb.go"
   "swift/tuna.pb.swift:packages/tuna-contract-swift/Sources/TunaContract/tuna.pb.swift"
   "swift/tuna.grpc.swift:packages/tuna-contract-swift/Sources/TunaContract/tuna.grpc.swift"
+  "csharp/Tuna.cs:packages/tuna-contract-dotnet/src/Tuna.Contract/Tuna.cs"
+  "csharp/TunaGrpc.cs:packages/tuna-contract-dotnet/src/Tuna.Contract/TunaGrpc.cs"
 )
 
 stale=0

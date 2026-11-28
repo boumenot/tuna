@@ -1,9 +1,9 @@
 ---
 name: tuna
-description: Run heavy builds, full or coverage test suites, integration tests, benchmarks, and emulators through the shared tuna broker so parallel sessions do not overload this Mac.
+description: Run heavy builds, full or coverage test suites, integration tests, benchmarks, and emulators through the shared tuna broker so parallel sessions do not overload this machine.
 ---
 
-# Heavy work on this Mac
+# Heavy work on this machine
 
 Development sessions in this account share one Tuna broker. Run heavy work
 through its installed runner so concurrent jobs are admitted together.
@@ -23,21 +23,36 @@ watchers do not need the gate unless they perform heavy work.
 
 ## How to run
 
-Use the installed runner by absolute path and specify the shared broker port:
+Use the installed runner by absolute path and specify the shared broker port.
+On macOS:
 
 ```bash
-[ -x /Users/boumenot/.local/bin/tuna ] || {
-  echo "tuna runner missing: /Users/boumenot/.local/bin/tuna" >&2
+tuna="$HOME/.local/bin/tuna"
+[ -x "$tuna" ] || {
+  echo "tuna runner missing: $tuna" >&2
   exit 1
 }
 
-/Users/boumenot/.local/bin/tuna --port 49783 -- npm run build
-/Users/boumenot/.local/bin/tuna --port 49783 -- dotnet test
-/Users/boumenot/.local/bin/tuna --port 49783 --weight light -- pytest tests/unit
+"$tuna" --port 49783 -- npm run build
+"$tuna" --port 49783 -- dotnet test
+"$tuna" --port 49783 --weight light -- pytest tests/unit
+```
+
+On Windows PowerShell, once the Windows runner and broker are available:
+
+```powershell
+$tuna = Join-Path $env:LOCALAPPDATA 'Tuna\bin\tuna.exe'
+if (-not (Test-Path -LiteralPath $tuna -PathType Leaf)) {
+  throw "tuna runner missing: $tuna"
+}
+
+& $tuna --port 49783 -- npm run build
+& $tuna --port 49783 -- dotnet test
+& $tuna --port 49783 --weight light -- pytest tests/unit
 ```
 
 Run from the project directory. Put the command and its arguments after `--`.
-The runner does not invoke a shell; use `bash -c '...'` for pipelines or
+The runner does not invoke a shell; invoke one explicitly for pipelines or
 multiple commands. It returns the command's exit status.
 
 Heavy weight is the default (2 units); `--weight light` uses 1 unit for medium
@@ -46,10 +61,16 @@ the broker rejects weights above its capacity. The runner waits for admission;
 do not bypass it because it is waiting. `--no-wait` returns 75 if the broker
 does not admit the job immediately.
 
-The broker must already be running and ready. To check it:
+The broker must already be running and ready. To check it on macOS:
 
 ```bash
-/Users/boumenot/.local/bin/tuna status --port 49783
+"$HOME/.local/bin/tuna" status --port 49783
+```
+
+On Windows:
+
+```powershell
+& "$env:LOCALAPPDATA\Tuna\bin\tuna.exe" status --port 49783
 ```
 
 If the runner is missing or the broker is unavailable, incompatible, or

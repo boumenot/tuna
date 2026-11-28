@@ -962,14 +962,14 @@ every supported platform:
   are not proof of death.
 
 Only macOS is an initial stable release target; Linux and Windows are
-later targets. The candidates for all three remain unverified; the later
-platform entries are historical context, not current implementation scope.
+later targets. The Windows x64 design below is approved but not yet
+implemented or validated against the native APIs.
 
 | Platform | Candidate mechanisms and unresolved limits |
 |---|---|
 | macOS | [kqueue `EVFILT_PROC`/`NOTE_EXIT`](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/kqueue.2.html) can report a watched PID's exit; identity binding at registration, missed exits and restart still need verification. Signalling uses fingerprint-checked `kill` with an accepted race (below). The predecessor's `ps`/freeze/snapshot approach is useful prior art, not proof against PID reuse, reparenting or incomplete scans. |
 | Linux | [`pidfd_open`](https://man7.org/linux/man-pages/man2/pidfd_open.2.html), polling a pidfd and [`pidfd_send_signal`](https://man7.org/linux/man-pages/man2/pidfd_send_signal.2.html) can bind observation and signalling to an opened process. Obtaining the correct reference after PID reuse or broker restart still requires verified correspondence to the recorded incarnation and boot; `/proc` start time has clock-tick precision. Linux version, namespaces, permissions and error handling need validation. |
-| Windows | An opened process handle, [`GetProcessTimes`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesstimes) and [`WaitForSingleObject`](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitforsingleobject) are candidates for incarnation and exit checks; [`TerminateProcess`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-terminateprocess) is asynchronous and is not itself exit proof. Handle acquisition, access rights, boot/restart identity and descendant handling need validation. |
+| Windows | An opened process handle, [`GetProcessTimes`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesstimes) and [`WaitForSingleObject`](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitforsingleobject) are selected for incarnation and exit checks; [`TerminateProcess`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-terminateprocess) is asynchronous and is not itself exit proof. Handle acquisition, access rights, boot/restart identity and descendant handling need validation. See the approved x64 design below. |
 
 Process groups, Linux [cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html)
 and Windows [job objects](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects)
@@ -977,9 +977,9 @@ may help containment, but membership, breakaway, delegation and recovery
 must be verified; they do not justify assuming a complete tree. In
 particular, a Windows kill-on-last-handle-close policy can conflict with
 the decision that jobs survive broker crashes. The macOS `gopsutil` child
-enumeration caveat in section 8 remains applicable. No containment
-mechanism or Linux/Windows mechanism is selected here; the macOS signalling
-choice is recorded below.
+enumeration caveat in section 8 remains applicable. The macOS signalling
+choice and the approved Windows design addressing the kill-on-close
+conflict are recorded below; no Linux mechanism is selected here.
 
 **User decision: fingerprint-checked best-effort signals (macOS).** XNU
 offers no signal bound to a process incarnation: `kill` and
@@ -1043,12 +1043,140 @@ unnecessary for the mechanism chosen:
   survive. Both fall under the accepted best-effort descendant policy
   (section 5).
 
+**User decision: Windows x64 process identity,
+containment and termination ([#68](https://github.com/boumenot/tuna/issues/68)).**
+On 2026-11-28 UTC the user approved this mechanism and its policy
+consequences. This is design approval only, not implementation authorization
+for [#69](https://github.com/boumenot/tuna/issues/69); native API checks
+below remain required. It adds Windows rules that are at least as strict as
+the macOS ones and changes no existing strict safety rule.
+`docs/model/WindowsProcess.tla` checks the abstract design
+([model README](model/README.md#windows-process-identity-and-termination)).
+
+- **Identity.** The persisted identity stays PID plus start time. On
+  Windows the start time is the creation time from `GetProcessTimes`
+  (100 ns `FILETIME`), which the contract's timestamp already preserves.
+  The boot check matches macOS: the recorded creation time must not precede
+  the current boot time (now minus `GetTickCount64`); a clock step fails
+  closed. The same-user check compares the process token's user SID with the
+  broker's. No new persisted field or protocol change is needed.
+- **Exit observation.** Open the PID with
+  `PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE`. The incarnation has
+  exited only if the open fails with `ERROR_INVALID_PARAMETER` (no such PID),
+  the opened process's creation time differs (Windows reuses a PID only after
+  every handle to the old process has closed), or `WaitForSingleObject(h, 0)`
+  returns `WAIT_OBJECT_0` (the analogue of a zombie). Access denied and every
+  other error fail closed and are never exit evidence.
+- **Runner-death detection.** The broker probes the runner by the same
+  procedure. While a job is active it may keep that verified handle open and
+  wait on it, the analogue of kqueue `NOTE_EXIT`; holding it also pins the
+  runner's PID. A missed wait is covered by the periodic probe.
+- **Identity-bound termination.** Open the PID with
+  `PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION`, compare the
+  creation time on that handle and call `TerminateProcess` through the same
+  handle. The open handle pins the incarnation, so there is no check-to-kill
+  race; this is stronger than the accepted macOS race. `TerminateProcess`
+  and `TerminateJobObject` only start termination and are never exit proof.
+- **Containment.** The runner creates an unnamed job object with
+  `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` and without `BREAKAWAY_OK` or
+  `SILENT_BREAKAWAY_OK`. It starts the root inside the job atomically with
+  `CreateProcess` and `PROC_THREAD_ATTRIBUTE_JOB_LIST` (Windows 10 1607 or
+  later), or with `CREATE_SUSPENDED`, `AssignProcessToJobObject` and
+  `ResumeThread`. `os/exec` supports neither, so #69 needs its own
+  `CreateProcess` through `golang.org/x/sys/windows`. The runner never joins
+  the job, so the broker never kills a live runner. Descendants inherit
+  membership and cannot break away. Members are enumerated with
+  `JobObjectBasicProcessIdList` and checked with `IsProcessInJob`; a
+  Toolhelp32 parent-PID scan remains as a discovery fallback. No freeze
+  rounds are needed: terminating a job terminates every member, including
+  ones created during the call.
+- **Two handle holders; recovery after broker restart.** The runner holds
+  the job handle and the root's process handle until it exits. The broker
+  obtains its own job handle with `DuplicateHandle` from the
+  identity-verified runner process (`PROCESS_DUP_HANDLE`), never by name.
+  Kill-on-close therefore fires only when the runner has died and the broker
+  holds no handle. A broker crash leaves the runner's handle open, so jobs
+  survive broker crashes; a restarted broker duplicates the handle again
+  from the live runner. After the runner dies, the job cannot be re-acquired,
+  but if the broker held no handle the kernel has already terminated every
+  member.
+- **Job-handle transport (approved #69 refinement).** The runner sends its
+  process-local job handle in Windows-only `tuna-windows-job-handle` gRPC
+  metadata on start, finish and watch/reconnect calls. No protobuf or
+  persisted schema changes are needed. Before duplication the broker checks
+  the request against the stored grant/incarnation, then verifies the runner's
+  PID, creation time, boot and user SID through its bound process handle.
+  After `DuplicateHandle`, `QueryInformationJobObject` must succeed, the job
+  must enforce kill-on-close without breakaway, and `IsProcessInJob` must
+  confirm the identity-checked root is a member and the runner is not.
+  Wrong, non-job or stale handles are closed and rejected. The root starts
+  suspended inside `PROC_THREAD_ATTRIBUTE_JOB_LIST` containment and resumes
+  only after start reporting succeeds, allowing adoption even for very short
+  commands. A failed start report terminates the suspended command.
+  A live or unverifiable runner without a valid handle prevents both release
+  and takeover; absence of metadata is never evidence of an empty job.
+- **Release.** The existing rule is unchanged: the root and every tracked
+  process must be verified exited. Added: while the broker holds or can
+  acquire the job, release also requires the job to be empty
+  (`ActiveProcesses == 0`). Release falls back to recorded identities alone
+  only when the job can no longer be acquired.
+- **Interrupt and terminate delivery.** Windows has no `SIGINT`, `SIGTERM`,
+  `SIGHUP` or `SIGSTOP`. The root shares the runner's console and process
+  group (no `CREATE_NEW_PROCESS_GROUP`), so console `CTRL_C_EVENT` and
+  `CTRL_BREAK_EVENT` reach it directly, as a terminal's `SIGINT` reaches the
+  foreground group; the runner does not forward them, matching `SIGINT`
+  today. Go reports Ctrl+C/Ctrl+Break to the runner as `os.Interrupt` and
+  close, logoff and shutdown events as `SIGTERM`; these also reach the
+  attached root from the console, so the runner does not forward them
+  either. Cancellation does not send a console event: the runner calls
+  `TerminateJobObject` and `TerminateProcess` on the root's handle, and the
+  broker's takeover uses its acquired job handle plus identity-bound
+  `TerminateProcess` on tracked identities.
+- **Exit codes.** Windows processes have no signalled status. Every child
+  outcome is `OUTCOME_KIND_EXITED` with the 32-bit exit code as an unsigned
+  value (for example `0xC000013A`, `STATUS_CONTROL_C_EXIT`, is 3221225786),
+  and the runner exits with that code. Termination for cancellation uses
+  exit code 137 (`128 + 9`) so scripts see the same value as a `SIGKILL` on
+  macOS. The runner's own interrupt exits keep `128 + n` for the signal Go
+  reports (130 for Ctrl+C or Ctrl+Break, 143 for close, logoff or shutdown).
+- **Rejected alternatives**, each with a counterexample in the model:
+  named jobs, because `Local\` names do not cross logon sessions such as SSH
+  and a freed name can be squatted (`WindowsByName`); assigning the root
+  after it starts (`WindowsLateAssign`); a broker-only job handle, because a
+  broker crash then kills jobs whose runner is live
+  (`WindowsBrokerOnlyHandle`); no kill-on-close (`WindowsNoKillOnClose`);
+  verifying through one handle and terminating a reopened PID
+  (`WindowsReopenKill`) or terminating without the creation-time check
+  (`WindowsUncheckedKill`); releasing on identities while the job is
+  acquirable (`WindowsSkipJob`); and treating access denied as exit
+  (`WindowsDeniedExit`). Putting the runner in the job is rejected because
+  the broker must never kill a live runner. Allowing breakaway is rejected
+  because it voids containment.
+- **Approved policy effects.** All contained job descendants die on
+  cancellation, on takeover, and when the runner dies while the broker holds
+  no handle. This is stronger than the accepted macOS rule that untracked
+  descendants may survive. Build servers that outlive a build (`VBCSCompiler`,
+  MSBuild node reuse, `dotnet build-server`, Gradle daemons) die with the
+  job, and tools that require `CREATE_BREAKAWAY_FROM_JOB` fail. Processes
+  started through services (COM, WMI, Task Scheduler, UAC elevation, shell
+  launches) are outside the job; this is the same accepted untracked risk as
+  macOS reparenting. A kill-on-close termination happens before the broker
+  records a takeover, so outcome details may report the runner's death
+  rather than a recorded termination.
+- **To validate in #69 before relying on it.** Whether a process that is
+  being terminated can still create a live job member (modelled as
+  `DyingCanFork`; if it can, the identity fallback after runner death is
+  unsafe, as `WindowsDyingFork` shows). Whether the default process DACL
+  grants `PROCESS_DUP_HANDLE` across the user's logon sessions. Nested jobs
+  for `tuna` inside `tuna` (Windows 8 or later). The exit codes reported
+  after `TerminateJobObject`.
+
 **Proposals for other controls and mechanisms.** Reorder waiting jobs only,
 visibly through the queue state. Cancel a waiting job by removing it and
 returning a distinct runner outcome. For the runner's own termination
 mechanism, preserve the current process-tree approach: freeze/snapshot on
-POSIX, signal and resume appropriately. Immediate force is selected; these
-platform mechanisms are not.
+POSIX, signal and resume appropriately. Immediate force and the Windows
+mechanism above are selected; the other platform mechanisms are not.
 Untracked descendants are an explicitly accepted exception to complete tree
 verification (section 5).
 

@@ -150,6 +150,15 @@ non-live current mode from the retained last-known mode. The
 [session tests](../../../apps/tuna-monitor-macos/Tests/TunaMonitorCoreTests/TunaMonitorCoreTests.swift)
 cover replay expiry, heartbeat timeout, recovery and retained stale data.
 
+The Windows monitor's
+[`MonitorSession`](../../apps/tuna-monitor-windows/src/Tuna.Monitor.Core/MonitorSession.cs)
+and [`MonitorState`](../../apps/tuna-monitor-windows/src/Tuna.Monitor.Core/MonitorState.cs)
+are ports of the Swift ones and implement the same mapping: Health on every
+watch attempt, snapshot-only recovery after a gap, expiry or unrecognized
+event, and max(15 s, 3 × heartbeat interval) timeout. Its
+[session tests](../../apps/tuna-monitor-windows/tests/Tuna.Monitor.Core.Tests/MonitorSessionTests.cs)
+mirror the Swift ones, plus a test that a gap is never shown as live.
+
 The epoch witness is a time-of-check/time-of-use limitation, not evidence
 that a particular restart has occurred: Health can come from the old broker
 and the new broker can serve the snapshot. The session does not correlate
@@ -165,7 +174,7 @@ the shared gate; `--timeout` fails explicitly if any case exceeds its
 individual budget and leaves its log for diagnosis:
 
 ```bash
-/Users/boumenot/.local/bin/tuna --port 49783 -- nix develop -c \
+"$HOME/.local/bin/tuna" --port 49783 -- nix develop -c \
   env JAVA_TOOL_OPTIONS=-Xmx256m python3 docs/model/check.py \
   MonitorDelivery MonitorLoss MonitorRestart MonitorStorage MonitorGap \
   MonitorUnknownSafe MonitorEmptySafe \
@@ -181,7 +190,7 @@ The fuller fair and additional reachability witnesses remain available in
 the command above. The scripted Swift regressions can be run with:
 
 ```bash
-/Users/boumenot/.local/bin/tuna --port 49783 -- nix develop -c swift test \
+"$HOME/.local/bin/tuna" --port 49783 -- nix develop -c swift test \
   --only-use-versions-from-resolved-file --package-path apps/tuna-monitor-macos \
   --filter MonitorSessionTests
 ```
