@@ -73,7 +73,7 @@ that must pass all gates.
 **Decision.** Shipped applications live under `apps/` and libraries under
 `packages/`. Development tooling lives in `tool/`: an SDK-only Dart
 orchestrator (`dart tool/dev.dart`) with one adapter per application and the
-commands `list`, `build`, `test`, `check` and `install`. `build` never runs
+commands `list`, `build`, `test`, `check`, `install` and `uninstall`. `build` never runs
 tests, `test` never builds, and `check` runs both and reports each failure.
 `all` selects the applications implemented for the host. Unknown targets
 exit 64; host-unsupported targets exit 69 and never report success. Outputs
@@ -82,6 +82,14 @@ installable app set; `install all` installs only that unchanged set, staging
 and validating both applications before replacement and rolling back on
 failure. The Swift contract package is a library, not an install target. The
 root `pubspec.yaml` is a pub workspace over `tool`.
+
+`uninstall all` (user-approved scope, #81) is macOS-only until Windows
+supervision (#72) lands. It removes the runner, the monitor bundle and only
+a verified, unloaded Tuna launch agent; it refuses while Tuna processes or
+the agent run instead of stopping them, so jobs are never terminated. It
+preserves broker data, logs, the singleton lock and PATH. It is an
+orchestrator command rather than `tuna uninstall` so the runner does not
+remove itself and install/uninstall stay in one tested implementation.
 
 **Rationale and alternatives.** The user considered replacing the Dart-only
 orchestrator with a cross-platform task runner, but chose to retain Dart.

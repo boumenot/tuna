@@ -148,15 +148,29 @@ changes may make rollback unsafe;
 do not assume an older executable can read a newer database. Back up state
 only with the broker stopped and retain the database and sidecars together.
 
-To uninstall after separate authorization and after draining jobs:
+To uninstall after separate authorization, drain jobs, stop the agent and
+quit the monitor, then remove the runner, monitor and agent plist:
 
 ```sh
 launchctl bootout "gui/$(id -u)" "$plist"
-rm "$plist" "$bin"
+nix develop -c dart tool/dev.dart uninstall all
 ```
 
+`uninstall all` refuses, without removing anything, while `tuna` or
+`TunaMonitor` is running, while the agent is still loaded, when recovery
+artifacts (`.tuna-install-*`/`.tuna-uninstall-*`) exist, or when a component
+is a symlink, an agent not running `~/.local/bin/tuna service`, or a bundle
+whose identifier is not `com.boumenot.tuna-monitor`. Absent components are
+skipped. It holds the same `~/.local/bin/.tuna-install.lock` as
+`install all`, so the two never interleave. It moves each component into a sibling `.tuna-uninstall-*`
+directory and restores them all if any move fails; if a rollback is
+interrupted, restore the retained component from that directory before
+retrying. To reinstall, run the brokered `check all`, `install all` and the
+[install](#install) agent commands.
+
 This leaves state, logs and the singleton lock intact. Do not unlink the lock.
-The optional `$bin.previous` backup is also retained.
+The optional `$bin.previous` backup and PATH are also retained. Removing
+state is a separate, deliberate step once no broker is running.
 
 ## Migrating an earlier installation
 

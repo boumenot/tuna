@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 part 'install.dart';
+part 'uninstall.dart';
 
 const usageExitCode = 64;
 const unavailableExitCode = 69;
@@ -18,6 +19,8 @@ Commands:
   test <app|all>               Run the application's tests.
   check <app|all>              Build, then test; reports both results.
   install all                 Install the unchanged artifacts from check all.
+  uninstall all               Remove installed apps and an unloaded agent;
+                               keeps broker data, logs and PATH (macOS).
 
 `all` selects the applications implemented for this host.''';
 
@@ -150,6 +153,11 @@ Future<int> runDev(List<String> arguments, DevContext context) async {
       );
     case 'install' when rest.length == 1:
       return _withArtifactsLock(context, () => _install(context, rest.single));
+    case 'uninstall' when rest.length == 1:
+      return _withArtifactsLock(
+        context,
+        () => _uninstall(context, rest.single),
+      );
   }
   context.err.writeln(_usage);
   return usageExitCode;
