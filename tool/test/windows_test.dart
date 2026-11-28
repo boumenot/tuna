@@ -66,6 +66,10 @@ class WindowsShell implements Shell {
         output,
       ).writeAsBytes(this.invalidExecutable ? [0, 1, 2] : windowsExecutable());
     }
+    if (executable == 'dotnet' && arguments.first == 'publish') {
+      final output = arguments[arguments.indexOf('-o') + 1];
+      await File('$output/${WindowsMonitorApp.executable}').create();
+    }
     return 0;
   }
 }
@@ -141,9 +145,16 @@ void main() {
       'python $root/docs/model/check.py',
       'dotnet test',
       'go test',
+      'dotnet test',
     ]);
     expect(shell.calls[1], contains('DescendantScanSafety'));
     expect(shell.calls[1], contains('QueuePriorityQuick'));
+    expect(
+      shell.calls.last,
+      contains(
+        '$root/apps/tuna-monitor-windows/tests/Tuna.Monitor.Core.Tests/Tuna.Monitor.Core.Tests.csproj',
+      ),
+    );
   });
 
   test('Windows installs only the unchanged validated runner', () async {
@@ -152,12 +163,21 @@ void main() {
     final installed = File(
       '${temporary.path}/local-app-data/Tuna/bin/tuna.exe',
     );
+    expect(
+      await File('$root/build/monitor-windows/TunaMonitor.exe').exists(),
+      isTrue,
+    );
     expect(await dev(['install', 'all']), 0, reason: '$err');
     expect(await installed.readAsBytes(), await built.readAsBytes());
     expect(
       await File(
         '${temporary.path}/local-app-data/Tuna/bin/tuna-test-broker.exe',
       ).exists(),
+      isFalse,
+    );
+    expect(
+      await File('${temporary.path}/local-app-data/Tuna/bin/TunaMonitor.exe')
+          .exists(),
       isFalse,
     );
 

@@ -44,6 +44,34 @@ class FakeShell implements Shell {
     if (call.first == 'launchctl') {
       return ProcessResult(0, this.launchctlExitCode, '', '');
     }
+    if (Platform.isWindows && call.first == 'id') {
+      return ProcessResult(0, 0, '501', '');
+    }
+    if (Platform.isWindows &&
+        call.first == 'plutil' &&
+        arguments.first == '-extract') {
+      final contents = await File(arguments.last).readAsString();
+      final key = arguments[1];
+      String? value;
+      if (key.startsWith('ProgramArguments.')) {
+        final array = RegExp(
+          r'<key>ProgramArguments</key><array>(.*?)</array>',
+          dotAll: true,
+        ).firstMatch(contents)?.group(1);
+        final values = RegExp(
+          r'<string>(.*?)</string>',
+          dotAll: true,
+        ).allMatches(array ?? '').map((match) => match.group(1)).toList();
+        final index = int.parse(key.split('.').last);
+        if (index < values.length) value = values[index];
+      } else {
+        value = RegExp(
+          '<key>${RegExp.escape(key)}</key><string>(.*?)</string>',
+          dotAll: true,
+        ).firstMatch(contents)?.group(1);
+      }
+      return ProcessResult(0, value == null ? 1 : 0, value ?? '', '');
+    }
     if (call.first == 'file') {
       return ProcessResult(
         0,
@@ -844,7 +872,9 @@ void main() {
           '${home()}/Library/LaunchAgents',
         ]) {
           expect(
-            Directory(parent).listSync().map((e) => e.path.split('/').last),
+            Directory(parent)
+                .listSync()
+                .map((e) => File(e.path).uri.pathSegments.last),
             isNot(contains(startsWith('.tuna-uninstall-'))),
           );
         }
@@ -862,12 +892,16 @@ void main() {
       expect(await dev(['uninstall', 'all']), 0, reason: '$err');
       expect('$out', contains('not installed'));
       expect(
-        Directory(home()).listSync(recursive: true).map((e) => e.path),
-        unorderedEquals([
-          '${home()}/.local',
-          '${home()}/.local/bin',
-          '${home()}/.local/bin/.tuna-install.lock',
-        ]),
+        Directory(home())
+            .listSync(recursive: true)
+            .map((e) => File(e.path).uri),
+        unorderedEquals(
+          [
+            '${home()}/.local',
+            '${home()}/.local/bin',
+            '${home()}/.local/bin/.tuna-install.lock',
+          ].map((path) => File(path).uri),
+        ),
         reason: 'only the shared installer lock is created',
       );
       await write(runner(), 'tuna');
@@ -962,7 +996,7 @@ void main() {
       expect(
         Directory('${home()}/.local/bin')
             .listSync()
-            .map((e) => e.path.split('/').last),
+            .map((e) => File(e.path).uri.pathSegments.last),
         isNot(contains(startsWith('.tuna-uninstall-'))),
       );
       await expectPreserved();
@@ -980,5 +1014,26 @@ void main() {
       expect(await dev(['uninstall']), usageExitCode);
       expect(shell.captured, isEmpty);
     });
+
+    test(
+      'a relative home is refused before inspecting or removing apps',
+      () async {
+        final invalid = DevContext(
+          root: root,
+          os: 'macos',
+          dart: '/sdk/bin/dart',
+          home: 'relative-home',
+          shell: shell,
+          out: out,
+          err: err,
+        );
+        expect(
+          await runDev(['uninstall', 'all'], invalid),
+          unavailableExitCode,
+        );
+        expect('$err', contains('absolute account HOME'));
+        expect(shell.captured, isEmpty);
+      },
+    );
   });
 }
