@@ -15,6 +15,7 @@ class FakeShell implements Shell {
   void Function(List<String>)? onCapture;
   bool invalidNative = false;
   int? probeExitCode;
+  int launchctlExitCode = 113;
 
   @override
   Future<ProcessResult> capture(
@@ -32,6 +33,9 @@ class FakeShell implements Shell {
         '',
         '',
       );
+    }
+    if (call.first == 'launchctl') {
+      return ProcessResult(0, this.launchctlExitCode, '', '');
     }
     if (call.first == 'file') {
       return ProcessResult(
@@ -607,6 +611,241 @@ void main() {
       } finally {
         apps.removeLast();
       }
+    });
+  });
+
+  group('uninstallation', () {
+    String home() => '${temporary.path}/home';
+    String runner() => '${home()}/.local/bin/tuna';
+    String monitor() => '${home()}/Applications/${TunaMonitorApp.bundleName}';
+    String agent() =>
+        '${home()}/Library/LaunchAgents/com.github.boumenot.tuna.plist';
+    String state() => '${home()}/Library/Application Support/tuna';
+
+    String plist(Map<String, String> strings, [List<String>? arguments]) {
+      final body = StringBuffer();
+      for (final entry in strings.entries) {
+        body.writeln('<key>${entry.key}</key><string>${entry.value}</string>');
+      }
+      if (arguments != null) {
+        body.writeln('<key>ProgramArguments</key><array>');
+        for (final argument in arguments) {
+          body.writeln('<string>$argument</string>');
+        }
+        body.writeln('</array>');
+      }
+      return '<?xml version="1.0" encoding="UTF-8"?>\n'
+          '<plist version="1.0"><dict>\n$body</dict></plist>\n';
+    }
+
+    Future<void> write(String path, String contents) async {
+      await File(path).create(recursive: true);
+      await File(path).writeAsString(contents);
+    }
+
+    Future<void> installed() async {
+      await write(runner(), 'tuna');
+      await write('${runner()}.previous', 'previous runner');
+      await write(
+        '${monitor()}/Contents/Info.plist',
+        plist({'CFBundleIdentifier': 'com.boumenot.tuna-monitor'}),
+      );
+      await write('${monitor()}/Contents/MacOS/TunaMonitor', 'monitor');
+      await write(
+        agent(),
+        plist(
+          {'Label': 'com.github.boumenot.tuna'},
+          [runner(), 'service', '--port', '49783'],
+        ),
+      );
+      await write('${home()}/Library/LaunchAgents/other.plist', 'other');
+      await write('${home()}/Applications/Other.app/marker', 'other');
+      for (final name in ['tuna.db', 'tuna.db-wal', 'service.log']) {
+        await write('${state()}/$name', name);
+      }
+      await write('${state()}/broker.lock', '');
+    }
+
+    Future<bool> exists(String path) async =>
+        await FileSystemEntity.type(path, followLinks: false) !=
+        FileSystemEntityType.notFound;
+
+    Future<void> expectInstalled() async {
+      expect(await File(runner()).readAsString(), 'tuna');
+      expect(await exists('${monitor()}/Contents/MacOS/TunaMonitor'), isTrue);
+      expect(await exists(agent()), isTrue);
+    }
+
+    Future<void> expectPreserved() async {
+      expect(
+        await File('${runner()}.previous').readAsString(),
+        'previous runner',
+      );
+      expect(
+        await exists('${home()}/Library/LaunchAgents/other.plist'),
+        isTrue,
+      );
+      expect(await exists('${home()}/Applications/Other.app/marker'), isTrue);
+      for (final name in [
+        'tuna.db',
+        'tuna.db-wal',
+        'service.log',
+        'broker.lock',
+      ]) {
+        expect(await exists('${state()}/$name'), isTrue, reason: name);
+      }
+    }
+
+    test(
+      'removes the runner, monitor and unloaded agent and preserves data',
+      () async {
+        await installed();
+        expect(await dev(['uninstall', 'all']), 0, reason: '$err');
+        expect(await exists(runner()), isFalse);
+        expect(await exists(monitor()), isFalse);
+        expect(await exists(agent()), isFalse);
+        await expectPreserved();
+        for (final parent in [
+          '${home()}/.local/bin',
+          '${home()}/Applications',
+          '${home()}/Library/LaunchAgents',
+        ]) {
+          expect(
+            Directory(parent).listSync().map((e) => e.path.split('/').last),
+            isNot(contains(startsWith('.tuna-uninstall-'))),
+          );
+        }
+        expect(
+          shell.captured.where((call) => call.first == 'launchctl'),
+          isNotEmpty,
+        );
+        expect(shell.calls, isEmpty, reason: 'no services or processes run');
+        expect('$out', contains(state()));
+        expect('$out', contains('PATH'));
+      },
+    );
+
+    test('already absent components succeed and remove nothing', () async {
+      expect(await dev(['uninstall', 'all']), 0, reason: '$err');
+      expect('$out', contains('not installed'));
+      expect(
+        Directory(home()).listSync(recursive: true).map((e) => e.path),
+        unorderedEquals([
+          '${home()}/.local',
+          '${home()}/.local/bin',
+          '${home()}/.local/bin/.tuna-install.lock',
+        ]),
+        reason: 'only the shared installer lock is created',
+      );
+      await write(runner(), 'tuna');
+      expect(await dev(['uninstall', 'all']), 0, reason: '$err');
+      expect(await exists(runner()), isFalse);
+    });
+
+    test('running apps and a loaded agent are refused unchanged', () async {
+      await installed();
+      for (final name in ['tuna', 'TunaMonitor']) {
+        shell.running
+          ..clear()
+          ..add(name);
+        expect(await dev(['uninstall', 'all']), 1);
+        expect('$err', contains('$name is running'));
+        await expectInstalled();
+      }
+      shell.running.clear();
+      shell.launchctlExitCode = 0;
+      expect(await dev(['uninstall', 'all']), 1);
+      expect('$err', contains('launchctl bootout'));
+      shell.launchctlExitCode = 5;
+      expect(await dev(['uninstall', 'all']), 1);
+      expect('$err', contains('Cannot determine'));
+      shell.launchctlExitCode = 113;
+      shell.probeExitCode = 2;
+      expect(await dev(['uninstall', 'all']), 1);
+      expect('$err', contains('Cannot determine'));
+      shell.probeExitCode = null;
+      var checks = 0;
+      shell.onCapture = (call) {
+        if (call.first == 'pgrep' && ++checks == 3) shell.running.add('tuna');
+      };
+      expect(await dev(['uninstall', 'all']), 1);
+      await expectInstalled();
+      await expectPreserved();
+      expect(shell.calls, isEmpty);
+    });
+
+    test('unverified resources are refused without removing any', () async {
+      await installed();
+      final valid = await File(agent()).readAsString();
+      await File(agent()).writeAsString(
+        plist(
+          {'Label': 'com.github.boumenot.tuna'},
+          ['/opt/other/tuna', 'service'],
+        ),
+      );
+      expect(await dev(['uninstall', 'all']), 1);
+      expect('$err', contains('not the Tuna agent'));
+      await expectInstalled();
+
+      await File(agent()).writeAsString(valid);
+      final info = File('${monitor()}/Contents/Info.plist');
+      await info.writeAsString(plist({'CFBundleIdentifier': 'com.example'}));
+      expect(await dev(['uninstall', 'all']), 1);
+      expect('$err', contains('not Tuna Monitor'));
+      await expectInstalled();
+      await info.writeAsString(
+        plist({'CFBundleIdentifier': 'com.boumenot.tuna-monitor'}),
+      );
+
+      await File(runner()).rename('${temporary.path}/legacy');
+      await Link(runner()).create('${temporary.path}/legacy');
+      expect(await dev(['uninstall', 'all']), 1);
+      expect('$err', contains('non-regular'));
+      expect(await File('${temporary.path}/legacy').readAsString(), 'tuna');
+      await Link(runner()).delete();
+      await File('${temporary.path}/legacy').rename(runner());
+
+      final recovery = Directory('${home()}/Applications/.tuna-install-x');
+      await recovery.create();
+      expect(await dev(['uninstall', 'all']), 1);
+      expect('$err', contains('Recovery artifacts found'));
+      expect(await recovery.exists(), isTrue);
+      await expectInstalled();
+      await expectPreserved();
+    });
+
+    test('a removal failure restores every removed component', () async {
+      await installed();
+      var checks = 0;
+      shell.onCapture = (call) {
+        if (call.first == 'pgrep' && ++checks == 4) {
+          Directory(monitor()).renameSync('${temporary.path}/moved.app');
+        }
+      };
+      expect(await dev(['uninstall', 'all']), 1);
+      expect('$err', contains('Uninstallation failed'));
+      expect(await File(runner()).readAsString(), 'tuna');
+      expect(await exists(agent()), isTrue);
+      expect(
+        Directory('${home()}/.local/bin')
+            .listSync()
+            .map((e) => e.path.split('/').last),
+        isNot(contains(startsWith('.tuna-uninstall-'))),
+      );
+      await expectPreserved();
+    });
+
+    test('other targets and hosts are reported explicitly', () async {
+      expect(await dev(['uninstall', 'all'], os: 'linux'), unavailableExitCode);
+      expect(
+        await dev(['uninstall', 'all'], os: 'windows'),
+        unavailableExitCode,
+      );
+      expect(await dev(['uninstall', 'tuna']), unavailableExitCode);
+      expect('$err', contains('uninstall all'));
+      expect(await dev(['uninstall', 'nope']), usageExitCode);
+      expect(await dev(['uninstall']), usageExitCode);
+      expect(shell.captured, isEmpty);
     });
   });
 }

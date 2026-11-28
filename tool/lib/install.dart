@@ -105,15 +105,17 @@ Future<void> _validateArtifacts(
   }
 }
 
-Future<void> _requireStopped(DevContext context) async {
+Future<void> _requireStopped(
+  DevContext context, [
+  String advice =
+      'Drain all queued/running jobs, then separately stop the broker agent '
+      'and quit the monitor; keep both stopped until installation finishes. '
+      'No process or service was changed.',
+]) async {
   for (final name in ['tuna', 'TunaMonitor']) {
     final result = await context.shell.capture('/usr/bin/pgrep', ['-x', name]);
     if (result.exitCode == 0) {
-      throw FileSystemException(
-        '$name is running. Drain all queued/running jobs, then separately '
-        'stop the broker agent and quit the monitor; keep both stopped '
-        'until installation finishes. No process or service was changed.',
-      );
+      throw FileSystemException('$name is running. $advice');
     }
     if (result.exitCode != 1) {
       throw FileSystemException(
@@ -123,26 +125,31 @@ Future<void> _requireStopped(DevContext context) async {
   }
 }
 
-Future<int> _install(DevContext context, String target) async {
-  if (target != 'all') {
-    final matches = apps.where((app) => app.name == target);
-    if (matches.isEmpty) {
-      context.err.writeln('Unknown application: $target.');
-      return usageExitCode;
-    }
-    final app = matches.single;
-    if (app.support == Support.future || !app.hosts.contains(context.os)) {
-      context.err.writeln(
-        '${app.name} is ${app.support == Support.future ? 'not implemented' : 'unsupported on ${context.os}'}.',
-      );
-      return unavailableExitCode;
-    }
+/// Rejects a single-application install/uninstall target.
+int _rejectSingleTarget(DevContext context, String target, String command) {
+  final matches = apps.where((app) => app.name == target);
+  if (matches.isEmpty) {
+    context.err.writeln('Unknown application: $target.');
+    return usageExitCode;
+  }
+  final app = matches.single;
+  if (app.support == Support.future || !app.hosts.contains(context.os)) {
     context.err.writeln(
-      target == 'tuna-contract-swift'
-          ? '$target is a non-installable library.'
-          : 'Use install all to keep matching Tuna and monitor artifacts together.',
+      '${app.name} is ${app.support == Support.future ? 'not implemented' : 'unsupported on ${context.os}'}.',
     );
     return unavailableExitCode;
+  }
+  context.err.writeln(
+    target == 'tuna-contract-swift'
+        ? '$target is a non-installable library.'
+        : 'Use $command all to keep matching Tuna and monitor artifacts together.',
+  );
+  return unavailableExitCode;
+}
+
+Future<int> _install(DevContext context, String target) async {
+  if (target != 'all') {
+    return _rejectSingleTarget(context, target, 'install');
   }
   if (context.os != 'macos') {
     context.err.writeln('No supported applications on ${context.os}.');

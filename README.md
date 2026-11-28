@@ -37,6 +37,7 @@ targets:
 | `dart tool/dev.dart test <app\|all>` | Run the application's tests; builds nothing |
 | `dart tool/dev.dart check <app\|all>` | Build, then test; reports every failure |
 | `dart tool/dev.dart install all` | Install the unchanged, validated app set; builds/tests nothing |
+| `dart tool/dev.dart uninstall all` | Remove the installed apps and an unloaded launch agent (macOS); keeps data |
 
 `all` means the applications implemented for this host. Unknown targets exit
 64; host-unsupported targets (including an empty `all`) exit 69. Aggregate
@@ -100,6 +101,17 @@ come from the same validated set. Follow the
 [supervision and installation guide](docs/supervision.md), including
 [migrating an earlier installation](docs/supervision.md#migrating-an-earlier-installation)
 when replacing a broker built before the current contract.
+
+`nix develop -c dart tool/dev.dart uninstall all` removes `~/.local/bin/tuna`,
+`~/Applications/Tuna Monitor.app` and the `com.github.boumenot.tuna` launch
+agent plist, skipping absent ones. Like installation it needs separate
+authorization, and it never stops processes or unloads the agent: it refuses
+while `tuna`/`TunaMonitor` runs or the agent is loaded, and refuses a symlink,
+an agent not running `~/.local/bin/tuna service` or a bundle that is not
+Tuna Monitor without removing anything. It keeps broker data, logs, the
+singleton lock, `~/.local/bin/tuna.previous` and PATH; see
+[uninstall](docs/supervision.md#upgrade-and-uninstall). Windows is not yet
+supported.
 
 An unavailable or incompatible shared broker is a build/test blocker, not
 permission to build unlocked. A first bootstrap or incompatible-version

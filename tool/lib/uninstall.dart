@@ -1,0 +1,266 @@
+part of 'dev.dart';
+
+const _agentLabel = 'com.github.boumenot.tuna';
+const _monitorIdentifier = 'com.boumenot.tuna-monitor';
+
+/// One installed component; [verify] throws unless it is Tuna-managed.
+class _Removal {
+  _Removal(this.name, this.path, this.type, this.verify);
+
+  final String name;
+  final String path;
+  final FileSystemEntityType type;
+  final Future<void> Function() verify;
+  Directory? staging;
+  bool moved = false;
+
+  String get staged => '${this.staging!.path}/${this.path.split('/').last}';
+
+  Future<void> _rename(String source, String target) async {
+    if (this.type == FileSystemEntityType.directory) {
+      await Directory(source).rename(target);
+    } else {
+      await File(source).rename(target);
+    }
+  }
+
+  Future<void> remove() async {
+    this.staging = await Directory(File(this.path).parent.path)
+        .createTemp('.tuna-uninstall-');
+    await this._rename(this.path, this.staged);
+    this.moved = true;
+  }
+
+  Future<void> restore() async {
+    if (this.moved) {
+      await this._rename(this.staged, this.path);
+      this.moved = false;
+    }
+  }
+
+  Future<void> clean() async {
+    await this.staging?.delete(recursive: true);
+  }
+}
+
+Future<String?> _plistString(
+  DevContext context,
+  String path,
+  String key,
+) async {
+  final result = await context.shell.capture('/usr/bin/plutil', [
+    '-extract',
+    key,
+    'raw',
+    '-o',
+    '-',
+    path,
+  ]);
+  if (result.exitCode != 0) return null;
+  return (result.stdout as String).trim();
+}
+
+/// Refuses running Tuna apps or a loaded agent; never stops either.
+Future<void> _requireUninstallable(DevContext context, String uid) async {
+  await _requireStopped(
+    context,
+    'Drain all queued/running jobs, then separately stop the broker agent '
+    'and quit the monitor. Nothing was removed.',
+  );
+  final result = await context.shell.capture('/bin/launchctl', [
+    'print',
+    'gui/$uid/$_agentLabel',
+  ]);
+  if (result.exitCode == 0) {
+    throw FileSystemException(
+      'The $_agentLabel agent is loaded. Drain all jobs, then separately run '
+      'launchctl bootout gui/$uid/$_agentLabel. Nothing was removed.',
+    );
+  }
+  // launchctl reports an unknown service with exit 113.
+  if (result.exitCode != 113) {
+    throw FileSystemException(
+      'Cannot determine whether the $_agentLabel agent is loaded: '
+      '${result.stderr}',
+    );
+  }
+}
+
+Future<int> _uninstall(DevContext context, String target) async {
+  if (target != 'all') {
+    return _rejectSingleTarget(context, target, 'uninstall');
+  }
+  if (context.os != 'macos') {
+    context.err.writeln('Uninstall is not supported on ${context.os}.');
+    return unavailableExitCode;
+  }
+  final home = context.home;
+  if (home == null || home.isEmpty || !home.startsWith('/')) {
+    context.err.writeln('Uninstallation requires an absolute account HOME.');
+    return unavailableExitCode;
+  }
+  final runner = '$home/.local/bin/tuna';
+  final agent = '$home/Library/LaunchAgents/$_agentLabel.plist';
+  final state = '$home/Library/Application Support/tuna';
+  final candidates = [
+    _Removal('launch agent', agent, FileSystemEntityType.file, () async {
+      final label = await _plistString(context, agent, 'Label');
+      final program = await _plistString(context, agent, 'ProgramArguments.0');
+      final command = await _plistString(context, agent, 'ProgramArguments.1');
+      if (label != _agentLabel || program != runner || command != 'service') {
+        throw FileSystemException(
+          '$agent is not the Tuna agent for $runner; inspect it',
+        );
+      }
+    }),
+    _Removal('runner', runner, FileSystemEntityType.file, () async {}),
+    _Removal(
+      'monitor',
+      '$home/Applications/${TunaMonitorApp.bundleName}',
+      FileSystemEntityType.directory,
+      () async {
+        final bundle = '$home/Applications/${TunaMonitorApp.bundleName}';
+        final identifier = await _plistString(
+          context,
+          '$bundle/Contents/Info.plist',
+          'CFBundleIdentifier',
+        );
+        if (identifier != _monitorIdentifier) {
+          throw FileSystemException('$bundle is not Tuna Monitor; inspect it');
+        }
+      },
+    ),
+  ];
+
+  final removals = <_Removal>[];
+  RandomAccessFile? lock;
+  var result = 1;
+  var safeToClean = true;
+  try {
+    // Hold the installer lock across the scan so a concurrent install all
+    // cannot change what is removed.
+    final bin = Directory('$home/.local/bin');
+    await bin.create(recursive: true);
+    lock = await File('${bin.path}/.tuna-install.lock')
+        .open(mode: FileMode.append);
+    await lock.lock(FileLock.exclusive);
+    for (final candidate in candidates) {
+      final type = await FileSystemEntity.type(
+        candidate.path,
+        followLinks: false,
+      );
+      if (type == FileSystemEntityType.notFound) continue;
+      if (type != candidate.type) {
+        throw FileSystemException(
+          'Refusing non-regular ${candidate.name} at ${candidate.path}; '
+          'inspect it. Nothing was removed.',
+        );
+      }
+      removals.add(candidate);
+    }
+    if (removals.isEmpty) {
+      context.out.writeln(
+        'Tuna runner, monitor and launch agent are not installed; '
+        'nothing to remove.',
+      );
+      return 0;
+    }
+    final parents = {
+      for (final removal in removals) File(removal.path).parent.path,
+    };
+    for (final parent in parents) {
+      await for (final entry in Directory(parent).list(followLinks: false)) {
+        final name = entry.path.split('/').last;
+        if (name.startsWith('.tuna-install-') ||
+            name.startsWith('.tuna-uninstall-')) {
+          throw FileSystemException(
+            'Recovery artifacts found at ${entry.path}; inspect/restore them '
+            'before retrying. Nothing was removed.',
+          );
+        }
+      }
+    }
+    for (final removal in removals) {
+      await removal.verify();
+    }
+    final uid = await context.shell.capture('/usr/bin/id', ['-u']);
+    final id = (uid.stdout as String).trim();
+    if (uid.exitCode != 0 || !RegExp(r'^[0-9]+$').hasMatch(id)) {
+      throw FileSystemException('Cannot determine the user ID: ${uid.stderr}');
+    }
+    await _requireUninstallable(context, id);
+    // Recheck immediately before removal; something may have started.
+    await _requireUninstallable(context, id);
+    safeToClean = false;
+    try {
+      for (final removal in removals) {
+        await removal.remove();
+      }
+    } on FileSystemException {
+      var restored = true;
+      for (final removal in removals.reversed) {
+        try {
+          await removal.restore();
+        } on FileSystemException catch (error) {
+          restored = false;
+          context.err.writeln(
+            'Cannot restore ${removal.path}: ${error.message}',
+          );
+        }
+      }
+      safeToClean = restored;
+      rethrow;
+    }
+    safeToClean = true;
+    context.out.writeln(
+      'Removed ${removals.map((r) => '${r.name} (${r.path})').join(', ')}.',
+    );
+    final absent = candidates.where((c) => !removals.contains(c));
+    if (absent.isNotEmpty) {
+      context.out.writeln(
+        'Already absent: ${absent.map((c) => c.name).join(', ')}.',
+      );
+    }
+    context.out.writeln(
+      'Preserved: broker data, logs and the singleton lock under $state, '
+      'any $runner.previous backup, and PATH. No processes or jobs were '
+      'stopped. Reinstall with check all and install all.',
+    );
+    result = 0;
+  } on FileSystemException catch (error) {
+    context.err.writeln('Uninstallation failed: ${error.message}');
+  } on ProcessException catch (error) {
+    context.err.writeln('Uninstallation prerequisite failed: ${error.message}');
+  } finally {
+    if (safeToClean) {
+      for (final removal in removals) {
+        try {
+          await removal.clean();
+        } on FileSystemException catch (error) {
+          result = 1;
+          context.err.writeln(
+            'Cannot clean ${removal.staging?.path}: ${error.message}. '
+            'Inspect before retrying.',
+          );
+        }
+      }
+    } else {
+      for (final removal in removals) {
+        if (removal.staging != null) {
+          context.err.writeln(
+            'Rollback interrupted; ${removal.name} retained at '
+            '${removal.staging!.path} for ${removal.path}. Inspect and '
+            'restore it before retrying.',
+          );
+        }
+      }
+    }
+    try {
+      await lock?.close();
+    } on FileSystemException catch (error) {
+      result = 1;
+      context.err.writeln('Cannot close installer lock: ${error.message}');
+    }
+  }
+  return result;
+}
