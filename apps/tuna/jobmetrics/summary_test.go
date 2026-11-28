@@ -117,6 +117,20 @@ func TestUnstableChildDoesNotBecomeKnown(t *testing.T) {
 	}
 }
 
+func TestOlderProcessNamingReusedParentPIDIsNotAttributed(t *testing.T) {
+	root := Identity{PID: 100, StartTimeUnixNs: 10}
+	older := Identity{PID: 101, StartTimeUnixNs: 5}
+	a := New(root, nil, false)
+	a.Observe(0, Snapshot{Processes: []Process{
+		sampleProcess(root, 1, time.Second, 4),
+		sampleProcess(older, 100, time.Hour, 1000),
+	}})
+	s := a.Summary()
+	if s.GetCpuTime().AsDuration().Milliseconds() != 1000 || s.GetPeakCombinedRssBytes() != 4 {
+		t.Fatalf("process older than its named parent was attributed: %+v", s)
+	}
+}
+
 func TestRecoveredSummaryKeepsCheckpointsWithoutDoubleCounting(t *testing.T) {
 	root := Identity{PID: 100, StartTimeUnixNs: 10}
 	previous := &pb.ResourceSummary{

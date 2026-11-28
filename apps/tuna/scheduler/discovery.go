@@ -219,6 +219,12 @@ func discoverTargets(targets []discoveryTarget, snapshot jobmetrics.Snapshot) []
 					gaps = append(gaps, fmt.Errorf("invalid child identity of PID %d", p.Identity.PID))
 					continue
 				}
+				if child.Identity.StartTimeUnixNs < p.Identity.StartTimeUnixNs {
+					// A process cannot predate its parent; this one names a
+					// reused PID of a parent that has since exited (Windows
+					// does not reparent orphans).
+					continue
+				}
 				if len(byPID[child.Identity.PID]) != 1 {
 					gaps = append(gaps, fmt.Errorf("duplicate observed PID %d", child.Identity.PID))
 					continue
