@@ -115,6 +115,18 @@ CASES = {
     "FinishedHistorySafe": None,
     "FinishedHistoryNoFence": "CorrectProjection",
     "FinishedHistoryAhead": "NeverAhead",
+    "WindowsSafety": None,
+    "WindowsReopenKill": "NoForeignKill",
+    "WindowsUncheckedKill": "NoForeignKill",
+    "WindowsLateAssign": "NoLiveDescendantUnreserved",
+    "WindowsNoKillOnClose": "NoLiveDescendantUnreserved",
+    "WindowsBrokerOnlyHandle": "NoKillWhileRunnerLive",
+    "WindowsByName": "NoForeignKill",
+    "WindowsSkipJob": "NoLiveDescendantUnreserved",
+    "WindowsDeniedExit": "NoTrackedLiveUnreserved",
+    "WindowsDyingFork": "NoLiveDescendantUnreserved",
+    "WindowsJobRelease": "NeverJobRelease",
+    "WindowsFallbackRelease": "NeverFallbackRelease",
 }
 
 
@@ -136,7 +148,7 @@ def main():
                     "tlc", "-workers", "1", "-fpmem", "0.05",
                     "-noGenerateSpecTE", "-metadir", tmp,
                 ]
-                if case.startswith(("Monitor", "RunnerExit", "QueuePriority", "SSEReplay", "FinishedHistory")):
+                if case.startswith(("Monitor", "RunnerExit", "QueuePriority", "SSEReplay", "FinishedHistory", "Windows")):
                     command.extend(["-coverage", "1"])
                 command.extend([
                     "-config", f"{case}.cfg",
@@ -148,6 +160,7 @@ def main():
                         else "QueuePriority.tla" if case.startswith("QueuePriority")
                         else "SSEReplay.tla" if case.startswith("SSEReplay")
                         else "FinishedHistory.tla" if case.startswith("FinishedHistory")
+                        else "WindowsProcess.tla" if case.startswith("Windows")
                         else "BrokerRunner.tla"
                     ),
                 ])

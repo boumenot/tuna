@@ -332,3 +332,28 @@ responder over Network.framework, adding no dependency.
 show what the monitor presents. Accessibility or screenshot automation was
 unreliable (black frames, `escape unavailable`) and slower. A file dump
 would need polling and cleanup and is harder to tie to one instance.
+
+## Windows process identity and termination (proposed)
+
+**Status.** Proposed for Windows x64 in
+[#68](https://github.com/boumenot/tuna/issues/68) and awaiting user
+approval; [#69](https://github.com/boumenot/tuna/issues/69) implements it
+only after approval. No existing rule changes.
+
+**Proposal.** Identity stays PID plus start time (the `GetProcessTimes`
+creation time), checked against boot time and the user SID. Exit is proven
+only by an absent PID, a different creation time or a signalled process
+handle; access denied fails closed. Termination opens, checks and terminates
+through one handle. The runner starts the root atomically inside an unnamed
+kill-on-close job object without breakaway and holds the job handle until it
+exits; the broker duplicates that handle from the verified runner, so jobs
+survive broker crashes and members die once no handle holder remains.
+Release additionally requires an acquired job to be empty. Children share
+the runner's console; outcomes are exit codes only, and cancellation
+terminates with code 137. See [design](design.md) section 3 and the
+[model](model/README.md#windows-process-identity-and-termination).
+
+**Alternatives.** Named jobs, assigning after start, a broker-only job
+handle, no kill-on-close, PID reopening, unchecked termination, putting the
+runner in the job and allowing breakaway; each is rejected in the design,
+most with a TLC counterexample.
