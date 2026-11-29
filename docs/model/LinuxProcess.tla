@@ -7,7 +7,10 @@
 \* available and starts the root directly inside it with clone3
 \* CLONE_INTO_CGROUP; the runner itself stays outside it. Without delegation
 \* the job runs uncontained under the macOS-equivalent best-effort policy.
-\* Signals go through a pidfd opened before the identity is read. Linux has no
+\* Signals go through a pidfd opened before the identity is read. A PID plus a
+\* 10 ms start key is exact only for a certified identity: one recorded after a
+\* start-key tick boundary passed while the process still held its PID, so any
+\* later holder of that PID has a later key. Linux has no
 \* kill-on-close: the cgroup and its members survive both runner and broker
 \* death, and the broker reacquires the cgroup by its recorded path, checked
 \* against the recorded cgroup id. Release with recorded containment requires
@@ -30,6 +33,7 @@ CONSTANTS
   ConsultCgroup,  \* TRUE: release must use recorded containment
   FalseExit,      \* TRUE: EPERM, hidden /proc or an unstable key reads as exit
   MemberEscape,   \* TRUE: a member may write itself into another cgroup
+  CertifyIdentity,\* TRUE: record an identity only once certified (see above)
   MaxBrokerCrashes
 
 VARIABLES
@@ -43,6 +47,8 @@ VARIABLES
   rootIn, childIn,
   pid,       \* the incarnation now owning the root's PID: "root" or "foreign"
   foreign,   \* an unrelated process that reused the root's PID
+  aged,      \* a start-key tick boundary passed while the root held its PID
+  fKey,      \* the reusing process's start key: "none", "same" or "other"
   tracked,   \* identities committed to storage
   recCg,     \* the job's cgroup path and id are committed to storage
   cancel,    \* explicit cancellation committed
@@ -52,7 +58,8 @@ VARIABLES
   crashes
 
 ctlVars == <<runner, delegated, cg, broker, bCg, squat>>
-procVars == <<root, child, rootIn, childIn, pid, foreign>>
+idVars == <<pid, foreign, aged, fKey>>
+procVars == <<root, child, rootIn, childIn, idVars>>
 bookVars == <<tracked, recCg, cancel, verified, runnerHit, released, crashes>>
 vars == <<ctlVars, procVars, bookVars>>
 
@@ -66,6 +73,7 @@ TypeOK ==
   /\ root \in PState /\ child \in PState
   /\ rootIn \in BOOLEAN /\ childIn \in BOOLEAN
   /\ pid \in {"root", "foreign"} /\ foreign \in {"none", "live", "killed"}
+  /\ aged \in BOOLEAN /\ fKey \in {"none", "same", "other"}
   /\ tracked \subseteq {"root", "child"} /\ recCg \in BOOLEAN
   /\ cancel \in BOOLEAN /\ verified \in BOOLEAN /\ runnerHit \in BOOLEAN
   /\ released \in {"no", "cgroup", "fallback"}
@@ -75,7 +83,7 @@ Init ==
   /\ runner = "up" /\ delegated \in BOOLEAN /\ cg = "none"
   /\ broker = "up" /\ bCg = "none" /\ squat = "none"
   /\ root = "none" /\ child = "none" /\ rootIn = FALSE /\ childIn = FALSE
-  /\ pid = "root" /\ foreign = "none"
+  /\ pid = "root" /\ foreign = "none" /\ aged = FALSE /\ fKey = "none"
   /\ tracked = {} /\ recCg = FALSE /\ cancel = FALSE /\ verified = FALSE
   /\ runnerHit = FALSE /\ released = "no" /\ crashes = 0
 
@@ -110,20 +118,20 @@ Spawn ==
   /\ runner = "up" /\ root = "none"
   /\ cg = "made" \/ ~delegated
   /\ root' = "live" /\ rootIn' = (cg = "made" /\ AtomicPlace)
-  /\ UNCHANGED <<child, childIn, pid, foreign>>
+  /\ UNCHANGED <<child, childIn, idVars>>
   /\ UNCHANGED ctlVars /\ UNCHANGED bookVars
 
 LatePlace ==
   /\ ~AtomicPlace /\ runner = "up" /\ cg = "made" /\ root = "live" /\ ~rootIn
   /\ rootIn' = TRUE
-  /\ UNCHANGED <<root, child, childIn, pid, foreign>>
+  /\ UNCHANGED <<root, child, childIn, idVars>>
   /\ UNCHANGED ctlVars /\ UNCHANGED bookVars
 
 \* Children inherit the cgroup, including through double fork and setsid.
 Fork ==
   /\ root = "live" /\ child = "none"
   /\ child' = "live" /\ childIn' = rootIn
-  /\ UNCHANGED <<root, rootIn, pid, foreign>>
+  /\ UNCHANGED <<root, rootIn, idVars>>
   /\ UNCHANGED ctlVars /\ UNCHANGED bookVars
 
 \* Known limitation: delegation gives the user write access to every
@@ -131,26 +139,38 @@ Fork ==
 Escape ==
   /\ MemberEscape /\ childIn /\ child = "live"
   /\ childIn' = FALSE
-  /\ UNCHANGED <<root, child, rootIn, pid, foreign>>
+  /\ UNCHANGED <<root, child, rootIn, idVars>>
   /\ UNCHANGED ctlVars /\ UNCHANGED bookVars
 
 RootExit ==
   /\ Running(root) /\ root' = "exited"
-  /\ UNCHANGED <<child, rootIn, childIn, pid, foreign>>
+  /\ UNCHANGED <<child, rootIn, childIn, idVars>>
   /\ UNCHANGED ctlVars /\ UNCHANGED bookVars
 
 ChildExit ==
   /\ Running(child) /\ child' = "exited"
-  /\ UNCHANGED <<root, rootIn, childIn, pid, foreign>>
+  /\ UNCHANGED <<root, rootIn, childIn, idVars>>
   /\ UNCHANGED ctlVars /\ UNCHANGED bookVars
 
 \* Unlike a Windows handle, a pidfd does not pin the PID number: once the
 \* exited root is reaped (by the runner, a subreaper or init) the PID can be
-\* reused while every pidfd stays open.
+\* reused while every pidfd stays open. The runner reaps its root only after
+\* reporting it. Linux allocates PIDs cyclically, but a reuse within the
+\* root's start tick (pid_max wrap, a small PID namespace) is not excluded and
+\* then has the root's 10 ms start key.
 PidReuse ==
   /\ root = "exited" /\ pid = "root"
+  /\ runner = "dead" \/ "root" \in tracked
   /\ pid' = "foreign" /\ foreign' = "live"
-  /\ UNCHANGED <<root, child, rootIn, childIn>>
+  /\ fKey' \in IF aged THEN {"other"} ELSE {"same", "other"}
+  /\ UNCHANGED <<root, child, rootIn, childIn, aged>>
+  /\ UNCHANGED ctlVars /\ UNCHANGED bookVars
+
+\* CLOCK_BOOTTIME crosses the root's start tick while its PID is unreused.
+TickPasses ==
+  /\ root # "none" /\ pid = "root" /\ ~aged
+  /\ aged' = TRUE
+  /\ UNCHANGED <<root, child, rootIn, childIn, pid, foreign, fKey>>
   /\ UNCHANGED ctlVars /\ UNCHANGED bookVars
 
 \* rmdir succeeds only for an unpopulated cgroup without children. The
@@ -173,9 +193,13 @@ Squat ==
 \* Broker observation.
 
 \* ReportStarted carries the root identity read from the runner's pidfd and
-\* the cgroup path and id; both are committed together.
+\* the cgroup path and id; both are committed together. The runner certifies
+\* the identity first: after a CLOCK_BOOTTIME read in a later tick than the
+\* start key, pidfd_send_signal(fd, 0) still succeeds (the unreaped root, even
+\* a zombie, holds its PID). The mutation records an uncertified key.
 ReportStarted ==
   /\ runner = "up" /\ broker = "up" /\ root # "none" /\ "root" \notin tracked
+  /\ CertifyIdentity => aged
   /\ tracked' = tracked \union {"root"}
   /\ recCg' = (cg # "none")
   /\ UNCHANGED <<cancel, verified, runnerHit, released, crashes>>
@@ -236,18 +260,21 @@ RunnerTerminate ==
   /\ root = "live" \/ (cg = "made" /\ childIn /\ child = "live")
   /\ root' = Kill(root)
   /\ child' = IF cg = "made" /\ childIn THEN Kill(child) ELSE child
-  /\ UNCHANGED <<rootIn, childIn, pid, foreign>>
+  /\ UNCHANGED <<rootIn, childIn, idVars>>
   /\ UNCHANGED ctlVars /\ UNCHANGED bookVars
 
 \* cgroup.kill on an acquired cgroup, plus a signal to each tracked identity.
 \* "bound": pidfd_open the PID, then compare its /proc start key, then signal
-\* through that pidfd, so a reused PID is skipped.
+\* through that pidfd, so a reused PID with a different key is skipped. A
+\* reuser with the same key passes the comparison; certification excludes it.
 BrokerTerminate ==
   /\ broker = "up" /\ (cancel \/ runner = "dead") /\ released = "no"
   /\ LET viaCg == bCg = "auth"
          rootById == "root" \in tracked /\ pid = "root" /\ KillMode # "reopen"
-         foreignHit == /\ KillMode = "nocheck" /\ "root" \in tracked
+         foreignHit == /\ "root" \in tracked
                        /\ pid = "foreign" /\ foreign = "live"
+                       /\ \/ KillMode = "nocheck"
+                          \/ KillMode = "bound" /\ fKey = "same"
      IN /\ root' = IF (viaCg /\ rootIn) \/ rootById THEN Kill(root) ELSE root
         /\ child' = IF (viaCg /\ childIn) \/ "child" \in tracked
                       THEN Kill(child) ELSE child
@@ -257,7 +284,8 @@ BrokerTerminate ==
                          (viaCg /\ RunnerInCgroup /\ cg = "made" /\ runner = "up"))
   /\ <<root', child', foreign', squat', runnerHit'>>
        # <<root, child, foreign, squat, runnerHit>>
-  /\ UNCHANGED <<rootIn, childIn, pid, runner, delegated, cg, broker, bCg>>
+  /\ UNCHANGED <<rootIn, childIn, pid, aged, fKey>>
+  /\ UNCHANGED <<runner, delegated, cg, broker, bCg>>
   /\ UNCHANGED <<tracked, recCg, cancel, verified, released, crashes>>
 
 \* Mutation: verify through /proc, then kill(2) the numeric PID later.
@@ -274,7 +302,7 @@ BrokerKillByPid ==
   /\ root' = IF pid = "root" THEN Kill(root) ELSE root
   /\ foreign' = IF pid = "foreign" /\ foreign = "live" THEN "killed" ELSE foreign
   /\ verified' = FALSE
-  /\ UNCHANGED <<child, rootIn, childIn, pid>>
+  /\ UNCHANGED <<child, rootIn, childIn, pid, aged, fKey>>
   /\ UNCHANGED <<tracked, recCg, cancel, runnerHit, released, crashes>>
   /\ UNCHANGED ctlVars
 
@@ -300,7 +328,7 @@ Release ==
 
 Next ==
   \/ MakeCgroup \/ Spawn \/ LatePlace \/ Fork \/ Escape \/ RootExit
-  \/ ChildExit \/ PidReuse \/ RemoveCgroup \/ Squat \/ ReportStarted
+  \/ ChildExit \/ PidReuse \/ TickPasses \/ RemoveCgroup \/ Squat \/ ReportStarted
   \/ Discover \/ OpenCgroup \/ RunnerDies \/ BrokerCrash \/ BrokerRestart
   \/ Cancel \/ RunnerTerminate \/ BrokerTerminate
   \/ BrokerVerify \/ BrokerKillByPid \/ Release

@@ -369,6 +369,7 @@ void main() {
             'LinuxSafety',
             'LinuxReopenKill',
             'LinuxUncheckedKill',
+            'LinuxSameTick',
             'LinuxLatePlace',
             'LinuxRunnerInCgroup',
             'LinuxUnverifiedPath',

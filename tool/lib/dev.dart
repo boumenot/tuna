@@ -506,6 +506,7 @@ class TunaApp extends App {
         'LinuxSafety',
         'LinuxReopenKill',
         'LinuxUncheckedKill',
+        'LinuxSameTick',
         'LinuxLatePlace',
         'LinuxRunnerInCgroup',
         'LinuxUnverifiedPath',

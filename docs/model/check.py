@@ -140,6 +140,7 @@ CASES = {
     "LinuxSafety": None,
     "LinuxReopenKill": "NoForeignKill",
     "LinuxUncheckedKill": "NoForeignKill",
+    "LinuxSameTick": "NoForeignKill",
     "LinuxLatePlace": "NoLiveContainedDescendant",
     "LinuxRunnerInCgroup": "NoRunnerKill",
     "LinuxUnverifiedPath": "NoForeignKill",

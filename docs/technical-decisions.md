@@ -528,7 +528,11 @@ on them. Existing strict safety rules are unchanged.
 **Proposal.** Identity stays PID plus start time; the start time is a
 shared per-boot anchor plus `/proc/<pid>/stat` start ticks, the anchor being
 `btime` recorded atomically once per `boot_id` so that clock steps cannot
-change a recorded identity. Every check binds a pidfd before reading
+change a recorded identity. An identity is recorded only once certified:
+after reading its start key through a pidfd, the recorder confirms that the
+process still held its PID in a later `CLOCK_BOOTTIME` tick, so a same-tick
+PID reuser can never match it. This adds at most 10 ms and needs no new
+field. Every check binds a pidfd before reading
 `/proc`, and every signal goes through that pidfd; errors, hidden entries
 and namespace mismatches fail closed. The runner starts the root with
 `CLONE_INTO_CGROUP` inside a job leaf of a delegated cgroup v2 scope (nested
@@ -549,9 +553,11 @@ undecided; the durable containment reference needs an additive schema
 change and the user D-Bus client a new dependency.
 
 **Alternatives.** Kill by PID after a `/proc` check, unchecked signals,
-placing the root after start, runner in the job cgroup, unverified cgroup
+recording uncertified start keys (a same-tick PID reuser matches), placing
+the root after start, runner in the job cgroup, unverified cgroup
 path, releasing without the cgroup, `btime`-per-read start keys and
-treating errors as exit, each with a TLC counterexample; process groups,
+treating errors as exit, each with a TLC counterexample; pidfs inode
+identity (a contract and schema change, kernel 6.9+); process groups,
 `PR_SET_PDEATHSIG`, ptrace and writing into non-delegated systemd cgroups.
 
 ## Windows broker platform resources and state
