@@ -137,6 +137,13 @@ CASES = {
     "WindowsDyingFork": "NoLiveDescendantUnreserved",
     "WindowsJobRelease": "NeverJobRelease",
     "WindowsFallbackRelease": "NeverFallbackRelease",
+    "ReleasePublicationSafe": None,
+    "ReleasePublicationNoVerify": "NoPartialPublication",
+    "ReleasePublicationReplaceFinal": "NoOverwrite",
+    "ReleasePublicationNoPublishedCheck": "SinglePublication",
+    "ReleasePublicationStagingPublished": "NoPartialPublication",
+    "ReleasePublicationPublishedReached": "NeverPublished",
+    "ReleasePublicationReplacedReached": "NeverReplaced",
 }
 
 
@@ -187,7 +194,7 @@ def main():
                     *tlc, "-workers", "1", "-fpmem", "0.05",
                     "-noGenerateSpecTE", "-metadir", tmp,
                 ]
-                if case.startswith(("Monitor", "RunnerExit", "QueuePriority", "SSEReplay", "FinishedHistory", "Windows", "StorageInitialization")):
+                if case.startswith(("Monitor", "RunnerExit", "QueuePriority", "SSEReplay", "FinishedHistory", "Windows", "StorageInitialization", "ReleasePublication")):
                     command.extend(["-coverage", "1"])
                 command.extend([
                     "-config", f"{case}.cfg",
@@ -201,6 +208,7 @@ def main():
                         else "FinishedHistory.tla" if case.startswith("FinishedHistory")
                         else "WindowsProcess.tla" if case.startswith("Windows")
                         else "StorageInitialization.tla" if case.startswith("StorageInitialization")
+                        else "ReleasePublication.tla" if case.startswith("ReleasePublication")
                         else "BrokerRunner.tla"
                     ),
                 ])

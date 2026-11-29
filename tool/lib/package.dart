@@ -7,8 +7,9 @@ const _skillSource = 'skills/tuna/SKILL.md';
 const _skillEntry = 'tuna/SKILL.md';
 
 Future<int> _package(DevContext context, String target) async {
+  if (target == 'release') return _packageRelease(context);
   if (target != 'skill') {
-    context.err.writeln('Unknown package: $target. Known: skill.');
+    context.err.writeln('Unknown package: $target. Known: skill, release.');
     return usageExitCode;
   }
   final source = '${context.root}/$_skillSource';
@@ -61,7 +62,23 @@ List<int> _tarHeader(String name, int mode, int size, String type) {
       header.setRange(offset, offset + value.length, ascii.encode(value));
   String octal(int value, int width) =>
       '${value.toRadixString(8).padLeft(width - 1, '0')}\x00';
+  var prefix = '';
+  if (utf8.encode(name).length > 100) {
+    final split = name.lastIndexOf('/', name.length - 2);
+    prefix = split < 0 ? '' : name.substring(0, split);
+    name = name.substring(split + 1);
+    if (split < 0 ||
+        utf8.encode(prefix).length > 155 ||
+        utf8.encode(name).length > 100) {
+      throw FileSystemException('Archive path too long', '$prefix/$name');
+    }
+  }
+  if (name.codeUnits.any((unit) => unit > 0x7f) ||
+      prefix.codeUnits.any((unit) => unit > 0x7f)) {
+    throw FileSystemException('Archive path must be ASCII', '$prefix/$name');
+  }
   put(0, name);
+  put(345, prefix);
   put(100, octal(mode, 8));
   put(108, octal(0, 8));
   put(116, octal(0, 8));

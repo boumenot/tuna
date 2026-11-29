@@ -1,0 +1,1007 @@
+part of 'dev.dart';
+
+/// Release target per host, named in every platform asset.
+const releasePlatforms = {'macos': 'macos-arm64', 'windows': 'windows-x64'};
+
+const _releaseRepository = 'boumenot/tuna';
+const _healthSource = 'apps/tuna/contract/health.go';
+const _monitorPackage = 'apps/tuna-monitor-macos';
+
+final _semVer = RegExp(
+  r'^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)'
+  r'(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)'
+  r'(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?$',
+);
+
+class ReleaseException implements Exception {
+  const ReleaseException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => this.message;
+}
+
+/// Asset names of one release; the published set is exactly [all].
+class ReleaseAssets {
+  const ReleaseAssets(this.version);
+
+  final String version;
+
+  static const sums = 'SHA256SUMS';
+
+  String archive(String platform) =>
+      'tuna-${this.version}-$platform.'
+      '${platform.startsWith('windows') ? 'zip' : 'tar.gz'}';
+  String sbom(String platform) => 'tuna-${this.version}-$platform.spdx.json';
+  String get skill => 'tuna-skill-${this.version}.tar';
+  String get bundle => 'tuna-${this.version}.sigstore.json';
+
+  /// Assets covered by [sums] and the provenance attestation.
+  List<String> get subjects => [
+    for (final platform in releasePlatforms.values) ...[
+      this.archive(platform),
+      this.sbom(platform),
+    ],
+    this.skill,
+  ]..sort();
+
+  List<String> get all => [...this.subjects, sums, this.bundle]..sort();
+}
+
+/// The `ServiceVersion` declared by the checkout's Go contract.
+Future<String> serviceVersion(String root) async {
+  final source = await File('$root/$_healthSource').readAsString();
+  final match = RegExp(
+    r'^\s*ServiceVersion\s*=\s*"([^"]*)"',
+    multiLine: true,
+  ).firstMatch(source);
+  final version = match?.group(1);
+  if (version == null || !_semVer.hasMatch(version)) {
+    throw ReleaseException(
+      'No SemVer ServiceVersion (without build metadata) in $_healthSource.',
+    );
+  }
+  return version;
+}
+
+/// Returns the release version for [tag], or throws unless it is publishable.
+Future<String> verifyReleaseTag(String root, String tag) async {
+  final version = await serviceVersion(root);
+  if (tag != 'v$version') {
+    throw ReleaseException(
+      'Tag $tag does not match ServiceVersion $version; expected v$version.',
+    );
+  }
+  final prerelease = _semVer.firstMatch(version)!.group(4) ?? '';
+  if (prerelease.split('.').any((part) => part.startsWith('dev'))) {
+    throw ReleaseException(
+      'ServiceVersion $version is a development version and is not '
+      'publishable; declare the release version first.',
+    );
+  }
+  return version;
+}
+
+/// Parsed `go version -m` output.
+class GoBuildInfo {
+  GoBuildInfo(this.goVersion, this.modules, this.settings);
+
+  factory GoBuildInfo.parse(String output) {
+    final lines = const LineSplitter().convert(output);
+    if (lines.isEmpty || !lines.first.contains(': go')) {
+      throw const ReleaseException('Unrecognized go version -m output.');
+    }
+    final goVersion = lines.first.substring(lines.first.lastIndexOf(': ') + 2);
+    final modules = <(String, String)>[];
+    final settings = <String, String>{};
+    for (final line in lines.skip(1)) {
+      final fields = line.trim().split('\t');
+      switch (fields) {
+        case ['dep', final path, final version, ...]:
+          modules.add((path, version));
+        case ['=>', final path, final version, ...]:
+          modules[modules.length - 1] = (path, version);
+        case ['build', final setting]:
+          final separator = setting.indexOf('=');
+          if (separator > 0) {
+            settings[setting.substring(0, separator)] = setting.substring(
+              separator + 1,
+            );
+          }
+      }
+    }
+    return GoBuildInfo(goVersion.trim(), modules, settings);
+  }
+
+  final String goVersion;
+
+  /// Linked modules after replacement, as (path, version).
+  final List<(String, String)> modules;
+  final Map<String, String> settings;
+}
+
+Future<String> _captureText(
+  DevContext context,
+  String executable,
+  List<String> arguments, {
+  String? workingDirectory,
+}) async {
+  final ProcessResult result;
+  try {
+    result = await context.shell.capture(
+      executable,
+      arguments,
+      workingDirectory: workingDirectory,
+    );
+  } on ProcessException catch (error) {
+    throw ReleaseException('Cannot run $executable: ${error.message}');
+  }
+  if (result.exitCode != 0) {
+    throw ReleaseException(
+      '$executable ${arguments.join(' ')} failed (exit ${result.exitCode}): '
+      '${result.stderr}',
+    );
+  }
+  return result.stdout as String;
+}
+
+final _licenseFile = RegExp(
+  r'^(licen[cs]e|copying|notice)([-._][0-9a-z.-]*)?$',
+  caseSensitive: false,
+);
+
+/// License and notice files at the top of [directory], sorted by name.
+Future<List<File>> _licenseFiles(String directory, String component) async {
+  final files = [
+    await for (final entry in Directory(directory).list(followLinks: false))
+      if (entry is File && _licenseFile.hasMatch(_baseName(entry.path))) entry,
+  ]..sort((a, b) => _baseName(a.path).compareTo(_baseName(b.path)));
+  if (!files.any(
+    (file) => !_baseName(file.path).toLowerCase().startsWith('notice'),
+  )) {
+    throw ReleaseException('No license file for $component in $directory.');
+  }
+  return files;
+}
+
+/// A third-party component shipped in a release archive.
+class _Component {
+  _Component(this.name, this.version, this.source, this.licenses);
+
+  final String name;
+  final String version;
+  final String source;
+  final List<File> licenses;
+}
+
+Future<List<_Component>> _goComponents(
+  DevContext context,
+  GoBuildInfo info,
+) async {
+  final components = <_Component>[
+    _Component(
+      'Go standard library and runtime',
+      info.goVersion,
+      'https://go.dev',
+      [File('${context.root}/tool/release/go.LICENSE')],
+    ),
+  ];
+  if (info.modules.isEmpty) return components;
+  final output = await _captureText(context, 'go', [
+    'mod',
+    'download',
+    '-json',
+    for (final (path, version) in info.modules) '$path@$version',
+  ], workingDirectory: '${context.root}/apps/tuna');
+  final directories = <String, String>{};
+  for (final match in RegExp(
+    r'^\{$.*?^\}$',
+    multiLine: true,
+    dotAll: true,
+  ).allMatches(output)) {
+    final module = jsonDecode(match.group(0)!) as Map<String, dynamic>;
+    if (module['Error'] != null || module['Dir'] is! String) {
+      throw ReleaseException(
+        'Cannot locate Go module ${module['Path']}: ${module['Error']}',
+      );
+    }
+    directories['${module['Path']}@${module['Version']}'] =
+        module['Dir'] as String;
+  }
+  for (final (path, version) in info.modules) {
+    final directory = directories['$path@$version'];
+    if (directory == null) {
+      throw ReleaseException('Cannot locate Go module $path@$version.');
+    }
+    components.add(
+      _Component(
+        path,
+        version,
+        'https://pkg.go.dev/$path@$version',
+        await _licenseFiles(directory, '$path@$version'),
+      ),
+    );
+  }
+  return components;
+}
+
+Future<List<_Component>> _swiftComponents(DevContext context) async {
+  final resolved = jsonDecode(
+    await File('${context.root}/$_monitorPackage/Package.resolved')
+        .readAsString(),
+  ) as Map<String, dynamic>;
+  final components = <_Component>[];
+  for (final pin in (resolved['pins'] as List).cast<Map<String, dynamic>>()) {
+    final location = pin['location'] as String;
+    final state = pin['state'] as Map<String, dynamic>;
+    final checkout = location
+        .split('/')
+        .last
+        .replaceFirst(RegExp(r'\.git$'), '');
+    components.add(
+      _Component(
+        pin['identity'] as String,
+        '${state['version']} (${state['revision']})',
+        location,
+        await _licenseFiles(
+          '${context.root}/$_monitorPackage/.build/checkouts/$checkout',
+          pin['identity'] as String,
+        ),
+      ),
+    );
+  }
+  return components;
+}
+
+Future<String> _notices(String version, List<_Component> components) async {
+  final notices = StringBuffer()
+    ..writeln('# Third-party notices for Tuna $version')
+    ..writeln()
+    ..writeln(
+      'Tuna is licensed under the MIT License (LICENSE). This archive also '
+      'contains the following third-party software.',
+    );
+  for (final component in components) {
+    notices
+      ..writeln()
+      ..writeln('## ${component.name} ${component.version}')
+      ..writeln()
+      ..writeln('Source: ${component.source}');
+    for (final license in component.licenses) {
+      notices
+        ..writeln()
+        ..writeln('### ${_baseName(license.path)}')
+        ..writeln()
+        ..writeln('```text')
+        ..writeln((await license.readAsString()).trimRight())
+        ..writeln('```');
+    }
+  }
+  return notices.toString();
+}
+
+String _spdxId(String name) =>
+    'SPDXRef-Package-${name.replaceAll(RegExp(r'[^A-Za-z0-9.-]'), '-')}';
+
+/// An SPDX 2.3 JSON document describing one platform archive.
+String releaseSbom({
+  required String version,
+  required String platform,
+  required String archive,
+  required String archiveSha256,
+  required String commit,
+  required DateTime created,
+  required List<_Component> components,
+}) {
+  final root = _spdxId('tuna');
+  final packages = <Map<String, Object?>>[
+    {
+      'SPDXID': root,
+      'name': 'tuna',
+      'versionInfo': version,
+      'packageFileName': archive,
+      'downloadLocation':
+          'https://github.com/$_releaseRepository/releases/download/v$version/$archive',
+      'filesAnalyzed': false,
+      'checksums': [
+        {'algorithm': 'SHA256', 'checksumValue': archiveSha256},
+      ],
+      'licenseConcluded': 'MIT',
+      'licenseDeclared': 'MIT',
+      'copyrightText': 'NOASSERTION',
+      'sourceInfo':
+          'Built from git commit $commit of '
+          'https://github.com/$_releaseRepository for $platform.',
+    },
+  ];
+  final relationships = <Map<String, String>>[
+    {
+      'spdxElementId': 'SPDXRef-DOCUMENT',
+      'relationshipType': 'DESCRIBES',
+      'relatedSpdxElement': root,
+    },
+  ];
+  for (final component in components) {
+    final id = _spdxId(component.name);
+    packages.add({
+      'SPDXID': id,
+      'name': component.name,
+      'versionInfo': component.version,
+      'downloadLocation': component.source,
+      'filesAnalyzed': false,
+      'licenseConcluded': 'NOASSERTION',
+      'licenseDeclared': 'NOASSERTION',
+      'copyrightText': 'NOASSERTION',
+    });
+    relationships.add({
+      'spdxElementId': root,
+      'relationshipType': 'CONTAINS',
+      'relatedSpdxElement': id,
+    });
+  }
+  final document = {
+    'spdxVersion': 'SPDX-2.3',
+    'dataLicense': 'CC0-1.0',
+    'SPDXID': 'SPDXRef-DOCUMENT',
+    'name': 'tuna-$version-$platform',
+    'documentNamespace':
+        'https://github.com/$_releaseRepository/releases/v$version/$platform/$commit',
+    'creationInfo': {
+      'created': '${created.toUtc().toIso8601String().split('.').first}Z',
+      'creators': ['Tool: tuna-dev-package-release'],
+    },
+    'packages': packages,
+    'relationships': relationships,
+  };
+  return '${const JsonEncoder.withIndent('  ').convert(document)}\n';
+}
+
+Future<void> _requireNoNixLinks(
+  DevContext context,
+  List<String> binaries,
+) async {
+  for (final binary in binaries) {
+    final libraries = await _captureText(context, '/usr/bin/otool', [
+      '-L',
+      binary,
+    ]);
+    if (libraries.contains('/nix/store/')) {
+      throw ReleaseException(
+        '$binary links a Nix store library and would not run elsewhere:\n'
+        '$libraries',
+      );
+    }
+  }
+}
+
+Future<int> _packageRelease(DevContext context) async {
+  final platform = releasePlatforms[context.os];
+  if (platform == null) {
+    context.err.writeln(
+      'Release packaging supports ${releasePlatforms.keys.join(' and ')}.',
+    );
+    return unavailableExitCode;
+  }
+  final windows = context.os == 'windows';
+  final output = Directory('${context.buildRoot}/release');
+  Directory? staging;
+  try {
+    final version = await serviceVersion(context.root);
+    final assets = ReleaseAssets(version);
+    final commit = (await _captureText(context, 'git', [
+      '-C',
+      context.root,
+      'rev-parse',
+      'HEAD',
+    ])).trim();
+    final changes = await _captureText(context, 'git', [
+      '-C',
+      context.root,
+      'status',
+      '--porcelain',
+      '--untracked-files=no',
+    ]);
+    if (changes.trim().isNotEmpty) {
+      throw const ReleaseException(
+        'The checkout has uncommitted changes; release assets must come from '
+        'a commit.',
+      );
+    }
+    final committed = DateTime.fromMillisecondsSinceEpoch(
+      int.parse(
+            (await _captureText(context, 'git', [
+              '-C',
+              context.root,
+              'show',
+              '-s',
+              '--format=%ct',
+              'HEAD',
+            ])).trim(),
+          ) *
+          1000,
+      isUtc: true,
+    );
+
+    final receipt = File('${context.buildRoot}/validated-apps.json');
+    if (!await receipt.exists()) {
+      throw const ReleaseException(
+        'No validated app set. Run the brokered check all command first.',
+      );
+    }
+    final manifest = jsonDecode(await receipt.readAsString());
+    if (manifest is! Map<String, dynamic> ||
+        manifest['os'] != context.os ||
+        manifest['checksums'] is! String) {
+      throw const ReleaseException(
+        'Invalid or incompatible validation receipt.',
+      );
+    }
+    final expected = manifest['checksums'] as String;
+    await _validateArtifacts(context, context.buildRoot);
+    if (await _checksums(context, context.buildRoot) != expected) {
+      throw const ReleaseException(
+        'Artifacts changed after check all; rerun brokered check all.',
+      );
+    }
+    final executable = windows ? 'tuna.exe' : 'tuna';
+    final tuna = '${context.buildRoot}/tuna/$executable';
+    final info = GoBuildInfo.parse(
+      await _captureText(context, 'go', ['version', '-m', tuna]),
+    );
+    if (info.settings['vcs.revision'] != commit ||
+        info.settings['vcs.modified'] != 'false') {
+      throw ReleaseException(
+        '$tuna was not built from unmodified commit $commit '
+        '(vcs.revision=${info.settings['vcs.revision']}, '
+        'vcs.modified=${info.settings['vcs.modified']}); rerun check all.',
+      );
+    }
+
+    await output.create(recursive: true);
+    staging = await output.createTemp('.package-');
+    final name = 'tuna-$version-$platform';
+    final top = '${staging.path}/$name';
+    await Directory('$top/tuna').create(recursive: true);
+    await File(tuna).copy('$top/tuna/$executable');
+    if (!windows) {
+      await Directory('$top/tuna-monitor-macos').create();
+      await _copyDirectory(
+        '${context.buildRoot}/$_monitorArtifact',
+        '$top/$_monitorArtifact',
+      );
+    }
+    await receipt.copy('$top/validated-apps.json');
+    await _validateArtifacts(context, top);
+    if (await _checksums(context, top) != expected) {
+      throw const ReleaseException('Copied artifacts differ from check all.');
+    }
+
+    final installer = '$top/tuna-install${windows ? '.exe' : ''}';
+    var code = await context.shell.run(context.dart, [
+      'compile',
+      'exe',
+      '--output',
+      installer,
+      '${context.root}/tool/release_install.dart',
+    ], workingDirectory: context.root);
+    if (code == 0 && !windows) {
+      code = await context.shell.run('/usr/bin/codesign', [
+        '--force',
+        '--sign',
+        '-',
+        installer,
+      ]);
+    }
+    if (code != 0 || !await File(installer).exists()) {
+      throw ReleaseException(
+        'Cannot build the release installer (exit $code).',
+      );
+    }
+    await _captureText(context, installer, ['--help']);
+    if (!windows) {
+      await _requireNoNixLinks(context, [
+        '$top/tuna/tuna',
+        '$top/$_monitorArtifact/Contents/MacOS/TunaMonitor',
+        installer,
+      ]);
+      await Directory('$top/tool').create();
+      await File('${context.root}/tool/render-tuna-launch-agent.sh')
+          .copy('$top/tool/render-tuna-launch-agent.sh');
+    }
+
+    final components = [
+      ...await _goComponents(context, info),
+      if (!windows) ...await _swiftComponents(context),
+      _Component(
+        'Dart runtime (tuna-install)',
+        Platform.version.split(' ').first,
+        'https://dart.dev',
+        [File('${context.root}/tool/release/dart.LICENSE')],
+      ),
+    ];
+    await File('${context.root}/LICENSE').copy('$top/LICENSE');
+    await File('$top/THIRD_PARTY_NOTICES.md')
+        .writeAsString(await _notices(version, components));
+    await File('$top/README.md').writeAsString(
+      (await File('${context.root}/tool/release/README.md').readAsString())
+          .replaceAll('{{version}}', version)
+          .replaceAll('{{platform}}', platform),
+    );
+    await File('$top/BUILD-INFO.json').writeAsString(
+      '${const JsonEncoder.withIndent('  ').convert({'version': version, 'platform': platform, 'commit': commit, 'committed': '${committed.toIso8601String().split('.').first}Z', 'go': info.goVersion, 'goBuild': info.settings, 'dart': Platform.version})}\n',
+    );
+
+    final entries = await archiveTree(context, top, name);
+    final archive = windows
+        ? zipArchive(entries)
+        : gzipBytes(tarArchive(entries));
+    final skill = await File('${context.root}/$_skillSource').readAsBytes();
+    if (!utf8.decode(skill).startsWith('---\nname: tuna\n')) {
+      throw const ReleaseException('Missing "name: tuna" skill front matter.');
+    }
+    final files = {
+      assets.archive(platform): archive,
+      assets.sbom(platform): utf8.encode(
+        releaseSbom(
+          version: version,
+          platform: platform,
+          archive: assets.archive(platform),
+          archiveSha256: sha256Hex(archive),
+          commit: commit,
+          created: committed,
+          components: components,
+        ),
+      ),
+      assets.skill: skillArchive(skill),
+    };
+    for (final MapEntry(key: asset, value: bytes) in files.entries) {
+      await File('${staging.path}/$asset').writeAsBytes(bytes, flush: true);
+    }
+    for (final asset in files.keys) {
+      await File('${staging.path}/$asset').rename('${output.path}/$asset');
+      context.out.writeln('Packaged: ${output.path}/$asset');
+    }
+    return 0;
+  } on ReleaseException catch (error) {
+    context.err.writeln('Cannot package release: ${error.message}');
+  } on FileSystemException catch (error) {
+    context.err.writeln(
+      'Cannot package release: ${error.message}: ${error.path}',
+    );
+  } on FormatException catch (error) {
+    context.err.writeln('Cannot package release: ${error.message}');
+  } finally {
+    if (staging != null && await staging.exists()) {
+      await staging.delete(recursive: true);
+    }
+  }
+  return 1;
+}
+
+/// `tuna-install` in a release archive: installs or uninstalls the archive's
+/// validated app set with the same safeguards as `install all`.
+Future<int> runReleaseInstaller(
+  List<String> arguments,
+  DevContext context,
+) async {
+  switch (arguments) {
+    case ['install']:
+      return _withArtifactsLock(context, () => _install(context, 'all'));
+    case ['uninstall']:
+      return _withArtifactsLock(context, () => _uninstall(context, 'all'));
+    case ['-h' || '--help' || 'help']:
+      context.out.writeln(_installerUsage);
+      return 0;
+  }
+  context.err.writeln(_installerUsage);
+  return usageExitCode;
+}
+
+const _installerUsage = '''
+Usage: tuna-install <install|uninstall>
+
+  install    Install this archive's validated Tuna apps for the current
+             account; refuses running or foreign installations. On Windows
+             also registers and (re)starts the per-user broker logon task.
+  uninstall  Remove installed Tuna apps; keeps broker data and logs.
+
+See README.md in this directory.''';
+
+Future<int> runRelease(List<String> arguments, DevContext context) async {
+  try {
+    switch (arguments) {
+      case ['verify-tag', final tag]:
+        final version = await verifyReleaseTag(context.root, tag);
+        context.out.writeln('Release version: $version');
+        return 0;
+      case ['stage', final tag, final directory]:
+        final version = await verifyReleaseTag(context.root, tag);
+        final api = GitHubReleaseApi.fromEnvironment();
+        final commit = Platform.environment['GITHUB_SHA'];
+        if (commit == null || commit.isEmpty) {
+          throw const ReleaseException('GITHUB_SHA is required.');
+        }
+        final release = await stageRelease(
+          api,
+          tag: tag,
+          commit: commit,
+          assets: await readReleaseAssets(version, directory),
+          notes: releaseNotes(version),
+          log: context.out.writeln,
+        );
+        context.out.writeln(
+          'Staged draft prerelease ${release.name} (id ${release.id}). Review '
+          'it, then publish it manually; this workflow never publishes.',
+        );
+        return 0;
+    }
+  } on ReleaseException catch (error) {
+    context.err.writeln('Release refused: ${error.message}');
+    return 1;
+  } on FileSystemException catch (error) {
+    context.err.writeln('Release failed: ${error.message}: ${error.path}');
+    return 1;
+  }
+  context.err.writeln(_usage);
+  return usageExitCode;
+}
+
+/// Reads exactly the expected release assets from [directory] and checks
+/// that `SHA256SUMS` covers every subject.
+Future<Map<String, List<int>>> readReleaseAssets(
+  String version,
+  String directory,
+) async {
+  final assets = ReleaseAssets(version);
+  final names = [
+    await for (final entry in Directory(directory).list(followLinks: false))
+      _baseName(entry.path),
+  ]..sort();
+  if (names.join('\n') != assets.all.join('\n')) {
+    throw ReleaseException(
+      'Asset directory must contain exactly ${assets.all.join(', ')}; '
+      'found ${names.join(', ')}.',
+    );
+  }
+  final files = <String, List<int>>{
+    for (final name in assets.all)
+      name: await File('$directory/$name').readAsBytes(),
+  };
+  final sums = [
+    for (final name in assets.subjects) '${sha256Hex(files[name]!)}  $name',
+  ].join('\n');
+  if (utf8.decode(files[ReleaseAssets.sums]!).trim() != sums) {
+    throw const ReleaseException('SHA256SUMS does not match the assets.');
+  }
+  return files;
+}
+
+String releaseNotes(String version) =>
+    '''
+Tuna $version for macOS 26+ on Apple Silicon and Windows 10/11 x64.
+
+This is a prerelease. Assets are not code-signed or notarized; verify them
+before installing:
+
+```sh
+gh release download v$version -R $_releaseRepository
+sha256sum -c SHA256SUMS   # macOS: shasum -a 256 -c SHA256SUMS
+gh attestation verify tuna-$version-macos-arm64.tar.gz -R $_releaseRepository \\
+  --bundle tuna-$version.sigstore.json \\
+  --signer-workflow $_releaseRepository/.github/workflows/release.yml
+```
+
+Each archive's README.md covers installation, upgrade, rollback and
+uninstall. Linux is not supported yet.''';
+
+String _stagingName(String tag) => '$tag (staging: incomplete, do not publish)';
+
+/// A GitHub release as returned by the REST API.
+class GitHubRelease {
+  GitHubRelease({
+    required this.id,
+    required this.tag,
+    required this.name,
+    required this.draft,
+    required this.assets,
+  });
+
+  factory GitHubRelease.fromJson(Map<String, dynamic> json) => GitHubRelease(
+    id: json['id'] as int,
+    tag: json['tag_name'] as String,
+    name: (json['name'] as String?) ?? '',
+    draft: json['draft'] as bool,
+    assets: {
+      for (final asset
+          in (json['assets'] as List? ?? const []).cast<Map<String, dynamic>>())
+        if (asset['state'] == 'uploaded')
+          asset['name'] as String: (asset['digest'] as String?) ?? '',
+    },
+  );
+
+  final int id;
+  final String tag;
+  final String name;
+  final bool draft;
+
+  /// Uploaded asset name to `sha256:` digest (empty when GitHub has none).
+  final Map<String, String> assets;
+}
+
+/// The release API calls staging makes; each is one GitHub request.
+abstract class ReleaseApi {
+  Future<List<GitHubRelease>> list();
+  Future<GitHubRelease?> get(int id);
+  Future<String> tagCommit(String tag);
+  Future<GitHubRelease> createDraft(String tag, String name, String body);
+  Future<void> upload(int id, String name, List<int> bytes);
+  Future<void> rename(int id, String name, String body);
+  Future<void> delete(int id);
+}
+
+bool _hasExactly(GitHubRelease release, Map<String, List<int>> assets) =>
+    release.assets.length == assets.length &&
+    assets.entries.every(
+      (asset) =>
+          release.assets[asset.key] == 'sha256:${sha256Hex(asset.value)}',
+    );
+
+/// Stages [assets] as a reviewable draft prerelease named [tag]; see
+/// docs/model/ReleasePublication.tla. Never publishes, never touches a
+/// published release and never replaces a reviewable draft.
+Future<GitHubRelease> stageRelease(
+  ReleaseApi api, {
+  required String tag,
+  required String commit,
+  required Map<String, List<int>> assets,
+  required String notes,
+  void Function(String) log = print,
+}) async {
+  final staging = _stagingName(tag);
+  Future<void> requireTag() async {
+    final tagged = await api.tagCommit(tag);
+    if (tagged != commit) {
+      throw ReleaseException(
+        'Tag $tag now points at $tagged, not the built commit $commit.',
+      );
+    }
+  }
+
+  await requireTag();
+  for (var attempt = 0; ; attempt++) {
+    final releases = [
+      for (final release in await api.list())
+        if (release.tag == tag) release,
+    ];
+    if (releases.any((release) => !release.draft)) {
+      throw ReleaseException(
+        'A published release already exists for $tag; published releases '
+        'are never modified. Use a new version.',
+      );
+    }
+    final reviewable = releases
+        .where((release) => release.name == tag)
+        .toList();
+    if (reviewable.isNotEmpty) {
+      if (reviewable.length == 1 && _hasExactly(reviewable.single, assets)) {
+        log('Draft ${reviewable.single.id} already holds these exact assets.');
+        return reviewable.single;
+      }
+      throw ReleaseException(
+        'A reviewable draft for $tag already exists with different assets. '
+        'Delete it to restage; it is never replaced automatically.',
+      );
+    }
+    final unknown = releases.where((release) => release.name != staging);
+    if (unknown.isNotEmpty) {
+      throw ReleaseException(
+        'Unrecognized draft ${unknown.first.id} ("${unknown.first.name}") '
+        'for $tag; delete or rename it before staging.',
+      );
+    }
+    if (releases.isEmpty) break;
+    if (attempt >= 3) {
+      throw ReleaseException('Incomplete drafts for $tag keep reappearing.');
+    }
+    for (final release in releases) {
+      final current = await api.get(release.id);
+      if (current == null) continue;
+      if (!current.draft || current.name != staging) {
+        throw ReleaseException(
+          'Release ${release.id} changed while staging; inspect it first.',
+        );
+      }
+      log('Deleting incomplete draft ${release.id} from an earlier attempt.');
+      await api.delete(release.id);
+    }
+  }
+
+  final draft = await api.createDraft(
+    tag,
+    staging,
+    'Incomplete: assets are still being uploaded or verified. Do not '
+    'publish this draft.',
+  );
+  log('Created incomplete draft ${draft.id}.');
+  for (final name in assets.keys.toList()..sort()) {
+    await api.upload(draft.id, name, assets[name]!);
+    log('Uploaded $name.');
+  }
+  final uploaded = await api.get(draft.id);
+  if (uploaded == null ||
+      !uploaded.draft ||
+      uploaded.name != staging ||
+      !_hasExactly(uploaded, assets)) {
+    throw ReleaseException(
+      'Draft ${draft.id} does not hold exactly the local assets after upload; '
+      'it remains marked incomplete.',
+    );
+  }
+  await requireTag();
+  await api.rename(draft.id, tag, notes);
+  final staged = await api.get(draft.id);
+  if (staged == null ||
+      !staged.draft ||
+      staged.name != tag ||
+      !_hasExactly(staged, assets)) {
+    throw ReleaseException('Draft ${draft.id} changed while finalizing.');
+  }
+  return staged;
+}
+
+/// [ReleaseApi] over the GitHub REST API with the workflow's token.
+class GitHubReleaseApi implements ReleaseApi {
+  GitHubReleaseApi(this.repository, this.token);
+
+  factory GitHubReleaseApi.fromEnvironment() {
+    final token = Platform.environment['GITHUB_TOKEN'];
+    final repository = Platform.environment['GITHUB_REPOSITORY'];
+    if (token == null || token.isEmpty || repository != _releaseRepository) {
+      throw const ReleaseException(
+        'GITHUB_TOKEN and GITHUB_REPOSITORY=$_releaseRepository are required.',
+      );
+    }
+    return GitHubReleaseApi(repository!, token);
+  }
+
+  final String repository;
+  final String token;
+  final HttpClient _client = HttpClient();
+
+  Future<(int, Object?)> _request(
+    String method,
+    Uri uri, {
+    Object? json,
+    List<int>? bytes,
+  }) async {
+    final request = await this._client.openUrl(method, uri);
+    request.headers
+      ..set('Authorization', 'Bearer ${this.token}')
+      ..set('Accept', 'application/vnd.github+json')
+      ..set('X-GitHub-Api-Version', '2022-11-28')
+      ..set('User-Agent', 'tuna-release');
+    if (json != null) {
+      request.headers.contentType = ContentType.json;
+      request.add(utf8.encode(jsonEncode(json)));
+    } else if (bytes != null) {
+      request.headers.contentType = ContentType.binary;
+      request.contentLength = bytes.length;
+      request.add(bytes);
+    }
+    final response = await request.close();
+    final body = await response.transform(utf8.decoder).join();
+    return (response.statusCode, body.isEmpty ? null : jsonDecode(body));
+  }
+
+  Uri _api(String path, [Map<String, String>? query]) =>
+      Uri.https('api.github.com', '/repos/${this.repository}$path', query);
+
+  Never _fail(String action, int status, Object? body) =>
+      throw ReleaseException('GitHub $action failed (HTTP $status): $body');
+
+  @override
+  Future<List<GitHubRelease>> list() async {
+    final releases = <GitHubRelease>[];
+    for (var page = 1; ; page++) {
+      final (status, body) = await this._request(
+        'GET',
+        this._api('/releases', {'per_page': '100', 'page': '$page'}),
+      );
+      if (status != 200) this._fail('list releases', status, body);
+      final items = (body as List).cast<Map<String, dynamic>>();
+      releases.addAll(items.map(GitHubRelease.fromJson));
+      if (items.length < 100) return releases;
+    }
+  }
+
+  @override
+  Future<GitHubRelease?> get(int id) async {
+    final (status, body) = await this._request(
+      'GET',
+      this._api('/releases/$id'),
+    );
+    if (status == 404) return null;
+    if (status != 200) this._fail('get release $id', status, body);
+    return GitHubRelease.fromJson(body as Map<String, dynamic>);
+  }
+
+  @override
+  Future<String> tagCommit(String tag) async {
+    var (status, body) = await this._request(
+      'GET',
+      this._api('/git/ref/tags/${Uri.encodeComponent(tag)}'),
+    );
+    if (status != 200) this._fail('read tag $tag', status, body);
+    var object =
+        (body as Map<String, dynamic>)['object'] as Map<String, dynamic>;
+    while (object['type'] == 'tag') {
+      (status, body) = await this._request(
+        'GET',
+        this._api('/git/tags/${object['sha']}'),
+      );
+      if (status != 200) this._fail('read tag object', status, body);
+      object = (body as Map<String, dynamic>)['object'] as Map<String, dynamic>;
+    }
+    if (object['type'] != 'commit') {
+      throw ReleaseException('Tag $tag does not point at a commit.');
+    }
+    return object['sha'] as String;
+  }
+
+  @override
+  Future<GitHubRelease> createDraft(
+    String tag,
+    String name,
+    String body,
+  ) async {
+    final (status, response) = await this._request(
+      'POST',
+      this._api('/releases'),
+      json: {
+        'tag_name': tag,
+        'name': name,
+        'body': body,
+        'draft': true,
+        'prerelease': true,
+      },
+    );
+    if (status != 201) this._fail('create draft', status, response);
+    return GitHubRelease.fromJson(response as Map<String, dynamic>);
+  }
+
+  @override
+  Future<void> upload(int id, String name, List<int> bytes) async {
+    final (status, body) = await this._request(
+      'POST',
+      Uri.https(
+        'uploads.github.com',
+        '/repos/${this.repository}/releases/$id/assets',
+        {'name': name},
+      ),
+      bytes: bytes,
+    );
+    if (status != 201) this._fail('upload $name', status, body);
+  }
+
+  @override
+  Future<void> rename(int id, String name, String body) async {
+    final (status, response) = await this._request(
+      'PATCH',
+      this._api('/releases/$id'),
+      json: {'name': name, 'body': body, 'draft': true, 'prerelease': true},
+    );
+    if (status != 200) this._fail('update draft $id', status, response);
+  }
+
+  @override
+  Future<void> delete(int id) async {
+    final (status, body) = await this._request(
+      'DELETE',
+      this._api('/releases/$id'),
+    );
+    if (status != 204 && status != 404) {
+      this._fail('delete draft $id', status, body);
+    }
+  }
+}

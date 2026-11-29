@@ -86,5 +86,7 @@ gate tool/generate.sh --check
 gate dart test tool/test
 gate python3 tool/test/model_command_test.py
 gate dart tool/dev.dart check all
+# Release assets from exactly the artifacts check all validated.
+gate dart tool/dev.dart package release
 gate nix build .#tuna --no-link --print-build-logs
 gate go -C apps/tuna test -race ./scheduler ./storage -count=1
