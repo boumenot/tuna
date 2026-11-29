@@ -3,3 +3,7 @@ apps/tuna/gen/**/*.pb.go linguist-generated=true
 packages/tuna-contract-swift/Sources/TunaContract/tuna.*.swift linguist-generated=true
 packages/tuna-contract-dotnet/src/Tuna.Contract/Tuna.cs linguist-generated=true
 packages/tuna-contract-dotnet/src/Tuna.Contract/TunaGrpc.cs linguist-generated=true
+# Release assets embed these bytes; keep them identical on every platform.
+LICENSE text eol=lf
+skills/** text eol=lf
+tool/release/** text eol=lf

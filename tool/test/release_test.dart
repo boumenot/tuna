@@ -190,6 +190,11 @@ void main() {
     });
   });
 
+  test('notice fences outlast backtick runs in license texts', () {
+    expect(markdownFence('MIT'), '```');
+    expect(markdownFence('see ```code``` and ````x````'), '`````');
+  });
+
   group('versions', () {
     Future<void> declare(String version) async {
       final file = File('${temp.path}/apps/tuna/contract/health.go');

@@ -269,16 +269,27 @@ Future<String> _notices(String version, List<_Component> components) async {
       ..writeln()
       ..writeln('Source: ${component.source}');
     for (final license in component.licenses) {
+      final text = (await license.readAsString()).trimRight();
+      final fence = markdownFence(text);
       notices
         ..writeln()
         ..writeln('### ${_baseName(license.path)}')
         ..writeln()
-        ..writeln('```text')
-        ..writeln((await license.readAsString()).trimRight())
-        ..writeln('```');
+        ..writeln('${fence}text')
+        ..writeln(text)
+        ..writeln(fence);
     }
   }
   return notices.toString();
+}
+
+/// A Markdown code fence longer than any backtick run in [text].
+String markdownFence(String text) {
+  var longest = 0;
+  for (final run in RegExp('`+').allMatches(text)) {
+    if (run.end - run.start > longest) longest = run.end - run.start;
+  }
+  return '`' * (longest < 3 ? 3 : longest + 1);
 }
 
 String _spdxId(String name) =>
