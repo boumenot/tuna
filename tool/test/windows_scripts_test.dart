@@ -56,6 +56,62 @@ void main() {
 
     tearDown(() => temporary.delete(recursive: true));
 
+    test('CI bootstrap refuses a developer or self-hosted machine', () async {
+      await File('${repo.path}/tool/ci-windows.ps1')
+          .copy('${checkout.path}/tool/ci-windows.ps1');
+      environment['GITHUB_ACTIONS'] = 'false';
+      final local = await runScript('ci-windows.ps1', []);
+      expect(local.exitCode, isNot(0));
+      expect(
+        '${local.stdout}\n${local.stderr}',
+        contains('disposable GitHub-hosted Windows x64 job'),
+      );
+
+      environment.addAll({
+        'GITHUB_ACTIONS': 'true',
+        'RUNNER_ENVIRONMENT': 'self-hosted',
+        'RUNNER_OS': 'Windows',
+        'RUNNER_ARCH': 'X64',
+        'RUNNER_TEMP': temporary.path,
+      });
+      final selfHosted = await runScript('ci-windows.ps1', []);
+      expect(selfHosted.exitCode, isNot(0));
+      expect(
+        await Directory('${temporary.path}/tuna-toolchain').exists(),
+        isFalse,
+      );
+    });
+
+    test('CI native command failure stops before broker bootstrap', () async {
+      await File('${repo.path}/tool/ci-windows.ps1')
+          .copy('${checkout.path}/tool/ci-windows.ps1');
+      for (final name in [
+        'setup-windows-toolchain.ps1',
+        'check-windows-toolchain.ps1',
+      ]) {
+        await File('${checkout.path}/tool/$name').writeAsString('exit 0\r\n');
+      }
+      await File('${bin.path}/dart.cmd').writeAsString(
+        '@echo off\r\n'
+        'if "%1"=="analyze" exit /b 23\r\n'
+        'exit /b 0\r\n',
+      );
+      environment.addAll({
+        'GITHUB_ACTIONS': 'true',
+        'RUNNER_ENVIRONMENT': 'github-hosted',
+        'RUNNER_OS': 'Windows',
+        'RUNNER_ARCH': 'X64',
+        'RUNNER_TEMP': temporary.path,
+      });
+      final failed = await runScript('ci-windows.ps1', []);
+      expect(failed.exitCode, isNot(0));
+      expect(
+        '${failed.stdout}\n${failed.stderr}',
+        contains('dart analyze failed (exit 23)'),
+      );
+      expect(await Directory('${temporary.path}/tuna-ci').exists(), isFalse);
+    });
+
     test(
       'toolchain check accepts matching versions and rejects drift',
       () async {

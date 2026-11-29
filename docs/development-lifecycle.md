@@ -136,6 +136,34 @@ shared default port when changing runner behavior. Use temporary brokers
 only for isolated tests. Record the platforms actually exercised. No fixed coverage percentage or named-model
 review requirements are imported.
 
+### Continuous integration
+
+The `CI` workflow runs the gates above on GitHub-hosted macOS arm64
+(`nix develop -c tool/ci-macos.sh`, with pinned Xcode) and Windows x64
+(`tool\ci-windows.ps1`) for pull requests, pushes to `master` and manual
+dispatch:
+
+| Local gate | macOS job | Windows job |
+|---|---|---|
+| `dart pub get`, `dart analyze`, `dart format`, `gofmt -l`, `go vet` | direct | direct |
+| `generate.sh`/`generate.ps1 --check` | brokered | brokered |
+| `dart test tool/test`, `model_command_test.py` | brokered | brokered |
+| `dart tool/dev.dart check all` | brokered | brokered |
+| `nix build .#tuna`, `go test -race ./scheduler ./storage` | brokered | not applicable |
+
+Hosted jobs have a narrowly scoped bootstrap exception. Each script builds one
+same-checkout production broker in job-local temporary storage, without
+installation or service registration. It then runs the heavy gates through
+that broker at port 49783, or on Windows at an OS-assigned port when the
+image reserves 49783. This is not permission to bootstrap on developer
+or persistent self-hosted machines, and both scripts refuse to run there.
+See [Continuous integration](../README.md#continuous-integration).
+
+CI is a regression signal, not yet a shipping criterion or a required status
+check. Until it is trusted, the local brokered gates in
+[shipping criteria](#shipping-criteria) still decide whether a change ships.
+Record CI results alongside them in the worklog.
+
 ## Worklog state
 
 Use exactly one `status:*` label and at most one `size:*`. Labels and
