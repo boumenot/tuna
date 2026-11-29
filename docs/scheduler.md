@@ -48,8 +48,11 @@ sharing check:
 
 `DefaultCapacity` is `min(processors/3, memoryGiB/4)` clamped to
 2..8. `DarwinSampler` reads `sysctl -n hw.memsize vm.loadavg
-kern.memorystatus_level`; other platforms have no sampler yet, so work
-waits to run alone.
+kern.memorystatus_level`; `LinuxSampler` reads `MemTotal` and
+`MemAvailable` from `/proc/meminfo` and the load averages from
+`/proc/loadavg`, with CPU load as the 1-minute load relative to the
+processor count, as on macOS; Windows uses `WindowsSampler`. Platforms
+without a sampler wait to run alone.
 
 ## Serialization and durability
 
