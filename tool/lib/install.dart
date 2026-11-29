@@ -30,24 +30,20 @@ bool _checkInstallTargets(DevContext context) {
   return false;
 }
 
-/// Checksums of the runner and, when [includeMonitor], the monitor artifact.
-/// Windows releases exclude the monitor; macOS releases always include it.
 Future<String> _checksums(
   DevContext context,
   String buildRoot, {
   String? tuna,
   String? monitor,
-  bool includeMonitor = true,
 }) async {
   final windows = context.os == 'windows';
   final executable = windows ? 'tuna.exe' : 'tuna';
   final paths = {'tuna/$executable': tuna ?? '$buildRoot/tuna/$executable'};
   final artifact = windows ? _windowsMonitorArtifact : _monitorArtifact;
   final bundle = monitor ?? '$buildRoot/$artifact';
-  await for (final entry
-      in includeMonitor
-          ? Directory(bundle).list(recursive: true, followLinks: false)
-          : const Stream<FileSystemEntity>.empty()) {
+  await for (final entry in Directory(
+    bundle,
+  ).list(recursive: true, followLinks: false)) {
     if (entry is Link) {
       throw FileSystemException('Symlink in app artifact: ${entry.path}');
     }
@@ -102,11 +98,9 @@ Future<void> _validateArtifacts(
   String buildRoot, {
   String? tuna,
   String? monitor,
-  bool includeMonitor = true,
 }) async {
   if (context.os == 'windows') {
     await _validateWindowsExecutable(tuna ?? '$buildRoot/tuna/tuna.exe');
-    if (!includeMonitor) return;
     final directory = monitor ?? '$buildRoot/$_windowsMonitorArtifact';
     if (await FileSystemEntity.type(directory, followLinks: false) !=
         FileSystemEntityType.directory) {
@@ -262,14 +256,7 @@ int _rejectSingleTarget(DevContext context, String target, String command) {
   return unavailableExitCode;
 }
 
-/// Installs the validated app set. Windows release archives pass
-/// [includeMonitor] false: they install only the runner and its logon task
-/// and leave any existing Windows monitor unchanged.
-Future<int> _install(
-  DevContext context,
-  String target, {
-  bool includeMonitor = true,
-}) async {
+Future<int> _install(DevContext context, String target) async {
   if (target != 'all') {
     return _rejectSingleTarget(context, target, 'install');
   }
@@ -278,11 +265,6 @@ Future<int> _install(
     return unavailableExitCode;
   }
   if (!_checkInstallTargets(context)) return unavailableExitCode;
-  final windows = context.os == 'windows';
-  if (!includeMonitor && !windows) {
-    context.err.writeln('The macOS installation always includes the monitor.');
-    return unavailableExitCode;
-  }
   final receipt = File('${context.buildRoot}/validated-apps.json');
   if (!await receipt.exists()) {
     context.err.writeln(
@@ -290,6 +272,7 @@ Future<int> _install(
     );
     return unavailableExitCode;
   }
+  final windows = context.os == 'windows';
   final location = windows ? context.localAppData : context.home;
   if (location == null || location.isEmpty || !Directory(location).isAbsolute) {
     context.err.writeln(
@@ -315,17 +298,8 @@ Future<int> _install(
       throw const FormatException('Invalid or incompatible validation receipt');
     }
     final expected = manifest['checksums'] as String;
-    await _validateArtifacts(
-      context,
-      context.buildRoot,
-      includeMonitor: includeMonitor,
-    );
-    if (await _checksums(
-          context,
-          context.buildRoot,
-          includeMonitor: includeMonitor,
-        ) !=
-        expected) {
+    await _validateArtifacts(context, context.buildRoot);
+    if (await _checksums(context, context.buildRoot) != expected) {
       throw const FormatException('Artifacts changed after check all');
     }
     if (!windows) await _requireStopped(context);
@@ -345,8 +319,7 @@ Future<int> _install(
     final items = windows
         ? [
             ('tuna/tuna.exe', '${bin.path}/tuna.exe', false),
-            if (includeMonitor)
-              (_windowsMonitorArtifact, _windowsMonitorPath(location), true),
+            (_windowsMonitorArtifact, _windowsMonitorPath(location), true),
           ]
         : [
             ('tuna/tuna', '${bin.path}/tuna', false),
@@ -362,20 +335,17 @@ Future<int> _install(
       await replacement.stage('${context.buildRoot}/${item.$1}');
     }
     // Verify the copies, not just the source, before touching either installed app.
-    final staged = includeMonitor ? replacements[1].staged : null;
     await _validateArtifacts(
       context,
       context.buildRoot,
       tuna: replacements[0].staged,
-      monitor: staged,
-      includeMonitor: includeMonitor,
+      monitor: replacements[1].staged,
     );
     if (await _checksums(
           context,
           context.buildRoot,
           tuna: replacements[0].staged,
-          monitor: staged,
-          includeMonitor: includeMonitor,
+          monitor: replacements[1].staged,
         ) !=
         expected) {
       throw const FormatException('Staged artifacts do not match check all');
@@ -405,12 +375,9 @@ Future<int> _install(
     safeToClean = true;
     if (supervision != null) {
       context.out.writeln('Installed ${_windowsPath(bin.path)}\\tuna.exe.');
-      final monitorPath = _windowsPath(_windowsMonitorPath(location));
       context.out.writeln(
-        includeMonitor
-            ? 'Installed $monitorPath\\${WindowsMonitorApp.executable}.'
-            : 'Tuna Monitor is not part of this installation; any existing '
-                  '$monitorPath was left unchanged.',
+        'Installed ${_windowsPath(_windowsMonitorPath(location))}'
+        '\\${WindowsMonitorApp.executable}.',
       );
       if (await context.windowsServices.userPath(
         _windowsPath(bin.path),

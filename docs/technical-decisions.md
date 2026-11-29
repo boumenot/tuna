@@ -575,7 +575,7 @@ supervisor binary are undocumented, deprecated or an extra artifact.
 **User decisions (#65).** The first public release targets macOS 26+ on Apple
 Silicon and Windows 10/11 x64; Linux (Ubuntu 26.04 LTS x64) is deferred to
 [#96](https://github.com/boumenot/tuna/issues/96). Archives are tar.gz on
-macOS and ZIP on Windows, the macOS monitor is the only monitor shipped, and
+macOS and ZIP on Windows, each including its native monitor, and
 the only consumer skill is `tuna`. Integrity comes from `SHA256SUMS`, an
 OIDC-backed GitHub build-provenance attestation and an SPDX SBOM per
 archive, not from developer-identity code signing. A tag stages a complete
@@ -592,19 +592,21 @@ draft for review; the user publishes it, first as a prerelease.
   `uninstall all` with the extracted directory as the artifact root, so a
   release install has the same receipt, signature, atomic replacement and
   Windows supervision safeguards as a checkout install, and needs no Dart SDK.
-  Because only macOS ships a monitor, the Windows release runs them with the
-  monitor excluded: packaging first verifies the full `check all` receipt,
-  then writes an archive receipt covering only `tuna.exe`. The installer then
-  neither installs nor removes the Windows monitor, and any source-installed
-  copy stays as it is. An incompatible monitor and broker refuse each other
-  through the contract's service-version check.
+  The Windows ZIP includes the complete framework-dependent WPF publish
+  directory; the .NET 10 Desktop Runtime is an external prerequisite.
 - Archives, SBOMs and the skill tar are deterministic writers in
   `tool/lib/archive.dart` (fixed order, modes, owners and timestamps; SBOM
   time is the commit time), using only the Dart SDK.
 - Third-party notices are assembled from the license files of the Go modules
   linked into `tuna` (from `go version -m`), the monitor's pinned SwiftPM
-  checkouts, and the Go and Dart SDK licenses committed in `tool/release/`
-  (the Nix SDKs ship none).
+  checkouts or the Windows monitor's runtime NuGet packages, and the Go and
+  Dart SDK licenses committed in `tool/release/` (the Nix SDKs ship none).
+  NuGet packages come from the published `TunaMonitor.deps.json`, located
+  via locked restore's `project.assets.json`, excluding build/test packages.
+  Cache license/notice files are included verbatim. gRPC 2.85.0 and Protobuf
+  3.36.2 omit license text, so their upstream licenses are committed here
+  and guarded by their nuspec repository revisions; changed revisions
+  without reviewed text fail packaging.
 - Staging uses a two-title protocol (incomplete staging title, then `v<V>`
   after verifying GitHub's asset digests) model checked in
   [ReleasePublication](model/README.md#release-publication). The publishing
@@ -619,4 +621,5 @@ browser downloads, so the docs prefer `gh release download`. On Windows the
 installed logon task always uses port 49783, which can fall in a reserved
 excluded port range; changing the default is a contract decision left open.
 Tag rulesets and immutable releases are recommended repository settings,
-not applied here.
+not applied here. The WPF monitor still needs real-hardware validation;
+hosted Windows Server CI is not validation of Windows 10 or 11.

@@ -42,15 +42,18 @@ then.
   https://github.com/boumenot/tuna/blob/v{{version}}/docs/supervision.md#install
   from this directory (it contains `tool/render-tuna-launch-agent.sh`).
 - Windows 10/11 x64: `.\tuna-install.exe install` installs
-  `%LOCALAPPDATA%\Tuna\bin\tuna.exe`, adds that directory to the user
+  `%LOCALAPPDATA%\Tuna\bin\tuna.exe` and the complete Windows monitor at
+  `%LOCALAPPDATA%\Tuna\Monitor`, adds the bin directory to the user
   `PATH`, and registers and starts the per-user broker logon task on port
-  49783. It does not include or install Tuna Monitor, and leaves any
-  existing `%LOCALAPPDATA%\Tuna\Monitor` unchanged. Known issue: 49783 lies in Windows' dynamic port range and may be
+  49783. Known issue: 49783 lies in Windows' dynamic port range and may be
   reserved (for example by Hyper-V, WSL or Docker; check with
   `netsh interface ipv4 show excludedportrange protocol=tcp`). The broker then
   cannot listen and its task keeps retrying; the installed task has no other
   port yet. This release has not been validated on a real Windows 10 or 11
-  machine, only on GitHub-hosted Windows Server 2025 runners.
+  machine, only on GitHub-hosted Windows Server 2025 runners. The WPF
+  monitor requires .NET 10 Desktop Runtime (x64), is not self-contained,
+  and has not been validated on real hardware. Launch it with
+  `%LOCALAPPDATA%\Tuna\Monitor\TunaMonitor.exe` after the broker is ready.
 
 Then install the `tuna` skill from `tuna-skill-{{version}}.tar` as described
 in the repository README.
@@ -66,6 +69,5 @@ broker refuses a database written by a newer schema.
 ## Uninstall
 
 `tuna-install uninstall` removes the installed apps (on Windows also the
-logon task) after the same checks, and keeps broker data and logs; on
-Windows it leaves any Tuna Monitor in place. Remove a
+logon task) after the same checks, and keeps broker data and logs. Remove a
 macOS login agent first as described in docs/supervision.md.
