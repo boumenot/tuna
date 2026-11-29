@@ -14,7 +14,7 @@ class _Removal {
   Directory? staging;
   bool moved = false;
 
-  String get staged => '${this.staging!.path}/${this.path.split('/').last}';
+  String get staged => '${this.staging!.path}/${_baseName(this.path)}';
 
   Future<void> _rename(String source, String target) async {
     if (this.type == FileSystemEntityType.directory) {
@@ -86,51 +86,94 @@ Future<void> _requireUninstallable(DevContext context, String uid) async {
   }
 }
 
+Future<void> _requireWindowsUninstallable(DevContext context) async {
+  await _requireStopped(context);
+  final result = await context.shell.capture('powershell.exe', [
+    '-NoProfile',
+    '-NonInteractive',
+    '-Command',
+    r'''try { $ErrorActionPreference = 'Stop'; $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value; $name = "com.github.boumenot.tuna-$sid"; $tasks = @(Get-ScheduledTask -ErrorAction Stop | Where-Object { $_.TaskPath -eq '\' -and $_.TaskName -eq $name }); if ($tasks.Count -gt 0) { exit 0 }; exit 1 } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 2 }''',
+  ]);
+  if (result.exitCode == 0) {
+    throw FileSystemException(
+      'A Tuna supervision task is registered. Inspect it and separately '
+      'remove it before uninstalling; no task or process was changed.',
+    );
+  }
+  if (result.exitCode != 1) {
+    throw FileSystemException(
+      'Cannot determine whether a Tuna supervision task is registered: '
+      '${result.stderr}',
+    );
+  }
+}
+
 Future<int> _uninstall(DevContext context, String target) async {
   if (target != 'all') {
     return _rejectSingleTarget(context, target, 'uninstall');
   }
-  if (context.os != 'macos') {
+  if (context.os != 'macos' && context.os != 'windows') {
     context.err.writeln('Uninstall is not supported on ${context.os}.');
     return unavailableExitCode;
   }
-  final home = context.home;
+  final windows = context.os == 'windows';
+  final home = windows ? context.localAppData : context.home;
   if (home == null || home.isEmpty || !Directory(home).isAbsolute) {
-    context.err.writeln('Uninstallation requires an absolute account HOME.');
+    context.err.writeln(
+      'Uninstallation requires an absolute account '
+      '${windows ? 'LOCALAPPDATA' : 'HOME'}.',
+    );
     return unavailableExitCode;
   }
-  final runner = '$home/.local/bin/tuna';
+  final binPath = windows ? '$home/Tuna/bin' : '$home/.local/bin';
+  final runner = '$binPath/${windows ? 'tuna.exe' : 'tuna'}';
   final agent = '$home/Library/LaunchAgents/$_agentLabel.plist';
-  final state = '$home/Library/Application Support/tuna';
-  final candidates = [
-    _Removal('launch agent', agent, FileSystemEntityType.file, () async {
-      final label = await _plistString(context, agent, 'Label');
-      final program = await _plistString(context, agent, 'ProgramArguments.0');
-      final command = await _plistString(context, agent, 'ProgramArguments.1');
-      if (label != _agentLabel || program != runner || command != 'service') {
-        throw FileSystemException(
-          '$agent is not the Tuna agent for $runner; inspect it',
-        );
-      }
-    }),
-    _Removal('runner', runner, FileSystemEntityType.file, () async {}),
-    _Removal(
-      'monitor',
-      '$home/Applications/${TunaMonitorApp.bundleName}',
-      FileSystemEntityType.directory,
-      () async {
-        final bundle = '$home/Applications/${TunaMonitorApp.bundleName}';
-        final identifier = await _plistString(
-          context,
-          '$bundle/Contents/Info.plist',
-          'CFBundleIdentifier',
-        );
-        if (identifier != _monitorIdentifier) {
-          throw FileSystemException('$bundle is not Tuna Monitor; inspect it');
-        }
-      },
-    ),
-  ];
+  final state = windows
+      ? '$home/Tuna'
+      : '$home/Library/Application Support/tuna';
+  final candidates = windows
+      ? [_Removal('runner', runner, FileSystemEntityType.file, () async {})]
+      : [
+          _Removal('launch agent', agent, FileSystemEntityType.file, () async {
+            final label = await _plistString(context, agent, 'Label');
+            final program = await _plistString(
+              context,
+              agent,
+              'ProgramArguments.0',
+            );
+            final command = await _plistString(
+              context,
+              agent,
+              'ProgramArguments.1',
+            );
+            if (label != _agentLabel ||
+                program != runner ||
+                command != 'service') {
+              throw FileSystemException(
+                '$agent is not the Tuna agent for $runner; inspect it',
+              );
+            }
+          }),
+          _Removal('runner', runner, FileSystemEntityType.file, () async {}),
+          _Removal(
+            'monitor',
+            '$home/Applications/${TunaMonitorApp.bundleName}',
+            FileSystemEntityType.directory,
+            () async {
+              final bundle = '$home/Applications/${TunaMonitorApp.bundleName}';
+              final identifier = await _plistString(
+                context,
+                '$bundle/Contents/Info.plist',
+                'CFBundleIdentifier',
+              );
+              if (identifier != _monitorIdentifier) {
+                throw FileSystemException(
+                  '$bundle is not Tuna Monitor; inspect it',
+                );
+              }
+            },
+          ),
+        ];
 
   final removals = <_Removal>[];
   RandomAccessFile? lock;
@@ -139,7 +182,7 @@ Future<int> _uninstall(DevContext context, String target) async {
   try {
     // Hold the installer lock across the scan so a concurrent install all
     // cannot change what is removed.
-    final bin = Directory('$home/.local/bin');
+    final bin = Directory(binPath);
     await bin.create(recursive: true);
     lock = await File('${bin.path}/.tuna-install.lock')
         .open(mode: FileMode.append);
@@ -158,19 +201,16 @@ Future<int> _uninstall(DevContext context, String target) async {
       }
       removals.add(candidate);
     }
-    if (removals.isEmpty) {
-      context.out.writeln(
-        'Tuna runner, monitor and launch agent are not installed; '
-        'nothing to remove.',
-      );
-      return 0;
+    if (windows) {
+      await _requireWindowsUninstallable(context);
     }
     final parents = {
+      bin.path,
       for (final removal in removals) File(removal.path).parent.path,
     };
     for (final parent in parents) {
       await for (final entry in Directory(parent).list(followLinks: false)) {
-        final name = File(entry.path).uri.pathSegments.last;
+        final name = _baseName(entry.path);
         if (name.startsWith('.tuna-install-') ||
             name.startsWith('.tuna-uninstall-')) {
           throw FileSystemException(
@@ -180,53 +220,69 @@ Future<int> _uninstall(DevContext context, String target) async {
         }
       }
     }
-    for (final removal in removals) {
-      await removal.verify();
-    }
-    final uid = await context.shell.capture('/usr/bin/id', ['-u']);
-    final id = (uid.stdout as String).trim();
-    if (uid.exitCode != 0 || !RegExp(r'^[0-9]+$').hasMatch(id)) {
-      throw FileSystemException('Cannot determine the user ID: ${uid.stderr}');
-    }
-    await _requireUninstallable(context, id);
-    // Recheck immediately before removal; something may have started.
-    await _requireUninstallable(context, id);
-    safeToClean = false;
-    try {
+    if (removals.isEmpty) {
+      context.out.writeln(
+        windows
+            ? 'Tuna runner is not installed; nothing to remove.'
+            : 'Tuna runner, monitor and launch agent are not installed; '
+                  'nothing to remove.',
+      );
+      result = 0;
+    } else {
       for (final removal in removals) {
-        await removal.remove();
+        await removal.verify();
       }
-    } on FileSystemException {
-      var restored = true;
-      for (final removal in removals.reversed) {
-        try {
-          await removal.restore();
-        } on FileSystemException catch (error) {
-          restored = false;
-          context.err.writeln(
-            'Cannot restore ${removal.path}: ${error.message}',
+      if (windows) {
+        // Recheck immediately before removal; something may have started.
+        await _requireWindowsUninstallable(context);
+      } else {
+        final uid = await context.shell.capture('/usr/bin/id', ['-u']);
+        final id = (uid.stdout as String).trim();
+        if (uid.exitCode != 0 || !RegExp(r'^[0-9]+$').hasMatch(id)) {
+          throw FileSystemException(
+            'Cannot determine the user ID: ${uid.stderr}',
           );
         }
+        await _requireUninstallable(context, id);
+        await _requireUninstallable(context, id);
       }
-      safeToClean = restored;
-      rethrow;
-    }
-    safeToClean = true;
-    context.out.writeln(
-      'Removed ${removals.map((r) => '${r.name} (${r.path})').join(', ')}.',
-    );
-    final absent = candidates.where((c) => !removals.contains(c));
-    if (absent.isNotEmpty) {
+      safeToClean = false;
+      try {
+        for (final removal in removals) {
+          await removal.remove();
+        }
+      } on FileSystemException {
+        var restored = true;
+        for (final removal in removals.reversed) {
+          try {
+            await removal.restore();
+          } on FileSystemException catch (error) {
+            restored = false;
+            context.err.writeln(
+              'Cannot restore ${removal.path}: ${error.message}',
+            );
+          }
+        }
+        safeToClean = restored;
+        rethrow;
+      }
+      safeToClean = true;
       context.out.writeln(
-        'Already absent: ${absent.map((c) => c.name).join(', ')}.',
+        'Removed ${removals.map((r) => '${r.name} (${r.path})').join(', ')}.',
       );
+      final absent = candidates.where((c) => !removals.contains(c));
+      if (absent.isNotEmpty) {
+        context.out.writeln(
+          'Already absent: ${absent.map((c) => c.name).join(', ')}.',
+        );
+      }
+      context.out.writeln(
+        'Preserved: broker data, logs and the singleton lock under $state, '
+        'any $runner.previous backup, and PATH. No processes or jobs were '
+        'stopped. Reinstall with check all and install all.',
+      );
+      result = 0;
     }
-    context.out.writeln(
-      'Preserved: broker data, logs and the singleton lock under $state, '
-      'any $runner.previous backup, and PATH. No processes or jobs were '
-      'stopped. Reinstall with check all and install all.',
-    );
-    result = 0;
   } on FileSystemException catch (error) {
     context.err.writeln('Uninstallation failed: ${error.message}');
   } on ProcessException catch (error) {

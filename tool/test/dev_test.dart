@@ -1007,10 +1007,6 @@ void main() {
 
     test('other targets and hosts are reported explicitly', () async {
       expect(await dev(['uninstall', 'all'], os: 'linux'), unavailableExitCode);
-      expect(
-        await dev(['uninstall', 'all'], os: 'windows'),
-        unavailableExitCode,
-      );
       expect(await dev(['uninstall', 'tuna']), unavailableExitCode);
       expect('$err', contains('uninstall all'));
       expect(await dev(['uninstall', 'nope']), usageExitCode);

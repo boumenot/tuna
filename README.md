@@ -45,7 +45,7 @@ SDK-only Dart orchestrator, `tool/dev.dart`, with explicit application targets:
 | `dart tool/dev.dart test <app\|all>` | Run the application's tests; builds nothing |
 | `dart tool/dev.dart check <app\|all>` | Build, then test; reports every failure |
 | `dart tool/dev.dart install all` | Install the unchanged, validated app set; builds/tests nothing |
-| `dart tool/dev.dart uninstall all` | Remove the installed apps and an unloaded launch agent (macOS); keeps data |
+| `dart tool/dev.dart uninstall all` | Remove installed apps and an unloaded macOS launch agent; keeps data |
 
 `all` means the applications implemented for this host. Unknown targets exit
 64; host-unsupported targets (including an empty `all`) exit 69. Aggregate
@@ -127,8 +127,7 @@ while `tuna`/`TunaMonitor` runs or the agent is loaded, and refuses a symlink,
 an agent not running `~/.local/bin/tuna service` or a bundle that is not
 Tuna Monitor without removing anything. It keeps broker data, logs, the
 singleton lock, `~/.local/bin/tuna.previous` and PATH; see
-[uninstall](docs/supervision.md#upgrade-and-uninstall). Windows is not yet
-supported.
+[uninstall](docs/supervision.md#upgrade-and-uninstall).
 
 On Windows x64, `check all` selects `tuna`, the
 `tuna-contract-dotnet` library and `monitor-windows`, and a separately
@@ -138,6 +137,16 @@ the x64 executable and checksum, refuses a running `tuna.exe`, and changes no
 service, process, data, PATH or login settings. It does not install the
 test-only broker. A Windows install must be validated through a compatible
 shared broker; first bootstrap still requires explicit authorization.
+
+With separate authorization, `dart .\tool\dev.dart uninstall all` removes the
+installed Windows runner after jobs are drained and all `tuna.exe` processes
+are stopped separately. It refuses a registered per-user Tuna supervision
+task from the unmerged #72 work, failed process or task inspection, non-regular
+runner destinations, and leftover installer/uninstaller recovery directories.
+It never changes tasks, processes or PATH; it preserves broker data, logs,
+the singleton lock, installer lock and any runner backup. The Windows monitor
+is not installed or removed by this command. If recovery artifacts remain,
+inspect and restore them before retrying; do not delete them blindly.
 
 An unavailable or incompatible shared broker is a build/test blocker, not
 permission to build unlocked. A first bootstrap or incompatible-version

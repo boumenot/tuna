@@ -19,8 +19,8 @@ Commands:
   test <app|all>               Run the application's tests.
   check <app|all>              Build, then test; reports both results.
   install all                 Install the unchanged artifacts from check all.
-  uninstall all               Remove installed apps and an unloaded agent;
-                               keeps broker data, logs and PATH (macOS).
+  uninstall all               Remove installed apps and an unloaded macOS agent;
+                               keeps broker data, logs and PATH.
 
 `all` selects the applications implemented for this host.''';
 
