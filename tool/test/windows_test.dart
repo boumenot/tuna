@@ -162,7 +162,7 @@ class FakeServices implements WindowsServices {
   List<int>? installedAtStop;
   void Function()? onDisable;
 
-  String get exe => '$base\\Tuna\\bin\\tuna.exe';
+  String get exe => '$base/Tuna/bin/tuna.exe';
   String get log => '$base/Tuna/service.log';
 
   void startSupervised() => this.running = [
@@ -297,9 +297,7 @@ void main() {
     root = '${temporary.path}/checkout';
     await Directory(root).create(recursive: true);
     shell = WindowsShell();
-    services = FakeServices(
-      '${temporary.path}\\local-app-data'.replaceAll('/', '\\'),
-    );
+    services = FakeServices('${temporary.path}/local-app-data');
     out = StringBuffer();
     err = StringBuffer();
   });
@@ -549,7 +547,10 @@ void main() {
         '${temporary.path}\\local-app-data\\Tuna\\bin'.replaceAll('/', '\\'),
       ]);
       final xml = services.xml[taskName]!;
-      expect(xml, contains('<Command>${services.exe}</Command>'));
+      expect(
+        xml,
+        contains('<Command>${services.exe.replaceAll('/', '\\')}</Command>'),
+      );
       expect(xml, contains('<UserId>$sid</UserId>'));
       expect('$out', contains('Broker ready on 127.0.0.1:49783'));
       expect('$out', contains('to the user PATH'));
