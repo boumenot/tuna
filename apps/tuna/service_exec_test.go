@@ -175,7 +175,7 @@ func (p *fencedTestProcess) signal(sig syscall.Signal) error {
 }
 
 func (p *fencedTestProcess) wait() error {
-	if runtime.GOOS == "darwin" {
+	if runtime.GOOS == "darwin" || runtime.GOOS == "linux" {
 		for {
 			_, state, err := procid.Observe(p.cmd.Process.Pid)
 			if err == nil && state != procid.Live {

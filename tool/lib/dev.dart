@@ -317,6 +317,13 @@ Future<int> _forTargets(
     return 1;
   }
   if (command == 'check' && target == 'all') {
+    if (context.os != 'macos' && context.os != 'windows') {
+      context.out.writeln(
+        'Checked app set; installation is not implemented on ${context.os}, '
+        'so no install receipt was written.',
+      );
+      return 0;
+    }
     if (!_checkInstallTargets(context)) return unavailableExitCode;
     try {
       await _validateArtifacts(context, context.buildRoot);
@@ -366,7 +373,7 @@ class TunaApp extends App {
   @override
   String get description => 'Tuna runner and broker (Go)';
   @override
-  Set<String> get hosts => const {'macos', 'windows'};
+  Set<String> get hosts => const {'macos', 'linux', 'windows'};
 
   /// Broker for integration tests outside the Go test binary, such as the
   /// monitor's. Its build tag requires `TUNA_TEST_LOCK_DIR`, so it never

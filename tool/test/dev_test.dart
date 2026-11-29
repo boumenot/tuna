@@ -216,8 +216,9 @@ void main() {
     });
 
     test('all selects implemented applications for the host', () async {
-      expect(await dev(['test', 'all'], os: 'linux'), unavailableExitCode);
-      expect(shell.steps, isEmpty);
+      expect(await dev(['test', 'all'], os: 'linux'), 0);
+      expect(shell.steps, ['go test', 'python3 $root/docs/model/check.py']);
+      shell.calls.clear();
 
       expect(await dev(['test', 'all']), 0);
       expect(shell.steps, [
@@ -481,7 +482,10 @@ void main() {
       expect('$err', contains('Unknown application: nope'));
       expect(await dev(['build', 'monitor-linux']), unavailableExitCode);
       expect('$err', contains('monitor-linux is not implemented yet'));
-      expect(await dev(['build', 'tuna'], os: 'linux'), unavailableExitCode);
+      expect(
+        await dev(['build', 'tuna-monitor-macos'], os: 'linux'),
+        unavailableExitCode,
+      );
       expect('$err', contains('not supported on linux'));
       expect(await dev(['install', 'tuna']), unavailableExitCode);
       expect(await dev(['version']), usageExitCode);
@@ -491,11 +495,27 @@ void main() {
 
     test('list distinguishes implemented, unsupported and future', () async {
       expect(await dev(['list'], os: 'linux'), 0);
+      expect('$out', contains(RegExp(r'tuna +implemented - ')));
       expect(
         '$out',
-        contains(RegExp(r'tuna +implemented, unsupported on linux')),
+        contains(
+          RegExp(r'tuna-monitor-macos +implemented, unsupported on linux'),
+        ),
       );
       expect('$out', contains(RegExp(r'monitor-linux +future')));
+    });
+
+    test('Linux check all validates tuna without an install receipt', () async {
+      expect(await dev(['check', 'all'], os: 'linux'), 0, reason: '$err');
+      expect(shell.steps, [
+        'go build',
+        'go build',
+        'go test',
+        'python3 $root/docs/model/check.py',
+      ]);
+      expect('$out', contains('installation is not implemented on linux'));
+      expect(await File('$root/build/validated-apps.json').exists(), isFalse);
+      expect(await dev(['install', 'all'], os: 'linux'), unavailableExitCode);
     });
   });
 
