@@ -1,11 +1,13 @@
 part of 'dev.dart';
 
-// Linux broker supervision through one systemd user unit (#104). The unit
-// deliberately leaves cgroup and process-model settings (`Delegate`,
-// `KillMode`, namespacing) at systemd defaults: whether the broker, as a user
-// service, needs delegation or another kill mode to manage job cgroups is
-// unsettled until #102. `install all`/`uninstall all` adopt it once #102
-// settles those settings and #103 enables Linux host gates.
+// Linux broker supervision through one systemd user unit (#104). Under the
+// #102 process design, runners create job cgroups in their own delegated
+// scopes and the broker only opens, kills (`cgroup.kill`), reads and removes
+// them, so the broker's unit needs no `Delegate`. Its cgroup holds only the
+// broker and short-lived helpers, so the default control-group `KillMode`
+// never reaches runners or jobs. The unit must share the PID, cgroup, time and
+// mount view of runners (see [linuxForbiddenUnitDirectives]).
+// `install all`/`uninstall all` adopt it once #103 enables Linux host gates.
 
 /// The per-user unit; the name matches the macOS launchd label.
 const linuxUnitName = 'com.github.boumenot.tuna.service';
@@ -266,6 +268,31 @@ void _checkUnitPath(String what, String path) {
 }
 
 String _unitSpecifiers(String value) => value.replaceAll('%', '%%');
+
+/// Unit directives the broker's unit must never set. The #102 design needs
+/// the broker to share the runners' PID, cgroup and time namespaces, read
+/// `/proc` (start ticks, `boot_id`, `btime`) unhidden, write `cgroup.kill` and
+/// remove job leaves in runners' delegated scopes, and write its lock and the
+/// per-boot anchor in the account directory. Delegation or a non-default kill
+/// mode would let stopping the broker reach processes it does not own.
+const linuxForbiddenUnitDirectives = [
+  'Delegate',
+  'KillMode',
+  'PrivatePIDs',
+  'PrivateUsers',
+  'PrivateMounts',
+  'ProtectProc',
+  'ProcSubset',
+  'ProtectControlGroups',
+  'ProtectKernelTunables',
+  'ProtectSystem',
+  'ProtectHome',
+  'ReadOnlyPaths',
+  'InaccessiblePaths',
+  'TemporaryFileSystem',
+  'RootDirectory',
+  'RootImage',
+];
 
 /// Renders the per-user unit. systemd restarts the broker after any exit no
 /// sooner than 30 seconds later and never gives up, matching launchd

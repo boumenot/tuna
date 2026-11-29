@@ -653,13 +653,31 @@ supervisor binary are undocumented, deprecated or an extra artifact.
 `TimeoutStopSec=30`, `UMask=0077` and output appended to the service log.
 `WantedBy=default.target` starts it with the user manager, like macOS GUI
 login and Windows logon; lingering is not enabled because that changes
-machine/user policy. Cgroup and process-model settings (`Delegate`,
-`KillMode`, PID or other namespacing) are left at systemd defaults and are
-open until #102 settles: its proposed design has the broker kill job cgroups
-and share a PID namespace with runners, and whether a broker running as a
-user service can do that, or needs delegation or a non-default kill mode, is
-part of #102's Ubuntu validation. `~/.local/bin` is already on Ubuntu's
-login `PATH`, so no `PATH` editing is planned.
+machine/user policy. `~/.local/bin` is already on Ubuntu's login `PATH`, so
+no `PATH` editing is planned.
+
+Cgroup and process settings follow the merged #102 design and the user's
+Linux policies (contained descendants, build servers included, die on
+cancellation or broker takeover and may survive runner death until takeover;
+without delegation jobs run uncontained with a warning and best-effort
+cleanup). Runners obtain their own delegated transient scopes and create job
+leaves there; the broker only opens, verifies, `cgroup.kill`s, reads and
+removes those leaves, which the user owns. So the broker's unit sets no
+`Delegate`, which would delegate only its own cgroup. It keeps the default
+control-group `KillMode`: its cgroup holds only the broker and short-lived
+helpers (`ls`, `sysctl`), so stopping or restarting it never reaches runners or
+jobs, which survive broker restarts as on macOS and Windows. The design
+requires one PID, cgroup and time namespace and an unhidden `/proc`, plus a
+writable lock and per-boot anchor in the account directory, so the unit
+must never set namespacing or filesystem sandboxing (`PrivatePIDs`,
+`PrivateUsers`, `ProtectProc`, `ProcSubset`, `ProtectControlGroups`,
+`ProtectHome` and similar, listed in `linuxForbiddenUnitDirectives`);
+drop-ins that could add them are already refused.
+
+Expected consequence, to verify in #96 acceptance: without lingering, the
+user manager stops once the user's last session ends, stopping the broker
+and, as units of that manager, runners' transient scopes, so contained jobs
+end with the session instead of through Tuna's takeover.
 
 Inspection mirrors Windows: it refuses a user manager whose unit path lacks
 `~/.config/systemd/user`, a masked, foreign-fragment or drop-in-modified
@@ -672,9 +690,11 @@ previous enabled and active state is restored. systemd does not unescape
 `$$` in the executable path, so paths containing `$`, quotes, backslashes or
 control characters are refused; `%` is escaped as `%%`.
 
-**Prerequisites.** The unit's cgroup and process-model settings wait for
-#102. Wiring into `install all`/`uninstall all` also waits for #103's
-Linux host gates, state/log directory and artifact validation. Release-archive
+**Prerequisites.** Wiring into `install all`/`uninstall all` waits for #103's
+Linux host gates, state/log directory and artifact validation. #103 must also
+validate that a broker run as this user service can verify and
+`cgroup.kill` job leaves in a runner's scope from SSH and desktop sessions.
+Release-archive
 installation and native Ubuntu 26.04 lifecycle, restart and uninstall
 acceptance belong to #96.
 

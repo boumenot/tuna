@@ -95,6 +95,20 @@ void main() {
       }
     });
 
+    test('keeps the process view runners and job cgroups need', () {
+      final unit = renderLinuxUnit(
+        executable: '/home/u/.local/bin/tuna',
+        log: '/home/u/.local/state/tuna/service.log',
+      );
+      final keys = [
+        for (final line in unit.split('\n'))
+          if (line.contains('=')) line.substring(0, line.indexOf('=')),
+      ];
+      for (final directive in linuxForbiddenUnitDirectives) {
+        expect(keys, isNot(contains(directive)), reason: directive);
+      }
+    });
+
     test('escapes specifiers and variables', () {
       final unit = renderLinuxUnit(
         executable: '/home/a b/100%/x/tuna',
