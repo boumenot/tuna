@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -20,6 +21,7 @@ import (
 	"github.com/boumenot/tuna/apps/tuna/runner"
 	"github.com/boumenot/tuna/apps/tuna/scheduler"
 	"github.com/boumenot/tuna/apps/tuna/service"
+	"github.com/boumenot/tuna/apps/tuna/supervisor"
 	"github.com/boumenot/tuna/apps/tuna/transport"
 )
 
@@ -38,8 +40,13 @@ const (
 		"  Serves unauthenticated control gRPC/REST and the runner service on\n" +
 		"  127.0.0.1 only; a port conflict is an error, never a different port.\n" +
 		"  A second broker for the same user exits 75.\n"
+	superviseUsage = "Supervisor (Windows): tuna supervise --log ABSOLUTE_PATH [service options]\n" +
+		"  Runs `tuna service` without a console window and restarts it after every\n" +
+		"  exit, at most once per 30s, appending its output to the log. Used by the\n" +
+		"  per-user logon task that `dart tool/dev.dart install all` registers.\n"
 	usage = "Usage: tuna --port <port> [runner options] -- <command> [arguments...]\n" +
 		"       tuna service [options]\n" +
+		"       tuna supervise --log PATH [service options]\n" +
 		"       tuna <control> [options]\n\n" +
 		"Runner options:\n" +
 		"  --port <port>          broker port on 127.0.0.1 (required)\n" +
@@ -52,7 +59,7 @@ const (
 		"  --no-wait              exit 75 instead of queueing when not admitted\n" +
 		"  --retries <n>          retry an eligible nonzero exit up to n (0-3) times\n\n" +
 		"The command runs without a shell. The broker must already be running;\n" +
-		"an unreachable broker exits 69.\n\n" + serviceUsage + "\n" + cli.Usage
+		"an unreachable broker exits 69.\n\n" + serviceUsage + "\n" + superviseUsage + "\n" + cli.Usage
 )
 
 func writeResult(w io.Writer, message string, code int) int {
@@ -68,9 +75,10 @@ func usageError(stderr io.Writer, format string, args ...any) int {
 
 // launcher runs a parsed invocation; tests substitute it.
 type launcher struct {
-	service func(service.Options) int
-	runner  func(runner.Options) int
-	control func(args []string, stdout, stderr io.Writer) (int, bool)
+	service   func(service.Options) int
+	supervise func(supervisor.Options) int
+	runner    func(runner.Options) int
+	control   func(args []string, stdout, stderr io.Writer) (int, bool)
 }
 
 // serviceRunner is replaced only by the tuna_test_broker build.
@@ -96,6 +104,7 @@ func runWithService(args []string, stdout, stderr io.Writer, runService func(con
 			}
 			return 0
 		},
+		supervise: func(o supervisor.Options) int { return supervisor.Run(o, stderr) },
 		runner: func(o runner.Options) int {
 			signals := make(chan os.Signal, 4)
 			watched := []os.Signal{syscall.SIGINT, syscall.SIGTERM}
@@ -121,6 +130,9 @@ func dispatch(args []string, stdout, stderr io.Writer, l launcher) int {
 	}
 	if len(args) > 0 && args[0] == "service" {
 		return dispatchService(args[1:], stdout, stderr, l)
+	}
+	if len(args) > 0 && args[0] == "supervise" {
+		return dispatchSupervise(args[1:], stdout, stderr, l)
 	}
 	if code, handled := l.control(args, stdout, stderr); handled {
 		return code
@@ -254,6 +266,36 @@ func dispatchService(args []string, stdout, stderr io.Writer, l launcher) int {
 		CancelAckTimeout:        *cancelAckTimeout,
 		CancelCompletionTimeout: *cancelCompletionTimeout,
 	})
+}
+
+// dispatchSupervise validates the service options up front so a bad task
+// configuration fails once instead of restarting every 30 seconds.
+func dispatchSupervise(args []string, stdout, stderr io.Writer, l launcher) int {
+	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
+		return writeResult(stdout, superviseUsage, 0)
+	}
+	var log string
+	switch {
+	case len(args) >= 2 && args[0] == "--log":
+		log, args = args[1], args[2:]
+	case len(args) >= 1 && strings.HasPrefix(args[0], "--log="):
+		log, args = strings.TrimPrefix(args[0], "--log="), args[1:]
+	}
+	if !filepath.IsAbs(log) {
+		return writeResult(stderr, "tuna: supervise requires --log with an absolute path first\n"+superviseUsage, usageExitCode)
+	}
+	validated := false
+	code := dispatchService(args, io.Discard, stderr, launcher{service: func(service.Options) int {
+		validated = true
+		return 0
+	}})
+	if !validated {
+		if code == 0 {
+			code = usageExitCode
+		}
+		return writeResult(stderr, "tuna: invalid supervised service arguments\n"+superviseUsage, code)
+	}
+	return l.supervise(supervisor.Options{Log: log, ServiceArgs: append([]string(nil), args...)})
 }
 
 var valued = map[string]bool{"--port": true, "--weight": true, "--priority": true, "--worklog": true, "--repository": true, "--retries": true}

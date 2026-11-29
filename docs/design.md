@@ -65,7 +65,7 @@ choices are explicit user decisions.
 | Transport | Both APIs share a configurable loopback TCP port, broker default 49783; runner takes an explicit port argument |
 | Access | No API authentication; no remote access |
 | Browser access | REST permits any browser origin; the API remains unauthenticated and loopback-only |
-| Service | One independently supervised broker per OS user, protected by a port-independent OS singleton lock; the macOS launchd agent starts at login *(startup delegated)* |
+| Service | One independently supervised broker per OS user, protected by a port-independent OS singleton lock; the macOS launchd agent and the Windows logon task start it at login *(startup delegated)* |
 | Admission | Priority order with bounded backfill: a later eligible connected job may pass a head blocked only by slot capacity, at most K times per head (default 1; K = 0 disables backfill); manual reorder and force-start exceptions; weighted slots and existing live sharing checks |
 | No-wait | One registered-stream normal-admission decision; a definite refusal exits 75 without queueing, while an ambiguous result is an error, not 75 *(delegated)* |
 | Pause | Pause normal admissions until explicitly resumed, including across broker restarts; running jobs continue and confirmed force-start remains allowed |
@@ -1231,8 +1231,10 @@ manual step, but keeps it running even when Tuna is unused. Manually
 starting a supervised service would avoid that background process but
 requires the user to remember to start it before submitting work.
 Installation, upgrades, login-session behavior and SSH-only operation need
-platform-specific design and verification. Supervision on later platforms
-is also open.
+platform-specific design and verification. Windows uses a per-user Task
+Scheduler logon task running `tuna supervise`
+([decision](technical-decisions.md#windows-broker-supervision)); Linux
+supervision is open.
 
 **User decision: initial unavailability.** If a new submission cannot reach
 the service, fail immediately with a clear, distinct error. Do not ask the

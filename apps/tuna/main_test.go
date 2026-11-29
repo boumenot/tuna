@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -13,17 +14,20 @@ import (
 	"github.com/boumenot/tuna/apps/tuna/cli"
 	"github.com/boumenot/tuna/apps/tuna/runner"
 	"github.com/boumenot/tuna/apps/tuna/service"
+	"github.com/boumenot/tuna/apps/tuna/supervisor"
 )
 
 type recorded struct {
-	service *service.Options
-	runner  *runner.Options
+	service   *service.Options
+	supervise *supervisor.Options
+	runner    *runner.Options
 }
 
 func (r *recorded) launcher() launcher {
 	return launcher{
-		service: func(o service.Options) int { r.service = &o; return 0 },
-		runner:  func(o runner.Options) int { r.runner = &o; return 0 },
+		service:   func(o service.Options) int { r.service = &o; return 0 },
+		supervise: func(o supervisor.Options) int { r.supervise = &o; return 0 },
+		runner:    func(o runner.Options) int { r.runner = &o; return 0 },
 		control: func(args []string, stdout, stderr io.Writer) (int, bool) {
 			return cli.Run(context.Background(), args, stdout, stderr, version)
 		},
@@ -151,6 +155,44 @@ func TestDispatchService(t *testing.T) {
 	if got := dispatch(args, &bytes.Buffer{}, &bytes.Buffer{}, r.launcher()); got != 0 || r.service.Port != 50000 ||
 		r.service.DataDir != "/tmp/x" || r.service.EventMaxAge != time.Hour || r.service.EventMaxCount != 7 || r.service.ServiceVersion != version {
 		t.Fatalf("code %d, options %+v", got, r.service)
+	}
+}
+
+func TestDispatchSupervise(t *testing.T) {
+	log := filepath.Join(t.TempDir(), "service.log")
+	for _, tt := range []struct {
+		name string
+		args []string
+		code int
+		want []string
+	}{
+		{name: "separate log", args: []string{"supervise", "--log", log, "--port", "49790", "--capacity", "4"}, want: []string{"--port", "49790", "--capacity", "4"}},
+		{name: "inline log", args: []string{"supervise", "--log=" + log}, want: []string{}},
+		{name: "missing log", args: []string{"supervise", "--port", "1"}, code: 64},
+		{name: "relative log", args: []string{"supervise", "--log", "service.log"}, code: 64},
+		{name: "invalid service option", args: []string{"supervise", "--log", log, "--port", "0"}, code: 64},
+		{name: "service help is not supervised", args: []string{"supervise", "--log", log, "--help"}, code: 64},
+		{name: "help", args: []string{"supervise", "--help"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var r recorded
+			var stdout, stderr bytes.Buffer
+			if got := dispatch(tt.args, &stdout, &stderr, r.launcher()); got != tt.code {
+				t.Fatalf("exit = %d, want %d; stderr %q", got, tt.code, stderr.String())
+			}
+			if r.service != nil {
+				t.Fatal("supervise must not run the broker in-process")
+			}
+			if tt.want == nil {
+				if r.supervise != nil {
+					t.Fatalf("launched %+v", r.supervise)
+				}
+				return
+			}
+			if r.supervise == nil || r.supervise.Log != log || !reflect.DeepEqual(append([]string{}, r.supervise.ServiceArgs...), tt.want) {
+				t.Fatalf("options = %+v", r.supervise)
+			}
+		})
 	}
 }
 

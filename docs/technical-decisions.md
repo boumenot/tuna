@@ -93,11 +93,14 @@ over `tool`.
 
 `uninstall all` removes the installed runner on macOS and Windows. On macOS
 it also removes the monitor bundle and a verified, unloaded Tuna launch
-agent. On Windows the current installer manages no startup task or PATH
-entry, and uninstall refuses a registered task from the unmerged #72
-supervision work rather than modifying it. It refuses running Tuna processes
-and indeterminate process or startup state instead of stopping work. It
-preserves broker data, logs, the singleton lock and PATH. It is an
+agent; it refuses running Tuna processes and indeterminate process or startup
+state instead of stopping work, and preserves PATH. On Windows it refuses
+`tuna.exe` processes other than its own supervised broker and a logon task
+not running the installed runner, then disables and stops that task, removes
+the runner and the user PATH entry, and unregisters the task last, restoring
+the previous state if a step fails
+([Windows broker supervision](#windows-broker-supervision)). Both preserve
+broker data, logs and the singleton lock. It is an
 orchestrator command rather than `tuna uninstall` so the runner does not
 remove itself and install/uninstall stay in one tested implementation.
 
@@ -499,4 +502,64 @@ CPU utilization determine sharing. Identity-bound process CPU/working-set
 samples feed the existing historical aggregate and retain its incompleteness
 warnings. `RtlGetVersion` provides native OS version attribution.
 Console interrupt/close events use Go's interrupt/SIGTERM mappings;
-Windows service-manager supervision remains #72.
+Windows service-manager supervision is decided below.
+
+## Windows broker supervision
+
+**Delegated decision (#72).** The user asked for an appropriate per-user
+supervisor to be chosen ("implement the ones that can start in parallel").
+`dart tool/dev.dart install all` registers one per-user Task Scheduler task,
+`com.github.boumenot.tuna-<account SID>` in the root folder, that runs
+`%LOCALAPPDATA%\Tuna\bin\tuna.exe supervise --log
+"%LOCALAPPDATA%\Tuna\service.log" --port 49783` with the user's
+least-privileged interactive token, only while that user is logged on. A logon
+trigger starts it. An independent time trigger begins within a minute of
+registration and repeats indefinitely with `IgnoreNew`, so a running
+supervisor is left alone and a dead one restarts even before the next logon.
+The logon trigger alone did not repeat after a manually started installation
+task was killed.
+The execution limit is disabled (Task Scheduler's default stops tasks after
+72 hours) and battery and idle conditions are off.
+
+`tuna supervise` is the Windows counterpart of launchd `KeepAlive`: it runs
+`tuna service` from the same executable, appends its output to the log,
+restarts it after any exit no sooner than 30 seconds after the previous start
+(launchd's `ThrottleInterval`), never selects another port, and rotates the
+log to `service.log.1` above 8 MiB between broker runs. It joins an unnamed
+kill-on-close job before starting the broker and fails closed (exit 70) if it
+cannot, so stopping the task, which terminates the supervisor, also
+terminates the broker. That hard stop is equivalent to a broker crash, which
+the #69/#70 design already makes survivable for running jobs (runners keep
+their job handles; SQLite synchronous FULL). Readiness remains the log's
+`ready on 127.0.0.1:PORT` line.
+
+The installer also adds `%LOCALAPPDATA%\Tuna\bin` to the user `PATH`
+(preserving the raw registry value and its kind) and broadcasts the change.
+It inspects the task and every `tuna.exe` before changing anything: it stops
+only the supervisor started from the installed executable and the
+`tuna service` child it started, and refuses any other `tuna.exe` (runners
+holding queued or running jobs, manual brokers) and a task that runs anything
+else. Upgrade therefore refuses while jobs run, matching macOS. The task is
+disabled before it is stopped so its repetition cannot relaunch the old
+executable mid-replacement; on a failed staging or replacement it is returned
+to its previous enabled and running state, and an existing task's
+definition is preserved. `dart tool/dev.dart uninstall all` stops and removes
+the task, the `PATH` entry and `tuna.exe`, keeping state, logs and the lock.
+
+**Consequences.** The broker is available at logon without a terminal, and
+broker crashes restart invisibly. Starting the supervisor opens a console
+window briefly before it detaches. The broker stops at logoff, so it is not
+available to SSH-only or other non-interactive sessions without a logged-on
+user. The broker continues to fail clearly when the port or lock is taken;
+the supervisor keeps retrying every 30 seconds. An authorized real-user check
+covered crash restart, same-build upgrade and uninstall/reinstall; actual
+logon startup and console appearance remain unverified. See
+[supervision](supervision.md#manual-windows-check).
+
+**Alternatives.** A `Run` registry key gives no restart and a visible
+console. A Windows service (per-user or SCM) needs administrator rights,
+runs in session 0 or needs a stored password. An S4U or password task needs
+a batch-logon right or a stored credential. Task Scheduler's own
+restart-on-failure setting is not documented to restart a program that exits
+after starting, and captures no output. `conhost --headless`, `wscript` shims and a separate GUI-subsystem
+supervisor binary are undocumented, deprecated or an extra artifact.

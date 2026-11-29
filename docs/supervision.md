@@ -1,4 +1,8 @@
-# Broker supervision on macOS
+# Broker supervision
+
+This guide covers macOS (launchd) and [Windows](#windows) (Task Scheduler).
+
+## macOS
 
 The Tuna broker runs as one per-user launchd agent, independently of
 terminals and the monitor. The renderer below creates a launchd property list
@@ -236,3 +240,138 @@ uninstall passed; the check did not exercise a version change or rollback.
 The test removed its agent and upgrade backup but retained its database,
 singleton lock, logs and results. Detailed results are recorded in
 [#17](https://github.com/boumenot/heavy-lock/issues/17).
+
+## Windows
+
+On Windows x64 the broker is supervised by one per-user Task Scheduler task
+running `tuna.exe supervise`; see the
+[decision](technical-decisions.md#windows-broker-supervision). The task
+`com.github.boumenot.tuna-<account SID>` starts at logon, runs only while
+the user is logged on, and has an independent one-minute repeating trigger
+that restarts a dead supervisor even before the next logon. `IgnoreNew`
+leaves a running supervisor alone. The supervisor restarts `tuna service`
+after any exit, at most once per 30 seconds, on the same port, and appends
+its output to `%LOCALAPPDATA%\Tuna\service.log` (rotated to `service.log.1`
+above 8 MiB).
+State, the database and `broker.lock` stay in the account's Local AppData
+`Tuna` directory; never remove or replace the lock.
+
+### Windows install and upgrade
+
+Installation is deliberate and requires separate deployment authorization.
+From this checkout, in the pinned [Windows toolchain](../README.md#windows-x64-development)
+environment, as the intended logged-on user:
+
+```powershell
+& "$env:LOCALAPPDATA\Tuna\bin\tuna.exe" --port 49783 -- dart .\tool\dev.dart check all
+dart .\tool\dev.dart install all
+```
+
+A first install, with no compatible shared broker for the brokered check,
+needs explicit bootstrap authorization; do not run heavy work unlocked.
+`install all` validates the artifacts, then inspects the task and every
+`tuna.exe` before changing anything. It refuses, without stopping anything,
+when any other `tuna.exe` runs (runners holding queued or running jobs,
+manually started brokers, control commands) or when a task with its name runs
+something else. Let jobs drain first; upgrade while jobs run is refused.
+
+It then disables the existing task (so its repetition cannot relaunch the old
+executable) and stops it, terminating the supervisor and, through its
+kill-on-close job, the broker. It waits up to 30 seconds for every `tuna.exe` to
+exit, replaces `%LOCALAPPDATA%\Tuna\bin\tuna.exe`, registers the task if it
+does not exist (an existing task definition is kept), adds the `bin`
+directory to the user `PATH`, enables and starts the task and waits up to 60
+seconds for `ready on 127.0.0.1:PORT` in the log. If staging or replacement
+fails, the task is returned to its previous enabled and running state. If readiness times out, the command fails; the
+supervisor keeps retrying, so inspect the log and stop the task if needed.
+New terminals see the `PATH` change.
+
+To change broker options such as `--capacity` or the port, edit the task's
+arguments after `supervise --log "..."` in Task Scheduler with separate
+authorization, after draining jobs; clients must use the same port. To
+replace the task with the default definition, uninstall and install again.
+This is also necessary to add the repeating time trigger to an earlier
+logon-only task; save any customized task options first.
+
+### Windows uninstall
+
+After draining jobs and with separate authorization:
+
+```powershell
+dart .\tool\dev.dart uninstall all
+```
+
+This disables and stops the task, moves `tuna.exe` to a sibling
+`.tuna-uninstall-*` directory, removes the user `PATH` entry and unregisters
+the task last; if any step fails it restores the runner, `PATH` entry and the
+task's previous enabled and running state. A task left without its runner is
+still removed. It keeps broker state, logs, `broker.lock`, any
+`tuna.exe.previous` backup and the `bin` directory with its installer lock.
+It refuses, without changing anything, the same unsupervised `tuna.exe`
+processes and mismatched task as install, and `.tuna-install-*`/
+`.tuna-uninstall-*` recovery artifacts.
+
+### Inspecting the Windows broker
+
+```powershell
+$task = "com.github.boumenot.tuna-$([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)"
+Get-ScheduledTask -TaskPath '\' -TaskName $task | Select-Object State, @{n='Arguments';e={$_.Actions.Arguments}}
+Get-ScheduledTaskInfo -TaskPath '\' -TaskName $task
+Get-CimInstance Win32_Process -Filter "Name='tuna.exe'" | Select-Object ProcessId, ParentProcessId, CommandLine
+Get-Content "$env:LOCALAPPDATA\Tuna\service.log" -Tail 50
+```
+
+The broker is the `tuna.exe service` process whose parent is the
+`tuna.exe supervise` process. `Stop-ScheduledTask -TaskPath '\' -TaskName $task`
+stops both until the next logon or minute repetition; `Disable-ScheduledTask`
+keeps it stopped.
+
+### Manual Windows check
+
+Automated checks cover the supervisor's restart throttle, log rotation and
+kill-on-close containment (terminating a real supervisor process kills its
+broker), task definition rendering, and the installer's inspection,
+sequencing, rollback, `PATH` and uninstall logic with fakes. They do not
+register a task, log on, or change `PATH`.
+
+On November 28, 2026, an authorized Windows x64 check covered install,
+broker and supervisor crash restart, a running job surviving a broker crash,
+refusal to upgrade while that job ran, a same-build upgrade, port conflict
+and retry, and uninstall/reinstall with state retained. A refreshed
+environment resolved the installed executable, and the existing monitor
+reconnected. Actual logoff/logon, a newly opened terminal, console
+appearance, and a cross-version supervised upgrade or rollback were not
+checked; see [#72](https://github.com/boumenot/tuna/issues/72).
+
+To repeat the following checks, use a logged-on Windows x64 account without
+real workloads, with separate authorization, and record the host, commands
+and results:
+
+1. **Install.** Run the install commands above. Pass: exit 0, `Broker ready
+   on 127.0.0.1:49783`, the task exists with `ExecutionTimeLimit` `PT0S`
+   (`(Get-ScheduledTask -TaskPath '\' -TaskName $task).Settings.ExecutionTimeLimit`),
+   and a new terminal resolves `tuna` via `Get-Command tuna`.
+2. **Logon.** Sign out and back in. Pass: without opening a terminal, the
+   log gains a new readiness line and `tuna --port 49783 -- cmd /c echo ok`
+   prints `ok`. Note whether a console window flashed.
+3. **Crash restart.** Find the broker PID with the inspection commands, then
+   with permission `Stop-Process -Id <broker-pid>`. Pass: within about 30
+   seconds a different `tuna.exe service` PID and a new readiness line
+   appear; the supervisor PID is unchanged. Repeat on the supervisor PID and
+   confirm both return within about a minute.
+4. **Job survives a broker crash.** Start
+   `tuna --port 49783 -- powershell -NoProfile -Command "Start-Sleep 90; exit 0"`
+   in another terminal, kill the broker PID as in step 3, and confirm the job
+   exits 0 after the broker restarts.
+5. **Upgrade while a job runs.** With a job from step 4 running, run
+   `dart .\tool\dev.dart install all` after a new `check all`. Pass: it
+   refuses and names the runner PID; the job and broker are unaffected and
+   finish normally. Then upgrade with no jobs running. Pass: exit 0, new
+   readiness, and no job is lost or run twice.
+6. **Port conflict.** With the task stopped, hold the port
+   (`python -m http.server 49783 --bind 127.0.0.1`), start the task, and
+   confirm the log reports the conflict and no other port; release the port
+   and confirm readiness within about 30 seconds.
+7. **Uninstall.** Run `dart .\tool\dev.dart uninstall all`. Pass: no task,
+   no `tuna.exe` process, no `PATH` entry in new terminals; state and logs
+   remain.
