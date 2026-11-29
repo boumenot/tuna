@@ -10,7 +10,7 @@ import (
 
 // SchemaVersion is the version schema.sql creates and every opened database
 // is migrated to.
-const SchemaVersion = 5
+const SchemaVersion = 6
 
 // A migration upgrades a database from version-1 to version inside the
 // caller's transaction. expected holds the current schema's object
@@ -28,6 +28,7 @@ var migrations = []migration{
 	{version: 3, description: "client OS version", apply: migrateClientOSVersion},
 	{version: 4, description: "queue priority", apply: migrateQueuePriority},
 	{version: 5, description: "finished job ordering", apply: migrateFinishedOrder},
+	{version: 6, description: "durable job containment", apply: migrateContainmentRef},
 }
 
 // migrate upgrades an older database in one immediate transaction and
@@ -134,5 +135,12 @@ func migrateFinishedOrder(ctx context.Context, conn *sql.Conn, expected map[stri
 		return err
 	}
 	_, err := conn.ExecContext(ctx, definition)
+	return err
+}
+
+// migrateContainmentRef adds the nullable containment reference; existing
+// reservations keep none, so their release rules are unchanged.
+func migrateContainmentRef(ctx context.Context, conn *sql.Conn, _ map[string]string) error {
+	_, err := conn.ExecContext(ctx, "ALTER TABLE reservations ADD COLUMN containment_ref TEXT CHECK (length(containment_ref) BETWEEN 1 AND 4096)")
 	return err
 }

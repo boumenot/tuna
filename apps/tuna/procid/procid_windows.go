@@ -78,6 +78,9 @@ func OpenIdentity(p *pb.ProcessIdentity, rights uint32) (windows.Handle, error) 
 	return h, nil
 }
 
+// certify needs no extra step: Windows creation times have 100ns resolution.
+func certify(pid int) (int64, State, error) { return observe(pid) }
+
 func observe(pid int) (int64, State, error) {
 	if pid <= 0 {
 		return 0, Absent, errors.New("invalid process ID")

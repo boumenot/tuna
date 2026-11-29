@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin || linux
 
 package procid
 
@@ -16,8 +16,8 @@ import (
 
 func requireSupported(t *testing.T) {
 	t.Helper()
-	if runtime.GOOS != "darwin" {
-		t.Skip("process identity is only implemented on macOS")
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+		t.Skip("process identity is only implemented on macOS and Linux")
 	}
 }
 

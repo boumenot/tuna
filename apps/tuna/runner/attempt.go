@@ -57,6 +57,10 @@ type attempt struct {
 	pending    int
 	claims     chan claimResult
 	stopClaim  context.CancelFunc
+	// leaf is the job's platform containment, created before the claim so
+	// the broker records it before any spawn; leafErr fails the spawn.
+	leaf    *jobLeaf
+	leafErr error
 
 	ran                    bool // the command was spawned and has exited
 	code                   int
@@ -165,6 +169,9 @@ func (a *attempt) loop(ctx context.Context) result {
 			if err := closeCommand(a.cmd); err != nil {
 				a.r.logf("close command containment: %v", err)
 			}
+		}
+		if err := a.leaf.close(); err != nil {
+			a.r.logf("close job containment: %v", err)
 		}
 	}()
 	connect := func() {
@@ -369,9 +376,13 @@ func (a *attempt) launch() (result, bool) {
 	a.stopClaim = stop
 	a.claims = make(chan claimResult, 1)
 	claims, r, jobID, grant := a.claims, a.r, a.jobID, a.grant.GetGrantId()
+	if a.leaf == nil && a.leafErr == nil {
+		a.leaf, a.leafErr = r.prepareLeaf(jobID)
+	}
+	leaf := a.leaf
 	go func() {
 		resp, err := retry(claimCtx, r.o.ReconnectWindow, func(c context.Context) (*pb.ClaimLaunchResponse, error) {
-			return r.client.ClaimLaunch(c, &pb.ClaimLaunchRequest{JobId: jobID, GrantId: grant, Runner: r.inc})
+			return r.client.ClaimLaunch(leafContext(c, leaf), &pb.ClaimLaunchRequest{JobId: jobID, GrantId: grant, Runner: r.inc})
 		})
 		claims <- claimResult{response: resp, err: err}
 	}()
@@ -428,6 +439,15 @@ func (a *attempt) spawn(ctx context.Context) (result, bool) {
 		return a.abandon(ctx), true
 	}
 	err := cmd.Err
+	if err == nil && a.leaf == nil && a.leafErr == nil {
+		a.leaf, a.leafErr = a.r.prepareLeaf(a.jobID)
+	}
+	if err == nil {
+		err = a.leafErr
+	}
+	if err == nil {
+		err = placeCommand(cmd, a.leaf)
+	}
 	start := time.Now()
 	if err == nil {
 		err = startCommand(cmd)
@@ -438,6 +458,7 @@ func (a *attempt) spawn(ctx context.Context) (result, bool) {
 	}
 	a.r.mu.Unlock()
 	if err != nil {
+		_ = closeCommand(cmd)
 		a.r.logf("launch failed: %v", err)
 		a.reportNoLaunch(ctx, a.r.o.ReconnectWindow, false, err.Error())
 		return result{code: launchExitCode(err), jobID: a.jobID}, true

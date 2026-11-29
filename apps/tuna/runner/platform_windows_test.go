@@ -160,7 +160,7 @@ func TestWindowsCancellationContainsDescendants(t *testing.T) {
 	registry := procid.NewJobRegistry()
 	defer registry.Close()
 	job := &pb.Job{JobId: "test-job", Process: root, Grant: &pb.Grant{Runner: incarnation}}
-	if empty, err := registry.Empty(context.Background(), job); err == nil || empty {
+	if empty, err := registry.Empty(context.Background(), job, ""); err == nil || empty {
 		t.Fatalf("live runner without job handle accepted: empty=%v err=%v", empty, err)
 	}
 	value, _ := windowsCommands.Load(cmd.Process)
@@ -172,20 +172,20 @@ func TestWindowsCancellationContainsDescendants(t *testing.T) {
 	defer windows.CloseHandle(unrelated)
 	for name, handle := range map[string]windows.Handle{"process": native.process, "wrong-job": unrelated} {
 		t.Run(name, func(t *testing.T) {
-			if err := registry.Adopt(context.Background(), job.JobId, incarnation, root, uint64(handle)); err == nil {
+			if _, err := registry.Adopt(context.Background(), job.JobId, incarnation, root, strconv.FormatUint(uint64(handle), 10)); err == nil {
 				t.Fatal("invalid handle was adopted")
 			}
 		})
 	}
 	stale := proto.Clone(incarnation).(*pb.RunnerIncarnation)
 	stale.Process.StartTime.Nanos += 100
-	if err := registry.Adopt(context.Background(), job.JobId, stale, root, uint64(native.job)); err == nil {
+	if _, err := registry.Adopt(context.Background(), job.JobId, stale, root, strconv.FormatUint(uint64(native.job), 10)); err == nil {
 		t.Fatal("stale runner handle was adopted")
 	}
-	if err := registry.Adopt(context.Background(), job.JobId, incarnation, root, uint64(native.job)); err != nil {
+	if _, err := registry.Adopt(context.Background(), job.JobId, incarnation, root, strconv.FormatUint(uint64(native.job), 10)); err != nil {
 		t.Fatal(err)
 	}
-	if empty, err := registry.Empty(context.Background(), job); err != nil || empty {
+	if empty, err := registry.Empty(context.Background(), job, ""); err != nil || empty {
 		t.Fatalf("live job falsely empty: %v %v", empty, err)
 	}
 	if err := resumeCommand(cmd, nil); err != nil {
@@ -208,7 +208,7 @@ func TestWindowsCancellationContainsDescendants(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = waitCommand(cmd)
-	if empty, err := registry.Empty(context.Background(), job); err != nil || !empty {
+	if empty, err := registry.Empty(context.Background(), job, ""); err != nil || !empty {
 		t.Fatalf("terminated job not empty: %v %v", empty, err)
 	}
 	if code, outcome := exitStatus(cmd.ProcessState); code != 137 || outcome.GetExitCode() != 137 {

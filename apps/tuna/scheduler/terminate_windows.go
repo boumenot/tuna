@@ -42,7 +42,7 @@ func (s *Scheduler) Terminate(ctx context.Context) error {
 				failures = append(failures, errors.New("Windows containment registry is unavailable"))
 				continue
 			}
-			if err := s.containment.Terminate(ctx, job); err != nil {
+			if err := s.containment.Terminate(ctx, job, res.ContainmentRef); err != nil {
 				failures = append(failures, err)
 				continue
 			}

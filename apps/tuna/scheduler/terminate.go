@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"syscall"
 
+	pb "github.com/boumenot/tuna/apps/tuna/gen/tunapb"
 	"github.com/boumenot/tuna/apps/tuna/storage"
 )
 
@@ -25,7 +26,8 @@ type terminationState struct {
 }
 
 type terminationTarget struct {
-	jobID     string
+	job       *pb.Job
+	ref       string
 	processes []storage.Process
 }
 
@@ -72,7 +74,7 @@ func (s *Scheduler) Terminate(ctx context.Context) error {
 			if err != nil {
 				return err
 			}
-			target := terminationTarget{jobID: j.JobId}
+			target := terminationTarget{job: j, ref: res.ContainmentRef}
 			for _, p := range processes {
 				if p.Role != "runner" && p.ExitedVerifiedAt == nil {
 					target.processes = append(target.processes, p)
@@ -93,12 +95,21 @@ func (s *Scheduler) Terminate(ctx context.Context) error {
 		processes []storage.Process
 	}
 	var plans []plan
+	var contained []terminationTarget
 	for _, target := range targets {
-		active[target.jobID] = true
-		state, ok := s.termination[target.jobID]
+		id := target.job.JobId
+		active[id] = true
+		state, ok := s.termination[id]
 		if !ok {
 			state = &terminationState{stopped: map[probeIdentity]bool{}, logged: map[string]bool{}}
-			s.termination[target.jobID] = state
+			s.termination[id] = state
+		}
+		if s.containment != nil && target.ref != "" {
+			// Killing the job's containment is atomic with respect to forks,
+			// so no freeze is needed; tracked processes that left it are
+			// still killed by identity below.
+			contained = append(contained, target)
+			state.killing = true
 		}
 		var fresh []storage.Process
 		for _, p := range target.processes {
@@ -106,14 +117,14 @@ func (s *Scheduler) Terminate(ctx context.Context) error {
 				fresh = append(fresh, p)
 			}
 		}
-		discovery := s.discovery[target.jobID]
+		discovery := s.discovery[id]
 		settled := discovery.ready && !discovery.inFlight && discovery.generation > state.freezeAt
 		if !state.killing {
 			state.rounds++
 			switch {
 			case len(fresh) > 0 && state.rounds < MaxFreezeRounds:
 				state.freezeAt = discovery.generation
-				plans = append(plans, plan{jobID: target.jobID, sig: syscall.SIGSTOP, processes: fresh})
+				plans = append(plans, plan{jobID: id, sig: syscall.SIGSTOP, processes: fresh})
 				continue
 			case len(fresh) == 0 && !settled && state.rounds < MaxFreezeRounds:
 				continue
@@ -121,7 +132,7 @@ func (s *Scheduler) Terminate(ctx context.Context) error {
 			state.killing = true
 		}
 		if len(target.processes) > 0 {
-			plans = append(plans, plan{jobID: target.jobID, sig: syscall.SIGKILL, processes: target.processes})
+			plans = append(plans, plan{jobID: id, sig: syscall.SIGKILL, processes: target.processes})
 		}
 	}
 	for id := range s.termination {
@@ -129,9 +140,13 @@ func (s *Scheduler) Terminate(ctx context.Context) error {
 			delete(s.termination, id)
 		}
 	}
-	terminator := s.terminator
+	terminator, containment := s.terminator, s.containment
 	s.mu.Unlock()
 
+	containmentErrs := make(map[string]error, len(contained))
+	for _, target := range contained {
+		containmentErrs[target.job.JobId] = containment.Terminate(ctx, target.job, target.ref)
+	}
 	var results []signalResult
 	for _, plan := range plans {
 		for _, p := range plan.processes {
@@ -142,6 +157,20 @@ func (s *Scheduler) Terminate(ctx context.Context) error {
 
 	s.mu.Lock()
 	var messages []string
+	for id, err := range containmentErrs {
+		state, ok := s.termination[id]
+		if !ok {
+			continue
+		}
+		key, message := "containment/killed", fmt.Sprintf("job %s: takeover killed the job's containment", id)
+		if err != nil {
+			key, message = "containment/failed/"+err.Error(), fmt.Sprintf("job %s: takeover could not kill the job's containment: %v", id, err)
+		}
+		if !state.logged[key] {
+			state.logged[key] = true
+			messages = append(messages, message+"; reservation remains held until exit is verified")
+		}
+	}
 	for _, r := range results {
 		state, ok := s.termination[r.jobID]
 		if !ok {

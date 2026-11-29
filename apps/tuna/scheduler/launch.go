@@ -425,14 +425,12 @@ func (s *Scheduler) Reconcile(ctx context.Context) ([]*pb.BrokerEvent, error) {
 // reported the job's outcome) is not a takeover. A later discovery pass that
 // tracks a live process makes cleanup needed again on the next reconcile.
 func (s *Scheduler) cleanupNeeded(ctx context.Context, tx *storage.Tx, job *pb.Job, warnings *[]probeWarning) (bool, error) {
-	if job.Process == nil {
-		res, err := tx.Reservation(job.JobId)
-		if err != nil {
-			return false, err
-		}
-		if res.NoLaunchProof == nil {
-			return true, nil
-		}
+	res, err := tx.Reservation(job.JobId)
+	if err != nil {
+		return false, err
+	}
+	if job.Process == nil && res.NoLaunchProof == nil {
+		return true, nil
 	}
 	processes, err := tx.Processes(job.JobId)
 	if err != nil {
@@ -440,7 +438,7 @@ func (s *Scheduler) cleanupNeeded(ctx context.Context, tx *storage.Tx, job *pb.J
 	}
 	needed := false
 	if s.containment != nil {
-		empty, err := s.containment.Empty(ctx, job)
+		empty, err := s.containment.Empty(ctx, job, res.ContainmentRef)
 		needed = err != nil || !empty
 		if err != nil {
 			*warnings = append(*warnings, probeWarning{jobID: job.JobId, identity: probeIdentity{role: "job containment"}, err: err})
@@ -507,7 +505,7 @@ func (s *Scheduler) reconcile(ctx context.Context, tx *storage.Tx, id string, wa
 		return false, nil
 	}
 	if s.containment != nil {
-		empty, err := s.containment.Empty(ctx, job)
+		empty, err := s.containment.Empty(ctx, job, res.ContainmentRef)
 		if err != nil {
 			*warnings = append(*warnings, probeWarning{jobID: id, identity: probeIdentity{role: "job containment"}, err: err})
 		}
@@ -533,7 +531,7 @@ func (s *Scheduler) reconcile(ctx context.Context, tx *storage.Tx, id string, wa
 		return false, nil
 	}
 	if err == nil && s.containment != nil {
-		err = s.containment.Forget(id)
+		err = s.containment.Forget(id, res.ContainmentRef)
 	}
 	return err == nil, err
 }

@@ -17,23 +17,52 @@ type Reservation struct {
 	Runner                                    *pb.RunnerIncarnation
 	ClaimedAt, FencedAt, ReleasedAt           *int64
 	FenceReason, NoLaunchProof, ReleaseReason *string
+	// ContainmentRef is the platform's durable containment reference, or
+	// empty when none was recorded.
+	ContainmentRef string
 }
 
 func (r *Reader) Reservation(id string) (*Reservation, error) {
 	res := &Reservation{Runner: &pb.RunnerIncarnation{Process: &pb.ProcessIdentity{}}}
 	var start int64
+	var ref *string
 	err := r.scan(`SELECT grant_id,runner_incarnation_id,runner_pid,runner_start_time_ns,
-		claimed_at_ns,fenced_at_ns,fence_reason,no_launch_proof,released_at_ns,release_reason
+		claimed_at_ns,fenced_at_ns,fence_reason,no_launch_proof,released_at_ns,release_reason,containment_ref
 		FROM reservations WHERE job_id=?`, []any{id}, &res.GrantID, &res.Runner.IncarnationId,
 		&res.Runner.Process.Pid, &start,
-		&res.ClaimedAt, &res.FencedAt, &res.FenceReason, &res.NoLaunchProof, &res.ReleasedAt, &res.ReleaseReason)
+		&res.ClaimedAt, &res.FencedAt, &res.FenceReason, &res.NoLaunchProof, &res.ReleasedAt, &res.ReleaseReason, &ref)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
 	if err == nil {
 		res.Runner.Process.StartTime = contract.Timestamp(start)
+		if ref != nil {
+			res.ContainmentRef = *ref
+		}
 	}
 	return res, err
+}
+
+// RecordContainment durably records the assigned runner's containment
+// reference while the reservation is held. It is write-once: a different
+// reference for the same reservation is an identity conflict.
+func (tx *Tx) RecordContainment(id, grant string, runner *pb.RunnerIncarnation, ref string) error {
+	if ref == "" || len(ref) > 4096 {
+		return errors.New("a containment reference of 1 to 4096 bytes is required")
+	}
+	_, res, err := tx.assigned(id, grant, runner)
+	if err != nil {
+		return err
+	}
+	switch {
+	case res.ContainmentRef == ref:
+		return nil
+	case res.ContainmentRef != "":
+		return ErrIdentity
+	case res.ReleasedAt != nil:
+		return ErrTransition
+	}
+	return tx.exec("UPDATE reservations SET containment_ref=? WHERE job_id=?", ref, id)
 }
 
 func (tx *Tx) assigned(id, grant string, runner *pb.RunnerIncarnation) (*pb.Job, *Reservation, error) {

@@ -516,14 +516,14 @@ exit proof and empty-job accounting permit release. The root is atomically
 assigned through `PROC_THREAD_ATTRIBUTE_JOB_LIST` and held suspended until
 the start report is acknowledged. No wire schema or durable schema changes.
 
-## Linux process identity and termination (proposed)
+## Linux process identity and termination
 
-**Status.** Proposed for review in
-[#102](https://github.com/boumenot/tuna/issues/102) for the Ubuntu 26.04 LTS
-x64 port ([#96](https://github.com/boumenot/tuna/issues/96)); not approved
-and not implemented. Linux remains unsupported. Its policy effects need user
-approval before [#103](https://github.com/boumenot/tuna/issues/103) relies
-on them. Existing strict safety rules are unchanged.
+**Status.** Selected in [#102](https://github.com/boumenot/tuna/issues/102)
+for the Ubuntu 26.04 LTS x64 port
+([#96](https://github.com/boumenot/tuna/issues/96)); its runtime mechanisms
+are implemented in [#103](https://github.com/boumenot/tuna/issues/103). Linux
+runtime support stays disabled until the host gates are lifted together with
+the Ubuntu CI runtime gates. Existing strict safety rules are unchanged.
 
 **Proposal.** Identity stays PID plus start time; the start time is a
 shared per-boot anchor plus `/proc/<pid>/stat` start ticks, the anchor being
@@ -544,13 +544,15 @@ under the macOS best-effort policy. Kernel floor 5.14. See
 [design](design.md) section 3 and the
 [model](model/README.md#linux-process-identity-and-termination).
 
-**Effects needing approval.** Contained descendants (including persistent
-build servers) die on cancellation and takeover. With no kill-on-close they
+**Approved effects.** Contained descendants (including persistent build
+servers) die on cancellation and takeover. With no kill-on-close they
 survive runner death until broker takeover. Members can leave the delegated
 subtree deliberately, and work started through other service managers is
-not contained. Whether undelegated environments run uncontained or refuse is
-undecided; the durable containment reference needs an additive schema
-change and the user D-Bus client a new dependency.
+not contained. Undelegated environments run uncontained with an explicit
+warning and best-effort cleanup rather than refusing jobs. The durable
+reference is the additive, nullable `reservations.containment_ref`
+(schema version 6; no protobuf change), and the scope is requested through
+`busctl --user`, so no D-Bus Go dependency or `vendorHash` change is needed.
 
 **Alternatives.** Kill by PID after a `/proc` check, unchecked signals,
 recording uncertified start keys (a same-tick PID reuser matches), placing
@@ -704,15 +706,13 @@ unit, removes the unit file and runner, reloads the user manager, and on
 failure restores the files and the previous enabled and running state;
 broker data, logs and the lock are kept.
 
-**Prerequisites.** Enabling the switch (adding `linux` to `TunaApp.hosts`)
-waits for #103's runtime (PR #110) and its Linux runner and broker host
-gates. #103 reported that a separate broker unit with no `Delegate` and the
-default `KillMode` verified and `cgroup.kill`ed a job leaf in a runner's
-scope during a fork storm; native SSH and desktop-session checks remain #96
-acceptance.
-Release-archive
-installation and native Ubuntu 26.04 lifecycle, restart and uninstall
-acceptance belong to #96.
+**Prerequisites.** #103's runtime merged in PR #110, with its Linux runner
+and broker host gates still closed. #101 owns enabling those gates and the
+development target together with Linux runtime CI. #103 verified that a
+separate broker unit with no `Delegate` and the default `KillMode` could
+`cgroup.kill` a job leaf in a runner's scope during a fork storm.
+Release-archive installation and native Ubuntu 26.04 lifecycle, restart,
+uninstall, SSH and desktop-session acceptance remain with #96.
 
 ## Releases
 

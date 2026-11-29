@@ -23,7 +23,8 @@ var errTreeUnsettled = errors.New("descendants were still appearing after the la
 
 type treeID struct{ pid, start int64 }
 
-// stopTree cancels a running command and its descendants. It stops the
+// stopTree cancels a running command and its descendants. A contained
+// Linux job is killed through its cgroup. Otherwise it stops the
 // unreaped root through the reap fence, then stops each live descendant
 // found by parent PID until a pass finds none new, and finally kills the
 // descendants and the root. Descendant signals are fingerprint-checked
@@ -33,6 +34,9 @@ type treeID struct{ pid, start int64 }
 // tracks is verified exited. Returns os.ErrProcessDone, as killChild does,
 // when the root is already disarmed, and otherwise the joined failures.
 func (r *runner) stopTree(root *os.Process, rootID *pb.ProcessIdentity) error {
+	if contained, err := r.stopContained(root); contained {
+		return err
+	}
 	if err := r.signalChild(root, syscall.SIGSTOP); err != nil {
 		return err
 	}
