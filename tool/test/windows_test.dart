@@ -5,10 +5,17 @@ import 'package:tuna_tool/dev.dart';
 
 class WindowsShell implements Shell {
   final calls = <List<String>>[];
+  final captured = <List<String>>[];
   final environments = <Map<String, String>?>[];
   bool running = false;
   bool invalidExecutable = false;
   bool processProbeFails = false;
+  bool taskPresent = false;
+  bool taskProbeFails = false;
+  int taskChecks = 0;
+  int? registerOnTaskCheck;
+  int processChecks = 0;
+  int? startOnProcessCheck;
   bool useNativeHash = false;
 
   @override
@@ -20,10 +27,29 @@ class WindowsShell implements Shell {
     List<String> arguments, {
     String? workingDirectory,
   }) async {
+    this.captured.add([executable, ...arguments]);
     if (executable == 'powershell.exe') {
+      if (arguments.last.contains('Get-ScheduledTask')) {
+        this.taskChecks++;
+        return ProcessResult(
+          0,
+          this.taskProbeFails
+              ? 2
+              : (this.taskPresent || this.taskChecks == this.registerOnTaskCheck
+                    ? 0
+                    : 1),
+          '',
+          this.taskProbeFails ? 'Task inspection failed' : '',
+        );
+      }
+      this.processChecks++;
       return ProcessResult(
         0,
-        this.processProbeFails ? 2 : (this.running ? 0 : 1),
+        this.processProbeFails
+            ? 2
+            : (this.running || this.processChecks == this.startOnProcessCheck
+                  ? 0
+                  : 1),
         '',
         this.processProbeFails ? 'Process inspection failed' : '',
       );
@@ -205,6 +231,136 @@ void main() {
       );
     },
   );
+
+  group('Windows uninstall', () {
+    String state() => '${temporary.path}/local-app-data/Tuna';
+    String runner() => '${state()}/bin/tuna.exe';
+
+    Future<void> write(String path, String contents) async {
+      final file = File(path);
+      await file.create(recursive: true);
+      await file.writeAsString(contents);
+    }
+
+    test('removes only the installed runner and is idempotent', () async {
+      await write(runner(), 'runner');
+      await write('${runner()}.previous', 'backup');
+      await write('${state()}/broker.db', 'data');
+      await write('${state()}/broker.lock', 'lock');
+      await write('${state()}/service.log', 'log');
+      await write('${state()}/bin/other.exe', 'other');
+      expect(await dev(['uninstall', 'all']), 0, reason: '$err');
+      expect(await File(runner()).exists(), isFalse);
+      for (final entry in [
+        '${runner()}.previous',
+        '${state()}/broker.db',
+        '${state()}/broker.lock',
+        '${state()}/service.log',
+        '${state()}/bin/other.exe',
+      ]) {
+        expect(await File(entry).exists(), isTrue, reason: entry);
+      }
+      expect('$out', contains('PATH'));
+      expect(await dev(['uninstall', 'all']), 0, reason: '$err');
+      expect('$out', contains('not installed'));
+      expect(shell.calls, isEmpty);
+    });
+
+    test(
+      'refuses running processes, inspection failures and a late start',
+      () async {
+        await write(runner(), 'runner');
+        shell.running = true;
+        expect(await dev(['uninstall', 'all']), 1);
+        shell.running = false;
+        shell.processProbeFails = true;
+        expect(await dev(['uninstall', 'all']), 1);
+        shell.processProbeFails = false;
+        shell.startOnProcessCheck = shell.processChecks + 2;
+        expect(await dev(['uninstall', 'all']), 1);
+        expect(await File(runner()).readAsString(), 'runner');
+        expect('$err', contains('tuna.exe is running'));
+        expect('$err', contains('Cannot determine'));
+        expect(shell.calls, isEmpty);
+      },
+    );
+
+    test('refuses a prior supervision task or failed inspection', () async {
+      await write(runner(), 'runner');
+      shell.taskPresent = true;
+      expect(await dev(['uninstall', 'all']), 1);
+      shell.taskPresent = false;
+      shell.taskProbeFails = true;
+      expect(await dev(['uninstall', 'all']), 1);
+      shell.taskProbeFails = false;
+      shell.registerOnTaskCheck = shell.taskChecks + 2;
+      expect(await dev(['uninstall', 'all']), 1);
+      expect(await File(runner()).readAsString(), 'runner');
+      expect('$err', contains('task'));
+      expect(shell.calls, isEmpty);
+    });
+
+    test('native task inspection executes read-only', () async {
+      await write(runner(), 'runner');
+      expect(await dev(['uninstall', 'all']), 0, reason: '$err');
+      final probe = shell.captured.firstWhere(
+        (call) => call.last.contains('Get-ScheduledTask'),
+      );
+      final result = await Process.run(probe.first, probe.sublist(1));
+      expect(
+        result.exitCode,
+        anyOf(0, 1),
+        reason: '${result.stdout}\n${result.stderr}',
+      );
+    }, skip: !Platform.isWindows ? 'requires Windows Task Scheduler' : false);
+
+    test('refuses recovery artifacts without removing the runner', () async {
+      await write(runner(), 'runner');
+      final recovery = Directory('${state()}/bin/.tuna-install-recovery');
+      await recovery.create();
+      expect(await dev(['uninstall', 'all']), 1);
+      expect('$err', contains('Recovery artifacts'));
+      expect(await File(runner()).readAsString(), 'runner');
+      expect(await recovery.exists(), isTrue);
+    });
+
+    test('does not report a staged runner as already absent', () async {
+      await write('${state()}/bin/.tuna-uninstall-recovery/tuna.exe', 'runner');
+      expect(await dev(['uninstall', 'all']), 1);
+      expect('$err', contains('Recovery artifacts'));
+      expect(
+        await File('${state()}/bin/.tuna-uninstall-recovery/tuna.exe')
+            .readAsString(),
+        'runner',
+      );
+    });
+
+    test('refuses a non-regular runner destination', () async {
+      await Directory(runner()).create(recursive: true);
+      expect(await dev(['uninstall', 'all']), 1);
+      expect('$err', contains('non-regular'));
+      expect(await Directory(runner()).exists(), isTrue);
+    });
+
+    test('rejects missing and relative LOCALAPPDATA', () async {
+      for (final location in [null, 'relative']) {
+        final context = DevContext(
+          root: root,
+          os: 'windows',
+          dart: 'dart.exe',
+          localAppData: location,
+          shell: shell,
+          out: out,
+          err: err,
+        );
+        expect(
+          await runDev(['uninstall', 'all'], context),
+          unavailableExitCode,
+        );
+      }
+      expect('$err', contains('absolute'));
+    });
+  });
 
   test(
     'Windows rejects a non-x64 executable before issuing a receipt',

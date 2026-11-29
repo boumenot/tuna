@@ -91,10 +91,12 @@ and a runner under `%LOCALAPPDATA%\Tuna\bin`. The Swift contract package is a
 library, not an install target. The root `pubspec.yaml` is a pub workspace
 over `tool`.
 
-`uninstall all` (user-approved scope, #81) is macOS-only until Windows
-supervision (#72) lands. It removes the runner, the monitor bundle and only
-a verified, unloaded Tuna launch agent; it refuses while Tuna processes or
-the agent run instead of stopping them, so jobs are never terminated. It
+`uninstall all` removes the installed runner on macOS and Windows. On macOS
+it also removes the monitor bundle and a verified, unloaded Tuna launch
+agent. On Windows the current installer manages no startup task or PATH
+entry, and uninstall refuses a registered task from the unmerged #72
+supervision work rather than modifying it. It refuses running Tuna processes
+and indeterminate process or startup state instead of stopping work. It
 preserves broker data, logs, the singleton lock and PATH. It is an
 orchestrator command rather than `tuna uninstall` so the runner does not
 remove itself and install/uninstall stay in one tested implementation.
