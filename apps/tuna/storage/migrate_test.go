@@ -22,6 +22,9 @@ var schemaV3 string
 //go:embed testdata/schema_v4.sql
 var schemaV4 string
 
+//go:embed testdata/schema_v5.sql
+var schemaV5 string
+
 // v1Database creates a database exactly as the version-1 broker did and
 // applies setup to it.
 func v1Database(t *testing.T, setup string) string {
@@ -190,6 +193,22 @@ func TestMigrateV3PreservesQueuedJobs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestMigrateV5AddsEmptyContainment(t *testing.T) {
+	path := oldDatabase(t, schemaV5, "")
+	store, err := Open(context.Background(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	store, err = Open(context.Background(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
 }
 
 func TestMigrateV4PreservesFinishedJobs(t *testing.T) {

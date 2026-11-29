@@ -223,7 +223,7 @@ func commandContext(ctx context.Context, cmd *exec.Cmd) context.Context {
 	}
 	if value, ok := windowsCommands.Load(cmd.Process); ok {
 		state := value.(*windowsCommand)
-		return metadata.AppendToOutgoingContext(ctx, procid.JobHandleMetadata, strconv.FormatUint(uint64(state.job), 10))
+		return metadata.AppendToOutgoingContext(ctx, procid.ContainmentMetadata, strconv.FormatUint(uint64(state.job), 10))
 	}
 	return ctx
 }

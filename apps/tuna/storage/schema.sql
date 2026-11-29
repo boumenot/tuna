@@ -1,4 +1,4 @@
--- Tuna SQLite schema (schema version 5).
+-- Tuna SQLite schema (schema version 6).
 --
 -- A new database is created at the current version and records every
 -- migration version it includes. Older databases are migrated in place by
@@ -360,6 +360,10 @@ CREATE TABLE queue_entries (
 ) STRICT;
 
 -- Durable capacity reservations. A grant is sent only after this row commits.
+-- containment_ref (schema v6) follows release_reason exactly as ALTER TABLE
+-- ... ADD COLUMN writes it. It is the platform's opaque, write-once reference
+-- to job containment that survives runner death (Linux: the job cgroup's id
+-- and path); NULL when none was recorded.
 CREATE TABLE reservations (
   job_id            TEXT    PRIMARY KEY REFERENCES jobs (id),
   grant_id          TEXT    NOT NULL UNIQUE CHECK (length(grant_id) = 36),
@@ -381,7 +385,7 @@ CREATE TABLE reservations (
   released_at_ns    INTEGER,  -- NULL while capacity is held
   release_reason    TEXT CHECK (release_reason IN (
                       'processes_exited', 'launch_failed', 'cancelled_before_start',
-                      'recovery_verified_gone')),
+                      'recovery_verified_gone')), containment_ref TEXT CHECK (length(containment_ref) BETWEEN 1 AND 4096),
   CHECK ((released_at_ns IS NULL) = (release_reason IS NULL)),
   CHECK ((fenced_at_ns IS NULL) = (fence_reason IS NULL)),
   CHECK (no_launch_proof IS NULL OR fenced_at_ns IS NOT NULL),
@@ -461,7 +465,8 @@ INSERT INTO schema_migrations (version, applied_at_ns, description)
         UNION ALL SELECT 2, 'explicit queue mode'
         UNION ALL SELECT 3, 'client OS version'
         UNION ALL SELECT 4, 'queue priority'
-        UNION ALL SELECT 5, 'finished job ordering');
-PRAGMA user_version = 5;
+        UNION ALL SELECT 5, 'finished job ordering'
+        UNION ALL SELECT 6, 'durable job containment');
+PRAGMA user_version = 6;
 
 COMMIT;

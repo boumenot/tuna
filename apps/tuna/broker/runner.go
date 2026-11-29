@@ -326,6 +326,11 @@ func (b *Runner) ClaimLaunch(ctx context.Context, req *pb.ClaimLaunchRequest) (*
 	if err := validGrant(req.GetJobId(), req.GetGrantId(), req.GetRunner()); err != nil {
 		return nil, err
 	}
+	// Containment created before the claim is recorded first, so a claimed
+	// launch never lacks the reference that recovery relies on.
+	if err := b.sched.AdoptContainment(ctx, req.JobId, req.GrantId, req.Runner, nil); err != nil {
+		return nil, b.lifecycleError(ctx, req.JobId, req.GrantId, req.Runner, err)
+	}
 	job, already, _, err := b.sched.Claim(ctx, req.JobId, req.GrantId, req.Runner)
 	if err != nil {
 		return nil, b.lifecycleError(ctx, req.JobId, req.GrantId, req.Runner, err)
