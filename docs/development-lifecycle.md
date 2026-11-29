@@ -154,7 +154,8 @@ dispatch:
 Hosted jobs have a narrowly scoped bootstrap exception. Each script builds one
 same-checkout production broker in job-local temporary storage, without
 installation or service registration. It then runs the heavy gates through
-that broker at port 49783. This is not permission to bootstrap on developer
+that broker at port 49783, or on Windows at an OS-assigned port when the
+image reserves 49783. This is not permission to bootstrap on developer
 or persistent self-hosted machines, and both scripts refuse to run there.
 See [Continuous integration](../README.md#continuous-integration).
 

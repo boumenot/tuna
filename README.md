@@ -843,7 +843,9 @@ There is no installed shared broker in a hosted job, so CI uses a
 **CI-only bootstrap exception**. Each script builds one same-checkout
 production runner/broker into the job's temporary directory. It starts that
 broker directly with private job-local state on the shared default port
-49783, waits for live/ready health with the `tuna` identity and checks
+49783. Hosted Windows images can reserve that port in an excluded range, so
+the Windows script then logs the ranges and uses an OS-assigned loopback
+port for its job-local broker. The script waits for live/ready health with the `tuna` identity and checks
 contract compatibility with `tuna status`. All heavy gates then run through
 that broker. The bootstrap binary is kept separate from gate outputs, so a
 gate never replaces a running executable. Broker logs are printed whether the

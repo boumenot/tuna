@@ -68,10 +68,33 @@ $tuna = Join-Path $ci 'tuna.exe'
 Invoke-Checked 'go' @(
     '-C', 'apps\tuna', 'build', '-trimpath', '-o', $tuna, '.'
 )
+# Hosted images may reserve 49783 in an excluded port range, which refuses
+# the bind. This broker is job-local, so fall back to an OS-assigned port.
+function Test-LoopbackPort([int]$Port) {
+    $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, $Port)
+    try {
+        $listener.Start()
+        return $listener.LocalEndpoint.Port
+    } catch [System.Net.Sockets.SocketException] {
+        return 0
+    } finally {
+        $listener.Stop()
+    }
+}
+$port = Test-LoopbackPort 49783
+if ($port -eq 0) {
+    & netsh.exe int ipv4 show excludedportrange protocol=tcp
+    $port = Test-LoopbackPort 0
+    if ($port -eq 0) {
+        throw 'No loopback port is available for the CI broker.'
+    }
+}
+$port = "$port"
+Write-Host "CI broker port: $port"
 $broker = $null
 try {
     $broker = Start-Process -FilePath $tuna -ArgumentList @(
-        'service', '--port', '49783', '--data-dir', 'state'
+        'service', '--port', $port, '--data-dir', 'state'
     ) -WorkingDirectory $ci -PassThru `
         -RedirectStandardOutput (Join-Path $ci 'broker.stdout.log') `
         -RedirectStandardError (Join-Path $ci 'broker.stderr.log')
@@ -81,7 +104,7 @@ try {
         if ($broker.HasExited) {
             throw "CI broker exited before readiness (exit $($broker.ExitCode))."
         }
-        $response = & curl.exe --fail --silent --show-error --max-time 2 'http://127.0.0.1:49783/health'
+        $response = & curl.exe --fail --silent --show-error --max-time 2 "http://127.0.0.1:$port/health"
         if ($LASTEXITCODE -eq 0) {
             $health = ($response -join "`n") | ConvertFrom-Json
             if ($health.live -and $health.ready -and $health.serviceIdentity -eq 'tuna') {
@@ -92,19 +115,19 @@ try {
         Start-Sleep -Milliseconds 250
     }
     if (-not $ready) {
-        throw 'CI broker did not become ready on port 49783 within 60 seconds.'
+        throw "CI broker did not become ready on port $port within 60 seconds."
     }
-    Invoke-Checked $tuna @('status', '--port', '49783', '--json')
+    Invoke-Checked $tuna @('status', '--port', $port, '--json')
     Invoke-Checked $tuna @(
-        '--port', '49783', '--', 'powershell.exe',
+        '--port', $port, '--', 'powershell.exe',
         '-NoProfile', '-NonInteractive', '-File',
         (Join-Path $PSScriptRoot 'generate.ps1'), '--check'
     )
-    Invoke-Checked $tuna @('--port', '49783', '--', 'dart', 'test', 'tool\test')
+    Invoke-Checked $tuna @('--port', $port, '--', 'dart', 'test', 'tool\test')
     Invoke-Checked $tuna @(
-        '--port', '49783', '--', 'python', 'tool\test\model_command_test.py'
+        '--port', $port, '--', 'python', 'tool\test\model_command_test.py'
     )
-    Invoke-Checked $tuna @('--port', '49783', '--', 'dart', 'tool\dev.dart', 'check', 'all')
+    Invoke-Checked $tuna @('--port', $port, '--', 'dart', 'tool\dev.dart', 'check', 'all')
 } finally {
     # No service registration or restart: retire this job's broker only.
     if ($null -ne $broker -and -not $broker.HasExited) {
