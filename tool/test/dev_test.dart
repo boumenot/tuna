@@ -1056,7 +1056,7 @@ void main() {
 
       final listing = await Process.run('tar', ['-tf', asset()]);
       expect(listing.exitCode, 0, reason: '${listing.stderr}');
-      expect((listing.stdout as String).trim().split('\n'), [
+      expect((listing.stdout as String).trim().split(RegExp(r'\r?\n')), [
         'tuna/',
         'tuna/SKILL.md',
       ]);
