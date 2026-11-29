@@ -126,6 +126,7 @@ class FakeServices implements WindowsServices {
   bool stopKills = true;
   bool inspectionFails = false;
   bool unregisterFails = false;
+  bool startsOnRegistration = false;
   int processChecks = 0;
   int? foreignOnProcessCheck;
   List<int>? installedAtStop;
@@ -179,6 +180,10 @@ class FakeServices implements WindowsServices {
       arguments: arguments.group(1)!.replaceAll('&quot;', '"'),
       actions: 1,
     );
+    if (this.startsOnRegistration) {
+      this.startSupervised();
+      await this.reportReady();
+    }
   }
 
   @override
@@ -190,7 +195,12 @@ class FakeServices implements WindowsServices {
   @override
   Future<void> startTask(String name) async {
     this.events.add('start');
+    if (this.startsOnRegistration && this.running.isNotEmpty) return;
     this.startSupervised();
+    await this.reportReady();
+  }
+
+  Future<void> reportReady() async {
     if (this.ready) {
       await File(this.log).parent.create(recursive: true);
       await File(this.log).writeAsString(
@@ -516,6 +526,13 @@ void main() {
     },
   );
 
+  test('Windows accepts readiness during task registration', () async {
+    expect(await dev(['check', 'all']), 0, reason: '$err');
+    services.startsOnRegistration = true;
+    expect(await dev(['install', 'all']), 0, reason: '$err');
+    expect('$out', contains('Broker ready on 127.0.0.1:49783'));
+  });
+
   test('Windows upgrade stops the supervised broker only before the swap', () async {
     expect(await dev(['check', 'all']), 0, reason: '$err');
     expect(await dev(['install', 'all']), 0, reason: '$err');
@@ -672,6 +689,32 @@ void main() {
     expect(
       () => renderWindowsTask(sid: 'x', executable: 'a', log: 'b'),
       throwsFormatException,
+    );
+  });
+
+  test('Windows task schedules recovery immediately after installation', () {
+    final before = DateTime.now().toUtc();
+    final xml = renderWindowsTask(
+      sid: sid,
+      executable: r'C:\Tuna\bin\tuna.exe',
+      log: r'C:\Tuna\service.log',
+    );
+    final after = DateTime.now().toUtc();
+    final trigger = RegExp(r'<TimeTrigger>([\s\S]*?)</TimeTrigger>')
+        .firstMatch(xml);
+    expect(trigger, isNotNull);
+    final body = trigger!.group(1)!;
+    expect(body, contains('<Interval>PT1M</Interval>'));
+    expect(body, isNot(contains('<Duration>')));
+    final boundary = RegExp(r'<StartBoundary>([^<]+)</StartBoundary>')
+        .firstMatch(body);
+    expect(boundary, isNotNull);
+    final start = DateTime.parse(boundary!.group(1)!);
+    expect(start.isAfter(before), isTrue);
+    expect(start.isAfter(after.add(const Duration(minutes: 1))), isFalse);
+    expect(
+      xml,
+      contains('<MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>'),
     );
   });
 

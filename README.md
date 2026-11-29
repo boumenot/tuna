@@ -14,10 +14,9 @@ runner/broker adapters are available. Windows commands use unnamed
 kill-on-close jobs, identity-bound termination and native 32-bit exit codes.
 Windows broker supervision uses a per-user Task Scheduler logon task
 ([supervision](docs/supervision.md#windows)); the
-[Windows monitor](#windows-monitor) is not installable yet. Native
-builds/install, logon supervision and console acceptance still require their
-recorded platform gates; the implementation is not a claim that those checks
-passed.
+[Windows monitor](#windows-monitor) is not installable yet. Real-user
+installation and restart checks have run; logon startup and console
+appearance still require their recorded platform gates.
 
 ## Repository layout
 

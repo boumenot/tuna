@@ -247,10 +247,12 @@ On Windows x64 the broker is supervised by one per-user Task Scheduler task
 running `tuna.exe supervise`; see the
 [decision](technical-decisions.md#windows-broker-supervision). The task
 `com.github.boumenot.tuna-<account SID>` starts at logon, runs only while
-the user is logged on, and restarts a dead supervisor within a minute. The
-supervisor restarts `tuna service` after any exit, at most once per 30
-seconds, on the same port, and appends its output to
-`%LOCALAPPDATA%\Tuna\service.log` (rotated to `service.log.1` above 8 MiB).
+the user is logged on, and has an independent one-minute repeating trigger
+that restarts a dead supervisor even before the next logon. `IgnoreNew`
+leaves a running supervisor alone. The supervisor restarts `tuna service`
+after any exit, at most once per 30 seconds, on the same port, and appends
+its output to `%LOCALAPPDATA%\Tuna\service.log` (rotated to `service.log.1`
+above 8 MiB).
 State, the database and `broker.lock` stay in the account's Local AppData
 `Tuna` directory; never remove or replace the lock.
 
@@ -288,6 +290,8 @@ To change broker options such as `--capacity` or the port, edit the task's
 arguments after `supervise --log "..."` in Task Scheduler with separate
 authorization, after draining jobs; clients must use the same port. To
 replace the task with the default definition, uninstall and install again.
+This is also necessary to add the repeating time trigger to an earlier
+logon-only task; save any customized task options first.
 
 ### Windows uninstall
 
@@ -328,10 +332,20 @@ Automated checks cover the supervisor's restart throttle, log rotation and
 kill-on-close containment (terminating a real supervisor process kills its
 broker), task definition rendering, and the installer's inspection,
 sequencing, rollback, `PATH` and uninstall logic with fakes. They do not
-register a task, log on, or change `PATH`. The following real-user checks
-are **not yet run**; the user deferred them until this work reaches master.
-Use a logged-on Windows x64 account without real workloads, with
-separate authorization, and record the host, commands and results:
+register a task, log on, or change `PATH`.
+
+On November 28, 2026, an authorized Windows x64 check covered install,
+broker and supervisor crash restart, a running job surviving a broker crash,
+refusal to upgrade while that job ran, a same-build upgrade, port conflict
+and retry, and uninstall/reinstall with state retained. A refreshed
+environment resolved the installed executable, and the existing monitor
+reconnected. Actual logoff/logon, a newly opened terminal, console
+appearance, and a cross-version supervised upgrade or rollback were not
+checked; see [#72](https://github.com/boumenot/tuna/issues/72).
+
+To repeat the following checks, use a logged-on Windows x64 account without
+real workloads, with separate authorization, and record the host, commands
+and results:
 
 1. **Install.** Run the install commands above. Pass: exit 0, `Broker ready
    on 127.0.0.1:49783`, the task exists with `ExecutionTimeLimit` `PT0S`

@@ -513,8 +513,11 @@ supervisor to be chosen ("implement the ones that can start in parallel").
 `%LOCALAPPDATA%\Tuna\bin\tuna.exe supervise --log
 "%LOCALAPPDATA%\Tuna\service.log" --port 49783` with the user's
 least-privileged interactive token, only while that user is logged on. A logon
-trigger starts it; the trigger repeats every minute with `IgnoreNew`, so a
-running supervisor is left alone and a dead one restarts within a minute.
+trigger starts it. An independent time trigger begins within a minute of
+registration and repeats indefinitely with `IgnoreNew`, so a running
+supervisor is left alone and a dead one restarts even before the next logon.
+The logon trigger alone did not repeat after a manually started installation
+task was killed.
 The execution limit is disabled (Task Scheduler's default stops tasks after
 72 hours) and battery and idle conditions are off.
 
@@ -548,9 +551,10 @@ broker crashes restart invisibly. Starting the supervisor opens a console
 window briefly before it detaches. The broker stops at logoff, so it is not
 available to SSH-only or other non-interactive sessions without a logged-on
 user. The broker continues to fail clearly when the port or lock is taken;
-the supervisor keeps retrying every 30 seconds. Real-user logon, crash
-restart, upgrade and uninstall checks are deferred until after this work
-reaches master; see [supervision](supervision.md#manual-windows-check).
+the supervisor keeps retrying every 30 seconds. An authorized real-user check
+covered crash restart, same-build upgrade and uninstall/reinstall; actual
+logon startup and console appearance remain unverified. See
+[supervision](supervision.md#manual-windows-check).
 
 **Alternatives.** A `Run` registry key gives no restart and a visible
 console. A Windows service (per-user or SCM) needs administrator rights,

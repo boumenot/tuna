@@ -222,10 +222,11 @@ String windowsSupervisorArguments(
   int port = windowsDefaultPort,
 }) => 'supervise --log ${_windowsArgument(_windowsPath(log))} --port $port';
 
-/// Renders the per-user logon task. A logon trigger starts the supervisor and
-/// repeats every minute; IgnoreNew makes each repetition a no-op while it runs
-/// and restarts it within a minute if it dies. The task runs only while the
-/// user is logged on, with the user's least-privileged interactive token.
+/// Renders the per-user task. A logon trigger starts the supervisor, and an
+/// independent time trigger repeats every minute, including before the first
+/// logon after installation. IgnoreNew leaves a running supervisor alone.
+/// The task runs only while the user is logged on, with a least-privileged
+/// interactive token.
 String renderWindowsTask({
   required String sid,
   required String executable,
@@ -237,6 +238,8 @@ String renderWindowsTask({
   }
   final command = _xmlEscape(_windowsPath(executable));
   final arguments = _xmlEscape(windowsSupervisorArguments(log, port: port));
+  final firstRetry = DateTime.now().toUtc().add(const Duration(minutes: 1));
+  final startBoundary = '${firstRetry.toIso8601String().split('.').first}Z';
   return '''
 <?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
@@ -247,11 +250,15 @@ String renderWindowsTask({
     <LogonTrigger>
       <Enabled>true</Enabled>
       <UserId>$sid</UserId>
+    </LogonTrigger>
+    <TimeTrigger>
+      <StartBoundary>$startBoundary</StartBoundary>
+      <Enabled>true</Enabled>
       <Repetition>
         <Interval>PT1M</Interval>
         <StopAtDurationEnd>false</StopAtDurationEnd>
       </Repetition>
-    </LogonTrigger>
+    </TimeTrigger>
   </Triggers>
   <Principals>
     <Principal id="Author">
@@ -431,6 +438,8 @@ class _WindowsSupervision {
   /// Registers a missing task, enables and starts it, then waits for broker
   /// readiness.
   Future<void> activate() async {
+    final logFile = File(this.log);
+    final offset = await logFile.exists() ? await logFile.length() : 0;
     if (this.task == null) {
       await this.services.registerTask(
         this.name,
@@ -441,8 +450,6 @@ class _WindowsSupervision {
         ),
       );
     }
-    final logFile = File(this.log);
-    final offset = await logFile.exists() ? await logFile.length() : 0;
     this.stopped = false;
     await this.services.setTaskEnabled(this.name, enabled: true);
     await this.services.startTask(this.name);
