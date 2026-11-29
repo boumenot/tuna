@@ -644,6 +644,78 @@ restart-on-failure setting is not documented to restart a program that exits
 after starting, and captures no output. `conhost --headless`, `wscript` shims and a separate GUI-subsystem
 supervisor binary are undocumented, deprecated or an extra artifact.
 
+## Linux broker supervision (proposed)
+
+**Proposed decision (#104), wired into install and uninstall behind a
+disabled Linux runtime switch.**
+`tool/lib/linux_supervision.dart` renders and manages one systemd user unit,
+`com.github.boumenot.tuna.service` in `~/.config/systemd/user`, running
+`"<exe>" service --port 49783` with `Type=exec`, `Restart=always`,
+`RestartSec=30` and `StartLimitIntervalSec=0` (the launchd `KeepAlive` and
+`ThrottleInterval` counterparts, so no `tuna supervise` is needed),
+`TimeoutStopSec=30`, `UMask=0077` and output appended to the service log.
+`WantedBy=default.target` starts it with the user manager, like macOS GUI
+login and Windows logon; lingering is not enabled because that changes
+machine/user policy. `~/.local/bin` is already on Ubuntu's login `PATH`, so
+no `PATH` editing is planned.
+
+Cgroup and process settings follow the merged #102 design and the user's
+Linux policies (contained descendants, build servers included, die on
+cancellation or broker takeover and may survive runner death until takeover;
+without delegation jobs run uncontained with a warning and best-effort
+cleanup). Runners obtain their own delegated transient scopes and create job
+leaves there; the broker only opens, verifies, `cgroup.kill`s, reads and
+removes those leaves, which the user owns. So the broker's unit sets no
+`Delegate`, which would delegate only its own cgroup. It keeps the default
+control-group `KillMode`: its cgroup holds only the broker and short-lived
+helpers (`ls`, `sysctl`), so stopping or restarting it never reaches runners or
+jobs, which survive broker restarts as on macOS and Windows. The design
+requires one PID, cgroup and time namespace and an unhidden `/proc`, plus a
+writable lock and per-boot anchor in the account directory, so the unit
+must never set namespacing or filesystem sandboxing (`PrivatePIDs`,
+`PrivateUsers`, `ProtectProc`, `ProcSubset`, `ProtectControlGroups`,
+`ProtectHome` and similar, listed in `linuxForbiddenUnitDirectives`);
+drop-ins that could add them are already refused.
+
+Expected consequence, to verify in #96 acceptance: without lingering, the
+user manager stops once the user's last session ends, stopping the broker
+and, as units of that manager, runners' transient scopes, so contained jobs
+end with the session instead of through Tuna's takeover.
+
+Inspection mirrors Windows: it refuses a user manager whose unit path lacks
+`~/.config/systemd/user`, a masked, foreign-fragment or drop-in-modified
+unit, an `ExecStart` other than the installed `<exe> service`, and any
+same-user `tuna` process other than the unit's main PID (runners and manual
+brokers), so upgrades refuse while jobs run. An existing unit is preserved;
+a missing one is written atomically, reloaded, enabled and started, and
+readiness is the log's `ready on 127.0.0.1:PORT` line. On failure the
+previous enabled and active state is restored. systemd does not unescape
+`$$` in the executable path, so paths containing `$`, quotes, backslashes or
+control characters are refused; `%` is escaped as `%%`.
+
+`install all` and `uninstall all` take a Linux path when `DevContext`'s
+`linuxRuntime` is set; nothing sets it yet, so Linux still reports no
+supported applications. On Linux `check all` builds `tuna` with
+`GOOS=linux GOARCH=amd64`, requires an executable little-endian ELF64 x86-64
+file and records `sha256sum` checksums; the monitor stays deferred.
+`install all` inspects the unit and processes under the installer lock,
+stops only the supervised broker, swaps `~/.local/bin/tuna` with rollback,
+then activates the unit with its log at `~/.local/state/tuna/service.log`
+(#108's account data directory). `uninstall all` stops and disables the
+unit, removes the unit file and runner, reloads the user manager, and on
+failure restores the files and the previous enabled and running state;
+broker data, logs and the lock are kept.
+
+**Prerequisites.** Enabling the switch (adding `linux` to `TunaApp.hosts`)
+waits for #103's runtime (PR #110) and its Linux runner and broker host
+gates. #103 reported that a separate broker unit with no `Delegate` and the
+default `KillMode` verified and `cgroup.kill`ed a job leaf in a runner's
+scope during a fork storm; native SSH and desktop-session checks remain #96
+acceptance.
+Release-archive
+installation and native Ubuntu 26.04 lifecycle, restart and uninstall
+acceptance belong to #96.
+
 ## Releases
 
 **User decisions (#65).** The first public release targets macOS 26+ on Apple
