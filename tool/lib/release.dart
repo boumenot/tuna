@@ -451,10 +451,19 @@ Future<int> _packageRelease(DevContext context) async {
     );
     if (info.settings['vcs.revision'] != commit ||
         info.settings['vcs.modified'] != 'false') {
+      // Go also counts untracked, non-ignored files as modifications.
+      final status = (await _captureText(context, 'git', [
+        '-C',
+        context.root,
+        'status',
+        '--porcelain',
+      ])).trim();
       throw ReleaseException(
         '$tuna was not built from unmodified commit $commit '
         '(vcs.revision=${info.settings['vcs.revision']}, '
-        'vcs.modified=${info.settings['vcs.modified']}); rerun check all.',
+        'vcs.modified=${info.settings['vcs.modified']}); remove or ignore '
+        'untracked files and rerun check all.'
+        '${status.isEmpty ? '' : '\nCurrent git status:\n$status'}',
       );
     }
 
