@@ -299,20 +299,20 @@ void main() {
   late StringBuffer out;
   late StringBuffer err;
 
-  Future<int> dev(List<String> arguments, {String os = 'windows'}) => runDev(
-    arguments,
-    DevContext(
-      root: root,
-      os: os,
-      dart: 'dart.exe',
-      home: '${temporary.path}/home',
-      localAppData: '${temporary.path}/local-app-data',
-      shell: shell,
-      windowsServices: services,
-      out: out,
-      err: err,
-    ),
+  DevContext context({String os = 'windows'}) => DevContext(
+    root: root,
+    os: os,
+    dart: 'dart.exe',
+    home: '${temporary.path}/home',
+    localAppData: '${temporary.path}/local-app-data',
+    shell: shell,
+    windowsServices: services,
+    out: out,
+    err: err,
   );
+
+  Future<int> dev(List<String> arguments, {String os = 'windows'}) =>
+      runDev(arguments, context(os: os));
 
   setUp(() async {
     temporary = await Directory.systemTemp.createTemp('tuna_windows_');
@@ -407,71 +407,34 @@ void main() {
     expect(await File('$monitor/Tuna.Monitor.Core.dll').readAsString(), 'core');
   });
 
-  test('Windows release installer installs only the runner', () async {
+  test('Windows release installs and verifies the full monitor set', () async {
     expect(await dev(['check', 'all']), 0, reason: '$err');
-    final local = '${temporary.path}/local-app-data';
-    final monitor = '$local/Tuna/Monitor';
-    await File('$monitor/${WindowsMonitorApp.executable}')
-        .create(recursive: true)
-        .then((file) => file.writeAsString('existing'));
-    await File('$monitor/Tuna.Monitor.Core.dll').writeAsString('core');
-    // An extracted Windows archive: the runner and a runner-only receipt.
-    final archive = '${temporary.path}/tuna-1.0.0-windows-x64';
-    await Directory('$archive/tuna').create(recursive: true);
-    await File('$root/build/tuna/tuna.exe').copy('$archive/tuna/tuna.exe');
-    final full = jsonDecode(
-      await File('$root/build/validated-apps.json').readAsString(),
-    );
-    final runnerOnly = [
-      for (final line in LineSplitter.split(full['checksums'] as String))
-        if (line.endsWith('  tuna/tuna.exe')) '$line\n',
-    ].join();
-    final receipt = File('$archive/validated-apps.json');
-    await receipt.writeAsString(
-      jsonEncode({'os': 'windows', 'checksums': runnerOnly}),
-    );
-    Future<int> release(String command) => runReleaseInstaller(
-      [command],
-      DevContext(
-        root: archive,
-        buildRoot: archive,
-        os: 'windows',
-        dart: 'dart.exe',
-        home: '${temporary.path}/home',
-        localAppData: local,
-        shell: shell,
-        windowsServices: services,
-        out: out,
-        err: err,
-      ),
-    );
-
-    expect(await release('install'), 0, reason: '$err');
     expect(
-      await File('$local/Tuna/bin/tuna.exe').readAsBytes(),
+      await runReleaseInstaller(['install'], context()),
+      0,
+      reason: '$err',
+    );
+    final local = '${temporary.path}/local-app-data/Tuna';
+    expect(
+      await File('$local/Monitor/${WindowsMonitorApp.executable}')
+          .readAsBytes(),
       windowsExecutable(),
     );
-    expect(services.events, contains('start'));
-    expect(
-      await File('$monitor/${WindowsMonitorApp.executable}').readAsString(),
-      'existing',
-    );
-    expect('$out', contains('Tuna Monitor is not part of this installation'));
-    expect(
-      Directory('$local/Tuna').listSync().map((e) => e.path),
-      everyElement(isNot(contains('.tuna-install-'))),
-    );
-
-    // The full check all receipt names a monitor the archive lacks.
-    await receipt.writeAsString(jsonEncode(full));
-    err.clear();
-    expect(await release('install'), 1);
+    await File('$root/build/monitor-windows/Tuna.Monitor.Core.dll')
+        .writeAsString('tampered');
+    expect(await runReleaseInstaller(['install'], context()), 1);
     expect('$err', contains('Artifacts changed'));
-
-    expect(await release('uninstall'), 0, reason: '$err');
-    expect(await File('$local/Tuna/bin/tuna.exe').exists(), isFalse);
-    expect(await Directory(monitor).exists(), isTrue);
-    expect('$out', contains('any Tuna Monitor at'));
+    expect(
+      await File('$local/Monitor/Tuna.Monitor.Core.dll').readAsString(),
+      'core',
+    );
+    expect(
+      await runReleaseInstaller(['uninstall'], context()),
+      0,
+      reason: '$err',
+    );
+    expect(await Directory('$local/Monitor').exists(), isFalse);
+    expect(await File('$local/bin/tuna.exe').exists(), isFalse);
   });
 
   test('Windows rejects a monitor that is not an x64 executable', () async {

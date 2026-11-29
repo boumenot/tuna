@@ -101,6 +101,118 @@ void main() {
     await temp.delete(recursive: true);
   });
 
+  test('NuGet SBOM uses published packages and includes their license text', () async {
+    final root = temp.path;
+    final cache = '$root/cache/example/1.2.3';
+    Future<void> write(String path, String text) async {
+      await File(path).parent.create(recursive: true);
+      await File(path).writeAsString(text);
+    }
+
+    await write(
+      '$root/published/TunaMonitor.deps.json',
+      jsonEncode({
+        'libraries': {
+          'Example/1.2.3': {'type': 'package'},
+          'Tuna.Monitor.Core/1.0.0': {'type': 'project'},
+        },
+      }),
+    );
+    await write(
+      '$root/apps/tuna-monitor-windows/src/Tuna.Monitor/obj/project.assets.json',
+      jsonEncode({
+        'packageFolders': {'$root/cache': {}},
+        'libraries': {
+          'Example/1.2.3': {'type': 'package', 'path': 'example/1.2.3'},
+          'BuildOnly/4.0.0': {'type': 'package', 'path': 'buildonly/4.0.0'},
+        },
+      }),
+    );
+    await write(
+      '$cache/example.nuspec',
+      '<license type="expression">MIT</license>',
+    );
+    await write('$cache/LICENSE.txt', 'Copyright example\nMIT license text');
+    await write('$cache/NOTICE', 'Example notice');
+    final components = await releaseNugetComponents(root, '$root/published');
+    expect(components.map((c) => c.name), ['Example']);
+    expect(
+      await Future.wait(
+        components.single.licenses.map((f) => f.readAsString()),
+      ),
+      ['Copyright example\nMIT license text', 'Example notice'],
+    );
+    final sbom = jsonDecode(
+      releaseSbom(
+        version: '1.0.0',
+        platform: 'windows-x64',
+        archive: 'tuna.zip',
+        archiveSha256: sha256Hex([]),
+        commit: 'abc',
+        created: DateTime.utc(2026),
+        components: components,
+      ),
+    );
+    expect(sbom['packages'][1]['versionInfo'], '1.2.3');
+    expect(sbom['packages'][1]['licenseDeclared'], 'MIT');
+    await File('$cache/LICENSE.txt').delete();
+    await expectLater(
+      releaseNugetComponents(root, '$root/published'),
+      throwsA(isA<ReleaseException>()),
+    );
+    await write('$cache/LICENSE.txt', 'license');
+    await Directory(cache).rename('$cache-missing');
+    await expectLater(
+      releaseNugetComponents(root, '$root/published'),
+      throwsA(isA<ReleaseException>()),
+    );
+  });
+
+  test('NuGet expression-only packages require reviewed upstream revisions', () async {
+    final root = temp.path;
+    Future<void> write(String path, String text) async {
+      await File(path).parent.create(recursive: true);
+      await File(path).writeAsString(text);
+    }
+
+    await write(
+      '$root/published/TunaMonitor.deps.json',
+      jsonEncode({
+        'libraries': {
+          'Grpc.Net.Client/2.85.0': {'type': 'package'},
+        },
+      }),
+    );
+    await write(
+      '$root/apps/tuna-monitor-windows/src/Tuna.Monitor/obj/project.assets.json',
+      jsonEncode({
+        'packageFolders': {'$root/cache': {}},
+        'libraries': {
+          'Grpc.Net.Client/2.85.0': {
+            'type': 'package',
+            'path': 'grpc.net.client/2.85.0',
+          },
+        },
+      }),
+    );
+    final spec = '$root/cache/grpc.net.client/2.85.0/grpc.net.client.nuspec';
+    const metadata =
+        '<license type="expression">Apache-2.0</license>'
+        '<repository commit="a7767e28a2c2f4e89a17e9efb95f75e8a82637d0" />';
+    await write(spec, metadata);
+    await write('$root/tool/release/grpc-dotnet.LICENSE', 'reviewed text');
+    final components = await releaseNugetComponents(root, '$root/published');
+    expect(
+      await components.single.licenses.single.readAsString(),
+      'reviewed text',
+    );
+    await write(spec, metadata.replaceAll('a7767e28', '00000000'));
+    await expectLater(
+      releaseNugetComponents(root, '$root/published'),
+      throwsA(isA<ReleaseException>()),
+    );
+  });
+
   group('archives', () {
     test('sha256 and crc32 match published vectors', () {
       expect(

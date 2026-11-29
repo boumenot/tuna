@@ -167,12 +167,117 @@ Future<List<File>> _licenseFiles(String directory, String component) async {
 
 /// A third-party component shipped in a release archive.
 class _Component {
-  _Component(this.name, this.version, this.source, this.licenses);
+  _Component(
+    this.name,
+    this.version,
+    this.source,
+    this.licenses, {
+    this.licenseDeclared = 'NOASSERTION',
+  });
 
   final String name;
   final String version;
   final String source;
   final List<File> licenses;
+  final String licenseDeclared;
+}
+
+/// Runtime NuGet packages in the published monitor, not build/test packages.
+/// Restore metadata locates the exact cache used by locked dotnet publish.
+Future<List<_Component>> releaseNugetComponents(
+  String root,
+  String published,
+) async {
+  final deps = jsonDecode(
+    await File('$published/TunaMonitor.deps.json').readAsString(),
+  ) as Map<String, dynamic>;
+  final assets = jsonDecode(
+    await File(
+      '$root/apps/tuna-monitor-windows/src/Tuna.Monitor/obj/project.assets.json',
+    ).readAsString(),
+  ) as Map<String, dynamic>;
+  final folders = (assets['packageFolders'] as Map<String, dynamic>).keys;
+  final libraries = assets['libraries'] as Map<String, dynamic>;
+  final runtime = deps['libraries'] as Map<String, dynamic>;
+  final names = [
+    for (final entry in runtime.entries)
+      if ((entry.value as Map<String, dynamic>)['type'] == 'package') entry.key,
+  ]..sort();
+  final components = <_Component>[];
+  for (final name in names) {
+    final library = libraries[name] as Map<String, dynamic>?;
+    if (library == null || library['type'] != 'package') {
+      throw ReleaseException('Missing restored NuGet package $name.');
+    }
+    final path = library['path'] as String;
+    String? directory;
+    for (final folder in folders) {
+      if (await Directory('$folder/$path').exists()) {
+        directory = '$folder/$path';
+        break;
+      }
+    }
+    if (directory == null) {
+      throw ReleaseException('Missing NuGet cache for $name.');
+    }
+    final parts = name.split('/');
+    final id = parts[0];
+    final version = parts[1];
+    final nuspec = await File('$directory/${id.toLowerCase()}.nuspec')
+        .readAsString();
+    final declared = RegExp(r'<license type="expression">([^<]+)</license>')
+        .firstMatch(nuspec)
+        ?.group(1);
+    if (declared == null) {
+      throw ReleaseException('Missing SPDX license expression for $name.');
+    }
+    final licenses = [
+      await for (final entry in Directory(directory).list(followLinks: false))
+        if (entry is File && _licenseFile.hasMatch(_baseName(entry.path)))
+          entry,
+    ]..sort((a, b) => a.path.compareTo(b.path));
+    if (!licenses.any(
+      (file) => !_baseName(file.path).toLowerCase().startsWith('notice'),
+    )) {
+      // These packages declare a license expression but omit the text.
+      // Refuse changed upstream revisions until their notices are reviewed.
+      final pinned = switch ((id, version, declared)) {
+        (
+          'Grpc.Core.Api' ||
+              'Grpc.Net.Client' ||
+              'Grpc.Net.Common' ||
+              'Grpc.StatusProto',
+          '2.85.0',
+          'Apache-2.0',
+        ) =>
+          ('grpc-dotnet', 'a7767e28a2c2f4e89a17e9efb95f75e8a82637d0'),
+        ('Google.Protobuf', '3.36.2', 'BSD-3-Clause') => (
+          'protobuf',
+          '2c74169b34066ceb8ddb6b882fcb3fb32d737a55',
+        ),
+        _ => null,
+      };
+      if (pinned == null || !nuspec.contains('commit="${pinned.$2}"')) {
+        throw ReleaseException('No reviewed license text for $name.');
+      }
+      licenses.add(File('$root/tool/release/${pinned.$1}.LICENSE'));
+    }
+    components.add(
+      _Component(
+        id,
+        version,
+        'https://www.nuget.org/packages/$id/$version',
+        licenses,
+        licenseDeclared: declared,
+      ),
+    );
+  }
+  if (components.isEmpty) {
+    throw const ReleaseException(
+      'Published monitor has no NuGet dependencies.',
+    );
+  }
+  return components;
 }
 
 Future<List<_Component>> _goComponents(
@@ -342,7 +447,7 @@ String releaseSbom({
       'downloadLocation': component.source,
       'filesAnalyzed': false,
       'licenseConcluded': 'NOASSERTION',
-      'licenseDeclared': 'NOASSERTION',
+      'licenseDeclared': component.licenseDeclared,
       'copyrightText': 'NOASSERTION',
     });
     relationships.add({
@@ -490,19 +595,15 @@ Future<int> _packageRelease(DevContext context) async {
         '${context.buildRoot}/$_monitorArtifact',
         '$top/$_monitorArtifact',
       );
+    } else {
+      await _copyDirectory(
+        '${context.buildRoot}/$_windowsMonitorArtifact',
+        '$top/$_windowsMonitorArtifact',
+      );
     }
-    // The full check all set was verified above; a Windows archive's receipt
-    // covers only the runner because the archive excludes the monitor.
-    final monitor = _releaseMonitor(context);
-    final shipped = monitor
-        ? expected
-        : await _checksums(context, context.buildRoot, includeMonitor: false);
-    await File('$top/validated-apps.json').writeAsString(
-      jsonEncode({'os': context.os, 'checksums': shipped}),
-      flush: true,
-    );
-    await _validateArtifacts(context, top, includeMonitor: monitor);
-    if (await _checksums(context, top, includeMonitor: monitor) != shipped) {
+    await receipt.copy('$top/validated-apps.json');
+    await _validateArtifacts(context, top);
+    if (await _checksums(context, top) != expected) {
       throw const ReleaseException('Copied artifacts differ from check all.');
     }
 
@@ -542,6 +643,11 @@ Future<int> _packageRelease(DevContext context) async {
     final components = [
       ...await _goComponents(context, info),
       if (!windows) ...await _swiftComponents(context),
+      if (windows)
+        ...await releaseNugetComponents(
+          context.root,
+          '$top/$_windowsMonitorArtifact',
+        ),
       _Component(
         'Dart runtime (tuna-install)',
         Platform.version.split(' ').first,
@@ -608,9 +714,6 @@ Future<int> _packageRelease(DevContext context) async {
   return 1;
 }
 
-/// Only macOS release archives include the monitor.
-bool _releaseMonitor(DevContext context) => context.os != 'windows';
-
 /// `tuna-install` in a release archive: installs or uninstalls the archive's
 /// validated app set with the same safeguards as `install all`.
 Future<int> runReleaseInstaller(
@@ -619,20 +722,9 @@ Future<int> runReleaseInstaller(
 ) async {
   switch (arguments) {
     case ['install']:
-      return _withArtifactsLock(
-        context,
-        () =>
-            _install(context, 'all', includeMonitor: _releaseMonitor(context)),
-      );
+      return _withArtifactsLock(context, () => _install(context, 'all'));
     case ['uninstall']:
-      return _withArtifactsLock(
-        context,
-        () => _uninstall(
-          context,
-          'all',
-          includeMonitor: _releaseMonitor(context),
-        ),
-      );
+      return _withArtifactsLock(context, () => _uninstall(context, 'all'));
     case ['-h' || '--help' || 'help']:
       context.out.writeln(_installerUsage);
       return 0;
@@ -646,8 +738,7 @@ Usage: tuna-install <install|uninstall>
 
   install    Install this archive's validated Tuna apps for the current
              account; refuses running or foreign installations. On Windows
-             also registers and (re)starts the per-user broker logon task;
-             Tuna Monitor is not included there.
+             also registers and (re)starts the per-user broker logon task.
   uninstall  Remove installed Tuna apps; keeps broker data and logs.
 
 See README.md in this directory.''';
