@@ -9,6 +9,8 @@ part 'install.dart';
 part 'uninstall.dart';
 part 'windows_supervision.dart';
 part 'package.dart';
+part 'archive.dart';
+part 'release.dart';
 
 const usageExitCode = 64;
 const unavailableExitCode = 69;
@@ -29,6 +31,13 @@ Commands:
                                broker data and logs.
   package skill                Write the Tuna skill release asset to
                                build/release/tuna-skill.tar.
+  package release              Package the unchanged artifacts from check all
+                               as this platform's versioned release assets in
+                               build/release/; requires a clean checkout.
+  release verify-tag <tag>     Require <tag> to name this checkout's
+                               publishable ServiceVersion.
+  release stage <tag> <dir>    Stage <dir>'s assets as a reviewable draft
+                               GitHub release; never publishes or overwrites.
 
 `all` selects the applications implemented for this host.''';
 
@@ -96,17 +105,20 @@ class DevContext {
     required this.dart,
     this.home,
     this.localAppData,
+    String? buildRoot,
     this.shell = const ProcessShell(),
     WindowsServices? windowsServices,
     StringSink? out,
     StringSink? err,
-  }) : this.windowsServices =
+  }) : this.buildRoot = buildRoot ?? '$root/build',
+       this.windowsServices =
            windowsServices ?? PowerShellWindowsServices(shell),
        this.out = out ?? stdout,
        this.err = err ?? stderr;
 
-  factory DevContext.host(String root) => DevContext(
+  factory DevContext.host(String root, {String? buildRoot}) => DevContext(
     root: root,
+    buildRoot: buildRoot,
     os: Platform.operatingSystem,
     dart: Platform.resolvedExecutable,
     home: Platform.environment[Platform.isWindows ? 'USERPROFILE' : 'HOME'],
@@ -123,7 +135,8 @@ class DevContext {
   final StringSink out;
   final StringSink err;
 
-  String get buildRoot => '${this.root}/build';
+  /// Artifact directory: `build/` in a checkout, or an extracted release.
+  final String buildRoot;
 }
 
 enum Support { implemented, future }
@@ -185,6 +198,8 @@ Future<int> runDev(List<String> arguments, DevContext context) async {
       );
     case 'package' when rest.length == 1:
       return _withArtifactsLock(context, () => _package(context, rest.single));
+    case 'release' when rest.isNotEmpty:
+      return runRelease(rest, context);
   }
   context.err.writeln(_usage);
   return usageExitCode;
@@ -477,6 +492,13 @@ class TunaApp extends App {
         'WindowsDyingFork',
         'WindowsJobRelease',
         'WindowsFallbackRelease',
+        'ReleasePublicationSafe',
+        'ReleasePublicationNoVerify',
+        'ReleasePublicationReplaceFinal',
+        'ReleasePublicationNoPublishedCheck',
+        'ReleasePublicationStagingPublished',
+        'ReleasePublicationPublishedReached',
+        'ReleasePublicationReplacedReached',
         '--timeout',
         '45',
         '--logs',

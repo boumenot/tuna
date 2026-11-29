@@ -49,6 +49,8 @@ SDK-only Dart orchestrator, `tool/dev.dart`, with explicit application targets:
 | `dart tool/dev.dart install all` | Install the unchanged, validated app set; builds/tests nothing. On Windows also (re)starts the supervised broker |
 | `dart tool/dev.dart uninstall all` | Remove installed apps and an unloaded macOS launch agent; on Windows also stops and removes the broker logon task and user `PATH` entry; keeps data |
 | `dart tool/dev.dart package skill` | Write the [Tuna skill release asset](#skill-release-asset) |
+| `dart tool/dev.dart package release` | Package this platform's [release assets](#releases) from the unchanged `check all` artifacts of a clean commit |
+| `dart tool/dev.dart release verify-tag\|stage ...` | Release workflow steps; see [Releases](#releases) |
 
 `all` means the applications implemented for this host. Unknown targets exit
 64; host-unsupported targets (including an empty `all`) exit 69. Aggregate
@@ -704,29 +706,121 @@ products have different skill directories.
 `dart tool/dev.dart package skill` writes `build/release/tuna-skill.tar`
 from `skills/tuna/SKILL.md`, the maintained source. The uncompressed POSIX
 tar holds only `tuna/` and `tuna/SKILL.md` with fixed modes, root ownership
-and a zero timestamp, so the same skill always yields identical bytes; it
-carries no version, which the release workflow
-([#65](https://github.com/boumenot/tuna/issues/65)) adds when it names and
-publishes the asset. Repository `.github/skills/` and other skills are not
-included.
+and a zero timestamp, so the same skill always yields identical bytes.
+`package release` writes the same bytes as `tuna-skill-<version>.tar`, the
+versioned [release](#releases) asset. Repository `.github/skills/` and other
+skills are not included.
 
 To install a released asset, back up any existing `~/.copilot/skills/tuna`,
 then extract it into your skills directory:
 
 ```bash
 mkdir -p "$HOME/.copilot/skills"
-tar -xf tuna-skill.tar -C "$HOME/.copilot/skills"
+tar -xf tuna-skill-<version>.tar -C "$HOME/.copilot/skills"
 ```
 
-This creates `~/.copilot/skills/tuna/SKILL.md`. The skill runs
-`/Users/boumenot/.local/bin/tuna`; install the runner there or edit that
-path in your copy. Then reload Copilot and invoke `/tuna`.
+On Windows, extract it into `%USERPROFILE%\.copilot\skills` with the built-in
+`tar.exe`. This creates `~/.copilot/skills/tuna/SKILL.md`. The skill runs
+`$HOME/.local/bin/tuna` on macOS and `%LOCALAPPDATA%\Tuna\bin\tuna.exe` on
+Windows, where the release installer puts the runner. Then reload Copilot and invoke `/tuna`.
 
 [skills/list-worklogs](skills/list-worklogs/) is an optional portable
 read-only queue skill; install it the same way into
 `~/.copilot/skills/list-worklogs`. It needs `gh` and `jq`.
 The repository's `.github/skills/` contains adapted worklog, implementation,
 verification, TDD and debugging guidance; repository skills load only here.
+
+## Releases
+
+Releases are built only by the `Release` workflow
+(`.github/workflows/release.yml`) for **macOS 26+ on Apple Silicon** and
+**Windows 10/11 x64**; Linux is not supported yet
+([#96](https://github.com/boumenot/tuna/issues/96)). Each release has exactly
+these assets:
+
+| Asset | Contents |
+|---|---|
+| `tuna-<V>-macos-arm64.tar.gz` | Runner/broker, `Tuna Monitor.app`, `tuna-install`, the launch-agent renderer, `validated-apps.json`, README, LICENSE, third-party notices and `BUILD-INFO.json` |
+| `tuna-<V>-windows-x64.zip` | Runner/broker, `tuna-install.exe`, `validated-apps.json` and the same documents; no monitor (Windows Tuna Monitor installs only from source) |
+| `tuna-<V>-<platform>.spdx.json` | SPDX 2.3 SBOM of each archive: the Go modules and toolchain linked into `tuna`, the macOS monitor's pinned Swift packages and the Dart runtime of `tuna-install` |
+| `tuna-skill-<V>.tar` | The [Tuna skill](#skill-release-asset) |
+| `SHA256SUMS` | SHA-256 of every asset above |
+| `tuna-<V>.sigstore.json` | GitHub build-provenance attestation of those assets (Sigstore bundle; also stored in the repository's attestations) |
+
+`<V>` is the Go contract's `ServiceVersion`, and the tag must be exactly
+`v<V>`; a `-dev` version is refused. Each archive holds one top-level
+directory, `tuna-<V>-<platform>/`, whose `README.md`
+([source](tool/release/README.md)) covers verification, installation,
+upgrade, rollback and uninstall. `tuna-install install` is `install all` for
+the archive's apps: it rechecks the receipt and the archive apps' checksums,
+signature and format before and after staging, refuses running or foreign
+installations and replaces atomically with rollback. On Windows it also
+registers the broker logon task; its receipt covers only `tuna.exe`, and it
+neither installs nor removes Tuna Monitor, leaving any source-installed
+`%LOCALAPPDATA%\Tuna\Monitor` unchanged. It does not install a macOS launch agent; see
+[supervision](docs/supervision.md).
+
+Nothing is signed with a developer identity or notarized. Integrity comes
+from `SHA256SUMS` and the provenance attestation, which binds every asset to
+this repository, `release.yml` and the tag:
+
+```sh
+gh release download v<V> -R boumenot/tuna
+shasum -a 256 -c SHA256SUMS
+gh attestation verify tuna-<V>-macos-arm64.tar.gz -R boumenot/tuna \
+  --bundle tuna-<V>.sigstore.json \
+  --signer-workflow boumenot/tuna/.github/workflows/release.yml
+```
+
+`gh release download` does not set the macOS quarantine attribute; a browser
+download does, and Gatekeeper then blocks the ad-hoc-signed executables until
+`xattr -dr com.apple.quarantine` is run on the verified, extracted directory.
+
+### Release process
+
+1. Set `ServiceVersion` in `apps/tuna/contract/health.go` to the release
+   version (a SemVer prerelease such as `3.0.0-rc.1` for prereleases), merge
+   it, and push the annotated tag `v<V>` on that `master` commit.
+2. The workflow's macOS and Windows jobs run the full
+   [CI gates](#continuous-integration) from the tag with a fresh, uncached
+   toolchain, then `package release`. Packaging refuses a dirty checkout, a
+   `tuna` binary whose embedded `vcs.revision` is not the commit or is
+   `vcs.modified`, artifacts that differ from the `check all` receipt, and
+   (on macOS) any executable linking a Nix store library. Archives, SBOMs and
+   the skill tar are byte-reproducible for the same build outputs.
+3. An Ubuntu job (the only one with `contents: write`, `id-token: write` and
+   `attestations: write`) checks the tag again, requires both platforms'
+   skill tars to be identical, writes `SHA256SUMS`, attests every asset,
+   verifies the attestation and runs `release stage`.
+4. `release stage` creates a **draft prerelease**. It never publishes, never
+   modifies a published release and never replaces a reviewable draft. Assets
+   are uploaded to a draft titled `v<V> (staging: incomplete, do not
+   publish)`, verified against GitHub's SHA-256 digests, and only then
+   retitled `v<V>`. A rerun after a crash deletes only a still-incomplete
+   staging draft; an identical reviewable draft is accepted unchanged; any
+   other draft or a moved tag stops the run. This protocol is model checked
+   in [docs/model](docs/model/README.md#release-publication).
+5. Review the draft and its assets, then publish it manually as a
+   prerelease. To redo a version, delete its draft (never a published
+   release) or release a new version.
+
+Manual dispatch (`workflow_dispatch`) is a rehearsal: it builds, tests and
+uploads the packaged assets as workflow artifacts but stages nothing. CI also
+runs `package release` on every pull request.
+
+Recommended repository settings, not applied by this repository: a tag
+ruleset restricting who may create `v*` tags, and immutable releases so a
+published release's assets and tag cannot change.
+
+**Known issue (Windows):** the default port 49783 lies inside Windows' default
+dynamic port range (49152–65535), and Hyper-V, WSL or Docker can reserve it
+(`netsh interface ipv4 show excludedportrange protocol=tcp`), as on some
+hosted CI images. The broker then cannot listen on it, and the installed logon task, which
+always uses 49783, keeps retrying. A manually started broker can use another
+port (`tuna service --port N`, with the same port for every client).
+Changing the default is a contract change and is not part of this release.
+Releases have been exercised only on GitHub-hosted Windows Server 2025
+runners, not yet on a real Windows 10 or 11 machine.
 
 ## Development
 
@@ -870,7 +964,8 @@ Both scripts run the same gates as local development. They first run the
 direct checks: tool versions, locked `dart pub get`, `dart analyze`, Dart and
 Go formatting, and `go vet`. They then run the heavy gates through a broker:
 binding staleness (`generate.sh`/`generate.ps1 --check`), `dart test tool/test`,
-`model_command_test.py` and `dart tool/dev.dart check all`. On macOS they also
+`model_command_test.py`, `dart tool/dev.dart check all` and
+`dart tool/dev.dart package release`. On macOS they also
 run `nix build .#tuna` and
 `go -C apps/tuna test -race ./scheduler ./storage -count=1`. macOS uses the
 flake's pinned toolchain plus the pinned Xcode. Windows uses Python and Java

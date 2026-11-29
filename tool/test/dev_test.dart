@@ -344,6 +344,13 @@ void main() {
             'WindowsDyingFork',
             'WindowsJobRelease',
             'WindowsFallbackRelease',
+            'ReleasePublicationSafe',
+            'ReleasePublicationNoVerify',
+            'ReleasePublicationReplaceFinal',
+            'ReleasePublicationNoPublishedCheck',
+            'ReleasePublicationStagingPublished',
+            'ReleasePublicationPublishedReached',
+            'ReleasePublicationReplacedReached',
           ]),
         );
 

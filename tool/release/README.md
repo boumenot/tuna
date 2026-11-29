@@ -1,0 +1,71 @@
+# Tuna {{version}} ({{platform}})
+
+Tuna is a machine-wide heavy-work broker and runner. This archive holds the
+apps validated by one `check all` run of the tagged commit (see
+`BUILD-INFO.json`) and `tuna-install`, which installs exactly those apps with
+the same safeguards as a checkout's `dart tool/dev.dart install all`.
+Source, issues and full documentation: https://github.com/boumenot/tuna.
+
+This is a prerelease. Nothing here is code-signed or notarized by a
+developer identity; verify the download before installing. Linux is not
+supported yet.
+
+## Verify
+
+Download with the GitHub CLI (which, unlike a browser, does not mark files
+for macOS Gatekeeper quarantine), then check the checksums and the
+GitHub-signed build provenance:
+
+```sh
+gh release download v{{version}} -R boumenot/tuna
+shasum -a 256 -c SHA256SUMS         # Linux shells: sha256sum -c SHA256SUMS
+for asset in tuna-{{version}}-{{platform}}.*; do
+  gh attestation verify "$asset" -R boumenot/tuna \
+    --bundle tuna-{{version}}.sigstore.json \
+    --signer-workflow boumenot/tuna/.github/workflows/release.yml
+done
+```
+
+On Windows PowerShell, compare `(Get-FileHash <file>).Hash` with
+`SHA256SUMS`. A browser download on macOS is quarantined; after verifying
+it, `xattr -dr com.apple.quarantine <extracted directory>` clears that.
+
+## Install
+
+Stop or drain any running broker, runners and the monitor first;
+`tuna-install` refuses running or foreign installations and changes nothing
+then.
+
+- macOS 26+ on Apple Silicon: `./tuna-install install` installs
+  `~/.local/bin/tuna` and `~/Applications/Tuna Monitor.app`. It does not
+  create a login agent; to add one, run the agent commands in
+  https://github.com/boumenot/tuna/blob/v{{version}}/docs/supervision.md#install
+  from this directory (it contains `tool/render-tuna-launch-agent.sh`).
+- Windows 10/11 x64: `.\tuna-install.exe install` installs
+  `%LOCALAPPDATA%\Tuna\bin\tuna.exe`, adds that directory to the user
+  `PATH`, and registers and starts the per-user broker logon task on port
+  49783. It does not include or install Tuna Monitor, and leaves any
+  existing `%LOCALAPPDATA%\Tuna\Monitor` unchanged. Known issue: 49783 lies in Windows' dynamic port range and may be
+  reserved (for example by Hyper-V, WSL or Docker; check with
+  `netsh interface ipv4 show excludedportrange protocol=tcp`). The broker then
+  cannot listen and its task keeps retrying; the installed task has no other
+  port yet. This release has not been validated on a real Windows 10 or 11
+  machine, only on GitHub-hosted Windows Server 2025 runners.
+
+Then install the `tuna` skill from `tuna-skill-{{version}}.tar` as described
+in the repository README.
+
+## Upgrade and rollback
+
+Drain work, stop the broker and monitor, and run `tuna-install install`
+from the new version's directory. It replaces the apps atomically and
+restores the previous ones if replacement fails. Broker data and logs are
+kept. To roll back, do the same from an older release's directory; an older
+broker refuses a database written by a newer schema.
+
+## Uninstall
+
+`tuna-install uninstall` removes the installed apps (on Windows also the
+logon task) after the same checks, and keeps broker data and logs; on
+Windows it leaves any Tuna Monitor in place. Remove a
+macOS login agent first as described in docs/supervision.md.

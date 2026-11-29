@@ -86,7 +86,13 @@ Future<void> _requireUninstallable(DevContext context, String uid) async {
   }
 }
 
-Future<int> _uninstall(DevContext context, String target) async {
+/// Uninstalls the app set. Windows release archives pass [includeMonitor]
+/// false and leave any existing Windows monitor unchanged.
+Future<int> _uninstall(
+  DevContext context,
+  String target, {
+  bool includeMonitor = true,
+}) async {
   if (target != 'all') {
     return _rejectSingleTarget(context, target, 'uninstall');
   }
@@ -95,6 +101,10 @@ Future<int> _uninstall(DevContext context, String target) async {
     return unavailableExitCode;
   }
   final windows = context.os == 'windows';
+  if (!includeMonitor && !windows) {
+    context.err.writeln('The macOS installation always includes the monitor.');
+    return unavailableExitCode;
+  }
   final home = windows ? context.localAppData : context.home;
   if (home == null || home.isEmpty || !Directory(home).isAbsolute) {
     context.err.writeln(
@@ -112,28 +122,29 @@ Future<int> _uninstall(DevContext context, String target) async {
   final candidates = windows
       ? [
           _Removal('runner', runner, FileSystemEntityType.file, () async {}),
-          _Removal(
-            'monitor',
-            _windowsMonitorPath(home),
-            FileSystemEntityType.directory,
-            () async {
-              final directory = _windowsMonitorPath(home);
-              for (final name in [
-                WindowsMonitorApp.executable,
-                'Tuna.Monitor.Core.dll',
-              ]) {
-                if (await FileSystemEntity.type(
-                      '$directory/$name',
-                      followLinks: false,
-                    ) !=
-                    FileSystemEntityType.file) {
-                  throw FileSystemException(
-                    '$directory is not Tuna Monitor; inspect it',
-                  );
+          if (includeMonitor)
+            _Removal(
+              'monitor',
+              _windowsMonitorPath(home),
+              FileSystemEntityType.directory,
+              () async {
+                final directory = _windowsMonitorPath(home);
+                for (final name in [
+                  WindowsMonitorApp.executable,
+                  'Tuna.Monitor.Core.dll',
+                ]) {
+                  if (await FileSystemEntity.type(
+                        '$directory/$name',
+                        followLinks: false,
+                      ) !=
+                      FileSystemEntityType.file) {
+                    throw FileSystemException(
+                      '$directory is not Tuna Monitor; inspect it',
+                    );
+                  }
                 }
-              }
-            },
-          ),
+              },
+            ),
         ]
       : [
           _Removal('launch agent', agent, FileSystemEntityType.file, () async {
@@ -233,8 +244,8 @@ Future<int> _uninstall(DevContext context, String target) async {
     if (removals.isEmpty && task == null) {
       context.out.writeln(
         windows
-            ? 'Tuna runner, monitor and logon task are not installed; '
-                  'nothing to remove.'
+            ? 'Tuna runner${includeMonitor ? ', monitor' : ''} and logon task '
+                  'are not installed; nothing to remove.'
             : 'Tuna runner, monitor and launch agent are not installed; '
                   'nothing to remove.',
       );
@@ -329,8 +340,9 @@ Future<int> _uninstall(DevContext context, String target) async {
           );
         }
         context.out.writeln(
-          'Preserved: broker data, logs and the singleton lock under $state '
-          'and any $runner.previous backup. Reinstall with check all and '
+          'Preserved: broker data, logs and the singleton lock under $state'
+          '${includeMonitor ? '' : ', any Tuna Monitor at ${_windowsMonitorPath(home)}'}'
+          ' and any $runner.previous backup. Reinstall with check all and '
           'install all.',
         );
       } else {

@@ -569,3 +569,54 @@ a batch-logon right or a stored credential. Task Scheduler's own
 restart-on-failure setting is not documented to restart a program that exits
 after starting, and captures no output. `conhost --headless`, `wscript` shims and a separate GUI-subsystem
 supervisor binary are undocumented, deprecated or an extra artifact.
+
+## Releases
+
+**User decisions (#65).** The first public release targets macOS 26+ on Apple
+Silicon and Windows 10/11 x64; Linux (Ubuntu 26.04 LTS x64) is deferred to
+[#96](https://github.com/boumenot/tuna/issues/96). Archives are tar.gz on
+macOS and ZIP on Windows, the macOS monitor is the only monitor shipped, and
+the only consumer skill is `tuna`. Integrity comes from `SHA256SUMS`, an
+OIDC-backed GitHub build-provenance attestation and an SPDX SBOM per
+archive, not from developer-identity code signing. A tag stages a complete
+draft for review; the user publishes it, first as a prerelease.
+
+**Delegated choices.**
+
+- Release assets are packaged from exactly the artifacts that `check all`
+  validated (its receipt and checksums), never a separate build, by
+  `dart tool/dev.dart package release`. Every CI run packages, so a broken
+  release path shows up before a tag.
+- The archive's installer is `tool/release_install.dart` compiled with
+  `dart compile exe` and ad-hoc signed on macOS. It reuses `install all` and
+  `uninstall all` with the extracted directory as the artifact root, so a
+  release install has the same receipt, signature, atomic replacement and
+  Windows supervision safeguards as a checkout install, and needs no Dart SDK.
+  Because only macOS ships a monitor, the Windows release runs them with the
+  monitor excluded: packaging first verifies the full `check all` receipt,
+  then writes an archive receipt covering only `tuna.exe`. The installer then
+  neither installs nor removes the Windows monitor, and any source-installed
+  copy stays as it is. An incompatible monitor and broker refuse each other
+  through the contract's service-version check.
+- Archives, SBOMs and the skill tar are deterministic writers in
+  `tool/lib/archive.dart` (fixed order, modes, owners and timestamps; SBOM
+  time is the commit time), using only the Dart SDK.
+- Third-party notices are assembled from the license files of the Go modules
+  linked into `tuna` (from `go version -m`), the monitor's pinned SwiftPM
+  checkouts, and the Go and Dart SDK licenses committed in `tool/release/`
+  (the Nix SDKs ship none).
+- Staging uses a two-title protocol (incomplete staging title, then `v<V>`
+  after verifying GitHub's asset digests) model checked in
+  [ReleasePublication](model/README.md#release-publication). The publishing
+  job runs on Ubuntu with the only write, OIDC and attestation permissions;
+  build jobs are read-only and use no caches.
+- The release version is the contract's `ServiceVersion`; the tag must be
+  `v<ServiceVersion>` and `-dev` versions are refused, so a release cannot
+  disagree with the version brokers, runners and monitors negotiate.
+
+**Consequences.** Downloads are not notarized; Gatekeeper quarantines
+browser downloads, so the docs prefer `gh release download`. On Windows the
+installed logon task always uses port 49783, which can fall in a reserved
+excluded port range; changing the default is a contract decision left open.
+Tag rulesets and immutable releases are recommended repository settings,
+not applied here.

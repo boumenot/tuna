@@ -517,6 +517,69 @@ nix develop -c env JAVA_TOOL_OPTIONS=-Xmx256m \
   --logs /tmp/tuna-windows-process
 ```
 
+## Release publication
+
+`ReleasePublication.tla` checks how `release stage`
+(`stageRelease` in `tool/lib/release.dart`) turns one tag's assets into a
+reviewable GitHub draft ([#65](https://github.com/boumenot/tuna/issues/65)).
+Up to three runs for one tag (first run, reruns, new runs) follow each other,
+because the workflow's concurrency group serializes them; each may build
+different bytes, crash after any API call, and see any asset upload arrive
+corrupted. Meanwhile the user may publish or delete any draft at any time.
+Release IDs are never reused, and `Delete` is unconditional, as GitHub's
+`DELETE` is.
+
+| Spec | `stageRelease` step |
+|---|---|
+| `Start` | a workflow run of the tag with its build output |
+| `List` | `api.list()` for the tag: any published release fails the run (`RefusePublished`); a reviewable draft (titled `v<V>`) ends it, successfully only when its digests equal the local assets (`ReplaceOnlyStaging` forbids replacing it); otherwise a staging draft is deleted |
+| `Delete` | `api.delete` of a staging-titled draft, then `List` again |
+| `Create`, `Upload` | `api.createDraft` with the staging title, then `api.upload` per asset |
+| `Verify` | `api.get` and compare each asset's GitHub `sha256:` digest with the local bytes (`VerifyBeforeFinalize`); a missing digest fails |
+| `Finalize` | `api.rename` to `v<V>` while still a draft |
+| `Crash` | the run stops after any call; its draft keeps the staging title |
+| `UserPublish`, `UserDeleteDraft` | the maintainer, who publishes only a draft titled `v<V>` (`UserPublishesOnlyFinal`) |
+
+The implementation is stricter than the model in ways that only remove
+behaviors: it refuses drafts with unrecognized titles and duplicate reviewable
+drafts, re-reads a staging draft before deleting it, and checks that the tag
+still names the built commit before creating and before finalizing.
+
+Invariants: `NoPartialPublication` (a published release holds every asset,
+all from one build), `NoOverwrite` (a published release is never deleted and
+its assets never change), `SinglePublication` (at most one published release
+per tag) and `SuccessMeansComplete` (a run reports success only for a
+reviewable draft holding exactly its assets).
+
+| Case | Changed constant | Result |
+|---|---|---|
+| `ReleasePublicationSafe` | none | passes: 443,633 generated / 278,005 distinct states, depth 28; every action enabled |
+| `ReleasePublicationNoVerify` | `VerifyBeforeFinalize = FALSE` | `NoPartialPublication` (752 distinct): a corrupted upload is retitled and published |
+| `ReleasePublicationReplaceFinal` | `ReplaceOnlyStaging = FALSE` | `NoOverwrite` (6,954): a rerun lists a reviewable draft, the user publishes it, and the unconditional delete removes the published release |
+| `ReleasePublicationNoPublishedCheck` | `RefusePublished = FALSE` | `SinglePublication` (107,766): a rerun stages and the user publishes a second release |
+| `ReleasePublicationStagingPublished` | `UserPublishesOnlyFinal = FALSE` | `NoPartialPublication` (21): publishing an incomplete staging draft; this is the user assumption the staging title enforces |
+| `ReleasePublicationPublishedReached` | none | witness `NeverPublished` reached (1,300) |
+| `ReleasePublicationReplacedReached` | none | witness `NeverReplaced` reached (416) |
+
+Results are from the pinned `tlaplus18` in the Nix shell, run directly
+(about five seconds). `tool/test/release_test.dart` turns each branch into a
+deterministic test against `stageRelease` with a fake API. Residual risk:
+GitHub offers no conditional delete or update, so if the user retitled a
+staging draft to `v<V>` and published it between the re-read and `DELETE`,
+it would be deleted; `ReleasePublicationStagingPublished` shows that
+publication still depends on the maintainer not publishing a draft titled as
+incomplete; the GitHub REST
+client itself, pagination, upload retries and the attestation step are not
+modeled. Run with:
+
+```bash
+cd docs/model && nix develop ../.. -c env JAVA_TOOL_OPTIONS=-Xmx256m \
+  python3 check.py ReleasePublicationSafe ReleasePublicationNoVerify \
+  ReleasePublicationReplaceFinal ReleasePublicationNoPublishedCheck \
+  ReleasePublicationStagingPublished ReleasePublicationPublishedReached \
+  ReleasePublicationReplacedReached --logs ../../build/tuna-model
+```
+
 ## Invariants and profiles
 
 The positive profiles check relevant subsets of:

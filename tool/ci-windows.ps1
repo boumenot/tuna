@@ -128,6 +128,8 @@ try {
         '--port', $port, '--', 'python', 'tool\test\model_command_test.py'
     )
     Invoke-Checked $tuna @('--port', $port, '--', 'dart', 'tool\dev.dart', 'check', 'all')
+    # Release assets from exactly the artifacts check all validated.
+    Invoke-Checked $tuna @('--port', $port, '--', 'dart', 'tool\dev.dart', 'package', 'release')
 } finally {
     # No service registration or restart: retire this job's broker only.
     if ($null -ne $broker -and -not $broker.HasExited) {
