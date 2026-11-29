@@ -131,7 +131,7 @@ Future<void> _validateArtifacts(
   if (context.os == 'linux') {
     final binary = tuna ?? '$buildRoot/tuna/tuna';
     await _validateLinuxExecutable(binary);
-    if (await context.shell.fileMode(binary) & 0x49 != 0x49) {
+    if (await context.shell.fileMode(binary) & 0x40 == 0) {
       throw FileSystemException('Executable permissions required: $binary');
     }
     return;
@@ -440,24 +440,51 @@ Future<int> _install(DevContext context, String target) async {
     await linuxSupervision?.stop();
     await _requireStopped(context);
     safeToClean = false;
+    var linuxActivationStarted = false;
+    var replacementCompleted = false;
     try {
       for (final replacement in replacements) {
         await replacement.swap();
       }
-    } on FileSystemException {
-      var restored = true;
-      for (final replacement in replacements.reversed) {
-        try {
-          await replacement.restore();
-        } on FileSystemException catch (error) {
-          restored = false;
-          context.err.writeln(
-            'Cannot restore ${replacement.target}: ${error.message}',
-          );
-        }
+      if (linuxSupervision != null) {
+        linuxActivationStarted = true;
+        await linuxSupervision.activate();
       }
-      safeToClean = restored;
-      rethrow;
+      replacementCompleted = true;
+    } finally {
+      if (!replacementCompleted) {
+        var restored = true;
+        if (linuxActivationStarted) {
+          try {
+            await linuxSupervision!.stopActivation();
+            await _requireStopped(context);
+            await linuxSupervision.restoreActivation();
+          } on FileSystemException catch (error) {
+            restored = false;
+            context.err.writeln(
+              'Cannot roll back Linux supervision: ${error.message}',
+            );
+          } on ProcessException catch (error) {
+            restored = false;
+            context.err.writeln(
+              'Cannot roll back Linux supervision: ${error.message}',
+            );
+          }
+        }
+        if (restored) {
+          for (final replacement in replacements.reversed) {
+            try {
+              await replacement.restore();
+            } on FileSystemException catch (error) {
+              restored = false;
+              context.err.writeln(
+                'Cannot restore ${replacement.target}: ${error.message}',
+              );
+            }
+          }
+        }
+        safeToClean = restored;
+      }
     }
     safeToClean = true;
     if (supervision != null) {
@@ -478,7 +505,6 @@ Future<int> _install(DevContext context, String target) async {
       await supervision.activate();
     } else if (linuxSupervision != null) {
       context.out.writeln('Installed ${bin.path}/tuna.');
-      await linuxSupervision.activate();
     } else {
       context.out.writeln(
         'Installed Tuna and Tuna Monitor. No services, processes, data or login '
@@ -531,7 +557,8 @@ Future<int> _install(DevContext context, String target) async {
     } else {
       for (final replacement in replacements) {
         context.err.writeln(
-          'Replacement/rollback interrupted; keep both apps stopped. '
+          'Replacement/rollback interrupted; keep '
+          '${linux ? 'Tuna' : 'both apps'} stopped. '
           'Recovery artifacts retained at ${replacement.staging?.path}; '
           'destination ${replacement.target}. Inspect before retrying.',
         );

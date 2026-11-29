@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -403,7 +404,7 @@ func TestFinishedJobRetainsRuntimeAndDeclaredMetadata(t *testing.T) {
 		j.Attribution.GetAgentSession() != "session-1" ||
 		j.Attribution.GetExtra()[attribution.WorklogURLKey] != "https://github.com/boumenot/tuna/issues/16" ||
 		attribution.SessionLink(j.Attribution) != "ghapp://sessions/session-1" ||
-		j.Client.GetOs() != pb.ClientOS_CLIENT_OS_MACOS || j.Client.GetOsVersion() != attribution.OSVersion() || j.Client.OsVersion == nil ||
+		j.Client.GetOs() != attribution.ClientOS(runtime.GOOS) || j.Client.GetOsVersion() != attribution.OSVersion() || j.Client.OsVersion == nil ||
 		j.QueuedAt == nil || j.QueuedAt.AsTime().UnixNano() <= 0 || j.AdmittedAt == nil || j.FreeMemoryAtAdmissionBytes == nil {
 		t.Fatalf("job metadata = %+v", j)
 	}

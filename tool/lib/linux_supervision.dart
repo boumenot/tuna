@@ -294,6 +294,18 @@ const linuxForbiddenUnitDirectives = [
   'RootImage',
 ];
 
+String? _linuxForbiddenUnitDirective(String unit) {
+  for (final line in const LineSplitter().convert(unit)) {
+    final trimmed = line.trimLeft();
+    if (trimmed.startsWith('#') || trimmed.startsWith(';')) continue;
+    final equals = trimmed.indexOf('=');
+    if (equals < 0) continue;
+    final directive = trimmed.substring(0, equals).trimRight();
+    if (linuxForbiddenUnitDirectives.contains(directive)) return directive;
+  }
+  return null;
+}
+
 /// Renders the per-user unit. systemd restarts the broker after any exit no
 /// sooner than 30 seconds later and never gives up, matching launchd
 /// `KeepAlive` with `ThrottleInterval` 30; the broker never selects another
@@ -391,6 +403,7 @@ class LinuxSupervision {
     this.unitFile,
     this.log,
     this.unit,
+    this._originalUnitContents,
   );
 
   final LinuxServices services;
@@ -402,8 +415,12 @@ class LinuxSupervision {
 
   /// The unit before any change; null when it is not installed.
   final LinuxUnit? unit;
+  final String? _originalUnitContents;
   bool stopped = false;
   bool disabled = false;
+  String? _createdUnitContents;
+  bool _enableAttempted = false;
+  bool _startAttempted = false;
 
   static Future<LinuxSupervision> inspect({
     required LinuxServices services,
@@ -425,6 +442,7 @@ class LinuxSupervision {
     final unit = await services.unit(linuxUnitName);
     final onDisk = await FileSystemEntity.type(unitFile, followLinks: false);
     LinuxUnit? existing;
+    String? originalUnitContents;
     if (unit.loadState == 'not-found') {
       if (onDisk != FileSystemEntityType.notFound) {
         throw FileSystemException(
@@ -444,7 +462,22 @@ class LinuxSupervision {
         'before retrying; nothing was changed.',
       );
     } else {
-      final command = linuxUnitExecStart(await File(unitFile).readAsString());
+      if (!const {'enabled', 'disabled'}.contains(unit.unitFileState)) {
+        throw FileSystemException(
+          '$linuxUnitName has unsupported enablement state '
+          '"${unit.unitFileState}"; only enabled or disabled units can be '
+          'restored safely. Inspect it before retrying; nothing was changed.',
+        );
+      }
+      final contents = await File(unitFile).readAsString();
+      final forbidden = _linuxForbiddenUnitDirective(contents);
+      if (forbidden != null) {
+        throw FileSystemException(
+          '$unitFile sets $forbidden, which can change the broker process or '
+          'cgroup view. Inspect it before retrying; nothing was changed.',
+        );
+      }
+      final command = linuxUnitExecStart(contents);
       if (command == null ||
           command.length < 2 ||
           command[0] != executable ||
@@ -456,6 +489,7 @@ class LinuxSupervision {
         );
       }
       existing = unit;
+      originalUnitContents = contents;
     }
     final others = [
       for (final process in await services.processes())
@@ -482,6 +516,7 @@ class LinuxSupervision {
       unitFile,
       log,
       existing,
+      originalUnitContents,
     );
   }
 
@@ -522,6 +557,47 @@ class LinuxSupervision {
         'Cannot restore $linuxUnitName: ${error.message}. Enable and start '
         'it after inspection.',
       );
+    } on ProcessException catch (error) {
+      this.err.writeln(
+        'Cannot restore $linuxUnitName: ${error.message}. Enable and start '
+        'it after inspection.',
+      );
+    }
+  }
+
+  /// Stops a newly attempted service before the installed runner is restored.
+  Future<void> stopActivation() async {
+    if (this._startAttempted) {
+      await this._verifyActivationUnit();
+      await this.services.stop(linuxUnitName);
+    }
+  }
+
+  /// Restores unit files and enablement changed by a failed activation.
+  Future<void> restoreActivation() async {
+    if (this._enableAttempted || this._createdUnitContents != null) {
+      await this._verifyActivationUnit();
+    }
+    if (this._enableAttempted && !(this.unit?.enabled ?? false)) {
+      await this.services.disable(linuxUnitName);
+    }
+    if (this._createdUnitContents != null) {
+      await File(this.unitFile).delete();
+      await this.services.daemonReload();
+      this._createdUnitContents = null;
+    }
+  }
+
+  Future<void> _verifyActivationUnit() async {
+    final contents = this._createdUnitContents ?? this._originalUnitContents;
+    if (contents == null) return;
+    final type = await FileSystemEntity.type(this.unitFile, followLinks: false);
+    if (type != FileSystemEntityType.file ||
+        await File(this.unitFile).readAsString() != contents) {
+      throw FileSystemException(
+        '${this.unitFile} changed during installation; it was not changed '
+        'further.',
+      );
     }
   }
 
@@ -539,12 +615,19 @@ class LinuxSupervision {
       final directory = Directory(File(this.unitFile).parent.path);
       await directory.create(recursive: true);
       final staged = File('${this.unitFile}.tuna-install');
-      await staged.writeAsString(contents, flush: true);
-      await staged.rename(this.unitFile);
+      await staged.create(exclusive: true);
+      try {
+        await staged.writeAsString(contents, flush: true);
+        await staged.rename(this.unitFile);
+        this._createdUnitContents = contents;
+      } finally {
+        if (await staged.exists()) await staged.delete();
+      }
       await this.services.daemonReload();
     }
-    this.stopped = false;
+    this._enableAttempted = true;
     await this.services.enable(linuxUnitName);
+    this._startAttempted = true;
     await this.services.start(linuxUnitName);
     for (var poll = 0; poll < _readyPolls; poll++) {
       final bytes = await logFile.readAsBytes();
@@ -553,6 +636,7 @@ class LinuxSupervision {
       final ready = RegExp('${RegExp.escape(_readyMarker)}(\\d+)')
           .firstMatch(text);
       if (ready != null) {
+        this.stopped = false;
         this.out.writeln(
           'Broker ready on 127.0.0.1:${ready.group(1)} under $linuxUnitName.',
         );
@@ -562,8 +646,8 @@ class LinuxSupervision {
     }
     throw FileSystemException(
       'The supervised broker did not report readiness within '
-      '${_readyPolls * _pollInterval.inMilliseconds ~/ 1000}s. systemd keeps '
-      'restarting it every ${_linuxRestartSeconds}s; inspect ${this.log}',
+      '${_readyPolls * _pollInterval.inMilliseconds ~/ 1000}s; '
+      'inspect ${this.log}',
     );
   }
 
