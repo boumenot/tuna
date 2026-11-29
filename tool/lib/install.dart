@@ -329,9 +329,7 @@ Future<int> _install(DevContext context, String target) async {
     return _rejectSingleTarget(context, target, 'install');
   }
   final linux = context.os == 'linux';
-  if (context.os != 'macos' &&
-      context.os != 'windows' &&
-      !(linux && context.linuxRuntime)) {
+  if (context.os != 'macos' && context.os != 'windows' && !linux) {
     context.err.writeln('No supported applications on ${context.os}.');
     return unavailableExitCode;
   }

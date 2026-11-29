@@ -26,10 +26,12 @@ Commands:
   check <app|all>              Build, then test; reports both results.
   install all                  Install the unchanged artifacts from check all;
                                on Windows also registers and (re)starts the
-                               per-user broker logon task.
+                               per-user broker logon task, on Linux the
+                               systemd user unit.
   uninstall all                Remove installed apps; on Windows also stops and
-                               removes the logon task and user PATH entry. Keeps
-                               broker data and logs.
+                               removes the logon task and user PATH entry, on
+                               Linux the systemd user unit. Keeps broker data
+                               and logs.
   package skill                Write the Tuna skill release asset to
                                build/release/tuna-skill.tar.
   package release              Package the unchanged artifacts from check all
@@ -115,7 +117,6 @@ class DevContext {
     this.shell = const ProcessShell(),
     WindowsServices? windowsServices,
     LinuxServices? linuxServices,
-    this.linuxRuntime = false,
     StringSink? out,
     StringSink? err,
   }) : this.buildRoot = buildRoot ?? '$root/build',
@@ -142,12 +143,6 @@ class DevContext {
   final Shell shell;
   final WindowsServices windowsServices;
   final LinuxServices linuxServices;
-
-  /// Treats `tuna` as supported on Linux so that `check all`, `install all`
-  /// and `uninstall all` take their Linux paths. Never set by
-  /// [DevContext.host]: the runner and broker still refuse Linux until #96
-  /// ships support, which adds `linux` to [TunaApp.hosts] and removes this.
-  final bool linuxRuntime;
   final StringSink out;
   final StringSink err;
 
@@ -178,9 +173,7 @@ abstract class App {
 }
 
 /// Whether [app] builds, tests and installs on the context's host.
-bool _hosted(DevContext context, App app) =>
-    app.hosts.contains(context.os) ||
-    (context.linuxRuntime && context.os == 'linux' && app is TunaApp);
+bool _hosted(DevContext context, App app) => app.hosts.contains(context.os);
 
 final List<App> apps = [
   const TunaApp(),
@@ -331,13 +324,6 @@ Future<int> _forTargets(
     return 1;
   }
   if (command == 'check' && target == 'all') {
-    if (context.os != 'macos' && context.os != 'windows') {
-      context.out.writeln(
-        'Checked app set; installation is not implemented on ${context.os}, '
-        'so no install receipt was written.',
-      );
-      return 0;
-    }
     if (!_checkInstallTargets(context)) return unavailableExitCode;
     try {
       await _validateArtifacts(context, context.buildRoot);

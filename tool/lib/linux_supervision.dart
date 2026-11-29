@@ -7,7 +7,7 @@ part of 'dev.dart';
 // broker and short-lived helpers, so the default control-group `KillMode`
 // never reaches runners or jobs. The unit must share the PID, cgroup, time and
 // mount view of runners (see [linuxForbiddenUnitDirectives]).
-// `install all`/`uninstall all` use it when [DevContext.linuxRuntime] is set.
+// `install all`/`uninstall all` use it on Linux.
 
 /// The per-user unit; the name matches the macOS launchd label.
 const linuxUnitName = 'com.github.boumenot.tuna.service';

@@ -504,19 +504,6 @@ void main() {
       );
       expect('$out', contains(RegExp(r'monitor-linux +future')));
     });
-
-    test('Linux check all validates tuna without an install receipt', () async {
-      expect(await dev(['check', 'all'], os: 'linux'), 0, reason: '$err');
-      expect(shell.steps, [
-        'go build',
-        'go build',
-        'go test',
-        'python3 $root/docs/model/check.py',
-      ]);
-      expect('$out', contains('installation is not implemented on linux'));
-      expect(await File('$root/build/validated-apps.json').exists(), isFalse);
-      expect(await dev(['install', 'all'], os: 'linux'), unavailableExitCode);
-    });
   });
 
   group('installation', () {
@@ -820,7 +807,7 @@ void main() {
         '$err',
         contains('tuna-contract-dotnet is a non-installable library'),
       );
-      expect(await dev(['install', 'all'], os: 'linux'), unavailableExitCode);
+      expect(await dev(['install', 'all'], os: 'freebsd'), unavailableExitCode);
       expect('$err', contains('No supported applications'));
       expect(await dev(['install', 'monitor-linux']), unavailableExitCode);
       expect('$err', contains('not implemented'));
@@ -1068,7 +1055,10 @@ void main() {
     });
 
     test('other targets and hosts are reported explicitly', () async {
-      expect(await dev(['uninstall', 'all'], os: 'linux'), unavailableExitCode);
+      expect(
+        await dev(['uninstall', 'all'], os: 'freebsd'),
+        unavailableExitCode,
+      );
       expect(await dev(['uninstall', 'tuna']), unavailableExitCode);
       expect('$err', contains('uninstall all'));
       expect(await dev(['uninstall', 'nope']), usageExitCode);

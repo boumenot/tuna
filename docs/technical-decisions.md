@@ -521,9 +521,9 @@ the start report is acknowledged. No wire schema or durable schema changes.
 **Status.** Selected in [#102](https://github.com/boumenot/tuna/issues/102)
 for the Ubuntu 26.04 LTS x64 port
 ([#96](https://github.com/boumenot/tuna/issues/96)); its runtime mechanisms
-are implemented in [#103](https://github.com/boumenot/tuna/issues/103). Linux
-runtime support stays disabled until the host gates are lifted together with
-the Ubuntu CI runtime gates. Existing strict safety rules are unchanged.
+are implemented in [#103](https://github.com/boumenot/tuna/issues/103) and
+enabled together with the Ubuntu CI runtime gates (#101). Existing strict
+safety rules are unchanged.
 
 **Proposal.** Identity stays PID plus start time; the start time is a
 shared per-boot anchor plus `/proc/<pid>/stat` start ticks, the anchor being
@@ -644,10 +644,9 @@ restart-on-failure setting is not documented to restart a program that exits
 after starting, and captures no output. `conhost --headless`, `wscript` shims and a separate GUI-subsystem
 supervisor binary are undocumented, deprecated or an extra artifact.
 
-## Linux broker supervision (proposed)
+## Linux broker supervision
 
-**Proposed decision (#104), wired into install and uninstall behind a
-disabled Linux runtime switch.**
+**Decision (#104), enabled with the Linux runner and broker (#101/#103).**
 `tool/lib/linux_supervision.dart` renders and manages one systemd user unit,
 `com.github.boumenot.tuna.service` in `~/.config/systemd/user`, running
 `"<exe>" service --port 49783` with `Type=exec`, `Restart=always`,
@@ -693,9 +692,7 @@ previous enabled and active state is restored. systemd does not unescape
 `$$` in the executable path, so paths containing `$`, quotes, backslashes or
 control characters are refused; `%` is escaped as `%%`.
 
-`install all` and `uninstall all` take a Linux path when `DevContext`'s
-`linuxRuntime` is set; nothing sets it yet, so Linux still reports no
-supported applications. On Linux `check all` builds `tuna` with
+On Linux `check all` builds `tuna` with
 `GOOS=linux GOARCH=amd64`, requires an executable little-endian ELF64 x86-64
 file and records `sha256sum` checksums; the monitor stays deferred.
 `install all` inspects the unit and processes under the installer lock,
@@ -706,9 +703,10 @@ unit, removes the unit file and runner, reloads the user manager, and on
 failure restores the files and the previous enabled and running state;
 broker data, logs and the lock are kept.
 
-**Prerequisites.** Enabling the switch (adding `linux` to `TunaApp.hosts`)
-waits for #103's runtime (PR #110) and its Linux runner and broker host
-gates. #103 reported that a separate broker unit with no `Delegate` and the
+**Prerequisites and remaining acceptance.** `linux` is in `TunaApp.hosts`
+on the same head that lifts #103's runner and broker host gates (PR #110)
+and replaces the Ubuntu CI refusal checks with runtime gates. #103 reported
+that a separate broker unit with no `Delegate` and the
 default `KillMode` verified and `cgroup.kill`ed a job leaf in a runner's
 scope during a fork storm; native SSH and desktop-session checks remain #96
 acceptance.

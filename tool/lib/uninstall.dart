@@ -91,9 +91,7 @@ Future<int> _uninstall(DevContext context, String target) async {
     return _rejectSingleTarget(context, target, 'uninstall');
   }
   final linux = context.os == 'linux';
-  if (context.os != 'macos' &&
-      context.os != 'windows' &&
-      !(linux && context.linuxRuntime)) {
+  if (context.os != 'macos' && context.os != 'windows' && !linux) {
     context.err.writeln('Uninstall is not supported on ${context.os}.');
     return unavailableExitCode;
   }

@@ -490,7 +490,7 @@ void main() {
     late StringBuffer out;
     late StringBuffer err;
 
-    Future<int> dev(List<String> arguments, {bool runtime = true}) => runDev(
+    Future<int> dev(List<String> arguments) => runDev(
       arguments,
       DevContext(
         root: root,
@@ -499,7 +499,6 @@ void main() {
         home: home,
         shell: shell,
         linuxServices: services,
-        linuxRuntime: runtime,
         out: out,
         err: err,
       ),
@@ -538,19 +537,6 @@ void main() {
     });
 
     tearDown(() => temp.delete(recursive: true));
-
-    test('stays unsupported until the Linux runtime is enabled', () async {
-      expect(await dev(['check', 'all'], runtime: false), unavailableExitCode);
-      expect(
-        await dev(['install', 'all'], runtime: false),
-        unavailableExitCode,
-      );
-      expect(
-        await dev(['uninstall', 'all'], runtime: false),
-        unavailableExitCode,
-      );
-      expect(services.calls, isEmpty);
-    });
 
     test('installs the validated runner under the user unit', () async {
       expect(await dev(['check', 'all']), 0, reason: '$err');
