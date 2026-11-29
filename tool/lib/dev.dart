@@ -8,6 +8,7 @@ import 'dart:typed_data';
 part 'install.dart';
 part 'uninstall.dart';
 part 'windows_supervision.dart';
+part 'linux_supervision.dart';
 part 'package.dart';
 part 'archive.dart';
 part 'release.dart';

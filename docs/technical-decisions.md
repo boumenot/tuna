@@ -598,6 +598,39 @@ restart-on-failure setting is not documented to restart a program that exits
 after starting, and captures no output. `conhost --headless`, `wscript` shims and a separate GUI-subsystem
 supervisor binary are undocumented, deprecated or an extra artifact.
 
+## Linux broker supervision (proposed)
+
+**Proposed decision (#104), not yet wired into install or uninstall.**
+`tool/lib/linux_supervision.dart` renders and manages one systemd user unit,
+`com.github.boumenot.tuna.service` in `~/.config/systemd/user`, running
+`"<exe>" service --port 49783` with `Type=exec`, `Restart=always`,
+`RestartSec=30` and `StartLimitIntervalSec=0` (the launchd `KeepAlive` and
+`ThrottleInterval` counterparts, so no `tuna supervise` is needed),
+`TimeoutStopSec=30`, `UMask=0077` and output appended to the service log.
+`WantedBy=default.target` starts it with the user manager, like macOS GUI
+login and Windows logon; lingering is not enabled because that changes
+machine/user policy. The broker hosts no job processes (jobs run in runners,
+which own delegated scopes per #102), so the unit keeps the default
+control-group kill mode and must not set `Delegate`; a kill after the stop
+timeout is crash-equivalent and survivable. `~/.local/bin` is already on
+Ubuntu's login `PATH`, so no `PATH` editing is planned.
+
+Inspection mirrors Windows: it refuses a user manager whose unit path lacks
+`~/.config/systemd/user`, a masked, foreign-fragment or drop-in-modified
+unit, an `ExecStart` other than the installed `<exe> service`, and any
+same-user `tuna` process other than the unit's main PID (runners and manual
+brokers), so upgrades refuse while jobs run. An existing unit is preserved;
+a missing one is written atomically, reloaded, enabled and started, and
+readiness is the log's `ready on 127.0.0.1:PORT` line. On failure the
+previous enabled and active state is restored. systemd does not unescape
+`$$` in the executable path, so paths containing `$`, quotes, backslashes or
+control characters are refused; `%` is escaped as `%%`.
+
+**Prerequisites.** Wiring into `install all`/`uninstall all` waits for #103's
+Linux host gates, state/log directory and artifact validation. Release-archive
+installation and native Ubuntu 26.04 lifecycle, restart and uninstall
+acceptance belong to #96.
+
 ## Releases
 
 **User decisions (#65).** The first public release targets macOS 26+ on Apple
