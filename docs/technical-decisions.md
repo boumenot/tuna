@@ -516,6 +516,50 @@ exit proof and empty-job accounting permit release. The root is atomically
 assigned through `PROC_THREAD_ATTRIBUTE_JOB_LIST` and held suspended until
 the start report is acknowledged. No wire schema or durable schema changes.
 
+## Linux process identity and termination (proposed)
+
+**Status.** Proposed for review in
+[#102](https://github.com/boumenot/tuna/issues/102) for the Ubuntu 26.04 LTS
+x64 port ([#96](https://github.com/boumenot/tuna/issues/96)); not approved
+and not implemented. Linux remains unsupported. Its policy effects need user
+approval before [#103](https://github.com/boumenot/tuna/issues/103) relies
+on them. Existing strict safety rules are unchanged.
+
+**Proposal.** Identity stays PID plus start time; the start time is a
+shared per-boot anchor plus `/proc/<pid>/stat` start ticks, the anchor being
+`btime` recorded atomically once per `boot_id` so that clock steps cannot
+change a recorded identity. An identity is recorded only once certified:
+after reading its start key through a pidfd, the recorder confirms that the
+process still held its PID in a later `CLOCK_BOOTTIME` tick, so a same-tick
+PID reuser can never match it. This adds at most 10 ms and needs no new
+field. Every check binds a pidfd before reading
+`/proc`, and every signal goes through that pidfd; errors, hidden entries
+and namespace mismatches fail closed. The runner starts the root with
+`CLONE_INTO_CGROUP` inside a job leaf of a delegated cgroup v2 scope (nested
+jobs stay inside the enclosing job cgroup), is never a member itself, and is
+a child subreaper. The cgroup path and id are recorded durably; the broker
+verifies them before `cgroup.kill`, and release additionally requires an
+unpopulated or removed cgroup. Without delegation, jobs run uncontained
+under the macOS best-effort policy. Kernel floor 5.14. See
+[design](design.md) section 3 and the
+[model](model/README.md#linux-process-identity-and-termination).
+
+**Effects needing approval.** Contained descendants (including persistent
+build servers) die on cancellation and takeover. With no kill-on-close they
+survive runner death until broker takeover. Members can leave the delegated
+subtree deliberately, and work started through other service managers is
+not contained. Whether undelegated environments run uncontained or refuse is
+undecided; the durable containment reference needs an additive schema
+change and the user D-Bus client a new dependency.
+
+**Alternatives.** Kill by PID after a `/proc` check, unchecked signals,
+recording uncertified start keys (a same-tick PID reuser matches), placing
+the root after start, runner in the job cgroup, unverified cgroup
+path, releasing without the cgroup, `btime`-per-read start keys and
+treating errors as exit, each with a TLC counterexample; pidfs inode
+identity (a contract and schema change, kernel 6.9+); process groups,
+`PR_SET_PDEATHSIG`, ptrace and writing into non-delegated systemd cgroups.
+
 ## Windows broker platform resources and state
 
 **Decision (#70).** Resolve Local AppData through the account's known-folder

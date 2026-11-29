@@ -963,12 +963,14 @@ every supported platform:
 
 Only macOS is an initial stable release target; Linux and Windows are
 later targets. The Windows x64 design below is approved but not yet
-implemented or validated against the native APIs.
+implemented or validated against the native APIs. The Linux design below
+is proposed for review ([#102](https://github.com/boumenot/tuna/issues/102));
+Linux runtime support is not implemented.
 
 | Platform | Candidate mechanisms and unresolved limits |
 |---|---|
 | macOS | [kqueue `EVFILT_PROC`/`NOTE_EXIT`](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/kqueue.2.html) can report a watched PID's exit; identity binding at registration, missed exits and restart still need verification. Signalling uses fingerprint-checked `kill` with an accepted race (below). The predecessor's `ps`/freeze/snapshot approach is useful prior art, not proof against PID reuse, reparenting or incomplete scans. |
-| Linux | [`pidfd_open`](https://man7.org/linux/man-pages/man2/pidfd_open.2.html), polling a pidfd and [`pidfd_send_signal`](https://man7.org/linux/man-pages/man2/pidfd_send_signal.2.html) can bind observation and signalling to an opened process. Obtaining the correct reference after PID reuse or broker restart still requires verified correspondence to the recorded incarnation and boot; `/proc` start time has clock-tick precision. Linux version, namespaces, permissions and error handling need validation. |
+| Linux | [`pidfd_open`](https://man7.org/linux/man-pages/man2/pidfd_open.2.html), polling a pidfd and [`pidfd_send_signal`](https://man7.org/linux/man-pages/man2/pidfd_send_signal.2.html) bind observation and signalling to an opened process; a pidfd opened before the `/proc` start key is read is bound to a recorded incarnation whose identity was certified in a later tick than its start. `/proc` start time has clock-tick (10 ms) precision and needs a stable per-boot anchor. Containment uses a delegated cgroup v2 leaf when one is available. See the proposed design below. |
 | Windows | An opened process handle, [`GetProcessTimes`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesstimes) and [`WaitForSingleObject`](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitforsingleobject) are selected for incarnation and exit checks; [`TerminateProcess`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-terminateprocess) is asynchronous and is not itself exit proof. Handle acquisition, access rights, boot/restart identity and descendant handling need validation. See the approved x64 design below. |
 
 Process groups, Linux [cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html)
@@ -979,7 +981,7 @@ particular, a Windows kill-on-last-handle-close policy can conflict with
 the decision that jobs survive broker crashes. The macOS `gopsutil` child
 enumeration caveat in section 8 remains applicable. The macOS signalling
 choice and the approved Windows design addressing the kill-on-close
-conflict are recorded below; no Linux mechanism is selected here.
+conflict are recorded below, followed by the proposed Linux design.
 
 **User decision: fingerprint-checked best-effort signals (macOS).** XNU
 offers no signal bound to a process incarnation: `kill` and
@@ -1171,12 +1173,263 @@ the macOS ones and changes no existing strict safety rule.
   for `tuna` inside `tuna` (Windows 8 or later). The exit codes reported
   after `TerminateJobObject`.
 
+**Proposed design: Linux x64 process identity, containment and termination
+([#102](https://github.com/boumenot/tuna/issues/102)).** Target: Ubuntu
+26.04 LTS x64 ([#96](https://github.com/boumenot/tuna/issues/96)). This is a
+design for review and the implementation requirements for
+[#103](https://github.com/boumenot/tuna/issues/103); it is not user approval
+of its policy effects and Linux runtime support is not implemented. It keeps
+every existing strict safety rule: identity stays PID plus start time,
+errors are never exit evidence, the broker never kills a live runner, and
+release still requires the root and every tracked process to be verified
+exited. `docs/model/LinuxProcess.tla` checks the abstract design
+([model README](model/README.md#linux-process-identity-and-termination)).
+
+Evidence (2026-11-29, Ubuntu 26.04.1 LTS under WSL2, kernel
+6.18.58.1-microsoft-standard-WSL2, cgroup2 only, `CLK_TCK` 100, Go 1.27.4):
+a pidfd polls readable when its process exits, `pidfd_send_signal(fd, 0)`
+succeeds on the zombie and fails with `ESRCH` after reaping, and
+`pidfd_open` of the reaped PID fails with `ESRCH`; a non-child pidfd also
+becomes readable on exit. `PR_SET_CHILD_SUBREAPER` reparented a double-forked
+orphan to the prober. Inside a `systemd-run --user --scope -p Delegate=yes`
+scope, Go `exec.Cmd` with `SysProcAttr{UseCgroupFD, CgroupFD, PidFD}`
+started the root inside a new job leaf (verified through `/proc/<pid>/cgroup`
+at birth); double-forked and `setsid` descendants stayed in it;
+`cgroup.kill` emptied it (`populated 0`) in 6 ms; `rmdir` then succeeded.
+In the same scope a member moved itself into a sibling cgroup by writing its
+PID to that sibling's `cgroup.procs`. In WSL's root-owned `/non-systemd`
+cgroup, `mkdir` failed with `EPERM` and `clone3` with `EINVAL`.
+
+- **Kernel and platform assumptions.** cgroup v2 unified hierarchy at
+  `/sys/fs/cgroup`; `pidfd_send_signal` (5.1), `pidfd_open` and `clone3`
+  (5.3), `CLONE_INTO_CGROUP` (5.7) and `cgroup.kill` (5.14), so the floor is
+  5.14 and both the Ubuntu 26.04 generic kernel and the observed WSL2 6.18
+  exceed it. x86-64 `USER_HZ` (`CLK_TCK`) is 100. Go 1.20+ `UseCgroupFD`,
+  1.22+ `PidFD`. The runner, the broker and every job process share one PID
+  namespace, one cgroup namespace and one time namespace (start ticks are
+  `CLOCK_BOOTTIME` offset by the time namespace). Newer pidfs facilities
+  (unique pidfd
+  inodes, `PIDFD_GET_INFO`, pidfd file handles; 6.9 to 6.14) are optional
+  hardening and are not required: persisting them would need new fields.
+- **Identity and start key.** The persisted identity stays PID plus start
+  time. `/proc/<pid>/stat` field 22 gives start ticks since boot, which are
+  stable but have 10 ms precision. `/proc/stat` `btime` is whole seconds and
+  moves when the realtime clock is stepped or slewed, so `btime + ticks`
+  computed by two processes at different times can differ for the same
+  process; equality is the storage key and a mismatch reads as exit, so
+  that is unsafe. Instead `start = anchor + ticks * (1e9 / CLK_TCK)` ns, where
+  `anchor` is one per-boot value shared by every Tuna process: the first
+  reader on a boot records `btime` (ns) in
+  `<account default directory>/linux-boot/<boot_id>` (`boot_id` from
+  `/proc/sys/kernel/random/boot_id`), writing a private temporary file and
+  publishing it with `link(2)`, which fails if another process won; every
+  reader uses the published value. The account default directory is
+  resolved from the account database like the singleton lock directory,
+  independent of `DataDir`, `HOME` and `XDG_*`, so runner and broker agree.
+  A missing, unreadable or malformed anchor makes identity unavailable (fail
+  closed: no launch, no verification, no signal). `Job.started_at` (the root
+  start) stays wall time to within clock adjustments since the anchor was
+  recorded and is rounded to 10 ms; the contract already says precision is
+  platform-dependent. Deleting the anchor file mid-boot is same-user
+  tampering with Tuna state, like deleting the database, and is out of
+  scope. Old boots' files may be pruned. Not chosen: a `boot_id`-derived
+  synthetic anchor (stable, but `started_at` would no longer be a time);
+  tolerant comparison (breaks exact storage keys); `btime` per read.
+- **Certified identities (same-tick PID reuse).** A 10 ms start key alone
+  does not distinguish an incarnation from a process that reused its PID
+  within the same tick. Linux allocates PIDs cyclically, so that needs a
+  `pid_max` wrap (or a small PID namespace) within 10 ms. That is unlikely
+  but not excluded, and the strict rule does not accept it. The kernel
+  derives the key as `nsec_to_clock_t(start_boottime)` (`fs/proc/array.c`),
+  that is `CLOCK_BOOTTIME` floored to the tick. So Tuna records or commits
+  an identity (the runner's own, the root's, and every discovered
+  descendant's) only once it is *certified*:
+  1. The recorder opens a pidfd for the PID (its own `PidFD` for the root),
+     then reads start tick `T` from `/proc/<pid>/stat`.
+  2. It reads `clock_gettime(CLOCK_BOOTTIME)` and waits until that value's
+     tick exceeds `T` (at most one tick).
+  3. After that read, `pidfd_send_signal(fd, 0)` must still succeed. It
+     succeeds on a zombie and fails with `ESRCH` once the process is reaped.
+  If step 3 succeeds, the pidfd's process held the PID from the open through
+  step 3. So the `/proc` read in step 1 saw that process, and it held its PID
+  in a later tick than `T`. Any later holder of that PID starts after it is
+  reaped, so its key is greater than `T`. From certification on, no other
+  process can hold that PID with that key; an earlier, never-certified
+  holder could share it, but it was reaped before the certified process
+  started. If step 3 fails, the process was reaped
+  and its identity is never committed. An uncertified key never reaches
+  storage, so it can never be matched.
+  The runner certifies itself (it is alive) before submitting its
+  incarnation. It certifies its root before `ReportStarted`, and it does
+  not reap the root before then, so certification cannot fail for the root.
+  The broker certifies a discovered descendant before committing it to the
+  tracked set. A descendant that is reaped before certification has exited
+  and is not tracked. This adds at most one tick of latency to the start
+  report and needs no new persisted or protobuf field. Exactness comes from
+  how the value was recorded, not from what is stored. Uncertified recording
+  is rejected (`LinuxSameTick`). Not chosen: pidfs inode numbers or
+  `PIDFD_GET_INFO` as identity (exact per boot on 6.9+ and 6.13+, but
+  persisting them is a contract and schema change and raises the kernel
+  floor); comparing only the cgroup membership of the reopened PID (it does
+  not cover uncontained jobs).
+- **Boot and user checks.** As on macOS, a signal or verification requires
+  the recorded start to be no earlier than the current anchor, which ties it
+  to the current boot; a previous boot's identity can match only if the
+  clock went back across a reboot and the PID and tick coincide exactly,
+  the residual risk macOS already accepts. Real and effective uids from
+  `/proc/<pid>/status` must equal the broker's.
+- **Binding a pidfd to a recorded identity.** `pidfd_open(pid)` first;
+  `ESRCH` is absence. Then read `/proc/<pid>/stat`. If the start key matches
+  a certified recorded identity, the pidfd refers to the recorded
+  incarnation. The open happens after certification, when no other process
+  can hold the PID with that key; the certified process started before the
+  open and held the PID through the read, so it held the PID at
+  the open. Without certification a same-tick reuser could match
+  (`LinuxSameTick`). Reading `/proc` first and opening later would bind
+  whatever reused the PID in between. If the read fails with `ENOENT`, a
+  readable pidfd
+  proves exit and anything else fails closed (`hidepid` mounts hide entries
+  of live processes). `EPERM`, `EACCES`, other errors and a PID namespace
+  mismatch fail closed. A different start key proves the recorded
+  incarnation exited.
+- **Exit observation.** An incarnation has exited only if `pidfd_open`
+  fails with `ESRCH`, its bound pidfd is readable, it is a zombie, or the PID
+  has a different start key; `ESRCH` from `pidfd_send_signal` on a bound
+  pidfd also proves it was reaped. The broker keeps bound pidfds for the
+  runner and tracked processes in an epoll set, the analogue of kqueue
+  `NOTE_EXIT`, with the periodic probe covering missed events. A pidfd does
+  not pin a PID: once a process is reaped its PID can be reused while pidfds
+  stay open, so every PID-based action re-binds through a new pidfd.
+  The runner observes its root's exit before reaping with
+  `waitid(P_PIDFD, fd, WEXITED | WNOWAIT)` or a readable pidfd, replacing
+  `wait_other.go`, so the zombie keeps the PID until the outcome is recorded.
+- **Identity-bound termination.** Signal only through the bound pidfd with
+  `pidfd_send_signal`; never `kill(2)` a numeric PID. There is no
+  check-to-kill race, which is stronger than the accepted macOS race.
+  Signals and `cgroup.kill` are never exit proof.
+- **Containment tiers.** The runner first acquires a delegated cgroup:
+  - *Nested:* if `TUNA_JOB_ID` is set and the runner's current cgroup is
+    inside an enclosing Tuna job cgroup, it creates the new job leaf under
+    that cgroup and never leaves it, so the enclosing job's `cgroup.kill`
+    still covers the nested job. Tuna enables no controllers, so a cgroup may
+    hold both processes and child cgroups.
+  - *Delegated scope:* otherwise it asks the user manager over the user
+    D-Bus (`StartTransientUnit`, as `systemd-run --user --scope -p
+    Delegate=yes` does) for a transient scope containing only itself, moves
+    itself into a `runner` leaf and creates a sibling job leaf. Writing into
+    cgroups that systemd manages without delegation is not allowed.
+  - *Uncontained:* without a user manager or delegation (system services, CI
+    agents without `user@.service`, containers, Flatpak, WSL without
+    systemd, foreign namespaces, cgroup v1) the job runs uncontained under
+    the existing macOS-equivalent best-effort policy.
+  The root is started inside the job leaf atomically with `clone3`
+  `CLONE_INTO_CGROUP` (`SysProcAttr.UseCgroupFD`); writing its PID to
+  `cgroup.procs` after start is rejected (`LinuxLatePlace`). Placement
+  failure is a launch failure with no process, never a silent fallback to
+  uncontained. The runner is never a job member, so `cgroup.kill` never
+  kills it (`LinuxRunnerInCgroup`). In every tier the runner sets
+  `PR_SET_CHILD_SUBREAPER` so orphaned descendants reparent to it and stay
+  discoverable while it lives; it must reap adopted orphans only by pidfd or
+  specific PID after recording them, never with `wait(-1)`, which could reap
+  the root under `os/exec`.
+- **Recording and recovery.** Like the Windows job handle, the runner sends
+  the job cgroup's path (relative to the cgroup2 mount) and 64-bit cgroup id
+  in Linux-only `tuna-linux-job-cgroup` gRPC metadata, no later than the
+  start report and preferably with the claim before spawning, so an
+  unreported start can still consult it. The broker verifies the runner's
+  identity, opens the path as a directory, compares its cgroup id
+  (`name_to_handle_at` or the cgroupfs inode), and checks that the root is a
+  member and the runner is not. The reference must be durable because Linux
+  has no kill-on-close: the cgroup and its members survive both runner and
+  broker death, and a restarted broker must reacquire it after the runner is
+  gone. The recommended mechanism is an additive, nullable durable field
+  (schema migration) with no protobuf change; this needs explicit
+  coordination in #103. A wrong path, a different id or ownership other than
+  the user fails closed (`LinuxUnverifiedPath`).
+- **Termination.** Cancellation: the runner signals the root through its
+  pidfd and writes `cgroup.kill`; uncontained jobs keep the existing SIGSTOP
+  freeze rounds and SIGKILL, sent through bound pidfds. Takeover after
+  verified runner death: the broker writes `cgroup.kill` through its verified
+  directory fd and signals tracked identities through bound pidfds; it never
+  signals the runner. `cgroup.kill` also covers members forked during the
+  kill, and a task with a pending fatal signal cannot fork, so no freeze
+  rounds are needed for contained jobs.
+- **Release.** The existing rule is unchanged. Added: when containment was
+  recorded, release also requires the cgroup to be unpopulated
+  (`cgroup.events` `populated 0`) through the verified fd, or the recorded
+  cgroup to no longer exist (`rmdir` requires an empty cgroup). Identities
+  alone suffice only for jobs that never had containment (`LinuxSkipCgroup`).
+  The runner or broker removes the job leaf once it is empty; a delegated
+  transient scope is removed by systemd once empty.
+- **Signals and exit codes.** Unchanged from macOS: the root shares the
+  runner's process group and terminal, the runner forwards signals other
+  than `SIGINT`, and signalled outcomes map to `128 + n` (cancellation 137).
+- **Rejected alternatives**, each with a counterexample in the model:
+  verifying through `/proc` and then `kill(2)` by number
+  (`LinuxReopenKill`); signalling without the start-key check
+  (`LinuxUncheckedKill`); recording a start key without certification, so
+  a same-tick PID reuser matches it after runner death
+  (`LinuxSameTick`); placing the root after it starts
+  (`LinuxLatePlace`); putting the runner in the job cgroup
+  (`LinuxRunnerInCgroup`); reopening the cgroup by path without the id check
+  (`LinuxUnverifiedPath`); releasing on identities while recorded
+  containment is unchecked (`LinuxSkipCgroup`); and treating `EPERM`, a
+  hidden `/proc` entry or a `btime`-based key as exit (`LinuxFalseExit`).
+  Also rejected: process groups or sessions as containment (`setsid` escapes
+  them), `PR_SET_PDEATHSIG` (fires on thread exit and is cleared by
+  set-uid `exec`), ptrace-based tracking (Yama and cost), and writing into
+  non-delegated systemd cgroups.
+- **Known limitations.** A member can deliberately move itself out of the
+  job cgroup, because delegation gives the user write access to every
+  `cgroup.procs` in the subtree (`LinuxMemberEscape`); work handed to another
+  service manager (`systemd-run`, D-Bus activation, `at`, `cron`) is not a
+  descendant. Both match the Windows and macOS untracked risk. Uncontained
+  jobs keep the best-effort descendant policy (`LinuxFallbackSurvivor`).
+  Linux runtime support, a Linux monitor, Linux broker resources (data
+  directory, POSIX ACL checks, supervision) and the installer are outside
+  this design.
+- **Policy effects needing user approval before #103 relies on them.**
+  Contained descendants die on cancellation and on takeover after runner
+  death, stronger than the accepted macOS rule and equivalent to the
+  approved Windows effect: persistent build servers (Gradle daemons,
+  `dotnet build-server`, `sccache`) started inside a job die with it.
+  Unlike Windows, contained descendants survive runner death until the
+  broker's takeover, because Linux has no kill-on-close. Whether an
+  environment without delegation runs jobs uncontained (proposed) or
+  refuses them is a user decision.
+- **To validate in #103 before relying on it.** `StartTransientUnit`
+  delegation from SSH, desktop and `systemd --user` service sessions on
+  Ubuntu 26.04 (including whether scopes inherit `Delegate=yes`); the
+  start-key anchor under `timedatectl set-time`; that `/proc` start ticks
+  equal `CLOCK_BOOTTIME` floored to the tick on the Ubuntu 26.04 kernel,
+  including across suspend; `hidepid=invisible` and a
+  foreign PID namespace failing closed; nested `tuna` inside a job cgroup;
+  and `cgroup.kill` during a fork storm.
+- **#103 implementation requirements.** `procid_linux.go` (`Observe`,
+  `Exited`, bound pidfd `Signal`, `Probe`, anchor, and `Certify`, the
+  only path that produces a recordable identity),
+  `runner/wait_linux.go`,
+  `runner` launch through `UseCgroupFD`/`PidFD` and subreaper,
+  a Linux `JobContainment` registry (`Adopt` verifies path and id, `Empty`
+  reads `cgroup.events`, `Terminate` writes `cgroup.kill`, `Forget` removes
+  the empty leaf), the durable containment reference, `scheduler` takeover
+  using it, and lifting the darwin/windows host gates only when #96 ships
+  support. Focused tests: identity encoding across a simulated clock step;
+  each `LinuxProcess.tla` mutation as a unit or integration regression
+  (`/proc`-then-signal ordering, start-key mismatch, uncertified identities
+  never committed (a fake clock and `/proc` source that reuse a PID in the
+  start tick), `EPERM`/`ENOENT`
+  fail-closed, late placement, wrong cgroup id, runner outside the cgroup,
+  release blocked by a populated cgroup); orphan capture with double fork and
+  `setsid`; and the uncontained fallback.
+
 **Proposals for other controls and mechanisms.** Reorder waiting jobs only,
 visibly through the queue state. Cancel a waiting job by removing it and
 returning a distinct runner outcome. For the runner's own termination
 mechanism, preserve the current process-tree approach: freeze/snapshot on
 POSIX, signal and resume appropriately. Immediate force and the Windows
-mechanism above are selected; the other platform mechanisms are not.
+mechanism above are selected; the Linux design is proposed and the other
+platform mechanisms are not selected.
 Untracked descendants are an explicitly accepted exception to complete tree
 verification (section 5).
 

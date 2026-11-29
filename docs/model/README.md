@@ -517,6 +517,89 @@ nix develop -c env JAVA_TOOL_OPTIONS=-Xmx256m \
   --logs /tmp/tuna-windows-process
 ```
 
+## Linux process identity and termination
+
+`LinuxProcess.tla` checks the Linux (Ubuntu 26.04 LTS x64) design proposed in
+design section 3 for [#102](https://github.com/boumenot/tuna/issues/102).
+It is a design model: Linux runtime support is not implemented, and #103
+must validate the kernel behavior it assumes.
+It follows one claimed job. The run starts either inside a delegated cgroup
+subtree (`delegated`, chosen nondeterministically at `Init`) or outside one.
+When delegated, the runner creates a job cgroup and starts the root inside
+it; otherwise the job is uncontained. One child can fork; the runner can
+die; the broker can crash (at most `MaxBrokerCrashes` times), restart,
+reopen the cgroup, cancel, terminate and release. Unlike Windows, there is
+no kill-on-close, and a pidfd does not pin a PID number: once the exited
+root is reaped, the PID can be reused even while pidfds remain open.
+`"dying"` means `SIGKILL` or `cgroup.kill` was delivered but the task has not
+exited; a task with a pending fatal signal cannot fork, so `Fork` requires a
+live root. The launch fence and outcome checks are abstracted as in
+`WindowsProcess.tla`.
+
+| Spec | Proposed design mechanism |
+|---|---|
+| `MakeCgroup`, `Spawn` | `mkdir` of a job leaf in the delegated subtree; `clone3` with `CLONE_INTO_CGROUP` (Go `SysProcAttr.UseCgroupFD`); the runner is not a member |
+| `Fork` | descendants inherit the cgroup, including through double fork and `setsid` |
+| `RemoveCgroup` | `rmdir` succeeds only for an empty cgroup |
+| `OpenCgroup` | open the recorded path and compare its cgroup id (`name_to_handle_at`/inode) with the recorded id; no runner cooperation |
+| `RunnerDies`, `BrokerCrash` | no effect on members: Linux has no kill-on-close |
+| `TickPasses`, `ReportStarted` | the runner certifies the root identity (a later `CLOCK_BOOTTIME` tick than the start key while the unreaped root holds its PID) before reporting it, and reaps the root only after reporting |
+| `PidReuse` | after the root is reaped its PID can be reused; a reuser within the root's start tick has the same 10 ms start key |
+| `RunnerTerminate`, `BrokerTerminate` | `cgroup.kill` plus identity-bound `pidfd_send_signal` (open a pidfd, compare the start key, signal through that pidfd) |
+| `Release` | root and tracked processes verified exited; with recorded containment the cgroup must also be unpopulated through an acquired fd, or no longer exist at the recorded path; uncontained jobs use identities only |
+
+Invariants: `NoForeignKill` (no reused PID or squatter's cgroup is killed),
+`NoRunnerKill` (the broker never kills a live runner),
+`NoTrackedLiveUnreserved` (the existing release rule) and
+`NoLiveContainedDescendant` (with recorded containment, no descendant is
+left running and unkilled after release). Uncontained jobs keep the macOS
+best-effort rule; `LinuxFallbackSurvivor` shows that accepted consequence.
+
+| Case | Changed constant | Result |
+|---|---|---|
+| `LinuxSafety` | none | passes: 9,796 generated / 2,888 distinct states, depth 19 |
+| `LinuxReopenKill` | `KillMode = "reopen"` | `NoForeignKill` (951 distinct, depth 9): verify via `/proc`, root exits and is reaped, PID reused, `kill(2)` by number |
+| `LinuxUncheckedKill` | `KillMode = "nocheck"` | `NoForeignKill` (570, depth 8): signal a reused PID's pidfd without the start-key check |
+| `LinuxSameTick` | `CertifyIdentity = FALSE` | `NoForeignKill` (502, depth 7): an uncertified root identity is reported, the root is reaped, its PID is reused in the same tick, the runner dies and the broker's bound pidfd signals the reuser |
+| `LinuxLatePlace` | `AtomicPlace = FALSE` | `NoLiveContainedDescendant` (1,502, depth 9): a child forked before `cgroup.procs` placement is outside the empty cgroup |
+| `LinuxRunnerInCgroup` | `RunnerInCgroup = TRUE` | `NoRunnerKill` (712, depth 8): cancellation's `cgroup.kill` kills the live runner |
+| `LinuxUnverifiedPath` | `VerifyCgroupId = FALSE` | `NoForeignKill` (1,922, depth 11): a cgroup recreated at the freed path is killed after runner death |
+| `LinuxSkipCgroup` | `ConsultCgroup = FALSE` | `NoLiveContainedDescendant` (632, depth 8): release on identities while the cgroup still holds a child |
+| `LinuxFalseExit` | `FalseExit = TRUE` | `NoTrackedLiveUnreserved` (97, depth 5): `EPERM`, a hidden `/proc` entry or an unstable start key read as exit |
+| `LinuxMemberEscape` | `MemberEscape = TRUE` | `NoLiveContainedDescendant` (1,439, depth 10): known limitation; a member moves itself out of the cgroup |
+| `LinuxCgroupRelease` | none | witness `NeverCgroupRelease` reached (692, depth 8) |
+| `LinuxFallbackRelease` | none | witness `NeverFallbackRelease` reached (182, depth 6) |
+| `LinuxFallbackSurvivor` | none | witness `NeverFallbackSurvivor` reached (286, depth 7): an untracked uncontained child outlives release, as on macOS |
+
+Coverage of `LinuxSafety` showed every action enabled except the
+mutation-only `LatePlace`, `Escape`, `Squat`, `BrokerVerify` and
+`BrokerKillByPid`. `LinuxSafety` also reaches a same-key reuse (`fKey =
+"same"`) of a root whose identity was never recorded; nothing signals it.
+`LinuxMemberEscape` is not a rejected design: delegation
+gives the user write access to every `cgroup.procs` in the subtree, and the
+kernel cannot forbid a same-user member from moving itself out. The design
+accepts it as a limitation, like work handed to another service manager.
+
+These results were produced on Windows with TLC 2026.11.27 (`tla2tools.jar`)
+and Java 21 by running `check.py` directly; small TLC checks are focused
+tests. Hosted CI reruns them through `dart tool/dev.dart test tuna`.
+Abstracted: start-key derivation and the per-boot anchor (modelled only as
+`FalseExit`; tick boundaries only as `TickPasses` and `aged`), PID and
+cgroup namespaces, certification of the runner's own and discovered
+descendants' identities (the same rule as the root's), nested or multiple
+cgroups, `cgroup.freeze`, subreaper reparenting and discovery completeness,
+systemd scope lifecycle beyond `rmdir`, outcome reporting and signal
+forwarding. Run them with:
+
+```bash
+nix develop -c env JAVA_TOOL_OPTIONS=-Xmx256m \
+  python3 docs/model/check.py LinuxSafety LinuxReopenKill \
+  LinuxUncheckedKill LinuxSameTick LinuxLatePlace LinuxRunnerInCgroup \
+  LinuxUnverifiedPath LinuxSkipCgroup LinuxFalseExit LinuxMemberEscape \
+  LinuxCgroupRelease LinuxFallbackRelease LinuxFallbackSurvivor \
+  --logs /tmp/tuna-linux-process
+```
+
 ## Release publication
 
 `ReleasePublication.tla` checks how `release stage`
