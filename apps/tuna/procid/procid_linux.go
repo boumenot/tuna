@@ -11,6 +11,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -376,23 +377,74 @@ func (k *kernel) anchor() (int64, error) {
 	if err := sameProcNamespace(); err != nil {
 		return 0, errors.Join(errAnchor, err)
 	}
-	account, err := user.LookupId(strconv.Itoa(os.Getuid()))
+	dir, err := anchorDir()
 	if err != nil {
-		return 0, errors.Join(errAnchor, fmt.Errorf("look up account: %w", err))
-	}
-	if account.HomeDir == "" || !filepath.IsAbs(account.HomeDir) {
-		return 0, errors.Join(errAnchor, errors.New("account has no absolute home directory"))
+		return 0, errors.Join(errAnchor, err)
 	}
 	id, err := os.ReadFile("/proc/sys/kernel/random/boot_id")
 	if err != nil {
 		return 0, errors.Join(errAnchor, err)
 	}
-	value, err := loadAnchor(AnchorDir(account.HomeDir), string(bytes.TrimSpace(id)), btime)
+	bootID := string(bytes.TrimSpace(id))
+	current, err := namespaces()
+	if err != nil {
+		return 0, errors.Join(errAnchor, err)
+	}
+	if err := checkNamespaces(dir, bootID, current); err != nil {
+		return 0, errors.Join(errAnchor, err)
+	}
+	value, err := loadAnchor(dir, bootID, btime)
 	if err != nil {
 		return 0, errors.Join(errAnchor, err)
 	}
 	k.anchorValue = value
 	return value, nil
+}
+
+// anchorDir resolves the account's anchor directory; tests replace it.
+var anchorDir = func() (string, error) {
+	account, err := user.LookupId(strconv.Itoa(os.Getuid()))
+	if err != nil {
+		return "", fmt.Errorf("look up account: %w", err)
+	}
+	if account.HomeDir == "" || !filepath.IsAbs(account.HomeDir) {
+		return "", errors.New("account has no absolute home directory")
+	}
+	return AnchorDir(account.HomeDir), nil
+}
+
+// namespaces names this process's PID and time namespaces. PIDs are
+// namespace-relative and start ticks are offset by the time namespace, so
+// identities agree only between processes that share both.
+func namespaces() (string, error) {
+	pid, err := os.Readlink("/proc/self/ns/pid")
+	if err != nil {
+		return "", fmt.Errorf("read PID namespace: %w", err)
+	}
+	clock, err := os.Readlink("/proc/self/ns/time")
+	if errors.Is(err, fs.ErrNotExist) {
+		clock = "time:none"
+	} else if err != nil {
+		return "", fmt.Errorf("read time namespace: %w", err)
+	}
+	return pid + " " + clock, nil
+}
+
+// checkNamespaces publishes the first reader's namespaces for bootID, like
+// the anchor, and rejects a process in any other PID or time namespace: its
+// PIDs and start keys would name different processes to the broker.
+func checkNamespaces(dir, bootID, current string) error {
+	if !validBootID(bootID) {
+		return fmt.Errorf("malformed boot id %q", bootID)
+	}
+	published, err := publishOnce(dir, bootID+".ns", func() (string, error) { return current + "\n", nil })
+	if err != nil {
+		return err
+	}
+	if got := strings.TrimSpace(published); got != current {
+		return fmt.Errorf("this process runs in namespaces %q but this boot's Tuna processes use %q; runners, brokers and jobs must share one PID and time namespace", current, got)
+	}
+	return nil
 }
 
 // AnchorDir is where per-boot start-key anchors live under the account
@@ -442,22 +494,39 @@ func loadAnchor(dir, bootID string, read func() (int64, error)) (int64, error) {
 		return 0, fmt.Errorf("malformed boot id %q", bootID)
 	}
 	path := filepath.Join(dir, bootID)
-	if value, err := readAnchor(path); !errors.Is(err, fs.ErrNotExist) {
-		return value, err
-	}
-	value, err := read()
+	data, err := publishOnce(dir, bootID, func() (string, error) {
+		value, err := read()
+		if err != nil {
+			return "", fmt.Errorf("read boot time: %w", err)
+		}
+		return strconv.FormatInt(value, 10) + "\n", nil
+	})
 	if err != nil {
-		return 0, fmt.Errorf("read boot time: %w", err)
+		return 0, err
+	}
+	return parseAnchor(path, data)
+}
+
+// publishOnce returns the content of dir/name, first publishing content()
+// with link(2), which fails if another process won.
+func publishOnce(dir, name string, content func() (string, error)) (string, error) {
+	path := filepath.Join(dir, name)
+	if data, err := os.ReadFile(path); !errors.Is(err, fs.ErrNotExist) {
+		return string(data), err
+	}
+	value, err := content()
+	if err != nil {
+		return "", err
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return 0, err
+		return "", err
 	}
-	tmp, err := os.CreateTemp(dir, "."+bootID+".*")
+	tmp, err := os.CreateTemp(dir, "."+name+".*")
 	if err != nil {
-		return 0, err
+		return "", err
 	}
 	defer os.Remove(tmp.Name())
-	_, err = tmp.WriteString(strconv.FormatInt(value, 10) + "\n")
+	_, err = tmp.WriteString(value)
 	if syncErr := tmp.Sync(); err == nil {
 		err = syncErr
 	}
@@ -465,20 +534,17 @@ func loadAnchor(dir, bootID string, read func() (int64, error)) (int64, error) {
 		err = closeErr
 	}
 	if err != nil {
-		return 0, err
+		return "", err
 	}
 	if err := os.Link(tmp.Name(), path); err != nil && !errors.Is(err, fs.ErrExist) {
-		return 0, err
+		return "", err
 	}
-	return readAnchor(path)
+	data, err := os.ReadFile(path)
+	return string(data), err
 }
 
-func readAnchor(path string) (int64, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return 0, err
-	}
-	value, err := strconv.ParseInt(string(bytes.TrimSpace(data)), 10, 64)
+func parseAnchor(path, data string) (int64, error) {
+	value, err := strconv.ParseInt(strings.TrimSpace(data), 10, 64)
 	if err != nil || value <= 0 || value > 1<<62 {
 		return 0, fmt.Errorf("malformed start anchor %q", path)
 	}

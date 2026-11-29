@@ -295,4 +295,13 @@ func TestAnchorIsPublishedOnce(t *testing.T) {
 	if v, err := parseBtime([]byte("cpu 1 2\nbtime 1700000000\n")); err != nil || v != fakeAnchor {
 		t.Fatalf("parseBtime = %d, %v", v, err)
 	}
+	if err := checkNamespaces(dir, boot, "pid:[1] time:[2]"); err != nil {
+		t.Fatalf("first namespaces: %v", err)
+	}
+	if err := checkNamespaces(dir, boot, "pid:[1] time:[2]"); err != nil {
+		t.Fatalf("same namespaces: %v", err)
+	}
+	if err := checkNamespaces(dir, boot, "pid:[3] time:[2]"); err == nil {
+		t.Fatal("foreign PID namespace accepted")
+	}
 }

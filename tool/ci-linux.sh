@@ -115,11 +115,13 @@ fi
 
 # Linux runtime and containment coverage. Helper scenarios report
 # HELPER-SKIP without a delegated scope; any skip other than the helper
-# entry points themselves fails the gate rather than passing silently.
+# entry points themselves fails the gate rather than passing silently. The
+# clock-step validation runs separately below.
 coverage="$ci/linux-coverage.json"
 gate go -C apps/tuna test -json -count=1 \
   ./runner ./procid ./service ./jobmetrics ./scheduler \
   -run 'Linux|Cgroup|Certify|SameTick|BindFails|ExitedAndSignal|ParseStat|Anchor' \
+  -skip '^TestLinuxAnchorAcrossClockStep$' \
   >"$coverage" || {
   jq -r 'select(.Action == "output") | .Output' "$coverage" >&2 || true
   exit 1
@@ -127,12 +129,29 @@ gate go -C apps/tuna test -json -count=1 \
 jq -r 'select(.Action == "pass" or .Action == "skip") | select(.Test) |
   "\(.Action)\t\(.Package | split("/") | last)\t\(.Test)"' "$coverage" | sort
 skipped="$(jq -r 'select(.Action == "skip" and .Test and
-  .Test != "TestLinuxContainmentHelper" and .Test != "TestLinuxKillHelper") |
+  .Test != "TestLinuxContainmentHelper" and .Test != "TestLinuxKillHelper" and
+  .Test != "TestLinuxNamespaceHelper") |
   "\(.Package) \(.Test)"' "$coverage")"
 if [[ -n $skipped ]]; then
   printf 'Linux runtime coverage was skipped, not verified:\n%s\n' "$skipped" >&2
-  jq -r 'select(.Action == "output" and (.Output | test("SKIP|HELPER-SKIP|no delegated|no cgroup2|no POSIX ACL"))) | .Output' \
+  jq -r 'select(.Action == "output" and (.Output | test("SKIP|HELPER-SKIP|no delegated|no cgroup2|no POSIX ACL|namespaces are unavailable"))) | .Output' \
     "$coverage" >&2
+  exit 1
+fi
+
+# Step this disposable runner's realtime clock an hour forward and back: the
+# per-boot anchor must keep start keys stable while /proc/stat btime moves.
+# Never set TUNA_TEST_CLOCK_STEP on a shared or developer machine.
+clockstep="$ci/linux-clock-step.json"
+TUNA_TEST_CLOCK_STEP=1 gate go -C apps/tuna test -json -count=1 ./procid \
+  -run '^TestLinuxAnchorAcrossClockStep$' >"$clockstep" || {
+  jq -r 'select(.Action == "output") | .Output' "$clockstep" >&2 || true
+  exit 1
+}
+if ! jq -e -s 'any(.[]; .Action == "pass" and .Test == "TestLinuxAnchorAcrossClockStep")' \
+  "$clockstep" >/dev/null; then
+  echo 'The clock-step validation did not pass.' >&2
+  jq -r 'select(.Action == "output") | .Output' "$clockstep" >&2 || true
   exit 1
 fi
 
