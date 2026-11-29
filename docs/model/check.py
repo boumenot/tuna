@@ -154,8 +154,10 @@ def remove_state(path, windows):
         try:
             shutil.rmtree(path)
             return
-        except FileNotFoundError:
-            return
+        except FileNotFoundError as error:
+            if error.filename == os.fspath(path):
+                return
+            raise
         except PermissionError:
             if attempt == attempts:
                 raise

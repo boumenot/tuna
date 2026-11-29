@@ -62,6 +62,22 @@ class ModelCommandTest(unittest.TestCase):
                         MODEL.remove_state(Path("state"), windows=windows)
                 self.assertEqual(removal.call_count, expected_attempts)
 
+    def test_state_cleanup_does_not_hide_a_missing_child(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            state = Path(temporary) / "state"
+            state.mkdir()
+            missing = state / "missing.st"
+            with patch.object(
+                MODEL.shutil, "rmtree",
+                side_effect=FileNotFoundError(2, "missing child", str(missing)),
+            ):
+                with self.assertRaises(FileNotFoundError):
+                    MODEL.remove_state(state, windows=True)
+
+    def test_state_cleanup_accepts_an_absent_root(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            MODEL.remove_state(Path(temporary) / "absent", windows=True)
+
     def test_temporal_counterexample_requires_expected_diagnostic_and_exit(self):
         for diagnostic, code, accepted in [
             ("Error: Temporal property AckWhileFinishBlocked was violated.", 13, True),
