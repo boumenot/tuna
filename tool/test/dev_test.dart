@@ -1035,4 +1035,63 @@ void main() {
       },
     );
   });
+
+  group('skill package', () {
+    const skill = '---\nname: tuna\ndescription: Heavy work.\n---\n\n# Tuna\n';
+    String asset() => '$root/build/release/$skillAssetName';
+
+    Future<File> writeSkill(String content) async {
+      final file = File('$root/skills/tuna/SKILL.md');
+      await file.parent.create(recursive: true);
+      return file.writeAsString(content);
+    }
+
+    test('is reproducible and extracts only tuna/SKILL.md', () async {
+      await writeSkill(skill);
+      expect(await dev(['package', 'skill']), 0);
+      final first = await File(asset()).readAsBytes();
+      expect(await dev(['package', 'skill']), 0);
+      expect(await File(asset()).readAsBytes(), first);
+      expect(shell.calls, isEmpty);
+
+      final listing = await Process.run('tar', ['-tf', asset()]);
+      expect(listing.exitCode, 0, reason: '${listing.stderr}');
+      expect((listing.stdout as String).trim().split(RegExp(r'\r?\n')), [
+        'tuna/',
+        'tuna/SKILL.md',
+      ]);
+      final destination = await Directory('${temporary.path}/skills').create();
+      final extraction = await Process.run('tar', [
+        '-xf',
+        asset(),
+        '-C',
+        destination.path,
+      ]);
+      expect(extraction.exitCode, 0, reason: '${extraction.stderr}');
+      expect(
+        await File('${destination.path}/tuna/SKILL.md').readAsString(),
+        skill,
+      );
+      expect(await destination.list(recursive: true).length, 2);
+    });
+
+    test('rejects an invalid skill and keeps the previous asset', () async {
+      await writeSkill(skill);
+      expect(await dev(['package', 'skill']), 0);
+      final previous = await File(asset()).readAsBytes();
+
+      await writeSkill(skill.replaceFirst('name: tuna', 'name: other'));
+      expect(await dev(['package', 'skill']), 1);
+      expect('$err', contains('front matter'));
+
+      final source = File('$root/skills/tuna/SKILL.md');
+      await source.rename('$root/skills/real.md');
+      await Link(source.path).create('$root/skills/real.md');
+      expect(await dev(['package', 'skill']), 1);
+      expect('$err', contains('Not a regular file'));
+
+      expect(await File(asset()).readAsBytes(), previous);
+      expect(await dev(['package', 'other']), usageExitCode);
+    });
+  });
 }

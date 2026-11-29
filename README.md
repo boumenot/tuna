@@ -48,6 +48,7 @@ SDK-only Dart orchestrator, `tool/dev.dart`, with explicit application targets:
 | `dart tool/dev.dart check <app\|all>` | Build, then test; reports every failure |
 | `dart tool/dev.dart install all` | Install the unchanged, validated app set; builds/tests nothing. On Windows also (re)starts the supervised broker |
 | `dart tool/dev.dart uninstall all` | Remove installed apps and an unloaded macOS launch agent; on Windows also stops and removes the broker logon task and user `PATH` entry; keeps data |
+| `dart tool/dev.dart package skill` | Write the [Tuna skill release asset](#skill-release-asset) |
 
 `all` means the applications implemented for this host. Unknown targets exit
 64; host-unsupported targets (including an empty `all`) exit 69. Aggregate
@@ -690,6 +691,29 @@ installed `heavy-work`, remove or disable that old skill after installing
 A symlink needs this checkout to remain at a stable absolute path.
 Restart/reload Copilot and invoke `/tuna` to confirm discovery. Other agent
 products have different skill directories.
+
+### Skill release asset
+
+`dart tool/dev.dart package skill` writes `build/release/tuna-skill.tar`
+from `skills/tuna/SKILL.md`, the maintained source. The uncompressed POSIX
+tar holds only `tuna/` and `tuna/SKILL.md` with fixed modes, root ownership
+and a zero timestamp, so the same skill always yields identical bytes; it
+carries no version, which the release workflow
+([#65](https://github.com/boumenot/tuna/issues/65)) adds when it names and
+publishes the asset. Repository `.github/skills/` and other skills are not
+included.
+
+To install a released asset, back up any existing `~/.copilot/skills/tuna`,
+then extract it into your skills directory:
+
+```bash
+mkdir -p "$HOME/.copilot/skills"
+tar -xf tuna-skill.tar -C "$HOME/.copilot/skills"
+```
+
+This creates `~/.copilot/skills/tuna/SKILL.md`. The skill runs
+`/Users/boumenot/.local/bin/tuna`; install the runner there or edit that
+path in your copy. Then reload Copilot and invoke `/tuna`.
 
 [skills/list-worklogs](skills/list-worklogs/) is an optional portable
 read-only queue skill; install it the same way into
