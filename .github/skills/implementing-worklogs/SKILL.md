@@ -37,8 +37,9 @@ restrictions or forge permission.
 2. **Implementing.** Work in the provided checkout. Use focused regression
    tests and bounded changes. Preserve protocol compatibility. Update the
    session log and `Phase:` as meaningful progress occurs.
-3. **Gating.** Require passing macOS arm64 and Windows x64 hosted CI for
-   the actual final head. Local analyzer, formatter, Go, orchestrator and
+3. **Gating.** Require passing macOS arm64 and Windows x64 hosted CI, and
+   the Ubuntu x64 bootstrap job (not Linux runtime support), for the actual
+   final head. Local analyzer, formatter, Go, orchestrator and
    native monitor checks are useful for development/diagnosis, not mandatory
    duplicates of passing CI; never ask for a local-platform waiver for gates
    CI covers. Failed, missing or incomplete CI is not a pass. Non-CI acceptance

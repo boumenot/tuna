@@ -63,6 +63,16 @@ development/diagnostic evidence, not mandatory duplicates requiring waivers.
 Checks CI cannot establish remain separate. This is policy, not a claim that
 GitHub branch protection is configured.
 
+**Linux bootstrap CI (2026-11-29, #101).** A hosted `ubuntu-26.04` x64 job
+runs `nix develop .#ci -c tool/ci-linux.sh`: pinned Go/Dart, analyzer,
+formatters, `go vet`, focused orchestrator/CI-guard tests, `nix flake check`,
+`nix build .#tuna`, a check that the Linux build still refuses to act as
+runner or broker, and the scheduler/storage race tests. It must pass, but it
+is bootstrap evidence, not Linux runtime support. With no Linux broker, these
+heavy checks run sequentially and unbrokered only inside that disposable job;
+the script refuses any other machine. Native runner/broker gates are added
+after the Linux platform layer (#103).
+
 ## Nix development shell
 
 **Decision.** On macOS/Linux, repository development uses a flake dev shell
