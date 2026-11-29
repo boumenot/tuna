@@ -16,8 +16,11 @@ Follow [docs/development-lifecycle.md](docs/development-lifecycle.md).
   future platforms.
 - Develop inside the Nix dev shell on macOS/Linux: `nix develop` (or
   `nix develop -c <command>`). On Windows x64, use the native pinned
-  toolchain and version check described in README. Nix pins Go, protoc and
-  Dart via `flake.lock`; macOS Swift comes from Xcode. Keep `flake.nix` and
+  toolchain and version check described in README. Development uses host Go,
+  Dart and C compiler; use `GOTOOLCHAIN=local` and
+  `bash tool/check-host-toolchain.sh --race` before cgo/race gates.
+  Nix pins release/CI Go/Dart and development protoc via `flake.lock`;
+  hosted CI uses `nix develop .#ci`. macOS Swift comes from Xcode. Keep `flake.nix` and
   docs in sync when an SDK constraint changes. Swift package dependencies of
   `packages/tuna-contract-swift` and
   `apps/tuna-monitor-macos` are pinned as `flake.nix` inputs; change them
@@ -41,7 +44,12 @@ Follow [docs/development-lifecycle.md](docs/development-lifecycle.md).
   bypass contention. Analyzers, formatters and focused tests run directly.
 - Run `dart analyze`, formatter checks, `go vet`, focused tests and brokered
   `dart tool/dev.dart check <app|all>` (build and tests; `check all` covers
-  the monitor on macOS). Keep `build` free of tests and `test` free of builds.
+  the monitor on macOS) as useful local development/diagnostic checks.
+  Passing hosted CI (macOS arm64 and Windows x64) for the actual final head
+  is authoritative for platform shipping gates; do not request waivers for
+  duplicate local gates CI covers. Failed/missing/incomplete CI is not a pass.
+  Non-CI manual/install acceptance remains separate; this does not configure
+  branch protections. Keep `build` free of tests and `test` free of builds.
 - Tests may use temporary brokers, ports and lock directories only inside
   their isolated child processes; production heavy commands keep the shared
   defaults.

@@ -36,7 +36,7 @@ jobs:
           extra_nix_config: |
             experimental-features = nix-command flakes
       - name: Nix dev shell, brokered gates and packaging
-        run: nix develop -c tool/ci-macos.sh
+        run: nix develop .#ci -c tool/ci-macos.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-macos

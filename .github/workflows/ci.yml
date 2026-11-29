@@ -42,7 +42,7 @@ jobs:
           path: ~/Library/Caches/org.swift.swiftpm
           key: swiftpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/Package.resolved') }}
       - name: Nix dev shell and brokered gates
-        run: nix develop -c tool/ci-macos.sh
+        run: nix develop .#ci -c tool/ci-macos.sh
 
   windows:
     name: Windows x64

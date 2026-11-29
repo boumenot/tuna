@@ -20,7 +20,8 @@ monitor (`apps/tuna-monitor-macos`), the Swift and .NET contract libraries
    platform adapters explicit. Tests belong at the layer that owns the
    behavior: policy/parsing unit tests, real process/admission integration
    tests, native monitor model/presentation checks.
-4. **Verify and review.** Run applicable gates below. Fix introduced failures,
+4. **Verify and review.** Require passing hosted CI for the final revision;
+   use applicable local checks below for development and diagnosis. Fix introduced failures,
    not the test expectations. Record each manual check as `passed`, `failed`,
    `not run` or `not applicable`, separately from whether it is a required
    gate. UI changes need a focused macOS manual check when automation cannot
@@ -49,13 +50,16 @@ its own safety rules:
 - Heavy checks run through the installed shared runner at
   `~/.local/bin/tuna` on macOS or `%LOCALAPPDATA%\Tuna\bin\tuna.exe` on
   Windows; never unlocked.
-- The brokered `dart tool/dev.dart check <app|all>` passes for every
-  affected application, with analyzer and formatter clean (see
-  [Gates](#gates)).
-- When `apps/tuna`, its Go dependencies or `flake.nix` change, run the
-  brokered `nix build .#tuna` and
-  `nix develop -c go -C apps/tuna test -race ./scheduler ./storage -count=1`
-  on the Nix/macOS host.
+- Both hosted `CI` jobs (macOS arm64 and Windows x64) must pass for the
+  actual final commit, including their analyzer, formatter, brokered
+  application, package and race gates. Failed, cancelled, missing or
+  incomplete CI is not a pass; changes or rebases require fresh evidence
+  for the resulting head.
+- CI is authoritative for the platform gates it covers. Duplicate local
+  macOS/Windows runs are useful for development and diagnosis, not additional
+  shipping requirements; do not prompt for a waiver of those duplicate runs.
+- Required checks CI cannot establish, such as actual installation/restart
+  or manual visible behavior, remain separate and must be recorded accurately.
 - The worklog records the checks run and not run, with their results.
 - The worklog has exactly one `status:*` label at every phase.
 
@@ -63,10 +67,14 @@ its own safety rules:
 
 On macOS, run gates inside the Nix dev shell (`nix develop`, or prefix each
 command with `nix develop -c`); see [flake.nix](../flake.nix). It provides
-the pinned Go, protoc, .NET SDK and Dart toolchains. Swift comes from system Xcode.
+the pinned protoc and .NET SDK toolchains; development Go, Dart and the C
+compiler come from the host. Hosted CI uses `nix develop .#ci` to retain
+pinned Go/Dart. Swift comes from system Xcode.
 
 ```bash
 dart pub get
+export GOTOOLCHAIN=local
+bash tool/check-host-toolchain.sh --race
 dart analyze
 dart format --output=none --set-exit-if-changed tool
 gofmt -l apps/tuna
@@ -144,7 +152,7 @@ review requirements are imported.
 ### Continuous integration
 
 The `CI` workflow runs the gates above on GitHub-hosted macOS arm64
-(`nix develop -c tool/ci-macos.sh`, with pinned Xcode) and Windows x64
+(`nix develop .#ci -c tool/ci-macos.sh`, with pinned Xcode) and Windows x64
 (`tool\ci-windows.ps1`) for pull requests, pushes to `master` and manual
 dispatch:
 
@@ -164,10 +172,12 @@ image reserves 49783. This is not permission to bootstrap on developer
 or persistent self-hosted machines, and both scripts refuse to run there.
 See [Continuous integration](../README.md#continuous-integration).
 
-CI is a regression signal, not yet a shipping criterion or a required status
-check. Until it is trusted, the local brokered gates in
-[shipping criteria](#shipping-criteria) still decide whether a change ships.
-Record CI results alongside them in the worklog.
+Passing both hosted jobs for the final revision is the authoritative platform
+shipping criterion, not merely a regression signal. Record the run URL, tested
+commit and each job's conclusion in the worklog. Local platform checks need
+not duplicate passing CI and require no waiver; non-CI acceptance checks
+remain separate. This policy does not configure GitHub branch protections
+or imply that required status checks have been configured there.
 
 ## Worklog state
 

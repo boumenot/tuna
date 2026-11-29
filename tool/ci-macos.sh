@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs the macOS gates in a disposable GitHub-hosted job, from inside
-# `nix develop`. See README.md "Continuous integration" for the CI-only
+# `nix develop .#ci`. See README.md "Continuous integration" for the CI-only
 # bootstrap exception; never run this on a developer or self-hosted machine.
 set -euo pipefail
 
@@ -12,7 +12,7 @@ if [[ ${GITHUB_ACTIONS:-} != true ||
   exit 1
 fi
 if [[ -z ${IN_NIX_SHELL:-} ]]; then
-  echo 'Run this script inside the Nix dev shell: nix develop -c tool/ci-macos.sh' >&2
+  echo 'Run this script inside the Nix CI shell: nix develop .#ci -c tool/ci-macos.sh' >&2
   exit 1
 fi
 
@@ -21,6 +21,8 @@ cd "$root"
 
 xcodebuild -version
 swift --version
+export GOTOOLCHAIN=local
+bash tool/check-host-toolchain.sh --race
 dart pub get --enforce-lockfile
 dart analyze
 dart format --output=none --set-exit-if-changed tool
@@ -85,6 +87,7 @@ gate() {
 gate tool/generate.sh --check
 gate dart test tool/test
 gate python3 tool/test/model_command_test.py
+gate python3 tool/test/host_toolchain_test.py
 gate dart tool/dev.dart check all
 # Release assets from exactly the artifacts check all validated.
 gate dart tool/dev.dart package release

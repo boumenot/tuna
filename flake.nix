@@ -256,29 +256,46 @@
           value;
     in
     {
-      devShells = forAllSystems (pkgs: {
-        # mkShellNoCC avoids injecting a Nix C toolchain/SDK, so the macOS
-        # monitor keeps using the system Xcode `swift`.
-        default = checkWindowsToolchainPins pkgs (checkGoPins (
-          checkSwiftPins (
-            pkgs.mkShellNoCC {
-              packages = [
-                pkgs.dart
-                (dotnetSdk pkgs)
-                pkgs.go
-                pkgs.protobuf
-                pkgs.protoc-gen-go
-                pkgs.protoc-gen-go-grpc
-                pkgs.python3
-                pkgs.git
-                pkgs.gh
-                pkgs.jq
-                pkgs.tlaplus18
-              ];
-            }
-          )
-        ));
-      });
+      devShells = forAllSystems (
+        pkgs:
+        let
+          # mkShellNoCC avoids injecting a Nix C toolchain/SDK, so the macOS
+          # monitor keeps using the system Xcode `swift`.
+          shell =
+            pinned:
+            checkWindowsToolchainPins pkgs (
+              checkGoPins (
+                checkSwiftPins (
+                  pkgs.mkShellNoCC {
+                    env.GOTOOLCHAIN = "local";
+                    packages =
+                      lib.optionals pinned [
+                        pkgs.dart
+                        pkgs.go
+                      ]
+                      ++ [
+                        (dotnetSdk pkgs)
+                        pkgs.protobuf
+                        pkgs.protoc-gen-go
+                        pkgs.protoc-gen-go-grpc
+                        pkgs.python3
+                        pkgs.git
+                        pkgs.gh
+                        pkgs.jq
+                        pkgs.tlaplus18
+                      ];
+                  }
+                )
+              )
+            );
+        in
+        {
+          # Development retains the user's Go, Dart and C compiler on PATH.
+          default = shell false;
+          # Hosted CI continues to use the locked SDKs.
+          ci = shell true;
+        }
+      );
 
       # Builds tuna from the Go manifests; vendorHash pins the
       # module dependencies used by apps/tuna. Update it when the vendored

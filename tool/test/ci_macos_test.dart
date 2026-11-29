@@ -61,7 +61,7 @@ void main() {
     test('refuses to run outside the Nix dev shell', () async {
       final result = await run({...hosted, 'RUNNER_TEMP': temporary.path});
       expect(result.exitCode, isNot(0));
-      expect(result.stderr, contains('nix develop -c tool/ci-macos.sh'));
+      expect(result.stderr, contains('nix develop .#ci -c tool/ci-macos.sh'));
       expect(await Directory('${temporary.path}/tuna-ci').exists(), isFalse);
     });
   }, skip: Platform.isWindows ? 'requires bash' : false);

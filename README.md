@@ -831,14 +831,21 @@ See [AGENTS.md](AGENTS.md), the
 
 ### Development with Nix
 
-macOS/Linux development uses the [flake](flake.nix) dev shell. It requires
-Nix with the `nix-command` and `flakes` features enabled and provides Dart,
-Go, the Protocol Buffers compiler (`protoc`) and the Go protobuf/gRPC plugins
+macOS/Linux development uses the [flake](flake.nix) dev shell with **host-installed
+Go, Dart and C compiler**. Go must satisfy `apps/tuna/go.mod` (>= 1.27.3);
+development commands use `GOTOOLCHAIN=local`, never an automatic SDK download.
+Dart must satisfy the workspace range `>=3.13.0 <4.0.0`, enforced by
+`dart pub get`. The shell requires Nix with `nix-command` and `flakes`
+enabled and provides the Protocol Buffers compiler (`protoc`) and Go protobuf/gRPC plugins
 (from pinned `nixpkgs-unstable`, see [flake.lock](flake.lock)), Python 3,
 git, `gh`, `jq` and TLA+ 1.8 (`tlc`, `tlasany`, with a bundled Java
 runtime). Dart runs only the `tool/` orchestrator. Swift comes from the
 system Xcode toolchain (`xcode-select --install`), which Nix leaves
-untouched.
+untouched. It does not inject a C compiler; cgo/race gates require a working
+host compiler (`CC`, default `cc`). `bash tool/check-host-toolchain.sh --race`
+checks the Go module minimum and compiler before those gates. Hosted CI uses
+`nix develop .#ci`, which retains pinned Go/Dart; `nix build .#tuna` also
+retains its pinned compiler. Windows continues using its pinned native mirror.
 
 ```bash
 nix develop            # interactive shell
@@ -855,6 +862,8 @@ Gates, from inside `nix develop`:
 
 ```bash
 dart pub get
+export GOTOOLCHAIN=local
+bash tool/check-host-toolchain.sh --race
 dart analyze
 dart format --output=none --set-exit-if-changed tool
 gofmt -l apps/tuna
@@ -864,6 +873,105 @@ go -C apps/tuna vet ./...
 
 The root `pubspec.yaml` is a pub workspace over `tool`. Focused tests, such
 as `dart test tool/test/dev_test.dart` or a single Go package, run directly.
+
+### Ubuntu 26.04 WSL2 development bootstrap
+
+WSL is a development environment, not Linux runtime/release certification.
+Linux Tuna process containment, supervision, installation and release support
+remain in #96. `dart tool/dev.dart check all` intentionally refuses Linux.
+
+Start in the Ubuntu distro, not PowerShell. Inventory before changing anything:
+
+```bash
+uname -a
+cat /etc/os-release /etc/wsl.conf
+systemctl is-system-running
+type -a go dart cc nix git protoc
+go version
+dart --version
+cc --version
+nix --version
+```
+
+Keep the task's checkout on the Linux filesystem (for example `~/dev/tuna`),
+not `/mnt/c`. An agent must use a separate Linux-filesystem snapshot of its
+provided worktree, never somebody else's checkout. Do not copy `.dart_tool`,
+`build`, Windows SDKs or caches into it. Verify `type -a` inside the resulting
+shell: Go, Dart and the compiler must resolve to Linux executables, not
+Windows interop paths.
+
+**Installation requires explicit approval and administrator authentication.**
+Preserve existing installations. Ubuntu's `nix-bin` and `nix-setup-systemd`
+packages are a suitable multi-user installation:
+
+```bash
+sudo apt update
+sudo apt install nix-bin nix-setup-systemd
+systemctl status nix-daemon.socket
+mkdir -p ~/.config/nix
+# Add to the existing file without discarding other settings:
+# experimental-features = nix-command flakes
+```
+
+If `nix store info` reports permission denied and the daemon socket directory
+belongs to `nix-users`, obtain approval for
+`sudo usermod -aG nix-users "$USER"` and refresh group membership with a new
+login shell or `newgrp nix-users`. Do not loosen directory permissions.
+
+This trusts Ubuntu's package repositories and Nix's configured binary caches.
+The multi-user daemon owns `/nix` and performs privileged store operations;
+do not add users to `trusted-users` or disable sandboxing. An alternative is
+the official `https://nixos.org/nix/install` script: download it, inspect it,
+then run `sh <saved-script> --daemon` with approval and interactive sudo.
+Choose one installation method, never combine both. Start a fresh login shell
+after installation; source the installer's profile only if that method created
+it. No automatic WSL restart or systemd reconfiguration is needed when systemd
+is already running. If either is required, obtain separate approval.
+
+Install a **Linux x64** Go SDK >= 1.27.3 from `https://go.dev/dl/` and verify
+its published SHA-256 before extraction into a new SDK directory. Install
+Dart within the pubspec range from `https://dart.dev/get-dart/archive`, likewise
+verifying its checksum; a user-local directory such as
+`~/.local/share/tuna-toolchains/dart-sdk` avoids a system installation.
+Do not overwrite an existing SDK. Export their Linux `bin` directories in
+the task shell. For a missing compiler, obtain approval before
+`sudo apt install build-essential`; an already working host compiler is enough.
+
+From the Linux checkout, after installation:
+
+```bash
+export GOTOOLCHAIN=local
+nix develop                 # default shell; .#tuna is a package, not a shell
+bash tool/check-host-toolchain.sh --race
+dart pub get --enforce-lockfile
+dart analyze
+dart format --output=none --set-exit-if-changed tool
+python3 tool/test/host_toolchain_test.py
+dart test tool/test/dev_test.dart --name '^targets '
+dart test tool/test/ci_macos_test.dart
+```
+
+Nix shell realization, package builds and full/race suites are heavy work.
+Before any such command, obtain an explicit admission arrangement: there is
+no Linux Tuna runner yet, and neither this procedure nor CI's disposable-job
+exception authorizes unlocked developer builds. Record a bootstrap exception's
+scope and results in the worklog; keep Windows port 49783 and its broker
+untouched. Under that arrangement, run commands sequentially:
+
+```bash
+nix flake check --system x86_64-linux
+nix build .#tuna --no-link --print-out-paths
+GOTOOLCHAIN=local go -C apps/tuna build -o ../../build/tuna-host .
+go version -m build/tuna-host
+CGO_ENABLED=1 GOTOOLCHAIN=local go -C apps/tuna test -race ./scheduler ./storage -count=1
+```
+
+The package build uses pinned Nix Go with cgo disabled; the separate host build
+metadata and host-compiler race test prove different things. Keep `flake.lock`
+and `pubspec.lock` unchanged, repeat in a fresh shell, and record unavailable
+platform gates as not run, never as passed. The full tooling suite includes
+macOS/Windows fixtures and is not a Linux acceptance gate; do not enable Linux
+application support or weaken those fixtures to make it pass.
 
 ### Windows x64 development
 
@@ -958,7 +1066,7 @@ cancelled.
 
 | Job | Runner | Gates |
 |---|---|---|
-| `macOS arm64` | `xcode-27`, Xcode 27.2 (`27B52`) via `DEVELOPER_DIR` | `nix develop -c tool/ci-macos.sh` |
+| `macOS arm64` | `xcode-27`, Xcode 27.2 (`27B52`) via `DEVELOPER_DIR` | `nix develop .#ci -c tool/ci-macos.sh` |
 | `Windows x64` | `windows-2025` | `tool\ci-windows.ps1` |
 
 Both scripts run the same gates as local development. They first run the
@@ -995,10 +1103,14 @@ platform (`RUNNER_ENVIRONMENT=github-hosted`, macOS arm64 or Windows x64).
 They install no service, task or persistent runner, stop only their own
 broker, and rely on disposable job teardown if the job is cancelled. This
 exception does not authorize unlocked developer builds, persistent
-self-hosted CI or changes to an installed shared broker. Until CI is
-trusted, local brokered gates remain the
-[shipping criteria](docs/development-lifecycle.md#shipping-criteria). CI is
-not a required status check.
+self-hosted CI or changes to an installed shared broker. Passing both hosted
+CI jobs (macOS arm64 and Windows x64) for the actual final commit is the
+authoritative [platform shipping criterion](docs/development-lifecycle.md#shipping-criteria).
+Failed, missing or incomplete CI is not a pass. Local platform gates remain
+useful for development/diagnosis but need not duplicate passing CI; agents
+must not ask for waivers of those duplicate runs. Real installation/restart
+and manual checks CI cannot perform remain separate. Documentation does not
+configure branch protection or claim GitHub required status checks are enabled.
 
 ## Troubleshooting
 

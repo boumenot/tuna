@@ -72,7 +72,12 @@ class ProcessShell implements Shell {
     String executable,
     List<String> arguments, {
     String? workingDirectory,
-  }) => Process.run(executable, arguments, workingDirectory: workingDirectory);
+  }) => Process.run(
+    executable,
+    arguments,
+    workingDirectory: workingDirectory,
+    environment: executable == 'go' ? {'GOTOOLCHAIN': 'local'} : null,
+  );
 
   @override
   Future<int> run(
@@ -391,9 +396,13 @@ class TunaApp extends App {
           'go',
           ['build', '-trimpath', '-o', temporary, ...flags, '.'],
           workingDirectory: this._package(context),
-          environment: context.os == 'windows'
-              ? {'GOOS': 'windows', 'GOARCH': 'amd64'}
-              : null,
+          environment: {
+            'GOTOOLCHAIN': 'local',
+            if (context.os == 'windows') ...{
+              'GOOS': 'windows',
+              'GOARCH': 'amd64',
+            },
+          },
         );
         if (code != 0 || !await File(temporary).exists()) {
           context.err.writeln(
@@ -420,10 +429,12 @@ class TunaApp extends App {
 
   @override
   Future<int> test(DevContext context) async {
-    final code = await context.shell.run('go', [
-      'test',
-      './...',
-    ], workingDirectory: this._package(context));
+    final code = await context.shell.run(
+      'go',
+      ['test', './...'],
+      workingDirectory: this._package(context),
+      environment: {'GOTOOLCHAIN': 'local'},
+    );
     if (code != 0) return code;
     return context.shell.run(
       context.os == 'windows' ? 'python' : 'python3',
@@ -598,7 +609,7 @@ class DotnetContractApp extends App {
         '-count=1',
       ],
       workingDirectory: '${context.root}/apps/tuna',
-      environment: {'TUNA_TEST_DOTNET': '1'},
+      environment: {'TUNA_TEST_DOTNET': '1', 'GOTOOLCHAIN': 'local'},
     );
   }
 }
