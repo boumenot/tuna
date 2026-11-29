@@ -35,6 +35,33 @@ class ModelCommandTest(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "TLA2TOOLS_JAR"):
             MODEL.tlc_command(True, "missing-tla2tools.jar")
 
+    def test_windows_state_cleanup_retries_a_transient_lock(self):
+        attempts = []
+
+        def rmtree(path):
+            attempts.append(path)
+            if len(attempts) < 3:
+                raise PermissionError(32, "being used by another process")
+
+        with (
+            patch.object(MODEL.shutil, "rmtree", side_effect=rmtree),
+            patch.object(MODEL.time, "sleep") as sleep,
+        ):
+            MODEL.remove_state(Path("state"), windows=True)
+        self.assertEqual(len(attempts), 3)
+        self.assertEqual(sleep.call_count, 2)
+
+    def test_state_cleanup_fails_if_the_lock_persists(self):
+        for windows, expected_attempts in [(True, MODEL.CLEANUP_ATTEMPTS), (False, 1)]:
+            with self.subTest(windows=windows):
+                rmtree = patch.object(
+                    MODEL.shutil, "rmtree", side_effect=PermissionError(32, "locked")
+                )
+                with rmtree as removal, patch.object(MODEL.time, "sleep"):
+                    with self.assertRaises(PermissionError):
+                        MODEL.remove_state(Path("state"), windows=windows)
+                self.assertEqual(removal.call_count, expected_attempts)
+
     def test_temporal_counterexample_requires_expected_diagnostic_and_exit(self):
         for diagnostic, code, accepted in [
             ("Error: Temporal property AckWhileFinishBlocked was violated.", 13, True),

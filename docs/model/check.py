@@ -6,9 +6,15 @@ import math
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
+import time
 
+
+# Windows can briefly lock files after TLC exits; give it a bounded window.
+CLEANUP_ATTEMPTS = 20
+CLEANUP_DELAY_SECONDS = 0.25
 
 CASES = {
     "StorageInitializationSafe": None,
@@ -142,6 +148,20 @@ def tlc_command(windows, jar):
     return ["java", "-cp", str(Path(jar).resolve()), "tlc2.TLC"]
 
 
+def remove_state(path, windows):
+    attempts = CLEANUP_ATTEMPTS if windows else 1
+    for attempt in range(1, attempts + 1):
+        try:
+            shutil.rmtree(path)
+            return
+        except FileNotFoundError:
+            return
+        except PermissionError:
+            if attempt == attempts:
+                raise
+            time.sleep(CLEANUP_DELAY_SECONDS)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cases", nargs="+", choices=CASES)
@@ -155,7 +175,8 @@ def main():
 
     for case in args.cases:
         log = args.logs.resolve() / f"{case}.log"
-        with tempfile.TemporaryDirectory(prefix=f"tuna-{case}-") as tmp:
+        tmp = tempfile.mkdtemp(prefix=f"tuna-{case}-")
+        try:
             with log.open("w") as output:
                 command = [
                     *tlc, "-workers", "1", "-fpmem", "0.05",
@@ -191,6 +212,8 @@ def main():
                     raise SystemExit(f"{case}: exceeded {args.timeout}s; log: {log}")
                 except FileNotFoundError as error:
                     raise SystemExit(f"Cannot run {command[0]}: {error}")
+        finally:
+            remove_state(tmp, os.name == "nt")
         text = log.read_text()
         expected = CASES[case]
         violation = re.search(r"Error: Invariant (\w+) is violated\.", text)
