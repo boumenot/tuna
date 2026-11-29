@@ -16,6 +16,12 @@ class FakeLinuxServices implements LinuxServices {
   String? readyLog;
   bool stopKills = true;
   bool reloadFails = false;
+  int reloadFailures = 0;
+  int enableFailures = 0;
+  int startFailures = 0;
+  int failOnStop = 0;
+  LinuxProcess? runnerAfterRollbackStop;
+  (String, String)? unitOnFailedStart;
   int pauses = 0;
 
   @override
@@ -39,13 +45,23 @@ class FakeLinuxServices implements LinuxServices {
   @override
   Future<void> daemonReload() async {
     this.calls.add('daemon-reload');
+    if (this.reloadFailures > 0) {
+      this.reloadFailures--;
+      throw const FileSystemException('daemon-reload failed');
+    }
     if (this.reloadFails) {
       throw const FileSystemException('daemon-reload failed');
     }
   }
 
   @override
-  Future<void> enable(String name) async => this.calls.add('enable');
+  Future<void> enable(String name) async {
+    this.calls.add('enable');
+    if (this.enableFailures > 0) {
+      this.enableFailures--;
+      throw const FileSystemException('enable failed');
+    }
+  }
 
   @override
   Future<void> disable(String name) async => this.calls.add('disable');
@@ -53,6 +69,12 @@ class FakeLinuxServices implements LinuxServices {
   @override
   Future<void> start(String name) async {
     this.calls.add('start');
+    if (this.startFailures > 0) {
+      this.startFailures--;
+      final changed = this.unitOnFailedStart;
+      if (changed != null) await File(changed.$1).writeAsString(changed.$2);
+      throw const FileSystemException('start failed');
+    }
     final log = this.readyLog;
     if (log != null) {
       await File(log).writeAsString(
@@ -65,7 +87,19 @@ class FakeLinuxServices implements LinuxServices {
   @override
   Future<void> stop(String name) async {
     this.calls.add('stop');
-    if (this.stopKills) this.running = [];
+    final stops = this.calls.where((call) => call == 'stop').length;
+    if (stops == this.failOnStop) {
+      throw const FileSystemException('stop failed');
+    }
+    if (this.stopKills) {
+      this.running = [
+        for (final process in this.running)
+          if (process.pid != this.current.mainPid) process,
+      ];
+    }
+    if (stops == 2 && this.runnerAfterRollbackStop != null) {
+      this.running.add(this.runnerAfterRollbackStop!);
+    }
   }
 
   @override
@@ -93,9 +127,16 @@ class LinuxShell implements Shell {
   final environments = <Map<String, String>?>[];
   List<int> built = linuxExecutable();
   int mode = 0x1ed;
+  int? stagedMode;
+  bool realFileModes = false;
 
   @override
-  Future<int> fileMode(String path) async => this.mode;
+  Future<int> fileMode(String path) async {
+    if (this.realFileModes) return (await File(path).stat()).mode;
+    return path.contains('.tuna-install-')
+        ? this.stagedMode ?? this.mode
+        : this.mode;
+  }
 
   @override
   Future<ProcessResult> capture(
@@ -129,8 +170,17 @@ class LinuxShell implements Shell {
   }) async {
     this.environments.add(environment);
     if (executable == 'go' && arguments.first == 'build') {
-      await File(arguments[arguments.indexOf('-o') + 1])
-          .writeAsBytes(this.built);
+      final output = arguments[arguments.indexOf('-o') + 1];
+      await File(output).writeAsBytes(this.built);
+      if (this.realFileModes) {
+        final chmod = await Process.run('/bin/chmod', ['755', output]);
+        if (chmod.exitCode != 0) {
+          throw ProcessException('/bin/chmod', [
+            '755',
+            output,
+          ], '${chmod.stderr}');
+        }
+      }
     }
     return 0;
   }
@@ -343,6 +393,20 @@ void main() {
       expect(out.toString(), contains('Broker ready on 127.0.0.1:49783'));
     });
 
+    test('does not overwrite a leftover unit staging file', () async {
+      await Directory(unitDirectory).create(recursive: true);
+      final staged = File('$unitFile.tuna-install');
+      await staged.writeAsString('keep this recovery file');
+      final supervision = await inspect();
+      await expectLater(
+        supervision.activate(),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(await staged.readAsString(), 'keep this recovery file');
+      expect(File(unitFile).existsSync(), isFalse);
+      expect(services.calls, ['create-log']);
+    });
+
     test(
       'upgrade stops only the supervised broker and keeps the unit',
       () async {
@@ -431,6 +495,59 @@ void main() {
       await refuses('unit file not loaded');
     });
 
+    test('refuses existing units that alter the broker process view', () async {
+      for (final (directive, value) in [
+        ('Delegate', 'yes'),
+        ('KillMode', 'process'),
+        ('PrivateUsers', 'yes'),
+        ('ProtectControlGroups', 'yes'),
+      ]) {
+        await installUnit(
+          '[Service]\nExecStart="$executable" service\n$directive=$value\n',
+        );
+        await expectLater(
+          inspect(),
+          throwsA(
+            isA<FileSystemException>().having(
+              (error) => error.message,
+              'message',
+              contains(directive),
+            ),
+          ),
+        );
+        expect(services.calls, isEmpty);
+      }
+
+      await installUnit(
+        '[Service]\n# PrivateUsers=yes\n; Delegate=yes\n'
+        'ExecStart="$executable" service\n',
+      );
+      expect((await inspect()).supervised, isTrue);
+    });
+
+    test('refuses unsupported unit enablement states', () async {
+      await installUnit('ExecStart="$executable" service\n', active: false);
+      for (final state in ['enabled-runtime', 'linked', 'static', '']) {
+        services.current = LinuxUnit(
+          loadState: 'loaded',
+          unitFileState: state,
+          fragmentPath: unitFile,
+        );
+        await expectLater(
+          inspect(),
+          throwsA(
+            isA<FileSystemException>().having(
+              (error) => error.message,
+              'message',
+              contains('enablement state'),
+            ),
+          ),
+          reason: state,
+        );
+        expect(services.calls, isEmpty);
+      }
+    });
+
     test('restores the previous running state after a failure', () async {
       await installUnit('ExecStart="$executable" service\n');
       final supervision = await inspect();
@@ -462,7 +579,7 @@ void main() {
       expect(services.pauses, greaterThan(0));
     });
 
-    test('reports a readiness timeout without stopping retries', () async {
+    test('reports a readiness timeout without stopping the unit', () async {
       final supervision = await inspect();
       await expectLater(
         supervision.activate(),
@@ -470,7 +587,7 @@ void main() {
           isA<FileSystemException>().having(
             (e) => e.message,
             'message',
-            contains('systemd keeps restarting it every 30s'),
+            contains('did not report readiness'),
           ),
         ),
       );
@@ -606,6 +723,175 @@ void main() {
       expect(await File(runner).readAsBytes(), linuxExecutable());
     });
 
+    test('failed first start removes the new runner and unit', () async {
+      expect(await dev(['check', 'all']), 0, reason: '$err');
+      services.startFailures = 1;
+      expect(await dev(['install', 'all']), 1);
+      expect('$err', contains('start failed'));
+      expect(File(runner).existsSync(), isFalse);
+      expect(File(unitFile).existsSync(), isFalse);
+      expect(services.calls, [
+        'create-log',
+        'daemon-reload',
+        'enable',
+        'start',
+        'stop',
+        'disable',
+        'daemon-reload',
+      ]);
+    });
+
+    test('failed first reload restores the absence of the unit', () async {
+      expect(await dev(['check', 'all']), 0, reason: '$err');
+      services.reloadFailures = 1;
+      expect(await dev(['install', 'all']), 1);
+      expect('$err', contains('daemon-reload failed'));
+      expect(File(runner).existsSync(), isFalse);
+      expect(File(unitFile).existsSync(), isFalse);
+      expect(services.calls, ['create-log', 'daemon-reload', 'daemon-reload']);
+    });
+
+    test('failed enable leaves a previously disabled unit disabled', () async {
+      expect(await dev(['check', 'all']), 0, reason: '$err');
+      expect(await dev(['install', 'all']), 0, reason: '$err');
+      services.current = LinuxUnit(
+        loadState: 'loaded',
+        unitFileState: 'disabled',
+        fragmentPath: unitFile,
+      );
+      services.running = [];
+      services.calls.clear();
+      shell.built = [...linuxExecutable(), 1];
+      expect(await dev(['check', 'all']), 0, reason: '$err');
+      services.enableFailures = 1;
+      expect(await dev(['install', 'all']), 1);
+      expect('$err', contains('enable failed'));
+      expect(await File(runner).readAsBytes(), linuxExecutable());
+      expect(services.calls, ['create-log', 'enable', 'disable']);
+    });
+
+    test(
+      'failed upgrade start restores the previous runner and broker',
+      () async {
+        expect(await dev(['check', 'all']), 0, reason: '$err');
+        expect(await dev(['install', 'all']), 0, reason: '$err');
+        supervised();
+        shell.built = [...linuxExecutable(), 1];
+        expect(await dev(['check', 'all']), 0, reason: '$err');
+        services.startFailures = 1;
+        expect(await dev(['install', 'all']), 1);
+        expect('$err', contains('start failed'));
+        expect('$err', contains('Restarted the previous supervised broker'));
+        expect(await File(runner).readAsBytes(), linuxExecutable());
+        expect(services.calls, [
+          'stop',
+          'create-log',
+          'enable',
+          'start',
+          'stop',
+          'start',
+        ]);
+      },
+    );
+
+    test('readiness timeout restores an inactive disabled unit', () async {
+      expect(await dev(['check', 'all']), 0, reason: '$err');
+      expect(await dev(['install', 'all']), 0, reason: '$err');
+      services.current = LinuxUnit(
+        loadState: 'loaded',
+        unitFileState: 'disabled',
+        fragmentPath: unitFile,
+      );
+      services.running = [];
+      services.calls.clear();
+      services.readyLog = null;
+      shell.built = [...linuxExecutable(), 1];
+      expect(await dev(['check', 'all']), 0, reason: '$err');
+      expect(await dev(['install', 'all']), 1);
+      expect('$err', contains('did not report readiness'));
+      expect(await File(runner).readAsBytes(), linuxExecutable());
+      expect(services.calls, [
+        'create-log',
+        'enable',
+        'start',
+        'stop',
+        'disable',
+      ]);
+    });
+
+    test(
+      'preserves the previous runner if rollback cannot stop the unit',
+      () async {
+        expect(await dev(['check', 'all']), 0, reason: '$err');
+        expect(await dev(['install', 'all']), 0, reason: '$err');
+        supervised();
+        shell.built = [...linuxExecutable(), 1];
+        expect(await dev(['check', 'all']), 0, reason: '$err');
+        services.startFailures = 1;
+        services.failOnStop = 2;
+        expect(await dev(['install', 'all']), 1);
+        expect('$err', contains('stop failed'));
+        expect('$err', contains('Recovery artifacts retained'));
+        expect(await File(runner).readAsBytes(), shell.built);
+        final bin = Directory('$home/.local/bin');
+        final recovery = bin.listSync().whereType<Directory>().singleWhere(
+          (entry) => entry.path.contains('.tuna-install-'),
+        );
+        expect(
+          await File('${recovery.path}/previous').readAsBytes(),
+          linuxExecutable(),
+        );
+        expect(services.calls.where((call) => call == 'start'), hasLength(1));
+      },
+    );
+
+    test('does not change a unit replaced during failed activation', () async {
+      expect(await dev(['check', 'all']), 0, reason: '$err');
+      const foreign = '[Service]\nExecStart=/other/program\n';
+      services.startFailures = 1;
+      services.unitOnFailedStart = (unitFile, foreign);
+      expect(await dev(['install', 'all']), 1);
+      expect('$err', contains('changed during installation'));
+      expect('$err', contains('Recovery artifacts retained'));
+      expect(await File(unitFile).readAsString(), foreign);
+      expect(services.calls, [
+        'create-log',
+        'daemon-reload',
+        'enable',
+        'start',
+      ]);
+    });
+
+    test(
+      'preserves the previous runner if a job starts during rollback',
+      () async {
+        expect(await dev(['check', 'all']), 0, reason: '$err');
+        expect(await dev(['install', 'all']), 0, reason: '$err');
+        supervised();
+        shell.built = [...linuxExecutable(), 1];
+        expect(await dev(['check', 'all']), 0, reason: '$err');
+        services.startFailures = 1;
+        services.runnerAfterRollbackStop = LinuxProcess(
+          pid: 77,
+          executable: runner,
+          arguments: const ['make'],
+        );
+        expect(await dev(['install', 'all']), 1);
+        expect('$err', contains('PIDs 77'));
+        expect('$err', contains('Recovery artifacts retained'));
+        expect(await File(runner).readAsBytes(), shell.built);
+        final recovery = Directory('$home/.local/bin')
+            .listSync()
+            .whereType<Directory>()
+            .singleWhere((entry) => entry.path.contains('.tuna-install-'));
+        expect(
+          await File('${recovery.path}/previous').readAsBytes(),
+          linuxExecutable(),
+        );
+        expect(services.calls.where((call) => call == 'start'), hasLength(1));
+      },
+    );
+
     test('rejects artifacts that are not Linux x86-64 executables', () async {
       shell.built = [0x7f, 0x45, 0x4c, 0x46, 1, 1];
       expect(await dev(['check', 'all']), 1);
@@ -616,6 +902,43 @@ void main() {
       expect(await dev(['check', 'all']), 1);
       expect('$err', contains('Executable permissions'));
     });
+
+    test('installs an owner-executable staged runner', () async {
+      shell.stagedMode = 0x1c0;
+      expect(await dev(['check', 'all']), 0, reason: '$err');
+      expect(await dev(['install', 'all']), 0, reason: '$err');
+      expect(await File(runner).readAsBytes(), linuxExecutable());
+    });
+
+    test('installs under a restrictive umask on Linux', () async {
+      const childFlag = 'TUNA_TEST_LINUX_UMASK_CHILD';
+      const testName = 'installs under a restrictive umask on Linux';
+      if (Platform.environment[childFlag] == '1') {
+        shell.realFileModes = true;
+        expect(await dev(['check', 'all']), 0, reason: '$err');
+        expect(await dev(['install', 'all']), 0, reason: '$err');
+        expect((await File(runner).stat()).mode & 0x1ff, 0x1c0);
+        return;
+      }
+      final child = await Process.run(
+        '/bin/sh',
+        [
+          '-c',
+          r'umask 077; exec "$@"',
+          'sh',
+          Platform.resolvedExecutable,
+          'test',
+          'tool/test/linux_supervision_test.dart',
+          '--plain-name',
+          testName,
+          '--reporter',
+          'expanded',
+        ],
+        environment: {childFlag: '1'},
+      );
+      expect(child.exitCode, 0, reason: '${child.stdout}\n${child.stderr}');
+      expect(child.stdout, contains('All tests passed!'));
+    }, skip: !Platform.isLinux);
 
     test('uninstall stops and removes the unit and keeps state', () async {
       expect(await dev(['check', 'all']), 0, reason: '$err');

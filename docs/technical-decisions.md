@@ -675,7 +675,8 @@ writable lock and per-boot anchor in the account directory, so the unit
 must never set namespacing or filesystem sandboxing (`PrivatePIDs`,
 `PrivateUsers`, `ProtectProc`, `ProcSubset`, `ProtectControlGroups`,
 `ProtectHome` and similar, listed in `linuxForbiddenUnitDirectives`);
-drop-ins that could add them are already refused.
+existing unit files that set those directives and drop-ins that could add
+them are refused before changing the service.
 
 Expected consequence, to verify in #96 acceptance: without lingering, the
 user manager stops once the user's last session ends, stopping the broker
@@ -684,26 +685,31 @@ end with the session instead of through Tuna's takeover.
 
 Inspection mirrors Windows: it refuses a user manager whose unit path lacks
 `~/.config/systemd/user`, a masked, foreign-fragment or drop-in-modified
-unit, an `ExecStart` other than the installed `<exe> service`, and any
-same-user `tuna` process other than the unit's main PID (runners and manual
-brokers), so upgrades refuse while jobs run. An existing unit is preserved;
+unit, a unit with an enablement state other than `enabled` or `disabled`, an
+`ExecStart` other than the installed `<exe> service`, and any same-user `tuna`
+process other than the unit's main PID (runners and manual brokers), so
+upgrades refuse while jobs run. An existing unit is preserved;
 a missing one is written atomically, reloaded, enabled and started, and
 readiness is the log's `ready on 127.0.0.1:PORT` line. On failure the
-previous enabled and active state is restored. systemd does not unescape
-`$$` in the executable path, so paths containing `$`, quotes, backslashes or
-control characters are refused; `%` is escaped as `%%`.
+previous enabled and active state is restored when rollback is safe. systemd
+does not unescape `$$` in the executable path, so paths containing `$`,
+quotes, backslashes or control characters are refused; `%` is escaped as
+`%%`.
 
 `install all` and `uninstall all` take a Linux path when `DevContext`'s
 `linuxRuntime` is set; nothing sets it yet, so Linux still reports no
 supported applications. On Linux `check all` builds `tuna` with
-`GOOS=linux GOARCH=amd64`, requires an executable little-endian ELF64 x86-64
-file and records `sha256sum` checksums; the monitor stays deferred.
+`GOOS=linux GOARCH=amd64`, requires an owner-executable little-endian ELF64
+x86-64 file and records `sha256sum` checksums; the monitor stays deferred.
 `install all` inspects the unit and processes under the installer lock,
 stops only the supervised broker, swaps `~/.local/bin/tuna` with rollback,
 then activates the unit with its log at `~/.local/state/tuna/service.log`
-(#108's account data directory). `uninstall all` stops and disables the
-unit, removes the unit file and runner, reloads the user manager, and on
-failure restores the files and the previous enabled and running state;
+(#108's account data directory). If activation fails, it stops the attempted
+unit, restores the prior unit and runner, and restarts the previous broker.
+If stopping or restoring fails, it retains recovery artifacts for inspection
+instead of replacing a possibly running executable. `uninstall all` stops and
+disables the unit, removes the unit file and runner, reloads the user manager,
+and on failure restores the files and the previous enabled and running state;
 broker data, logs and the lock are kept.
 
 **Prerequisites.** #103's runtime merged in PR #110, with its Linux runner
