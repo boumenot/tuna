@@ -72,7 +72,7 @@ development Go, Dart and C compiler come from the host. Go must satisfy
 `go.mod` with `GOTOOLCHAIN=local`, preventing automatic toolchain downloads;
 `dart pub get` enforces the workspace SDK range. A direct
 `tool/check-host-toolchain.sh --race` preflight checks the Go minimum and
-host compiler before cgo/race gates. It
+Go's effective `CGO_ENABLED`/`CC` before cgo/race gates. It
 uses `mkShellNoCC` so macOS keeps the system Xcode Swift toolchain for the
 monitor and Swift library. On Windows x64, native archives are pinned by
 `tool/windows-toolchain.json` and checked against the Nix package versions

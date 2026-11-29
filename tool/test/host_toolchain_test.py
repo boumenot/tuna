@@ -21,10 +21,19 @@ class HostToolchainTest(unittest.TestCase):
             "CC": "cc",
         }
         self.write_tool("dirname", 'printf "%s\\n" "${1%/*}"')
+        # Models Go: default CC is gcc; cgo is disabled when CC is not found.
         self.write_tool(
             "go",
             '[ "$GOTOOLCHAIN" = local ] || exit 99\n'
-            '[ "$1" = -C ] && [ "$3" = list ] && [ "$4" = -m ] || exit 98\n'
+            '[ "$1" = -C ] || exit 98\n'
+            'if [ "$3" = env ] && [ "$4" = CGO_ENABLED ] && [ "$5" = CC ]; then\n'
+            '  cc="${CC:-gcc}"\n'
+            '  if [ -n "$CGO_ENABLED" ]; then cgo="$CGO_ENABLED"\n'
+            '  elif command -v "${cc%% *}" >/dev/null; then cgo=1\n'
+            "  else cgo=0; fi\n"
+            '  printf "%s\\n%s\\n" "$cgo" "$cc"; exit 0\n'
+            "fi\n"
+            '[ "$3" = list ] && [ "$4" = -m ] || exit 98\n'
             'printf "boumenot/tuna\\n"',
         )
 
@@ -81,6 +90,21 @@ class HostToolchainTest(unittest.TestCase):
         result = self.check("--race")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("CGO_ENABLED=1", result.stderr)
+
+    def test_race_uses_go_default_compiler_not_cc(self):
+        self.write_tool("cc", "exit 0")
+        del self.environment["CC"]
+        del self.environment["CGO_ENABLED"]
+        result = self.check("--race")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("CC 'gcc'", result.stderr)
+
+    def test_race_accepts_go_default_compiler(self):
+        self.write_tool("gcc", '[ "$1" = --version ] || exit 97')
+        del self.environment["CC"]
+        del self.environment["CGO_ENABLED"]
+        result = self.check("--race")
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 if __name__ == "__main__":

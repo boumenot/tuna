@@ -842,8 +842,10 @@ git, `gh`, `jq` and TLA+ 1.8 (`tlc`, `tlasany`, with a bundled Java
 runtime). Dart runs only the `tool/` orchestrator. Swift comes from the
 system Xcode toolchain (`xcode-select --install`), which Nix leaves
 untouched. It does not inject a C compiler; cgo/race gates require a working
-host compiler (`CC`, default `cc`). `bash tool/check-host-toolchain.sh --race`
-checks the Go module minimum and compiler before those gates. Hosted CI uses
+host compiler: Go's effective `go env CC` (`CC`, default `gcc` on Linux and
+`clang` on macOS); Go silently disables cgo when that compiler is missing.
+`bash tool/check-host-toolchain.sh --race`
+checks the Go module minimum and Go's effective cgo compiler before those gates. Hosted CI uses
 `nix develop .#ci`, which retains pinned Go/Dart; `nix build .#tuna` also
 retains its pinned compiler. Windows continues using its pinned native mirror.
 
@@ -937,7 +939,15 @@ Do not overwrite an existing SDK. Export their Linux `bin` directories in
 the task shell. For a missing compiler, obtain approval before
 `sudo apt install build-essential`; an already working host compiler is enough.
 
-From the Linux checkout, after installation:
+Nix shell realization, package builds and full/race suites are heavy work.
+Before any such command, including the first `nix develop` below, obtain an
+explicit admission arrangement: there is
+no Linux Tuna runner yet, and neither this procedure nor CI's disposable-job
+exception authorizes unlocked developer builds. Record a bootstrap exception's
+scope and results in the worklog; keep Windows port 49783 and its broker
+untouched.
+
+From the Linux checkout, after installation and admission:
 
 ```bash
 export GOTOOLCHAIN=local
@@ -951,12 +961,7 @@ dart test tool/test/dev_test.dart --name '^targets '
 dart test tool/test/ci_macos_test.dart
 ```
 
-Nix shell realization, package builds and full/race suites are heavy work.
-Before any such command, obtain an explicit admission arrangement: there is
-no Linux Tuna runner yet, and neither this procedure nor CI's disposable-job
-exception authorizes unlocked developer builds. Record a bootstrap exception's
-scope and results in the worklog; keep Windows port 49783 and its broker
-untouched. Under that arrangement, run commands sequentially:
+Under that arrangement, run heavy commands sequentially:
 
 ```bash
 nix flake check --system x86_64-linux

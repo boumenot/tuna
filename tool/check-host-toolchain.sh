@@ -19,11 +19,13 @@ if ! go -C "$root/apps/tuna" list -m; then
 fi
 
 if [[ ${1:-} == --race ]]; then
-  if [[ ${CGO_ENABLED:-1} != 1 ]]; then
-    echo 'Race gates require CGO_ENABLED=1 and a host C compiler.' >&2
+  # Go's effective settings: it silently disables cgo when its CC is absent.
+  { read -r cgo && read -r cc; } < <(go -C "$root/apps/tuna" env CGO_ENABLED CC)
+  if [[ $cgo != 1 ]]; then
+    echo "Race gates require Go's effective CGO_ENABLED=1 (Go reports '$cgo' with CC '$cc'); install that compiler or set CC." >&2
     exit 1
   fi
-  read -r -a compiler <<<"${CC:-cc}"
+  read -r -a compiler <<<"$cc"
   if [[ ${#compiler[@]} -eq 0 ]] ||
     ! command -v "${compiler[0]}" >/dev/null ||
     ! "${compiler[@]}" --version; then
