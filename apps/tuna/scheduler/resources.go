@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"os"
 	"os/exec"
 	"runtime"
 	"strconv"
@@ -81,7 +82,7 @@ type Sample struct {
 	LoadAverage15m         float64
 	LoadAverageUnavailable bool
 	// CPULoadPercent is runnable work relative to the processor count; it
-	// may exceed 100 on macOS. Windows uses interval CPU utilization.
+	// may exceed 100 on macOS and Linux. Windows uses interval CPU utilization.
 	CPULoadPercent float64
 }
 
@@ -159,6 +160,82 @@ func ParseDarwinSample(output string, processors int) (Sample, error) {
 	return Sample{
 		TotalMemoryBytes:     total,
 		AvailableMemoryBytes: total * free / 100,
+		LoadAverage1m:        loads[0],
+		LoadAverage5m:        loads[1],
+		LoadAverage15m:       loads[2],
+		CPULoadPercent:       100 * loads[0] / float64(processors),
+	}, nil
+}
+
+// LinuxSampler reads /proc/meminfo and /proc/loadavg on Linux.
+type LinuxSampler struct{}
+
+func (LinuxSampler) Sample(context.Context) (Sample, error) {
+	if runtime.GOOS != "linux" {
+		return Sample{}, errors.New("Linux resource sampling requires Linux")
+	}
+	meminfo, err := os.ReadFile("/proc/meminfo")
+	if err != nil {
+		return Sample{}, fmt.Errorf("sample resources: %w", err)
+	}
+	loadavg, err := os.ReadFile("/proc/loadavg")
+	if err != nil {
+		return Sample{}, fmt.Errorf("sample resources: %w", err)
+	}
+	return ParseLinuxSample(string(meminfo), string(loadavg), runtime.NumCPU())
+}
+
+// ParseLinuxSample parses /proc/meminfo and /proc/loadavg. MemAvailable is
+// the kernel's estimate of memory available without swapping, including
+// reclaimable caches; without it the sample is unavailable. Like macOS, the
+// load average counts runnable work (on Linux also uninterruptible sleep)
+// relative to the processor count.
+func ParseLinuxSample(meminfo, loadavg string, processors int) (Sample, error) {
+	if processors <= 0 {
+		return Sample{}, errors.New("invalid processor count")
+	}
+	var total, available uint64
+	var haveTotal, haveAvailable bool
+	for _, line := range strings.Split(meminfo, "\n") {
+		name, value, ok := strings.Cut(line, ":")
+		if !ok || (name != "MemTotal" && name != "MemAvailable") {
+			continue
+		}
+		fields := strings.Fields(value)
+		if len(fields) != 2 || fields[1] != "kB" {
+			return Sample{}, fmt.Errorf("invalid %s", name)
+		}
+		kib, err := strconv.ParseUint(fields[0], 10, 64)
+		if err != nil || kib > math.MaxUint64/1024 {
+			return Sample{}, fmt.Errorf("invalid %s", name)
+		}
+		if name == "MemTotal" {
+			total, haveTotal = kib*1024, true
+		} else {
+			available, haveAvailable = kib*1024, true
+		}
+	}
+	if !haveTotal || total == 0 {
+		return Sample{}, errors.New("invalid MemTotal")
+	}
+	if !haveAvailable || available > total {
+		return Sample{}, errors.New("invalid MemAvailable")
+	}
+	fields := strings.Fields(loadavg)
+	if len(fields) < 3 {
+		return Sample{}, errors.New("invalid /proc/loadavg")
+	}
+	var loads [3]float64
+	for i := range loads {
+		load, err := strconv.ParseFloat(fields[i], 64)
+		if err != nil || load < 0 || math.IsNaN(load) || math.IsInf(load, 0) {
+			return Sample{}, errors.New("invalid /proc/loadavg")
+		}
+		loads[i] = load
+	}
+	return Sample{
+		TotalMemoryBytes:     total,
+		AvailableMemoryBytes: available,
 		LoadAverage1m:        loads[0],
 		LoadAverage5m:        loads[1],
 		LoadAverage15m:       loads[2],

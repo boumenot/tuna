@@ -25,6 +25,38 @@ func TestParseDarwinSample(t *testing.T) {
 	}
 }
 
+func TestParseLinuxSample(t *testing.T) {
+	meminfo := "MemTotal:       32768000 kB\nMemFree:         1000000 kB\nMemAvailable:   16384000 kB\nBuffers:          100 kB\n"
+	s, err := ParseLinuxSample(meminfo, "2.50 2.00 1.50 3/900 12345\n", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.TotalMemoryBytes != 32768000*1024 || s.AvailableMemoryBytes != 16384000*1024 || s.FreeMemoryPercent() != 50 ||
+		s.LoadAverage1m != 2.5 || s.LoadAverage5m != 2 || s.LoadAverage15m != 1.5 || s.CPULoadPercent != 25 {
+		t.Fatalf("sample = %+v", s)
+	}
+	const load = "1 1 1 1/1 1"
+	for _, bad := range []struct{ meminfo, loadavg string }{
+		{"MemTotal: 100 kB\nMemFree: 50 kB\n", load},
+		{"MemAvailable: 50 kB\n", load},
+		{"MemTotal: 0 kB\nMemAvailable: 0 kB\n", load},
+		{"MemTotal: 100 kB\nMemAvailable: 101 kB\n", load},
+		{"MemTotal: 100 MB\nMemAvailable: 50 kB\n", load},
+		{"MemTotal: x kB\nMemAvailable: 50 kB\n", load},
+		{"MemTotal: 18446744073709551615 kB\nMemAvailable: 50 kB\n", load},
+		{"MemTotal: 100 kB\nMemAvailable: 50 kB\n", "1 1"},
+		{"MemTotal: 100 kB\nMemAvailable: 50 kB\n", "1 NaN 1 1/1 1"},
+		{"MemTotal: 100 kB\nMemAvailable: 50 kB\n", "-1 1 1 1/1 1"},
+	} {
+		if _, err := ParseLinuxSample(bad.meminfo, bad.loadavg, 10); err == nil {
+			t.Errorf("parsed %q %q", bad.meminfo, bad.loadavg)
+		}
+	}
+	if _, err := ParseLinuxSample(meminfo, load, 0); err == nil {
+		t.Error("parsed with no processors")
+	}
+}
+
 func TestDarwinSampleRetainsAllLoadAverages(t *testing.T) {
 	sample, err := ParseDarwinSample("34359738368\n{ 2.50 2.00 1.50 }\n40\n", 10)
 	if err != nil {
