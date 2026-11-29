@@ -47,7 +47,7 @@ class FakeShell implements Shell {
     if (Platform.isWindows && call.first == 'id') {
       return ProcessResult(0, 0, '501', '');
     }
-    if (Platform.isWindows &&
+    if (!Platform.isMacOS &&
         call.first == 'plutil' &&
         arguments.first == '-extract') {
       final contents = await File(arguments.last).readAsString();
