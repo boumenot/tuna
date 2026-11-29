@@ -689,6 +689,19 @@ void main() {
     timeout: const Timeout(Duration(minutes: 2)),
   );
 
+  test('PowerShell task controls address the scheduler root', () async {
+    final recorder = ScriptRecorder();
+    final services = PowerShellWindowsServices(recorder);
+    await services.registerTask(taskName, '<Task/>');
+    await services.setTaskEnabled(taskName, enabled: false);
+    await services.setTaskEnabled(taskName, enabled: true);
+    await services.startTask(taskName);
+    await services.stopTask(taskName);
+    await services.unregisterTask(taskName);
+
+    expect(recorder.scripts, everyElement(contains(r"-TaskPath '\'")));
+  });
+
   test(
     'PowerShell scripts that change state parse without running',
     () async {

@@ -147,7 +147,7 @@ class PowerShellWindowsServices implements WindowsServices {
   Future<void> setTaskEnabled(String name, {required bool enabled}) =>
       this._run(
         '${enabled ? 'Enabling' : 'Disabling'} the logon task',
-        '${enabled ? 'Enable' : 'Disable'}-ScheduledTask -TaskPath \'\\\\\' '
+        '${enabled ? 'Enable' : 'Disable'}-ScheduledTask -TaskPath \'\\\' '
             '-TaskName ${quote(name)} | Out-Null',
       );
 
