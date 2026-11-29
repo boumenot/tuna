@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -31,7 +32,30 @@ func accountSID() (*windows.SID, error) {
 	return user.User.Sid.Copy()
 }
 
+// Elevated administrator tokens make BUILTIN\Administrators the default
+// owner of new objects. Owning new files by the account instead lets every
+// broker file, including those SQLite creates, pass privateHandle's check.
+var ownNewFilesByAccount = sync.OnceValue(func() error {
+	sid, err := accountSID()
+	if err != nil {
+		return err
+	}
+	var token windows.Token
+	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_QUERY|windows.TOKEN_ADJUST_DEFAULT, &token); err != nil {
+		return fmt.Errorf("open process token: %w", err)
+	}
+	defer token.Close()
+	owner := struct{ Owner *windows.SID }{sid}
+	if err := windows.SetTokenInformation(token, windows.TokenOwner, (*byte)(unsafe.Pointer(&owner)), uint32(unsafe.Sizeof(owner))); err != nil {
+		return fmt.Errorf("set default owner of broker files: %w", err)
+	}
+	return nil
+})
+
 func privateDir(dir string) error {
+	if err := ownNewFilesByAccount(); err != nil {
+		return err
+	}
 	sid, err := accountSID()
 	if err != nil {
 		return err

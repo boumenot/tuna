@@ -32,6 +32,20 @@ func TestWindowsLockHelper(t *testing.T) {
 	}
 }
 
+func TestWindowsFilesCreatedInPrivateDirArePrivate(t *testing.T) {
+	// Elevated administrators default new files' owner to Administrators.
+	dir := filepath.Join(t.TempDir(), "broker")
+	if err := privateDir(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "broker.db"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := privateStorageFiles(dir); err != nil {
+		t.Fatalf("file created by the broker account: %v", err)
+	}
+}
+
 func TestWindowsStableLockSurvivesOwnerCrash(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "broker")
 	cmd := exec.Command(os.Args[0], "-test.run=^TestWindowsLockHelper$")
