@@ -134,7 +134,7 @@ skipped="$(jq -r 'select(.Action == "skip" and .Test and
   "\(.Package) \(.Test)"' "$coverage")"
 if [[ -n $skipped ]]; then
   printf 'Linux runtime coverage was skipped, not verified:\n%s\n' "$skipped" >&2
-  jq -r 'select(.Action == "output" and (.Output | test("SKIP|HELPER-SKIP|no delegated|no cgroup2|no POSIX ACL|namespaces are unavailable"))) | .Output' \
+  jq -r 'select(.Action == "output" and (.Output | test("SKIP|HELPER-SKIP|no delegated|no cgroup2|no POSIX ACL|namespaces are unavailable|unshare"))) | .Output' \
     "$coverage" >&2
   exit 1
 fi

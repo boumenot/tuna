@@ -98,5 +98,14 @@ jobs:
           done
           echo "XDG_RUNTIME_DIR=/run/user/$uid" >>"$GITHUB_ENV"
           echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus" >>"$GITHUB_ENV"
+      # The procid namespace validations (#103) run unprivileged user
+      # namespaces, which Ubuntu's AppArmor policy restricts by default. Lift
+      # the restriction on this disposable runner only.
+      - name: Unprivileged user namespaces
+        run: |
+          sysctl kernel.apparmor_restrict_unprivileged_userns || true
+          unshare --user --map-current-user true || echo 'unshare is restricted'
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          unshare --user --map-current-user --pid --fork --mount-proc --time true
       - name: Nix CI shell and native gates
         run: nix develop .#ci -c tool/ci-linux.sh
