@@ -1,9 +1,11 @@
 part of 'dev.dart';
 
-// Linux broker supervision through one systemd user unit (#104). The unit,
-// inspection and lifecycle below are independent of the #102 process model:
-// the broker hosts no job processes, so its unit needs no cgroup delegation.
-// `install all`/`uninstall all` adopt it once #103 enables Linux host gates.
+// Linux broker supervision through one systemd user unit (#104). The unit
+// deliberately leaves cgroup and process-model settings (`Delegate`,
+// `KillMode`, namespacing) at systemd defaults: whether the broker, as a user
+// service, needs delegation or another kill mode to manage job cgroups is
+// unsettled until #102. `install all`/`uninstall all` adopt it once #102
+// settles those settings and #103 enables Linux host gates.
 
 /// The per-user unit; the name matches the macOS launchd label.
 const linuxUnitName = 'com.github.boumenot.tuna.service';

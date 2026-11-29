@@ -93,7 +93,6 @@ void main() {
       ]) {
         expect(unit.split('\n'), contains(line));
       }
-      expect(unit, isNot(contains('Delegate')));
     });
 
     test('escapes specifiers and variables', () {

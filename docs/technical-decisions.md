@@ -609,11 +609,13 @@ supervisor binary are undocumented, deprecated or an extra artifact.
 `TimeoutStopSec=30`, `UMask=0077` and output appended to the service log.
 `WantedBy=default.target` starts it with the user manager, like macOS GUI
 login and Windows logon; lingering is not enabled because that changes
-machine/user policy. The broker hosts no job processes (jobs run in runners,
-which own delegated scopes per #102), so the unit keeps the default
-control-group kill mode and must not set `Delegate`; a kill after the stop
-timeout is crash-equivalent and survivable. `~/.local/bin` is already on
-Ubuntu's login `PATH`, so no `PATH` editing is planned.
+machine/user policy. Cgroup and process-model settings (`Delegate`,
+`KillMode`, PID or other namespacing) are left at systemd defaults and are
+open until #102 settles: its proposed design has the broker kill job cgroups
+and share a PID namespace with runners, and whether a broker running as a
+user service can do that, or needs delegation or a non-default kill mode, is
+part of #102's Ubuntu validation. `~/.local/bin` is already on Ubuntu's
+login `PATH`, so no `PATH` editing is planned.
 
 Inspection mirrors Windows: it refuses a user manager whose unit path lacks
 `~/.config/systemd/user`, a masked, foreign-fragment or drop-in-modified
@@ -626,7 +628,8 @@ previous enabled and active state is restored. systemd does not unescape
 `$$` in the executable path, so paths containing `$`, quotes, backslashes or
 control characters are refused; `%` is escaped as `%%`.
 
-**Prerequisites.** Wiring into `install all`/`uninstall all` waits for #103's
+**Prerequisites.** The unit's cgroup and process-model settings wait for
+#102. Wiring into `install all`/`uninstall all` also waits for #103's
 Linux host gates, state/log directory and artifact validation. Release-archive
 installation and native Ubuntu 26.04 lifecycle, restart and uninstall
 acceptance belong to #96.
