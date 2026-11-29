@@ -15,6 +15,7 @@ class FakeLinuxServices implements LinuxServices {
   final calls = <String>[];
   String? readyLog;
   bool stopKills = true;
+  bool reloadFails = false;
   int pauses = 0;
 
   @override
@@ -36,7 +37,12 @@ class FakeLinuxServices implements LinuxServices {
   }
 
   @override
-  Future<void> daemonReload() async => this.calls.add('daemon-reload');
+  Future<void> daemonReload() async {
+    this.calls.add('daemon-reload');
+    if (this.reloadFails) {
+      throw const FileSystemException('daemon-reload failed');
+    }
+  }
 
   @override
   Future<void> enable(String name) async => this.calls.add('enable');
@@ -71,6 +77,64 @@ class FakeLinuxServices implements LinuxServices {
 String posix(Directory directory) => Platform.isWindows
     ? directory.path.substring(2).replaceAll(r'\', '/')
     : directory.path;
+
+/// A minimal ELF64 little-endian x86-64 position-independent executable header.
+List<int> linuxExecutable() {
+  final bytes = List<int>.filled(64, 0);
+  bytes.setAll(0, [0x7f, 0x45, 0x4c, 0x46, 2, 1, 1]);
+  bytes[16] = 3;
+  bytes[18] = 0x3e;
+  return bytes;
+}
+
+/// Builds ELF executables and hashes with a deterministic digest.
+class LinuxShell implements Shell {
+  final captured = <List<String>>[];
+  final environments = <Map<String, String>?>[];
+  List<int> built = linuxExecutable();
+  int mode = 0x1ed;
+
+  @override
+  Future<int> fileMode(String path) async => this.mode;
+
+  @override
+  Future<ProcessResult> capture(
+    String executable,
+    List<String> arguments, {
+    String? workingDirectory,
+  }) async {
+    this.captured.add([executable, ...arguments]);
+    if (executable != '/usr/bin/sha256sum') {
+      throw StateError('Unexpected command: $executable');
+    }
+    final bytes = await File(arguments.last).readAsBytes();
+    final digest = bytes.fold<int>(
+      0,
+      (value, byte) => (value * 31 + byte) & 0x7fffffff,
+    );
+    return ProcessResult(
+      0,
+      0,
+      '${digest.toRadixString(16).padLeft(64, '0')}  ${arguments.last}\n',
+      '',
+    );
+  }
+
+  @override
+  Future<int> run(
+    String executable,
+    List<String> arguments, {
+    String? workingDirectory,
+    Map<String, String>? environment,
+  }) async {
+    this.environments.add(environment);
+    if (executable == 'go' && arguments.first == 'build') {
+      await File(arguments[arguments.indexOf('-o') + 1])
+          .writeAsBytes(this.built);
+    }
+    return 0;
+  }
+}
 
 void main() {
   group('renderLinuxUnit', () {
@@ -411,6 +475,183 @@ void main() {
         ),
       );
       expect(services.calls.last, 'start');
+    });
+  });
+
+  group('Linux install all and uninstall all', () {
+    late Directory temp;
+    late String root;
+    late String home;
+    late String runner;
+    late String unitFile;
+    late String log;
+    late LinuxShell shell;
+    late FakeLinuxServices services;
+    late StringBuffer out;
+    late StringBuffer err;
+
+    Future<int> dev(List<String> arguments, {bool runtime = true}) => runDev(
+      arguments,
+      DevContext(
+        root: root,
+        os: 'linux',
+        dart: 'dart',
+        home: home,
+        shell: shell,
+        linuxServices: services,
+        linuxRuntime: runtime,
+        out: out,
+        err: err,
+      ),
+    );
+
+    /// The state the user manager reports after a successful install.
+    void supervised() {
+      services.current = LinuxUnit(
+        loadState: 'loaded',
+        activeState: 'active',
+        unitFileState: 'enabled',
+        fragmentPath: unitFile,
+        mainPid: 42,
+      );
+      services.running = [
+        LinuxProcess(pid: 42, executable: runner, arguments: const ['service']),
+      ];
+      services.calls.clear();
+    }
+
+    setUp(() async {
+      temp = await Directory.systemTemp.createTemp('tuna-linux-install-');
+      root = '${temp.path}/checkout';
+      await Directory(root).create(recursive: true);
+      home = '${posix(temp)}/home';
+      runner = '$home/.local/bin/tuna';
+      unitFile = '$home/.config/systemd/user/$linuxUnitName';
+      log = '$home/.local/state/tuna/service.log';
+      shell = LinuxShell();
+      services = FakeLinuxServices([
+        '/etc/systemd/user',
+        '$home/.config/systemd/user',
+      ])..readyLog = log;
+      out = StringBuffer();
+      err = StringBuffer();
+    });
+
+    tearDown(() => temp.delete(recursive: true));
+
+    test('stays unsupported until the Linux runtime is enabled', () async {
+      expect(await dev(['check', 'all'], runtime: false), unavailableExitCode);
+      expect(
+        await dev(['install', 'all'], runtime: false),
+        unavailableExitCode,
+      );
+      expect(
+        await dev(['uninstall', 'all'], runtime: false),
+        unavailableExitCode,
+      );
+      expect(services.calls, isEmpty);
+    });
+
+    test('installs the validated runner under the user unit', () async {
+      expect(await dev(['check', 'all']), 0, reason: '$err');
+      expect(
+        shell.environments.first,
+        allOf(containsPair('GOOS', 'linux'), containsPair('GOARCH', 'amd64')),
+      );
+      expect(await dev(['install', 'all']), 0, reason: '$err');
+      expect(await File(runner).readAsBytes(), linuxExecutable());
+      expect(
+        await File(unitFile).readAsString(),
+        renderLinuxUnit(executable: runner, log: log),
+      );
+      expect(services.calls, [
+        'create-log',
+        'daemon-reload',
+        'enable',
+        'start',
+      ]);
+      expect(
+        File('$home/.local/bin/${TunaApp.testBroker}').existsSync(),
+        false,
+      );
+      expect('$out', contains('Broker ready on 127.0.0.1:49783'));
+      expect(
+        shell.captured.map((c) => c.first),
+        everyElement('/usr/bin/sha256sum'),
+      );
+
+      // An upgrade stops only the supervised broker and keeps the unit.
+      supervised();
+      await File(unitFile)
+          .writeAsString('ExecStart="$runner" service --capacity 2\n');
+      expect(await dev(['check', 'all']), 0, reason: '$err');
+      expect(await dev(['install', 'all']), 0, reason: '$err');
+      expect(services.calls, ['stop', 'create-log', 'enable', 'start']);
+      expect(await File(unitFile).readAsString(), contains('--capacity 2'));
+    });
+
+    test('refuses runners holding jobs before any change', () async {
+      expect(await dev(['check', 'all']), 0, reason: '$err');
+      expect(await dev(['install', 'all']), 0, reason: '$err');
+      supervised();
+      services.running = [
+        ...services.running,
+        LinuxProcess(pid: 77, executable: runner, arguments: const ['make']),
+      ];
+      shell.built = [...linuxExecutable(), 1];
+      expect(await dev(['check', 'all']), 0, reason: '$err');
+      expect(await dev(['install', 'all']), 1);
+      expect('$err', contains('PIDs 77'));
+      expect(services.calls, isEmpty);
+      expect(await File(runner).readAsBytes(), linuxExecutable());
+    });
+
+    test('rejects artifacts that are not Linux x86-64 executables', () async {
+      shell.built = [0x7f, 0x45, 0x4c, 0x46, 1, 1];
+      expect(await dev(['check', 'all']), 1);
+      expect('$err', contains('Linux x86-64 ELF'));
+      shell.built = linuxExecutable();
+      shell.mode = 0x1a4;
+      err.clear();
+      expect(await dev(['check', 'all']), 1);
+      expect('$err', contains('Executable permissions'));
+    });
+
+    test('uninstall stops and removes the unit and keeps state', () async {
+      expect(await dev(['check', 'all']), 0, reason: '$err');
+      expect(await dev(['install', 'all']), 0, reason: '$err');
+      supervised();
+      expect(await dev(['uninstall', 'all']), 0, reason: '$err');
+      expect(services.calls, ['stop', 'disable', 'daemon-reload']);
+      expect(File(runner).existsSync(), isFalse);
+      expect(File(unitFile).existsSync(), isFalse);
+      expect(File(log).existsSync(), isTrue);
+      expect('$out', contains('removed $linuxUnitName and its broker'));
+
+      services.current = const LinuxUnit(loadState: 'not-found');
+      services.calls.clear();
+      out.clear();
+      expect(await dev(['uninstall', 'all']), 0, reason: '$err');
+      expect('$out', contains('not installed'));
+      expect(services.calls, isEmpty);
+    });
+
+    test('uninstall restores the unit and broker after a failure', () async {
+      expect(await dev(['check', 'all']), 0, reason: '$err');
+      expect(await dev(['install', 'all']), 0, reason: '$err');
+      supervised();
+      services.reloadFails = true;
+      expect(await dev(['uninstall', 'all']), 1);
+      expect(services.calls, [
+        'stop',
+        'disable',
+        'daemon-reload',
+        'enable',
+        'start',
+      ]);
+      expect(File(runner).existsSync(), isTrue);
+      expect(File(unitFile).existsSync(), isTrue);
+      expect('$err', contains('Restarted the previous'));
     });
   });
 }

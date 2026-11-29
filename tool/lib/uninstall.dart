@@ -90,13 +90,16 @@ Future<int> _uninstall(DevContext context, String target) async {
   if (target != 'all') {
     return _rejectSingleTarget(context, target, 'uninstall');
   }
-  if (context.os != 'macos' && context.os != 'windows') {
+  final linux = context.os == 'linux';
+  if (context.os != 'macos' &&
+      context.os != 'windows' &&
+      !(linux && context.linuxRuntime)) {
     context.err.writeln('Uninstall is not supported on ${context.os}.');
     return unavailableExitCode;
   }
   final windows = context.os == 'windows';
   final home = windows ? context.localAppData : context.home;
-  if (home == null || home.isEmpty || !Directory(home).isAbsolute) {
+  if (home == null || home.isEmpty || !_absolute(context, home)) {
     context.err.writeln(
       'Uninstallation requires an absolute account '
       '${windows ? 'LOCALAPPDATA' : 'HOME'}.',
@@ -106,10 +109,24 @@ Future<int> _uninstall(DevContext context, String target) async {
   final binPath = windows ? '$home/Tuna/bin' : '$home/.local/bin';
   final runner = '$binPath/${windows ? 'tuna.exe' : 'tuna'}';
   final agent = '$home/Library/LaunchAgents/$_agentLabel.plist';
+  final unitFile = '$home/.config/systemd/user/$linuxUnitName';
   final state = windows
       ? '$home/Tuna'
+      : linux
+      ? '$home/.local/state/tuna'
       : '$home/Library/Application Support/tuna';
-  final candidates = windows
+  final candidates = linux
+      ? [
+          // LinuxSupervision.inspect verifies the unit runs this runner.
+          _Removal(
+            'user unit',
+            unitFile,
+            FileSystemEntityType.file,
+            () async {},
+          ),
+          _Removal('runner', runner, FileSystemEntityType.file, () async {}),
+        ]
+      : windows
       ? [
           _Removal('runner', runner, FileSystemEntityType.file, () async {}),
           _Removal(
@@ -180,7 +197,9 @@ Future<int> _uninstall(DevContext context, String target) async {
   final removals = <_Removal>[];
   RandomAccessFile? lock;
   _WindowsSupervision? supervision;
+  LinuxSupervision? linuxSupervision;
   var pathRemoved = false;
+  var reloaded = false;
   var result = 1;
   var safeToClean = true;
   try {
@@ -213,6 +232,18 @@ Future<int> _uninstall(DevContext context, String target) async {
         '$home/Tuna/service.log',
       );
     }
+    if (linux) {
+      // Refuses runners, other tuna processes and foreign or overridden
+      // units before any change.
+      linuxSupervision = await LinuxSupervision.inspect(
+        services: context.linuxServices,
+        out: context.out,
+        err: context.err,
+        home: home,
+        executable: runner,
+        log: '$home/$_linuxServiceLog',
+      );
+    }
     final parents = {
       bin.path,
       for (final removal in removals) File(removal.path).parent.path,
@@ -235,6 +266,8 @@ Future<int> _uninstall(DevContext context, String target) async {
         windows
             ? 'Tuna runner, monitor and logon task are not installed; '
                   'nothing to remove.'
+            : linux
+            ? 'Tuna runner and user unit are not installed; nothing to remove.'
             : 'Tuna runner, monitor and launch agent are not installed; '
                   'nothing to remove.',
       );
@@ -248,6 +281,11 @@ Future<int> _uninstall(DevContext context, String target) async {
         // else started before removing anything.
         await _requireWindowsMonitorStopped(context);
         await supervision!.stop();
+        await _requireStopped(context);
+      } else if (linux) {
+        // Stop and disable only the supervised broker; recheck that nothing
+        // else started before removing anything.
+        await linuxSupervision!.disable();
         await _requireStopped(context);
       } else {
         final uid = await context.shell.capture('/usr/bin/id', ['-u']);
@@ -275,6 +313,12 @@ Future<int> _uninstall(DevContext context, String target) async {
             await context.windowsServices.unregisterTask(supervision!.name);
             supervision.stopped = false;
           }
+        }
+        if (linux && removals.any((r) => r.path == unitFile)) {
+          await context.linuxServices.daemonReload();
+          reloaded = true;
+          linuxSupervision!.stopped = false;
+          linuxSupervision.disabled = false;
         }
       } catch (_) {
         var restored = true;
@@ -333,6 +377,18 @@ Future<int> _uninstall(DevContext context, String target) async {
           'and any $runner.previous backup. Reinstall with check all and '
           'install all.',
         );
+      } else if (linux) {
+        if (reloaded) {
+          context.out.writeln(
+            'Stopped, disabled and removed $linuxUnitName'
+            '${linuxSupervision!.supervised ? ' and its broker' : ''}.',
+          );
+        }
+        context.out.writeln(
+          'Preserved: broker data, logs and the singleton lock under $state, '
+          'any $runner.previous backup, and PATH. Reinstall with check all '
+          'and install all.',
+        );
       } else {
         context.out.writeln(
           'Preserved: broker data, logs and the singleton lock under $state, '
@@ -345,9 +401,11 @@ Future<int> _uninstall(DevContext context, String target) async {
   } on FileSystemException catch (error) {
     context.err.writeln('Uninstallation failed: ${error.message}');
     if (safeToClean) await supervision?.restoreRunning();
+    if (safeToClean) await linuxSupervision?.restoreRunning();
   } on ProcessException catch (error) {
     context.err.writeln('Uninstallation prerequisite failed: ${error.message}');
     if (safeToClean) await supervision?.restoreRunning();
+    if (safeToClean) await linuxSupervision?.restoreRunning();
   } finally {
     if (safeToClean) {
       for (final removal in removals) {

@@ -114,11 +114,14 @@ class DevContext {
     String? buildRoot,
     this.shell = const ProcessShell(),
     WindowsServices? windowsServices,
+    LinuxServices? linuxServices,
+    this.linuxRuntime = false,
     StringSink? out,
     StringSink? err,
   }) : this.buildRoot = buildRoot ?? '$root/build',
        this.windowsServices =
            windowsServices ?? PowerShellWindowsServices(shell),
+       this.linuxServices = linuxServices ?? SystemctlLinuxServices(shell),
        this.out = out ?? stdout,
        this.err = err ?? stderr;
 
@@ -138,6 +141,13 @@ class DevContext {
   final String? localAppData;
   final Shell shell;
   final WindowsServices windowsServices;
+  final LinuxServices linuxServices;
+
+  /// Treats `tuna` as supported on Linux so that `check all`, `install all`
+  /// and `uninstall all` take their Linux paths. Never set by
+  /// [DevContext.host]: the runner and broker still refuse Linux until #96
+  /// ships support, which adds `linux` to [TunaApp.hosts] and removes this.
+  final bool linuxRuntime;
   final StringSink out;
   final StringSink err;
 
@@ -166,6 +176,11 @@ abstract class App {
   Future<int> build(DevContext context);
   Future<int> test(DevContext context);
 }
+
+/// Whether [app] builds, tests and installs on the context's host.
+bool _hosted(DevContext context, App app) =>
+    app.hosts.contains(context.os) ||
+    (context.linuxRuntime && context.os == 'linux' && app is TunaApp);
 
 final List<App> apps = [
   const TunaApp(),
@@ -237,7 +252,7 @@ void _list(DevContext context) {
   for (final app in apps) {
     final status = switch (app.support) {
       Support.future => 'future (not implemented)',
-      Support.implemented when app.hosts.contains(context.os) => 'implemented',
+      Support.implemented when _hosted(context, app) => 'implemented',
       Support.implemented =>
         'implemented, unsupported on ${context.os} '
             '(${app.hosts.join(', ')} only)',
@@ -257,9 +272,7 @@ Future<int> _forTargets(
   if (target == 'all') {
     selected = [
       for (final app in apps)
-        if (app.support == Support.implemented &&
-            app.hosts.contains(context.os))
-          app,
+        if (app.support == Support.implemented && _hosted(context, app)) app,
     ];
     for (final app in apps.where((app) => !selected.contains(app))) {
       context.out.writeln(
@@ -284,7 +297,7 @@ Future<int> _forTargets(
       context.err.writeln('${app.name} is not implemented yet.');
       return unavailableExitCode;
     }
-    if (!app.hosts.contains(context.os)) {
+    if (!_hosted(context, app)) {
       context.err.writeln(
         '${app.name} is not supported on ${context.os} '
         '(${app.hosts.join(', ')} only).',
@@ -403,6 +416,7 @@ class TunaApp extends App {
               'GOOS': 'windows',
               'GOARCH': 'amd64',
             },
+            if (context.os == 'linux') ...{'GOOS': 'linux', 'GOARCH': 'amd64'},
           },
         );
         if (code != 0 || !await File(temporary).exists()) {

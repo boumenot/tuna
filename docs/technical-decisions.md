@@ -644,7 +644,8 @@ supervisor binary are undocumented, deprecated or an extra artifact.
 
 ## Linux broker supervision (proposed)
 
-**Proposed decision (#104), not yet wired into install or uninstall.**
+**Proposed decision (#104), wired into install and uninstall behind a
+disabled Linux runtime switch.**
 `tool/lib/linux_supervision.dart` renders and manages one systemd user unit,
 `com.github.boumenot.tuna.service` in `~/.config/systemd/user`, running
 `"<exe>" service --port 49783` with `Type=exec`, `Restart=always`,
@@ -690,10 +691,25 @@ previous enabled and active state is restored. systemd does not unescape
 `$$` in the executable path, so paths containing `$`, quotes, backslashes or
 control characters are refused; `%` is escaped as `%%`.
 
-**Prerequisites.** Wiring into `install all`/`uninstall all` waits for #103's
-Linux host gates, state/log directory and artifact validation. #103 must also
-validate that a broker run as this user service can verify and
-`cgroup.kill` job leaves in a runner's scope from SSH and desktop sessions.
+`install all` and `uninstall all` take a Linux path when `DevContext`'s
+`linuxRuntime` is set; nothing sets it yet, so Linux still reports no
+supported applications. On Linux `check all` builds `tuna` with
+`GOOS=linux GOARCH=amd64`, requires an executable little-endian ELF64 x86-64
+file and records `sha256sum` checksums; the monitor stays deferred.
+`install all` inspects the unit and processes under the installer lock,
+stops only the supervised broker, swaps `~/.local/bin/tuna` with rollback,
+then activates the unit with its log at `~/.local/state/tuna/service.log`
+(#108's account data directory). `uninstall all` stops and disables the
+unit, removes the unit file and runner, reloads the user manager, and on
+failure restores the files and the previous enabled and running state;
+broker data, logs and the lock are kept.
+
+**Prerequisites.** Enabling the switch (adding `linux` to `TunaApp.hosts`)
+waits for #103's runtime (PR #110) and its Linux runner and broker host
+gates. #103 reported that a separate broker unit with no `Delegate` and the
+default `KillMode` verified and `cgroup.kill`ed a job leaf in a runner's
+scope during a fork storm; native SSH and desktop-session checks remain #96
+acceptance.
 Release-archive
 installation and native Ubuntu 26.04 lifecycle, restart and uninstall
 acceptance belong to #96.
