@@ -137,6 +137,18 @@ CASES = {
     "WindowsDyingFork": "NoLiveDescendantUnreserved",
     "WindowsJobRelease": "NeverJobRelease",
     "WindowsFallbackRelease": "NeverFallbackRelease",
+    "LinuxSafety": None,
+    "LinuxReopenKill": "NoForeignKill",
+    "LinuxUncheckedKill": "NoForeignKill",
+    "LinuxLatePlace": "NoLiveContainedDescendant",
+    "LinuxRunnerInCgroup": "NoRunnerKill",
+    "LinuxUnverifiedPath": "NoForeignKill",
+    "LinuxSkipCgroup": "NoLiveContainedDescendant",
+    "LinuxFalseExit": "NoTrackedLiveUnreserved",
+    "LinuxMemberEscape": "NoLiveContainedDescendant",
+    "LinuxCgroupRelease": "NeverCgroupRelease",
+    "LinuxFallbackRelease": "NeverFallbackRelease",
+    "LinuxFallbackSurvivor": "NeverFallbackSurvivor",
     "ReleasePublicationSafe": None,
     "ReleasePublicationNoVerify": "NoPartialPublication",
     "ReleasePublicationReplaceFinal": "NoOverwrite",
@@ -194,7 +206,7 @@ def main():
                     *tlc, "-workers", "1", "-fpmem", "0.05",
                     "-noGenerateSpecTE", "-metadir", tmp,
                 ]
-                if case.startswith(("Monitor", "RunnerExit", "QueuePriority", "SSEReplay", "FinishedHistory", "Windows", "StorageInitialization", "ReleasePublication")):
+                if case.startswith(("Monitor", "RunnerExit", "QueuePriority", "SSEReplay", "FinishedHistory", "Windows", "Linux", "StorageInitialization", "ReleasePublication")):
                     command.extend(["-coverage", "1"])
                 command.extend([
                     "-config", f"{case}.cfg",
@@ -207,6 +219,7 @@ def main():
                         else "SSEReplay.tla" if case.startswith("SSEReplay")
                         else "FinishedHistory.tla" if case.startswith("FinishedHistory")
                         else "WindowsProcess.tla" if case.startswith("Windows")
+                        else "LinuxProcess.tla" if case.startswith("Linux")
                         else "StorageInitialization.tla" if case.startswith("StorageInitialization")
                         else "ReleasePublication.tla" if case.startswith("ReleasePublication")
                         else "BrokerRunner.tla"
