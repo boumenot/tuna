@@ -771,3 +771,14 @@ excluded port range; changing the default is a contract decision left open.
 Tag rulesets and immutable releases are recommended repository settings,
 not applied here. The WPF monitor still needs real-hardware validation;
 hosted Windows Server CI is not validation of Windows 10 or 11.
+
+**Linux rehearsal archive (2026-11-29, #96).** `package release` on Linux
+builds a `linux-x64` archive from `rehearsalPlatforms`, which
+`ReleaseAssets` and `release stage` never read, so it cannot become a release
+asset before native Ubuntu 26.04 acceptance and a release decision. Instead
+of macOS's `otool` check, packaging parses each ELF executable and requires
+the interpreter `/lib64/ld-linux-x86-64.so.2` and no `/nix/store` path in
+`DT_NEEDED`, `DT_RPATH` or `DT_RUNPATH`. The Nix Dart runtime fails this
+(Nix glibc interpreter, Nix icu4c/zlib RUNPATH) while the upstream SDK
+passes, so Linux packaging needs an upstream Dart SDK; CI does not package
+Linux until that toolchain is chosen.

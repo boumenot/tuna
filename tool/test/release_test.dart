@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:tuna_tool/dev.dart';
 import 'package:test/test.dart';
@@ -363,6 +364,118 @@ void main() {
       ]);
       expect(info.settings['vcs.revision'], '0123');
       expect(info.settings['vcs.modified'], 'false');
+    });
+  });
+
+  group('Linux rehearsal ELF portability', () {
+    /// A minimal ELF64 x86-64 image with one LOAD segment covering the file
+    /// and optional INTERP and DYNAMIC segments.
+    Uint8List elf({String? interpreter, List<(int, String)> names = const []}) {
+      const base = 0x400000;
+      final strings = BytesBuilder()..addByte(0);
+      final tags = <(int, int)>[];
+      for (final (tag, value) in names) {
+        tags.add((tag, strings.length));
+        strings
+          ..add(latin1.encode(value))
+          ..addByte(0);
+      }
+      final phnum = 1 + (interpreter == null ? 0 : 1) + (names.isEmpty ? 0 : 1);
+      final interpOffset = 64 + 56 * phnum;
+      final interp = interpreter == null
+          ? <int>[]
+          : [...latin1.encode(interpreter), 0];
+      final strOffset = interpOffset + interp.length;
+      final table = strings.toBytes();
+      final dynOffset = (strOffset + table.length + 7) & ~7;
+      final entries = [
+        ...tags,
+        (5, base + strOffset),
+        (10, table.length),
+        (0, 0),
+      ];
+      final length = names.isEmpty
+          ? strOffset
+          : dynOffset + 16 * entries.length;
+      final bytes = Uint8List(length);
+      final data = ByteData.sublistView(bytes);
+      bytes.setAll(0, [0x7f, 0x45, 0x4c, 0x46, 2, 1, 1]);
+      data
+        ..setUint16(16, 2, Endian.little)
+        ..setUint16(18, 0x3e, Endian.little)
+        ..setUint64(0x20, 64, Endian.little)
+        ..setUint16(0x36, 56, Endian.little)
+        ..setUint16(0x38, phnum, Endian.little);
+      var header = 64;
+      void segment(int type, int offset, int size) {
+        data
+          ..setUint32(header, type, Endian.little)
+          ..setUint64(header + 8, offset, Endian.little)
+          ..setUint64(header + 16, base + offset, Endian.little)
+          ..setUint64(header + 32, size, Endian.little);
+        header += 56;
+      }
+
+      segment(1, 0, length);
+      if (interpreter != null) {
+        segment(3, interpOffset, interp.length);
+        bytes.setAll(interpOffset, interp);
+      }
+      if (names.isNotEmpty) {
+        segment(2, dynOffset, 16 * entries.length);
+        bytes.setAll(strOffset, table);
+        for (final (index, (tag, value)) in entries.indexed) {
+          data
+            ..setUint64(dynOffset + 16 * index, tag, Endian.little)
+            ..setUint64(dynOffset + 16 * index + 8, value, Endian.little);
+        }
+      }
+      return bytes;
+    }
+
+    test('accepts static and Ubuntu-linked executables', () {
+      expect(elfPortabilityProblems(elf()), isEmpty);
+      expect(
+        elfPortabilityProblems(
+          elf(
+            interpreter: ubuntuX64Interpreter,
+            names: [(1, 'libc.so.6'), (15, r'$ORIGIN/')],
+          ),
+        ),
+        isEmpty,
+      );
+    });
+
+    test('refuses a Nix interpreter, RUNPATH or NEEDED path', () {
+      const nix = '/nix/store/abc-glibc-2.44/lib';
+      expect(
+        elfPortabilityProblems(
+          elf(
+            interpreter: '$nix/ld-linux-x86-64.so.2',
+            names: [
+              (1, 'libc.so.6'),
+              (
+                29,
+                r'$ORIGIN/:'
+                    '$nix',
+              ),
+              (1, '$nix/libz.so.1'),
+            ],
+          ),
+        ),
+        [
+          'interpreter $nix/ld-linux-x86-64.so.2',
+          r'RUNPATH $ORIGIN/:'
+              '$nix',
+          'NEEDED $nix/libz.so.1',
+        ],
+      );
+    });
+
+    test('refuses a non-ELF64 file', () {
+      expect(elfPortabilityProblems(Uint8List(64)), [
+        'not a little-endian ELF64 file',
+      ]);
     });
   });
 

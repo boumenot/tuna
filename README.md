@@ -809,6 +809,16 @@ Manual dispatch (`workflow_dispatch`) is a rehearsal: it builds, tests and
 uploads the packaged assets as workflow artifacts but stages nothing. CI also
 runs `package release` on every pull request.
 
+**Linux rehearsal archive (#96).** On Ubuntu 26.04 x64, `package release`
+builds `tuna-<V>-linux-x64.tar.gz` (runner/broker, `tuna-install`, its own
+[README](tool/release/README.linux.md) and the same documents) for
+pre-acceptance testing on a disposable account. It is not a release asset:
+`release stage` and the workflow accept only the macOS and Windows assets
+above, and Linux stays unsupported until native Ubuntu acceptance. Packaging
+refuses any ELF executable whose interpreter is not
+`/lib64/ld-linux-x86-64.so.2` or that names a Nix store path, so
+`tuna-install` must be compiled with the upstream Dart SDK, not the Nix one.
+
 Recommended repository settings, not applied by this repository: a tag
 ruleset restricting who may create `v*` tags, and immutable releases so a
 published release's assets and tag cannot change.
