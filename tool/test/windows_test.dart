@@ -61,7 +61,12 @@ class WindowsShell implements Shell {
     }
     if (executable == 'dotnet' && arguments.first == 'publish') {
       final output = arguments[arguments.indexOf('-o') + 1];
-      await File('$output/${WindowsMonitorApp.executable}').create();
+      await File('$output/${WindowsMonitorApp.executable}')
+          .writeAsBytes(windowsExecutable());
+      await File('$output/Tuna.Monitor.Core.dll').writeAsString('core');
+      await File('$output/runtimes/win-x64/native.dll')
+          .create(recursive: true)
+          .then((file) => file.writeAsString('native'));
     }
     return 0;
   }
@@ -152,13 +157,17 @@ class FakeServices implements WindowsServices {
   final tasks = <String, WindowsTask>{};
   final xml = <String, String>{};
   List<WindowsProcess> running = [];
+  List<WindowsProcess> monitors = [];
   bool ready = true;
   bool stopKills = true;
   bool inspectionFails = false;
+  bool monitorInspectionFails = false;
   bool unregisterFails = false;
   bool startsOnRegistration = false;
   int processChecks = 0;
+  int monitorChecks = 0;
   int? foreignOnProcessCheck;
+  int? monitorOnProcessCheck;
   List<int>? installedAtStop;
   void Function()? onDisable;
 
@@ -194,6 +203,19 @@ class FakeServices implements WindowsServices {
       ];
     }
     return this.running;
+  }
+
+  @override
+  Future<List<WindowsProcess>> monitorProcesses() async {
+    if (this.monitorInspectionFails) {
+      throw const FileSystemException('Monitor inspection failed');
+    }
+    if (++this.monitorChecks == this.monitorOnProcessCheck) {
+      this.monitors = [
+        const WindowsProcess(pid: 50, parent: 5, path: r'C:\x\TunaMonitor.exe'),
+      ];
+    }
+    return this.monitors;
   }
 
   @override
@@ -340,34 +362,61 @@ void main() {
     );
   });
 
-  test('Windows installs only the unchanged validated runner', () async {
+  test('Windows installs the unchanged validated runner and monitor', () async {
     expect(await dev(['check', 'all']), 0, reason: '$err');
     final built = File('$root/build/tuna/tuna.exe');
-    final installed = File(
-      '${temporary.path}/local-app-data/Tuna/bin/tuna.exe',
-    );
-    expect(
-      await File('$root/build/monitor-windows/TunaMonitor.exe').exists(),
-      isTrue,
-    );
+    final local = '${temporary.path}/local-app-data';
+    final installed = File('$local/Tuna/bin/tuna.exe');
+    final monitor = '$local/Tuna/Monitor';
     expect(await dev(['install', 'all']), 0, reason: '$err');
     expect(await installed.readAsBytes(), await built.readAsBytes());
     expect(
-      await File(
-        '${temporary.path}/local-app-data/Tuna/bin/tuna-test-broker.exe',
-      ).exists(),
+      await File('$monitor/${WindowsMonitorApp.executable}').readAsBytes(),
+      windowsExecutable(),
+    );
+    expect(
+      await File('$monitor/runtimes/win-x64/native.dll').readAsString(),
+      'native',
+    );
+    expect(
+      await File('$local/Tuna/bin/tuna-test-broker.exe').exists(),
       isFalse,
     );
     expect(
-      await File('${temporary.path}/local-app-data/Tuna/bin/TunaMonitor.exe')
-          .exists(),
+      await File('$local/Tuna/bin/${WindowsMonitorApp.executable}').exists(),
       isFalse,
+    );
+    expect('$out', contains(r'Tuna\Monitor\TunaMonitor.exe'));
+    expect('$out', isNot(contains('install not implemented')));
+    expect(
+      Directory('$local/Tuna').listSync().map((e) => e.path),
+      everyElement(isNot(contains('.tuna-install-'))),
     );
 
     await built.writeAsBytes([...await built.readAsBytes(), 42]);
     expect(await dev(['install', 'all']), 1);
     expect('$err', contains('Artifacts changed'));
     expect(await installed.readAsBytes(), windowsExecutable());
+
+    await built.writeAsBytes(windowsExecutable());
+    await File('$root/build/monitor-windows/Tuna.Monitor.Core.dll')
+        .writeAsString('changed');
+    err.clear();
+    expect(await dev(['install', 'all']), 1);
+    expect('$err', contains('Artifacts changed'));
+    expect(await File('$monitor/Tuna.Monitor.Core.dll').readAsString(), 'core');
+  });
+
+  test('Windows rejects a monitor that is not an x64 executable', () async {
+    expect(await dev(['check', 'all']), 0, reason: '$err');
+    await File('$root/build/monitor-windows/${WindowsMonitorApp.executable}')
+        .writeAsBytes([0, 1, 2]);
+    expect(await dev(['install', 'all']), 1);
+    expect('$err', contains('Windows x64'));
+    expect(
+      await Directory('${temporary.path}/local-app-data/Tuna/Monitor').exists(),
+      isFalse,
+    );
   });
 
   test(
@@ -394,6 +443,43 @@ void main() {
             .exists(),
         isFalse,
       );
+      expect(
+        await Directory('${temporary.path}/local-app-data/Tuna/Monitor')
+            .exists(),
+        isFalse,
+      );
+    },
+  );
+
+  test('install refuses a running monitor or failed inspection before stopping the broker', () async {
+    expect(await dev(['check', 'all']), 0, reason: '$err');
+    expect(await dev(['install', 'all']), 0, reason: '$err');
+    services.events.clear();
+    services.monitors = [
+      const WindowsProcess(pid: 50, parent: 5, path: r'C:\x\TunaMonitor.exe'),
+    ];
+    expect(await dev(['install', 'all']), 1);
+    expect('$err', contains('TunaMonitor.exe is running (PIDs 50)'));
+    expect(services.events, isEmpty);
+    expect(services.running, isNotEmpty);
+    services.monitors = [];
+    services.monitorInspectionFails = true;
+    expect(await dev(['install', 'all']), 1);
+    expect('$err', contains('Monitor inspection failed'));
+    expect(services.events, isEmpty);
+  });
+
+  test(
+    'install restores the broker if the monitor starts during shutdown',
+    () async {
+      expect(await dev(['check', 'all']), 0, reason: '$err');
+      expect(await dev(['install', 'all']), 0, reason: '$err');
+      services.events.clear();
+      services.monitorOnProcessCheck = services.monitorChecks + 2;
+      expect(await dev(['install', 'all']), 1);
+      expect('$err', contains('TunaMonitor.exe is running (PIDs 50)'));
+      expect(services.events, ['disable', 'stop', 'enable', 'start']);
+      expect(services.running, isNotEmpty);
     },
   );
 
@@ -426,10 +512,77 @@ void main() {
         expect(await File(entry).exists(), isTrue, reason: entry);
       }
       expect('$out', contains('Preserved'));
+      expect('$out', contains('Already absent: monitor'));
       expect(await dev(['uninstall', 'all']), 0, reason: '$err');
       expect('$out', contains('not installed'));
       expect(shell.calls, isEmpty);
     });
+
+    test('removes a verified monitor and keeps its siblings', () async {
+      final monitor = '${state()}/Monitor';
+      await write('$monitor/${WindowsMonitorApp.executable}', 'exe');
+      await write('$monitor/Tuna.Monitor.Core.dll', 'core');
+      await write('${state()}/broker.db', 'data');
+      expect(await dev(['uninstall', 'all']), 0, reason: '$err');
+      expect(await Directory(monitor).exists(), isFalse);
+      expect(await File('${state()}/broker.db').exists(), isTrue);
+      expect('$out', contains('monitor ($monitor)'));
+      expect(
+        Directory(state()).listSync().map((e) => e.path),
+        everyElement(isNot(contains('.tuna-uninstall-'))),
+      );
+    });
+
+    test('refuses a monitor directory that is not Tuna Monitor', () async {
+      await write(runner(), 'runner');
+      final monitor = '${state()}/Monitor';
+      await write('$monitor/${WindowsMonitorApp.executable}', 'exe');
+      expect(await dev(['uninstall', 'all']), 1);
+      expect('$err', contains('is not Tuna Monitor'));
+      expect(await File(runner()).readAsString(), 'runner');
+      expect(
+        await File('$monitor/${WindowsMonitorApp.executable}').exists(),
+        isTrue,
+      );
+    });
+
+    test(
+      'uninstall refuses a running monitor without stopping the broker',
+      () async {
+        expect(await dev(['check', 'all']), 0, reason: '$err');
+        expect(await dev(['install', 'all']), 0, reason: '$err');
+        services.events.clear();
+        services.monitors = [
+          const WindowsProcess(
+            pid: 50,
+            parent: 5,
+            path: r'C:\x\TunaMonitor.exe',
+          ),
+        ];
+        expect(await dev(['uninstall', 'all']), 1);
+        expect('$err', contains('TunaMonitor.exe is running (PIDs 50)'));
+        expect(services.events, isEmpty);
+        expect(services.running, isNotEmpty);
+        expect(await File(runner()).exists(), isTrue);
+        expect(await Directory('${state()}/Monitor').exists(), isTrue);
+      },
+    );
+
+    test(
+      'uninstall restores the broker if the monitor starts during shutdown',
+      () async {
+        expect(await dev(['check', 'all']), 0, reason: '$err');
+        expect(await dev(['install', 'all']), 0, reason: '$err');
+        services.events.clear();
+        services.monitorOnProcessCheck = services.monitorChecks + 2;
+        expect(await dev(['uninstall', 'all']), 1);
+        expect('$err', contains('TunaMonitor.exe is running (PIDs 50)'));
+        expect(services.events, ['disable', 'stop', 'enable', 'start']);
+        expect(services.running, isNotEmpty);
+        expect(await File(runner()).exists(), isTrue);
+        expect(await Directory('${state()}/Monitor').exists(), isTrue);
+      },
+    );
 
     test(
       'refuses running processes, inspection failures and a late start',
@@ -758,6 +911,47 @@ void main() {
       for (final process in await services.processes()) {
         expect(process.pid, greaterThan(0));
       }
+      for (final process in await services.monitorProcesses()) {
+        expect(process.pid, greaterThan(0));
+      }
+    },
+    skip: !Platform.isWindows ? 'requires Windows PowerShell' : false,
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
+
+  test(
+    'PowerShell monitor inspection selects the monitor and surfaces errors',
+    () async {
+      final selected = PowerShellWindowsServices(
+        TaskInspectionShell(r'''
+function Get-CimInstance {
+  [CmdletBinding()] param([Parameter(Position=0)][string]$ClassName, [string]$Filter)
+  if ($ClassName -ne 'Win32_Process') { throw "unexpected class: $ClassName" }
+  if ($Filter -ne "Name='TunaMonitor.exe'") { throw "unexpected filter: $Filter" }
+  [pscustomobject]@{ ProcessId = 50; ParentProcessId = 5; ExecutablePath = 'C:\TunaMonitor.exe'; CommandLine = 'TunaMonitor.exe' }
+}
+'''),
+      );
+      final monitors = await selected.monitorProcesses();
+      expect(monitors.map((process) => process.pid), [50]);
+
+      final denied = PowerShellWindowsServices(
+        TaskInspectionShell(
+          "function Get-CimInstance { [CmdletBinding()] "
+          "param([Parameter(Position=0)][string]\$ClassName, [string]\$Filter) "
+          "Write-Error -Category PermissionDenied 'synthetic access denied' }",
+        ),
+      );
+      await expectLater(
+        denied.monitorProcesses(),
+        throwsA(
+          isA<FileSystemException>().having(
+            (error) => error.message,
+            'message',
+            contains('synthetic access denied'),
+          ),
+        ),
+      );
     },
     skip: !Platform.isWindows ? 'requires Windows PowerShell' : false,
     timeout: const Timeout(Duration(minutes: 2)),

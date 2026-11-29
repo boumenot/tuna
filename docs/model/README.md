@@ -143,7 +143,10 @@ nix develop -c bash -c \
 
 Each committed `.cfg` describes its bounds. `check.py` uses one worker and a
 temporary state directory, records the complete TLC log, and rejects parse
-errors, incomplete runs, wrong exit codes or unexpected properties. Positive
+errors, incomplete runs, wrong exit codes or unexpected properties. On
+Windows it retries removing that directory for up to five seconds when a
+file is briefly locked after TLC exits; a lock that persists still fails the
+run. Positive
 cases require TLC exit 0 and a completed search. Negative witnesses require
 exit 12 and the named deliberately violated invariant; the blocking-runner
 mutation requires exit 13 and a temporal violation. A successful wrapper exit

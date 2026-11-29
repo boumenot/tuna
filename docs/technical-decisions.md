@@ -88,19 +88,21 @@ exit 64; host-unsupported targets exit 69 and never report success. Outputs
 go to `build/<app>/`. A successful `check all` validates and fingerprints the
 installable app set; `install all` installs only that unchanged set, staging
 and validating all applications before replacement and rolling back on
-failure. Windows currently selects `tuna` only, with x64 `.exe` artifacts
-and a runner under `%LOCALAPPDATA%\Tuna\bin`. The Swift contract package is a
+failure. Windows selects `tuna` and `monitor-windows`, with x64 `.exe`
+artifacts, a runner under `%LOCALAPPDATA%\Tuna\bin` and the monitor
+directory at `%LOCALAPPDATA%\Tuna\Monitor`. The Swift contract package is a
 library, not an install target. The root `pubspec.yaml` is a pub workspace
 over `tool`.
 
 `uninstall all` removes the installed runner on macOS and Windows. On macOS
 it also removes the monitor bundle and a verified, unloaded Tuna launch
 agent; it refuses running Tuna processes and indeterminate process or startup
-state instead of stopping work, and preserves PATH. On Windows it refuses
-`tuna.exe` processes other than its own supervised broker and a logon task
-not running the installed runner, then disables and stops that task, removes
-the runner and the user PATH entry, and unregisters the task last, restoring
-the previous state if a step fails
+state instead of stopping work, and preserves PATH. On Windows it removes a
+verified monitor directory, refuses running monitors and `tuna.exe` processes
+other than its own supervised broker, and refuses a logon task not running
+the installed runner. It then disables and stops that task, removes the apps
+and user PATH entry, and unregisters the task last, restoring the previous
+state if a removal step fails
 ([Windows broker supervision](#windows-broker-supervision)). Both preserve
 broker data, logs and the singleton lock. It is an
 orchestrator command rather than `tuna uninstall` so the runner does not
@@ -252,8 +254,10 @@ tests the core library.
 WinForms lacks WPF's layout. Sharing Swift code is not possible. Putting the
 core in the WPF project would make its tests Windows-only.
 
-**Limits.** Install, login start and supervision are not implemented, so
-`install all` skips the Windows monitor. Omitted from the macOS monitor:
+**Limits.** Login start and supervision of the monitor are not implemented; `install all`
+installs the published directory at `%LOCALAPPDATA%\Tuna\Monitor` with no
+shortcut, and it and `uninstall all` refuse while `TunaMonitor.exe` runs,
+since closing the window only hides it. Omitted from the macOS monitor:
 the `gh` issue-title lookup, git checkout/branch resolution of the cwd and
 the diagnostics endpoint; worklogs link to their recorded `https` URL and
 the cwd opens in File Explorer. The WPF layer has no automated tests; its

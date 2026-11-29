@@ -269,17 +269,20 @@ dart .\tool\dev.dart install all
 
 A first install, with no compatible shared broker for the brokered check,
 needs explicit bootstrap authorization; do not run heavy work unlocked.
-`install all` validates the artifacts, then inspects the task and every
-`tuna.exe` before changing anything. It refuses, without stopping anything,
-when any other `tuna.exe` runs (runners holding queued or running jobs,
-manually started brokers, control commands) or when a task with its name runs
-something else. Let jobs drain first; upgrade while jobs run is refused.
+`install all` validates the runner and Windows monitor artifacts and inspects
+the task and processes before staging and changing the installation. It
+refuses, without stopping anything, when `TunaMonitor.exe` runs, any other
+`tuna.exe` runs (runners holding queued or running jobs, manually started
+brokers, control commands), or a task with its name runs something else.
+Let jobs drain and exit the monitor from its notification-area menu first;
+closing its window only hides it.
 
 It then disables the existing task (so its repetition cannot relaunch the old
 executable) and stops it, terminating the supervisor and, through its
 kill-on-close job, the broker. It waits up to 30 seconds for every `tuna.exe` to
-exit, replaces `%LOCALAPPDATA%\Tuna\bin\tuna.exe`, registers the task if it
-does not exist (an existing task definition is kept), adds the `bin`
+exit, rechecks that the monitor remains stopped, then replaces
+`%LOCALAPPDATA%\Tuna\bin\tuna.exe` and `%LOCALAPPDATA%\Tuna\Monitor`.
+It registers the task if it does not exist (an existing task definition is kept), adds the `bin`
 directory to the user `PATH`, enables and starts the task and waits up to 60
 seconds for `ready on 127.0.0.1:PORT` in the log. If staging or replacement
 fails, the task is returned to its previous enabled and running state. If readiness times out, the command fails; the
@@ -295,20 +298,20 @@ logon-only task; save any customized task options first.
 
 ### Windows uninstall
 
-After draining jobs and with separate authorization:
+After draining jobs, exiting the monitor and obtaining separate authorization:
 
 ```powershell
 dart .\tool\dev.dart uninstall all
 ```
 
-This disables and stops the task, moves `tuna.exe` to a sibling
-`.tuna-uninstall-*` directory, removes the user `PATH` entry and unregisters
-the task last; if any step fails it restores the runner, `PATH` entry and the
-task's previous enabled and running state. A task left without its runner is
-still removed. It keeps broker state, logs, `broker.lock`, any
+This disables and stops the task, moves `tuna.exe` and the verified monitor
+directory to sibling `.tuna-uninstall-*` directories, removes the user `PATH`
+entry and unregisters the task last; if removal fails it restores the apps,
+`PATH` entry and the task's previous enabled and running state. A task left
+without its runner is still removed. It keeps broker state, logs, `broker.lock`, any
 `tuna.exe.previous` backup and the `bin` directory with its installer lock.
-It refuses, without changing anything, the same unsupervised `tuna.exe`
-processes and mismatched task as install, and `.tuna-install-*`/
+It refuses, without changing anything, running monitors, the same unsupervised
+`tuna.exe` processes and mismatched task as install, and `.tuna-install-*`/
 `.tuna-uninstall-*` recovery artifacts.
 
 ### Inspecting the Windows broker
