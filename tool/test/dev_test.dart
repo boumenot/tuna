@@ -184,6 +184,25 @@ void main() {
   tearDown(() => temporary.delete(recursive: true));
 
   group('targets', () {
+    test('Go builds and tests disable automatic toolchain downloads', () async {
+      expect(await dev(['check', 'tuna'], os: 'windows'), 0);
+      for (var index = 0; index < shell.calls.length; index++) {
+        if (shell.calls[index].first == 'go') {
+          expect(shell.environments[index]?['GOTOOLCHAIN'], 'local');
+        }
+      }
+      expect(shell.environments.first?['GOOS'], 'windows');
+      expect(shell.environments.first?['GOARCH'], 'amd64');
+
+      shell.calls.clear();
+      shell.environments.clear();
+      expect(await dev(['test', 'tuna-contract-dotnet'], os: 'windows'), 0);
+      expect(shell.environments.last, {
+        'TUNA_TEST_DOTNET': '1',
+        'GOTOOLCHAIN': 'local',
+      });
+    });
+
     test('check runs build and test and reports each failure', () async {
       shell.failing.add('go build');
       expect(await dev(['check', 'tuna']), 1);
@@ -227,7 +246,10 @@ void main() {
       expect(shell.directories.take(2), [root, root]);
       expect(shell.calls[2], contains(r'^TestDotnetGRPCCompatibility$'));
       expect(shell.directories[2], '$root/apps/tuna');
-      expect(shell.environments[2], {'TUNA_TEST_DOTNET': '1'});
+      expect(shell.environments[2], {
+        'TUNA_TEST_DOTNET': '1',
+        'GOTOOLCHAIN': 'local',
+      });
 
       shell.calls.clear();
       shell.failing.add('dotnet test');

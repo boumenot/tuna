@@ -57,11 +57,22 @@ worklog-list template. `dart tool/dev.dart package skill` packages only the
 workflow versions and publishes it. Every repository invoker of heavy work
 uses the shared broker; nothing runs heavy work unlocked.
 
+**Platform validation (2026-11-29).** Passing both hosted CI jobs for the
+final commit is authoritative for platform shipping gates. Local runs are
+development/diagnostic evidence, not mandatory duplicates requiring waivers.
+Checks CI cannot establish remain separate. This is policy, not a claim that
+GitHub branch protection is configured.
+
 ## Nix development shell
 
 **Decision.** On macOS/Linux, repository development uses a flake dev shell
-(`flake.nix`, pinned by `flake.lock`) providing Go, `protoc` and the Go
-plugins, Dart for the `tool/` orchestrator, Python 3, git, gh and jq. It
+(`flake.nix`, pinned by `flake.lock`) providing `protoc` and the Go
+plugins, .NET, Python 3, git, gh and jq. As decided in #99 on 2026-11-29,
+development Go, Dart and C compiler come from the host. Go must satisfy
+`go.mod` with `GOTOOLCHAIN=local`, preventing automatic toolchain downloads;
+`dart pub get` enforces the workspace SDK range. A direct
+`tool/check-host-toolchain.sh --race` preflight checks the Go minimum and
+Go's effective `CGO_ENABLED`/`CC` before cgo/race gates. It
 uses `mkShellNoCC` so macOS keeps the system Xcode Swift toolchain for the
 monitor and Swift library. On Windows x64, native archives are pinned by
 `tool/windows-toolchain.json` and checked against the Nix package versions
@@ -69,7 +80,14 @@ when the flake is evaluated. The setup script verifies archive SHA-256 hashes
 and writes only to a new, explicitly chosen directory; Python and Java are
 separate prerequisites.
 
-**Consequences.** Contributors get one reproducible toolchain per machine.
+**Consequences.** Host development SDKs can differ within the manifest
+constraints. Hosted CI uses the separate `.#ci` shell with pinned Go/Dart,
+and `nix build .#tuna` retains its pinned Go compiler; Windows keeps its
+pinned native mirror. No development C compiler or build container is
+provisioned. Ubuntu's multi-user Nix package is suitable for WSL, but
+daemon group access and flake features must be verified. Linux runtime
+support remains #96; #99's user-approved sequential WSL bootstrap exception
+does not authorize other machines, extra brokers or permanent unlocked gates.
 Nix is a development dependency only: the installed `tuna` binary is
 self-contained. Toolchain updates are explicit `nix flake update` changes
 that also update the Windows version/hash mirror and must pass all gates.

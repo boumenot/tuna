@@ -37,19 +37,24 @@ restrictions or forge permission.
 2. **Implementing.** Work in the provided checkout. Use focused regression
    tests and bounded changes. Preserve protocol compatibility. Update the
    session log and `Phase:` as meaningful progress occurs.
-3. **Gating.** Run fresh applicable analyzer, formatter, Go, orchestrator
-   and native monitor gates. Heavy suites/compiles use the shared broker. Review for correctness and record finding
+3. **Gating.** Require passing macOS arm64 and Windows x64 hosted CI for
+   the actual final head. Local analyzer, formatter, Go, orchestrator and
+   native monitor checks are useful for development/diagnosis, not mandatory
+   duplicates of passing CI; never ask for a local-platform waiver for gates
+   CI covers. Failed, missing or incomplete CI is not a pass. Non-CI acceptance
+   remains separate. Heavy local suites/compiles use the shared broker. Review for correctness and record finding
    dispositions. Fix clear in-scope failures; do not suppress tests.
 4. **Local completion or PR.** If only local work was requested, finish at
    the verified authorized commit; do not open a PR. Otherwise open the PR
-   after gates, with scope, validation, limitations and a
+   after useful local checks, with scope, validation, limitations and a
    non-closing `Relates to #N` reference unless closing is intended.
 5. **User check.** For required manual/visible behavior, provide the exact
    platform, command, checks and pass criteria. A passing build is not
    manual acceptance. Record failures and return to implementation/gates.
 6. **Integration.** Unless local-only work was requested: rebase on
    the current base, resolve changes without losing user work, rerun
-   affected gates, and repeat until the validated head is mergeable; then
+   affected checks, require passing CI for the resulting head, and repeat
+   until the validated head is mergeable; then
    merge it. Respect stricter host constraints.
 7. **Done.** Record commit/PR state, validation and remaining risks.
    Close when all agreed work is complete. Local-only work closes only
