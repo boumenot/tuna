@@ -592,6 +592,12 @@ draft for review; the user publishes it, first as a prerelease.
   `uninstall all` with the extracted directory as the artifact root, so a
   release install has the same receipt, signature, atomic replacement and
   Windows supervision safeguards as a checkout install, and needs no Dart SDK.
+  Because only macOS ships a monitor, the Windows release runs them with the
+  monitor excluded: packaging first verifies the full `check all` receipt,
+  then writes an archive receipt covering only `tuna.exe`. The installer then
+  neither installs nor removes the Windows monitor, and any source-installed
+  copy stays as it is. An incompatible monitor and broker refuse each other
+  through the contract's service-version check.
 - Archives, SBOMs and the skill tar are deterministic writers in
   `tool/lib/archive.dart` (fixed order, modes, owners and timestamps; SBOM
   time is the commit time), using only the Dart SDK.

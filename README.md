@@ -741,7 +741,7 @@ these assets:
 | Asset | Contents |
 |---|---|
 | `tuna-<V>-macos-arm64.tar.gz` | Runner/broker, `Tuna Monitor.app`, `tuna-install`, the launch-agent renderer, `validated-apps.json`, README, LICENSE, third-party notices and `BUILD-INFO.json` |
-| `tuna-<V>-windows-x64.zip` | Runner/broker, `tuna-install.exe`, `validated-apps.json` and the same documents (no monitor yet) |
+| `tuna-<V>-windows-x64.zip` | Runner/broker, `tuna-install.exe`, `validated-apps.json` and the same documents; no monitor (Windows Tuna Monitor installs only from source) |
 | `tuna-<V>-<platform>.spdx.json` | SPDX 2.3 SBOM of each archive: the Go modules and toolchain linked into `tuna`, the macOS monitor's pinned Swift packages and the Dart runtime of `tuna-install` |
 | `tuna-skill-<V>.tar` | The [Tuna skill](#skill-release-asset) |
 | `SHA256SUMS` | SHA-256 of every asset above |
@@ -752,10 +752,12 @@ these assets:
 directory, `tuna-<V>-<platform>/`, whose `README.md`
 ([source](tool/release/README.md)) covers verification, installation,
 upgrade, rollback and uninstall. `tuna-install install` is `install all` for
-the archive's apps: it rechecks the receipt and both apps' checksums,
+the archive's apps: it rechecks the receipt and the archive apps' checksums,
 signature and format before and after staging, refuses running or foreign
 installations and replaces atomically with rollback. On Windows it also
-registers the broker logon task. It does not install a macOS launch agent; see
+registers the broker logon task; its receipt covers only `tuna.exe`, and it
+neither installs nor removes Tuna Monitor, leaving any source-installed
+`%LOCALAPPDATA%\Tuna\Monitor` unchanged. It does not install a macOS launch agent; see
 [supervision](docs/supervision.md).
 
 Nothing is signed with a developer identity or notarized. Integrity comes

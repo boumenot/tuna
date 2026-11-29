@@ -44,7 +44,8 @@ then.
 - Windows 10/11 x64: `.\tuna-install.exe install` installs
   `%LOCALAPPDATA%\Tuna\bin\tuna.exe`, adds that directory to the user
   `PATH`, and registers and starts the per-user broker logon task on port
-  49783. Known issue: 49783 lies in Windows' dynamic port range and may be
+  49783. It does not include or install Tuna Monitor, and leaves any
+  existing `%LOCALAPPDATA%\Tuna\Monitor` unchanged. Known issue: 49783 lies in Windows' dynamic port range and may be
   reserved (for example by Hyper-V, WSL or Docker; check with
   `netsh interface ipv4 show excludedportrange protocol=tcp`). The broker then
   cannot listen and its task keeps retrying; the installed task has no other
@@ -65,5 +66,6 @@ broker refuses a database written by a newer schema.
 ## Uninstall
 
 `tuna-install uninstall` removes the installed apps (on Windows also the
-logon task) after the same checks, and keeps broker data and logs. Remove a
+logon task) after the same checks, and keeps broker data and logs; on
+Windows it leaves any Tuna Monitor in place. Remove a
 macOS login agent first as described in docs/supervision.md.

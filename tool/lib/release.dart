@@ -491,9 +491,18 @@ Future<int> _packageRelease(DevContext context) async {
         '$top/$_monitorArtifact',
       );
     }
-    await receipt.copy('$top/validated-apps.json');
-    await _validateArtifacts(context, top);
-    if (await _checksums(context, top) != expected) {
+    // The full check all set was verified above; a Windows archive's receipt
+    // covers only the runner because the archive excludes the monitor.
+    final monitor = _releaseMonitor(context);
+    final shipped = monitor
+        ? expected
+        : await _checksums(context, context.buildRoot, includeMonitor: false);
+    await File('$top/validated-apps.json').writeAsString(
+      jsonEncode({'os': context.os, 'checksums': shipped}),
+      flush: true,
+    );
+    await _validateArtifacts(context, top, includeMonitor: monitor);
+    if (await _checksums(context, top, includeMonitor: monitor) != shipped) {
       throw const ReleaseException('Copied artifacts differ from check all.');
     }
 
@@ -599,6 +608,9 @@ Future<int> _packageRelease(DevContext context) async {
   return 1;
 }
 
+/// Only macOS release archives include the monitor.
+bool _releaseMonitor(DevContext context) => context.os != 'windows';
+
 /// `tuna-install` in a release archive: installs or uninstalls the archive's
 /// validated app set with the same safeguards as `install all`.
 Future<int> runReleaseInstaller(
@@ -607,9 +619,20 @@ Future<int> runReleaseInstaller(
 ) async {
   switch (arguments) {
     case ['install']:
-      return _withArtifactsLock(context, () => _install(context, 'all'));
+      return _withArtifactsLock(
+        context,
+        () =>
+            _install(context, 'all', includeMonitor: _releaseMonitor(context)),
+      );
     case ['uninstall']:
-      return _withArtifactsLock(context, () => _uninstall(context, 'all'));
+      return _withArtifactsLock(
+        context,
+        () => _uninstall(
+          context,
+          'all',
+          includeMonitor: _releaseMonitor(context),
+        ),
+      );
     case ['-h' || '--help' || 'help']:
       context.out.writeln(_installerUsage);
       return 0;
@@ -623,7 +646,8 @@ Usage: tuna-install <install|uninstall>
 
   install    Install this archive's validated Tuna apps for the current
              account; refuses running or foreign installations. On Windows
-             also registers and (re)starts the per-user broker logon task.
+             also registers and (re)starts the per-user broker logon task;
+             Tuna Monitor is not included there.
   uninstall  Remove installed Tuna apps; keeps broker data and logs.
 
 See README.md in this directory.''';
