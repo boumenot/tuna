@@ -8,6 +8,7 @@ import 'dart:typed_data';
 part 'install.dart';
 part 'uninstall.dart';
 part 'windows_supervision.dart';
+part 'linux_supervision.dart';
 part 'package.dart';
 part 'archive.dart';
 part 'release.dart';
@@ -25,10 +26,12 @@ Commands:
   check <app|all>              Build, then test; reports both results.
   install all                  Install the unchanged artifacts from check all;
                                on Windows also registers and (re)starts the
-                               per-user broker logon task.
+                               per-user broker logon task, on Linux the
+                               systemd user unit.
   uninstall all                Remove installed apps; on Windows also stops and
-                               removes the logon task and user PATH entry. Keeps
-                               broker data and logs.
+                               removes the logon task and user PATH entry, on
+                               Linux the systemd user unit. Keeps broker data
+                               and logs.
   package skill                Write the Tuna skill release asset to
                                build/release/tuna-skill.tar.
   package release              Package the unchanged artifacts from check all
@@ -113,11 +116,13 @@ class DevContext {
     String? buildRoot,
     this.shell = const ProcessShell(),
     WindowsServices? windowsServices,
+    LinuxServices? linuxServices,
     StringSink? out,
     StringSink? err,
   }) : this.buildRoot = buildRoot ?? '$root/build',
        this.windowsServices =
            windowsServices ?? PowerShellWindowsServices(shell),
+       this.linuxServices = linuxServices ?? SystemctlLinuxServices(shell),
        this.out = out ?? stdout,
        this.err = err ?? stderr;
 
@@ -137,6 +142,7 @@ class DevContext {
   final String? localAppData;
   final Shell shell;
   final WindowsServices windowsServices;
+  final LinuxServices linuxServices;
   final StringSink out;
   final StringSink err;
 
@@ -165,6 +171,9 @@ abstract class App {
   Future<int> build(DevContext context);
   Future<int> test(DevContext context);
 }
+
+/// Whether [app] builds, tests and installs on the context's host.
+bool _hosted(DevContext context, App app) => app.hosts.contains(context.os);
 
 final List<App> apps = [
   const TunaApp(),
@@ -236,7 +245,7 @@ void _list(DevContext context) {
   for (final app in apps) {
     final status = switch (app.support) {
       Support.future => 'future (not implemented)',
-      Support.implemented when app.hosts.contains(context.os) => 'implemented',
+      Support.implemented when _hosted(context, app) => 'implemented',
       Support.implemented =>
         'implemented, unsupported on ${context.os} '
             '(${app.hosts.join(', ')} only)',
@@ -256,9 +265,7 @@ Future<int> _forTargets(
   if (target == 'all') {
     selected = [
       for (final app in apps)
-        if (app.support == Support.implemented &&
-            app.hosts.contains(context.os))
-          app,
+        if (app.support == Support.implemented && _hosted(context, app)) app,
     ];
     for (final app in apps.where((app) => !selected.contains(app))) {
       context.out.writeln(
@@ -283,7 +290,7 @@ Future<int> _forTargets(
       context.err.writeln('${app.name} is not implemented yet.');
       return unavailableExitCode;
     }
-    if (!app.hosts.contains(context.os)) {
+    if (!_hosted(context, app)) {
       context.err.writeln(
         '${app.name} is not supported on ${context.os} '
         '(${app.hosts.join(', ')} only).',
@@ -366,7 +373,7 @@ class TunaApp extends App {
   @override
   String get description => 'Tuna runner and broker (Go)';
   @override
-  Set<String> get hosts => const {'macos', 'windows'};
+  Set<String> get hosts => const {'macos', 'linux', 'windows'};
 
   /// Broker for integration tests outside the Go test binary, such as the
   /// monitor's. Its build tag requires `TUNA_TEST_LOCK_DIR`, so it never
@@ -402,6 +409,7 @@ class TunaApp extends App {
               'GOOS': 'windows',
               'GOARCH': 'amd64',
             },
+            if (context.os == 'linux') ...{'GOOS': 'linux', 'GOARCH': 'amd64'},
           },
         );
         if (code != 0 || !await File(temporary).exists()) {

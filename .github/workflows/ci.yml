@@ -67,9 +67,10 @@ jobs:
       - name: Pinned toolchain and brokered gates
         run: .\tool\ci-windows.ps1
 
-  # Bootstrap checks only: Tuna has no Linux runner or broker yet (#101, #103).
+  # Native Linux runner, broker and containment gates (#101, #103). Release
+  # packaging and native install/session acceptance remain #96.
   linux:
-    name: Ubuntu 26.04 x64 (bootstrap)
+    name: Ubuntu 26.04 x64
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
@@ -85,5 +86,17 @@ jobs:
           primary-key: nix-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock', 'apps/tuna/go.sum') }}
           restore-prefixes-first-match: nix-${{ runner.os }}-${{ runner.arch }}-
           gc-max-store-size-linux: 8G
-      - name: Nix CI shell and bootstrap checks
+      # Containment delegates scopes from the job user's systemd manager,
+      # which a hosted job does not start by default.
+      - name: User systemd manager
+        run: |
+          sudo loginctl enable-linger "$USER"
+          uid="$(id -u)"
+          for _ in $(seq 60); do
+            [[ -S /run/user/$uid/bus ]] && break
+            sleep 0.5
+          done
+          echo "XDG_RUNTIME_DIR=/run/user/$uid" >>"$GITHUB_ENV"
+          echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus" >>"$GITHUB_ENV"
+      - name: Nix CI shell and native gates
         run: nix develop .#ci -c tool/ci-linux.sh

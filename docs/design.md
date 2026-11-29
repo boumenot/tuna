@@ -965,8 +965,9 @@ Only macOS is an initial stable release target; Linux and Windows are
 later targets. The Windows x64 design below is approved but not yet
 implemented or validated against the native APIs. The Linux design below
 is selected ([#102](https://github.com/boumenot/tuna/issues/102)) and its
-runtime mechanisms are implemented in [#103](https://github.com/boumenot/tuna/issues/103);
-Linux runtime support is not enabled until the host gates are lifted.
+runtime mechanisms are implemented in [#103](https://github.com/boumenot/tuna/issues/103)
+and enabled with the Ubuntu CI runtime gates (#101); native install/session
+acceptance and release support remain #96.
 
 | Platform | Candidate mechanisms and unresolved limits |
 |---|---|
@@ -1178,8 +1179,8 @@ the macOS ones and changes no existing strict safety rule.
 ([#102](https://github.com/boumenot/tuna/issues/102)).** Target: Ubuntu
 26.04 LTS x64 ([#96](https://github.com/boumenot/tuna/issues/96)). Its policy
 effects were approved for [#103](https://github.com/boumenot/tuna/issues/103)
-(below), which implements it; Linux runtime support is enabled only when
-the host gates are lifted. It keeps
+(below), which implements it; the host gates are lifted together with the
+Ubuntu CI runtime gates (#101). It keeps
 every existing strict safety rule: identity stays PID plus start time,
 errors are never exit evidence, the broker never kills a live runner, and
 release still requires the root and every tracked process to be verified

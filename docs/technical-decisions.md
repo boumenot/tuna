@@ -63,15 +63,16 @@ development/diagnostic evidence, not mandatory duplicates requiring waivers.
 Checks CI cannot establish remain separate. This is policy, not a claim that
 GitHub branch protection is configured.
 
-**Linux bootstrap CI (2026-11-29, #101).** A hosted `ubuntu-26.04` x64 job
-runs `nix develop .#ci -c tool/ci-linux.sh`: pinned Go/Dart, analyzer,
-formatters, `go vet`, focused orchestrator/CI-guard tests, `nix flake check`,
-`nix build .#tuna`, a check that the Linux build still refuses to act as
-runner or broker, and the scheduler/storage race tests. It must pass, but it
-is bootstrap evidence, not Linux runtime support. With no Linux broker, these
-heavy checks run sequentially and unbrokered only inside that disposable job;
-the script refuses any other machine. Native runner/broker gates are added
-after the Linux platform layer (#103).
+**Linux CI (2026-11-29, #101).** A hosted `ubuntu-26.04` x64 job runs
+`nix develop .#ci -c tool/ci-linux.sh`. It began as bootstrap checks while
+Linux refused to run; the head that lifted #103's runner/broker and the
+dev-tool host gates replaced the refusal checks with native gates through a
+job-local broker: runner admission and exit status, the Linux runtime and
+containment tests (any skip, including a missing delegated scope, fails the
+job; the workflow enables linger so the user manager can delegate),
+`dart test tool/test`, `check all`, `nix flake check`, `nix build .#tuna` and
+race tests. The script refuses any other machine. Linux release packaging and
+native install/session acceptance remain #96.
 
 ## Nix development shell
 
@@ -521,9 +522,9 @@ the start report is acknowledged. No wire schema or durable schema changes.
 **Status.** Selected in [#102](https://github.com/boumenot/tuna/issues/102)
 for the Ubuntu 26.04 LTS x64 port
 ([#96](https://github.com/boumenot/tuna/issues/96)); its runtime mechanisms
-are implemented in [#103](https://github.com/boumenot/tuna/issues/103). Linux
-runtime support stays disabled until the host gates are lifted together with
-the Ubuntu CI runtime gates. Existing strict safety rules are unchanged.
+are implemented in [#103](https://github.com/boumenot/tuna/issues/103) and
+enabled together with the Ubuntu CI runtime gates (#101). Existing strict
+safety rules are unchanged.
 
 **Proposal.** Identity stays PID plus start time; the start time is a
 shared per-boot anchor plus `/proc/<pid>/stat` start ticks, the anchor being
@@ -643,6 +644,79 @@ a batch-logon right or a stored credential. Task Scheduler's own
 restart-on-failure setting is not documented to restart a program that exits
 after starting, and captures no output. `conhost --headless`, `wscript` shims and a separate GUI-subsystem
 supervisor binary are undocumented, deprecated or an extra artifact.
+
+## Linux broker supervision
+
+**Decision (#104), enabled with the Linux runner and broker (#101/#103).**
+`tool/lib/linux_supervision.dart` renders and manages one systemd user unit,
+`com.github.boumenot.tuna.service` in `~/.config/systemd/user`, running
+`"<exe>" service --port 49783` with `Type=exec`, `Restart=always`,
+`RestartSec=30` and `StartLimitIntervalSec=0` (the launchd `KeepAlive` and
+`ThrottleInterval` counterparts, so no `tuna supervise` is needed),
+`TimeoutStopSec=30`, `UMask=0077` and output appended to the service log.
+`WantedBy=default.target` starts it with the user manager, like macOS GUI
+login and Windows logon; lingering is not enabled because that changes
+machine/user policy. `~/.local/bin` is already on Ubuntu's login `PATH`, so
+no `PATH` editing is planned.
+
+Cgroup and process settings follow the merged #102 design and the user's
+Linux policies (contained descendants, build servers included, die on
+cancellation or broker takeover and may survive runner death until takeover;
+without delegation jobs run uncontained with a warning and best-effort
+cleanup). Runners obtain their own delegated transient scopes and create job
+leaves there; the broker only opens, verifies, `cgroup.kill`s, reads and
+removes those leaves, which the user owns. So the broker's unit sets no
+`Delegate`, which would delegate only its own cgroup. It keeps the default
+control-group `KillMode`: its cgroup holds only the broker and short-lived
+helpers (`ls`, `sysctl`), so stopping or restarting it never reaches runners or
+jobs, which survive broker restarts as on macOS and Windows. The design
+requires one PID, cgroup and time namespace and an unhidden `/proc`, plus a
+writable lock and per-boot anchor in the account directory, so the unit
+must never set namespacing or filesystem sandboxing (`PrivatePIDs`,
+`PrivateUsers`, `ProtectProc`, `ProcSubset`, `ProtectControlGroups`,
+`ProtectHome` and similar, listed in `linuxForbiddenUnitDirectives`);
+existing unit files that set those directives and drop-ins that could add
+them are refused before changing the service.
+
+Expected consequence, to verify in #96 acceptance: without lingering, the
+user manager stops once the user's last session ends, stopping the broker
+and, as units of that manager, runners' transient scopes, so contained jobs
+end with the session instead of through Tuna's takeover.
+
+Inspection mirrors Windows: it refuses a user manager whose unit path lacks
+`~/.config/systemd/user`, a masked, foreign-fragment or drop-in-modified
+unit, a unit with an enablement state other than `enabled` or `disabled`, an
+`ExecStart` other than the installed `<exe> service`, and any same-user `tuna`
+process other than the unit's main PID (runners and manual brokers), so
+upgrades refuse while jobs run. An existing unit is preserved;
+a missing one is written atomically, reloaded, enabled and started, and
+readiness is the log's `ready on 127.0.0.1:PORT` line. On failure the
+previous enabled and active state is restored when rollback is safe. systemd
+does not unescape `$$` in the executable path, so paths containing `$`,
+quotes, backslashes or control characters are refused; `%` is escaped as
+`%%`.
+
+On Linux `check all` builds `tuna` with
+`GOOS=linux GOARCH=amd64`, requires an owner-executable little-endian ELF64
+x86-64 file and records `sha256sum` checksums; the monitor stays deferred.
+`install all` inspects the unit and processes under the installer lock,
+stops only the supervised broker, swaps `~/.local/bin/tuna` with rollback,
+then activates the unit with its log at `~/.local/state/tuna/service.log`
+(#108's account data directory). If activation fails, it stops the attempted
+unit, restores the prior unit and runner, and restarts the previous broker.
+If stopping or restoring fails, it retains recovery artifacts for inspection
+instead of replacing a possibly running executable. `uninstall all` stops and
+disables the unit, removes the unit file and runner, reloads the user manager,
+and on failure restores the files and the previous enabled and running state;
+broker data, logs and the lock are kept.
+
+**Prerequisites and remaining acceptance.** `linux` is in `TunaApp.hosts`
+on the same head that lifts #103's runner and broker host gates (PR #110)
+and replaces the Ubuntu CI refusal checks with runtime gates. #103 verified
+that a separate broker unit with no `Delegate` and the default `KillMode`
+could `cgroup.kill` a job leaf in a runner's scope during a fork storm.
+Release-archive installation and native Ubuntu 26.04 lifecycle, restart,
+uninstall, SSH and desktop-session acceptance remain with #96.
 
 ## Releases
 

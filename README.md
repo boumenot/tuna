@@ -879,12 +879,12 @@ as `dart test tool/test/dev_test.dart` or a single Go package, run directly.
 ### Ubuntu 26.04 WSL2 development bootstrap
 
 WSL is a development environment, not Linux runtime/release certification.
-Linux Tuna process containment, supervision, installation and release support
-remain in #96. `dart tool/dev.dart check all` intentionally refuses Linux.
+The Linux runner, broker and containment (#103) and broker supervision (#104)
+are enabled and gated by the Ubuntu CI job; `dart tool/dev.dart check all`
+covers `tuna` on Linux. Native install/session acceptance and release support
+remain in #96.
 
-The Linux platform layer (#103) has started with pieces that do not depend on
-the process-safety design (#102), while the runner and broker still refuse to
-start on Linux:
+The Linux platform layer (#103) includes:
 
 - The account data directory, holding `broker.lock` and the default
   `broker.db`, is `~/.local/state/tuna` under the home directory from the
@@ -1092,7 +1092,7 @@ cancelled.
 |---|---|---|
 | `macOS arm64` | `xcode-27`, Xcode 27.2 (`27B52`) via `DEVELOPER_DIR` | `nix develop .#ci -c tool/ci-macos.sh` |
 | `Windows x64` | `windows-2025` | `tool\ci-windows.ps1` |
-| `Ubuntu 26.04 x64 (bootstrap)` | `ubuntu-26.04` | `nix develop .#ci -c tool/ci-linux.sh` |
+| `Ubuntu 26.04 x64` | `ubuntu-26.04` | `nix develop .#ci -c tool/ci-linux.sh` |
 
 The macOS and Windows scripts run the same gates as local development. They
 first run the
@@ -1112,25 +1112,25 @@ cache, keyed on `Package.resolved`. GitHub scopes caches written by pull
 requests to that pull request, and SwiftPM builds only the revisions in
 `Package.resolved`.
 
-**The Ubuntu job is bootstrap CI, not Linux support.** Tuna has no Linux
-runner or broker yet (#96, #103), and `check all` refuses Linux, so
-`tool/ci-linux.sh` runs only what Linux can meaningfully check today. It
-requires Ubuntu 26.04 and runs, inside `nix develop .#ci` (pinned Go and
-Dart): the host toolchain preflight, locked `dart pub get`, `dart analyze`,
-Dart and Go formatting, `go vet`, `host_toolchain_test.py`, the
-`dev_test.dart` target cases and the CI guard tests. It then runs
-`nix flake check --system x86_64-linux`, `nix build .#tuna`, checks that the
-built binary still refuses to act as runner or broker (exit 70), and runs
-`go -C apps/tuna test -race ./scheduler ./storage -count=1`. It does not run
-binding staleness checks (they need Swift), the full tooling suite (its
-macOS/Windows fixtures do not apply), `check all`, models or packaging. The
-C compiler for the race tests is the runner image's GCC, not pinned by the
-flake. The job caches the Nix store like the macOS job. Its pass is
-required, but it is not evidence of Linux runtime or release support;
-native runner/broker gates follow #103.
+**The Ubuntu job runs native Linux runtime gates (#101, #103).** The
+workflow first enables lingering for the job user so its systemd user manager
+can delegate containment scopes. `tool/ci-linux.sh` requires Ubuntu 26.04 and
+a reachable user manager and runs, inside `nix develop .#ci` (pinned Go and
+Dart), the same direct checks, then builds and starts a job-local broker. It
+checks runner admission and exit-status propagation, then runs the Linux
+runtime and containment tests (`go test -json`) and fails if any of them is
+skipped, including a helper's `HELPER-SKIP` for a missing delegated scope:
+skipped coverage is never a pass. It then runs `dart test tool/test`,
+`model_command_test.py`, `host_toolchain_test.py`, `check all` (`tuna` on
+Linux), `nix flake check --system x86_64-linux`, `nix build .#tuna` and
+`go test -race ./scheduler ./storage ./service ./runner`, all brokered. It
+does not run binding staleness checks (they need Swift) or packaging. The C
+compiler for the race tests is the runner image's GCC, not pinned by the
+flake. The job caches the Nix store like the macOS job. Linux release
+packaging and native install/SSH/desktop-session acceptance remain #96.
 
 There is no installed shared broker in a hosted job, so CI uses a
-**CI-only bootstrap exception**. The macOS and Windows scripts each build one same-checkout
+**CI-only bootstrap exception**. Each script builds one same-checkout
 production runner/broker into the job's temporary directory. It starts that
 broker directly with private job-local state on the shared default port
 49783. Hosted Windows images can reserve that port in an excluded range, so
@@ -1139,8 +1139,7 @@ port for its job-local broker. The script waits for live/ready health with the `
 contract compatibility with `tuna status`. All heavy gates then run through
 that broker. The bootstrap binary is kept separate from gate outputs, so a
 gate never replaces a running executable. Broker logs are printed whether the
-gates pass or fail. With no Linux broker to build, the Ubuntu script runs its
-few heavy checks sequentially and unbrokered, within its disposable job only.
+gates pass or fail.
 
 The scripts refuse to run anywhere except a GitHub-hosted runner of their
 platform (`RUNNER_ENVIRONMENT=github-hosted`, macOS arm64, Windows x64 or
@@ -1151,7 +1150,7 @@ exception does not authorize unlocked developer builds, persistent
 self-hosted CI or changes to an installed shared broker. Passing both hosted
 CI jobs (macOS arm64 and Windows x64) for the actual final commit is the
 authoritative [platform shipping criterion](docs/development-lifecycle.md#shipping-criteria);
-the Ubuntu bootstrap job must also pass.
+the Ubuntu x64 job must also pass.
 Failed, missing or incomplete CI is not a pass. Local platform gates remain
 useful for development/diagnosis but need not duplicate passing CI; agents
 must not ask for waivers of those duplicate runs. Real installation/restart

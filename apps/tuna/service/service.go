@@ -72,8 +72,8 @@ func (l *Lock) Release() error { return l.file.Close() }
 // Reservations left by an earlier run stay held as occupied capacity until
 // reconciliation establishes the required release evidence.
 func Run(ctx context.Context, o Options) (err error) {
-	if runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
-		return errors.New("the Tuna broker is implemented only on macOS and Windows")
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" && runtime.GOOS != "windows" {
+		return errors.New("the Tuna broker is implemented only on macOS, Linux and Windows")
 	}
 	var logMu sync.Mutex
 	logf := func(format string, args ...any) {

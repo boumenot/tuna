@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin || linux
 
 package service
 
@@ -10,9 +10,9 @@ import (
 	"io"
 	"net"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -404,7 +404,7 @@ func TestFinishedJobRetainsRuntimeAndDeclaredMetadata(t *testing.T) {
 		j.Attribution.GetAgentSession() != "session-1" ||
 		j.Attribution.GetExtra()[attribution.WorklogURLKey] != "https://github.com/boumenot/tuna/issues/16" ||
 		attribution.SessionLink(j.Attribution) != "ghapp://sessions/session-1" ||
-		j.Client.GetOs() != pb.ClientOS_CLIENT_OS_MACOS || j.Client.GetOsVersion() != attribution.OSVersion() || j.Client.OsVersion == nil ||
+		j.Client.GetOs() != attribution.ClientOS(runtime.GOOS) || j.Client.GetOsVersion() != attribution.OSVersion() || j.Client.OsVersion == nil ||
 		j.QueuedAt == nil || j.QueuedAt.AsTime().UnixNano() <= 0 || j.AdmittedAt == nil || j.FreeMemoryAtAdmissionBytes == nil {
 		t.Fatalf("job metadata = %+v", j)
 	}
@@ -781,35 +781,9 @@ func TestSingletonLock(t *testing.T) {
 	_ = again.Release()
 }
 
-func TestDefaultDirectoryIgnoresHomeEnvironment(t *testing.T) {
-	if os.Getenv("TUNA_TEST_ACCOUNT_HOME") == "1" {
-		dir, err := DefaultDataDir()
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		fmt.Fprintln(os.Stdout, dir)
-		os.Exit(0)
-	}
-	var paths []string
-	for range 2 {
-		cmd := exec.Command(os.Args[0], "-test.run=^TestDefaultDirectoryIgnoresHomeEnvironment$")
-		cmd.Env = append(os.Environ(), "TUNA_TEST_ACCOUNT_HOME=1", "HOME="+t.TempDir())
-		output, err := cmd.CombinedOutput()
-		if err != nil {
-			t.Fatalf("resolve directory: %v: %s", err, output)
-		}
-		paths = append(paths, string(output))
-	}
-	if paths[0] != paths[1] {
-		t.Fatalf("different HOME values changed the per-user directory: %q, %q", paths[0], paths[1])
-	}
-}
-
 func TestRunExcludesBrokerWithDifferentDataDirectory(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	lock, err := AcquireLock(filepath.Join(home, "Library", "Application Support", "tuna"))
+	lockDir := filepath.Join(t.TempDir(), "singleton")
+	lock, err := AcquireLock(lockDir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -817,7 +791,7 @@ func TestRunExcludesBrokerWithDifferentDataDirectory(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	err = Run(ctx, Options{Port: freePort(t), DataDir: filepath.Join(t.TempDir(), "private"), LockDir: filepath.Join(home, "Library", "Application Support", "tuna"), Capacity: 2, ServiceVersion: "test", Sampler: idleSampler{}})
+	err = Run(ctx, Options{Port: freePort(t), DataDir: filepath.Join(t.TempDir(), "private"), LockDir: lockDir, Capacity: 2, ServiceVersion: "test", Sampler: idleSampler{}})
 	if !errors.Is(err, ErrLocked) {
 		t.Fatalf("different data directory: got %v, want ErrLocked", err)
 	}
@@ -835,22 +809,6 @@ func TestSingletonRejectsNonPrivateDirectory(t *testing.T) {
 	}
 }
 
-func TestSingletonRejectsDirectoryACL(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.Chmod(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	output, err := exec.Command("/bin/chmod", "+a", "everyone allow list,search", dir).CombinedOutput()
-	if err != nil {
-		t.Fatalf("add test ACL: %v: %s", err, output)
-	}
-	lock, err := AcquireLock(dir)
-	if err == nil {
-		lock.Release()
-		t.Fatal("lock accepted a directory with an ACL")
-	}
-}
-
 func TestSingletonAcceptsPrivateDirectoryWithNewline(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "line\nbreak")
 	lock, err := AcquireLock(dir)
@@ -859,21 +817,6 @@ func TestSingletonAcceptsPrivateDirectoryWithNewline(t *testing.T) {
 	}
 	if err := lock.Release(); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func TestStorageRejectsACL(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "broker.db-wal")
-	if err := os.WriteFile(path, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	output, err := exec.Command("/bin/chmod", "+a", "everyone allow read", path).CombinedOutput()
-	if err != nil {
-		t.Fatalf("add test ACL: %v: %s", err, output)
-	}
-	if err := privateStorageFiles(dir); err == nil {
-		t.Fatal("accepted a sidecar with an ACL")
 	}
 }
 

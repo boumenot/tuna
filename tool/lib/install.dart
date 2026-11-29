@@ -6,16 +6,25 @@ const _windowsMonitorArtifact = 'monitor-windows';
 /// The installed Windows monitor directory under [localAppData].
 String _windowsMonitorPath(String localAppData) => '$localAppData/Tuna/Monitor';
 
+/// The broker log under the account data directory the broker requires.
+const _linuxServiceLog = '.local/state/tuna/service.log';
+
+/// Whether [path] is absolute for the target OS; systemd units need POSIX
+/// paths even when tests exercise the Linux path on another host.
+bool _absolute(DevContext context, String path) =>
+    context.os == 'linux' ? path.startsWith('/') : Directory(path).isAbsolute;
+
 bool _checkInstallTargets(DevContext context) {
   final handled = switch (context.os) {
     'macos' => const {'tuna', 'tuna-monitor-macos'},
     'windows' => const {'tuna', 'monitor-windows'},
+    'linux' => const {'tuna'},
     _ => const <String>{},
   };
   final supported = {
     for (final app in apps)
       if (app.support == Support.implemented &&
-          app.hosts.contains(context.os) &&
+          _hosted(context, app) &&
           app.installable)
         app.name,
   };
@@ -37,13 +46,16 @@ Future<String> _checksums(
   String? monitor,
 }) async {
   final windows = context.os == 'windows';
+  final linux = context.os == 'linux';
   final executable = windows ? 'tuna.exe' : 'tuna';
   final paths = {'tuna/$executable': tuna ?? '$buildRoot/tuna/$executable'};
+  // The Linux monitor is deferred; Linux installs only the runner/broker.
   final artifact = windows ? _windowsMonitorArtifact : _monitorArtifact;
   final bundle = monitor ?? '$buildRoot/$artifact';
-  await for (final entry in Directory(
-    bundle,
-  ).list(recursive: true, followLinks: false)) {
+  await for (final entry
+      in linux
+          ? const Stream<FileSystemEntity>.empty()
+          : Directory(bundle).list(recursive: true, followLinks: false)) {
     if (entry is Link) {
       throw FileSystemException('Symlink in app artifact: ${entry.path}');
     }
@@ -65,6 +77,11 @@ Future<String> _checksums(
             '-hashfile',
             paths[name]!,
             'SHA256',
+          ])
+        : linux
+        ? await context.shell.capture('/usr/bin/sha256sum', [
+            '--',
+            paths[name]!,
           ])
         : await context.shell.capture('/usr/bin/shasum', [
             '-a',
@@ -111,6 +128,14 @@ Future<void> _validateArtifacts(
     );
     return;
   }
+  if (context.os == 'linux') {
+    final binary = tuna ?? '$buildRoot/tuna/tuna';
+    await _validateLinuxExecutable(binary);
+    if (await context.shell.fileMode(binary) & 0x40 == 0) {
+      throw FileSystemException('Executable permissions required: $binary');
+    }
+    return;
+  }
   final bundle = monitor ?? '$buildRoot/$_monitorArtifact';
   if (await FileSystemEntity.type(bundle, followLinks: false) !=
       FileSystemEntityType.directory) {
@@ -146,6 +171,38 @@ Future<void> _validateArtifacts(
         'Artifact validation failed (exit $code): ${command.join(' ')}',
       );
     }
+  }
+}
+
+/// Requires a regular little-endian ELF64 x86-64 executable (`ET_EXEC`, or
+/// `ET_DYN` for a position-independent build).
+Future<void> _validateLinuxExecutable(String path) async {
+  if (await FileSystemEntity.type(path, followLinks: false) !=
+      FileSystemEntityType.file) {
+    throw FileSystemException('Missing regular executable: $path');
+  }
+  final file = await File(path).open();
+  var valid = false;
+  try {
+    if (await file.length() >= 64) {
+      final header = await file.read(20);
+      final type = header[16] | (header[17] << 8);
+      final machine = header[18] | (header[19] << 8);
+      valid =
+          header[0] == 0x7f &&
+          header[1] == 0x45 &&
+          header[2] == 0x4c &&
+          header[3] == 0x46 &&
+          header[4] == 2 &&
+          header[5] == 1 &&
+          (type == 2 || type == 3) &&
+          machine == 0x3e;
+    }
+  } finally {
+    await file.close();
+  }
+  if (!valid) {
+    throw FileSystemException('Expected a Linux x86-64 ELF executable: $path');
   }
 }
 
@@ -209,6 +266,17 @@ Future<void> _requireStopped(
     await _requireWindowsMonitorStopped(context);
     return;
   }
+  if (context.os == 'linux') {
+    final running = await context.linuxServices.processes();
+    if (running.isNotEmpty) {
+      throw FileSystemException(
+        'tuna is running (PIDs ${running.map((p) => p.pid).join(', ')}) '
+        'outside or after the supervised broker. Drain jobs and stop it '
+        'before retrying.',
+      );
+    }
+    return;
+  }
   for (final name in ['tuna', 'TunaMonitor']) {
     final result = await context.shell.capture('/usr/bin/pgrep', ['-x', name]);
     if (result.exitCode == 0) {
@@ -240,7 +308,7 @@ int _rejectSingleTarget(DevContext context, String target, String command) {
     return usageExitCode;
   }
   final app = matches.single;
-  if (app.support == Support.future || !app.hosts.contains(context.os)) {
+  if (app.support == Support.future || !_hosted(context, app)) {
     context.err.writeln(
       '${app.name} is ${app.support == Support.future ? 'not implemented' : 'unsupported on ${context.os}'}.',
     );
@@ -260,7 +328,8 @@ Future<int> _install(DevContext context, String target) async {
   if (target != 'all') {
     return _rejectSingleTarget(context, target, 'install');
   }
-  if (context.os != 'macos' && context.os != 'windows') {
+  final linux = context.os == 'linux';
+  if (context.os != 'macos' && context.os != 'windows' && !linux) {
     context.err.writeln('No supported applications on ${context.os}.');
     return unavailableExitCode;
   }
@@ -274,7 +343,7 @@ Future<int> _install(DevContext context, String target) async {
   }
   final windows = context.os == 'windows';
   final location = windows ? context.localAppData : context.home;
-  if (location == null || location.isEmpty || !Directory(location).isAbsolute) {
+  if (location == null || location.isEmpty || !_absolute(context, location)) {
     context.err.writeln(
       'Installation requires an absolute account '
       '${windows ? 'LOCALAPPDATA' : 'HOME'}.',
@@ -288,6 +357,7 @@ Future<int> _install(DevContext context, String target) async {
   final replacements = <_Replacement>[];
   RandomAccessFile? lock;
   _WindowsSupervision? supervision;
+  LinuxSupervision? linuxSupervision;
   var safeToClean = true;
   var result = 1;
   try {
@@ -302,7 +372,7 @@ Future<int> _install(DevContext context, String target) async {
     if (await _checksums(context, context.buildRoot) != expected) {
       throw const FormatException('Artifacts changed after check all');
     }
-    if (!windows) await _requireStopped(context);
+    if (!windows && !linux) await _requireStopped(context);
     await bin.create(recursive: true);
     lock = await File('${bin.path}/.tuna-install.lock')
         .open(mode: FileMode.append);
@@ -316,11 +386,24 @@ Future<int> _install(DevContext context, String target) async {
       );
       await _requireWindowsMonitorStopped(context);
     }
+    if (linux) {
+      // Refuses runners, manual brokers and foreign units before any change.
+      linuxSupervision = await LinuxSupervision.inspect(
+        services: context.linuxServices,
+        out: context.out,
+        err: context.err,
+        home: location,
+        executable: '${bin.path}/tuna',
+        log: '$location/$_linuxServiceLog',
+      );
+    }
     final items = windows
         ? [
             ('tuna/tuna.exe', '${bin.path}/tuna.exe', false),
             (_windowsMonitorArtifact, _windowsMonitorPath(location), true),
           ]
+        : linux
+        ? [('tuna/tuna', '${bin.path}/tuna', false)]
         : [
             ('tuna/tuna', '${bin.path}/tuna', false),
             (
@@ -335,42 +418,73 @@ Future<int> _install(DevContext context, String target) async {
       await replacement.stage('${context.buildRoot}/${item.$1}');
     }
     // Verify the copies, not just the source, before touching either installed app.
+    final stagedMonitor = replacements.length > 1
+        ? replacements[1].staged
+        : null;
     await _validateArtifacts(
       context,
       context.buildRoot,
       tuna: replacements[0].staged,
-      monitor: replacements[1].staged,
+      monitor: stagedMonitor,
     );
     if (await _checksums(
           context,
           context.buildRoot,
           tuna: replacements[0].staged,
-          monitor: replacements[1].staged,
+          monitor: stagedMonitor,
         ) !=
         expected) {
       throw const FormatException('Staged artifacts do not match check all');
     }
     await supervision?.stop();
+    await linuxSupervision?.stop();
     await _requireStopped(context);
     safeToClean = false;
+    var linuxActivationStarted = false;
+    var replacementCompleted = false;
     try {
       for (final replacement in replacements) {
         await replacement.swap();
       }
-    } on FileSystemException {
-      var restored = true;
-      for (final replacement in replacements.reversed) {
-        try {
-          await replacement.restore();
-        } on FileSystemException catch (error) {
-          restored = false;
-          context.err.writeln(
-            'Cannot restore ${replacement.target}: ${error.message}',
-          );
-        }
+      if (linuxSupervision != null) {
+        linuxActivationStarted = true;
+        await linuxSupervision.activate();
       }
-      safeToClean = restored;
-      rethrow;
+      replacementCompleted = true;
+    } finally {
+      if (!replacementCompleted) {
+        var restored = true;
+        if (linuxActivationStarted) {
+          try {
+            await linuxSupervision!.stopActivation();
+            await _requireStopped(context);
+            await linuxSupervision.restoreActivation();
+          } on FileSystemException catch (error) {
+            restored = false;
+            context.err.writeln(
+              'Cannot roll back Linux supervision: ${error.message}',
+            );
+          } on ProcessException catch (error) {
+            restored = false;
+            context.err.writeln(
+              'Cannot roll back Linux supervision: ${error.message}',
+            );
+          }
+        }
+        if (restored) {
+          for (final replacement in replacements.reversed) {
+            try {
+              await replacement.restore();
+            } on FileSystemException catch (error) {
+              restored = false;
+              context.err.writeln(
+                'Cannot restore ${replacement.target}: ${error.message}',
+              );
+            }
+          }
+        }
+        safeToClean = restored;
+      }
     }
     safeToClean = true;
     if (supervision != null) {
@@ -389,6 +503,8 @@ Future<int> _install(DevContext context, String target) async {
         );
       }
       await supervision.activate();
+    } else if (linuxSupervision != null) {
+      context.out.writeln('Installed ${bin.path}/tuna.');
     } else {
       context.out.writeln(
         'Installed Tuna and Tuna Monitor. No services, processes, data or login '
@@ -407,7 +523,7 @@ Future<int> _install(DevContext context, String target) async {
         if (app.support == Support.implemented &&
             !app.library &&
             !app.installable &&
-            app.hosts.contains(context.os))
+            _hosted(context, app))
           app.name,
     ];
     context.out.writeln(
@@ -425,6 +541,7 @@ Future<int> _install(DevContext context, String target) async {
   } finally {
     // Only an unchanged or fully restored previous executable is restarted.
     if (safeToClean) await supervision?.restoreRunning();
+    if (safeToClean) await linuxSupervision?.restoreRunning();
     if (safeToClean) {
       for (final replacement in replacements) {
         try {
@@ -440,7 +557,8 @@ Future<int> _install(DevContext context, String target) async {
     } else {
       for (final replacement in replacements) {
         context.err.writeln(
-          'Replacement/rollback interrupted; keep both apps stopped. '
+          'Replacement/rollback interrupted; keep '
+          '${linux ? 'Tuna' : 'both apps'} stopped. '
           'Recovery artifacts retained at ${replacement.staging?.path}; '
           'destination ${replacement.target}. Inspect before retrying.',
         );

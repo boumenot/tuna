@@ -144,8 +144,8 @@ func Run(ctx context.Context, o Options) int {
 		logf("%v", err)
 		return ExitUsage
 	}
-	if runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
-		logf("the Tuna runner is implemented only on macOS and Windows")
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" && runtime.GOOS != "windows" {
+		logf("the Tuna runner is implemented only on macOS, Linux and Windows")
 		return ExitSoftware
 	}
 

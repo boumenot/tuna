@@ -47,7 +47,7 @@ class FakeShell implements Shell {
     if (Platform.isWindows && call.first == 'id') {
       return ProcessResult(0, 0, '501', '');
     }
-    if (Platform.isWindows &&
+    if (!Platform.isMacOS &&
         call.first == 'plutil' &&
         arguments.first == '-extract') {
       final contents = await File(arguments.last).readAsString();
@@ -216,8 +216,9 @@ void main() {
     });
 
     test('all selects implemented applications for the host', () async {
-      expect(await dev(['test', 'all'], os: 'linux'), unavailableExitCode);
-      expect(shell.steps, isEmpty);
+      expect(await dev(['test', 'all'], os: 'linux'), 0);
+      expect(shell.steps, ['go test', 'python3 $root/docs/model/check.py']);
+      shell.calls.clear();
 
       expect(await dev(['test', 'all']), 0);
       expect(shell.steps, [
@@ -481,7 +482,10 @@ void main() {
       expect('$err', contains('Unknown application: nope'));
       expect(await dev(['build', 'monitor-linux']), unavailableExitCode);
       expect('$err', contains('monitor-linux is not implemented yet'));
-      expect(await dev(['build', 'tuna'], os: 'linux'), unavailableExitCode);
+      expect(
+        await dev(['build', 'tuna-monitor-macos'], os: 'linux'),
+        unavailableExitCode,
+      );
       expect('$err', contains('not supported on linux'));
       expect(await dev(['install', 'tuna']), unavailableExitCode);
       expect(await dev(['version']), usageExitCode);
@@ -491,9 +495,12 @@ void main() {
 
     test('list distinguishes implemented, unsupported and future', () async {
       expect(await dev(['list'], os: 'linux'), 0);
+      expect('$out', contains(RegExp(r'tuna +implemented - ')));
       expect(
         '$out',
-        contains(RegExp(r'tuna +implemented, unsupported on linux')),
+        contains(
+          RegExp(r'tuna-monitor-macos +implemented, unsupported on linux'),
+        ),
       );
       expect('$out', contains(RegExp(r'monitor-linux +future')));
     });
@@ -800,7 +807,7 @@ void main() {
         '$err',
         contains('tuna-contract-dotnet is a non-installable library'),
       );
-      expect(await dev(['install', 'all'], os: 'linux'), unavailableExitCode);
+      expect(await dev(['install', 'all'], os: 'freebsd'), unavailableExitCode);
       expect('$err', contains('No supported applications'));
       expect(await dev(['install', 'monitor-linux']), unavailableExitCode);
       expect('$err', contains('not implemented'));
@@ -1048,7 +1055,10 @@ void main() {
     });
 
     test('other targets and hosts are reported explicitly', () async {
-      expect(await dev(['uninstall', 'all'], os: 'linux'), unavailableExitCode);
+      expect(
+        await dev(['uninstall', 'all'], os: 'freebsd'),
+        unavailableExitCode,
+      );
       expect(await dev(['uninstall', 'tuna']), unavailableExitCode);
       expect('$err', contains('uninstall all'));
       expect(await dev(['uninstall', 'nope']), usageExitCode);

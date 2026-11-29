@@ -521,8 +521,8 @@ nix develop -c env JAVA_TOOL_OPTIONS=-Xmx256m \
 
 `LinuxProcess.tla` checks the Linux (Ubuntu 26.04 LTS x64) design proposed in
 design section 3 for [#102](https://github.com/boumenot/tuna/issues/102).
-It is a design model: Linux runtime support is not implemented, and #103
-must validate the kernel behavior it assumes.
+It is a design model of the behavior #103 implements; the Ubuntu CI job's
+containment tests check the kernel behavior it assumes on a hosted runner.
 It follows one claimed job. The run starts either inside a delegated cgroup
 subtree (`delegated`, chosen nondeterministically at `Init`) or outside one.
 When delegated, the runner creates a job cgroup and starts the root inside

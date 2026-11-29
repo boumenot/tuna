@@ -1,8 +1,9 @@
 #!/bin/bash
-# Runs the Ubuntu x64 bootstrap checks in a disposable GitHub-hosted job, from
-# inside `nix develop .#ci`. Tuna has no Linux runner or broker yet, so this
-# job establishes toolchain and repository checks only, not Linux runtime
-# support. See README.md "Continuous integration" for the CI-only exception;
+# Runs the Ubuntu x64 native gates in a disposable GitHub-hosted job, from
+# inside `nix develop .#ci`: toolchain and repository checks, then a
+# same-checkout broker that admits the Linux runtime, containment and tooling
+# gates. Release packaging and native install/session acceptance remain #96.
+# See README.md "Continuous integration" for the CI-only bootstrap exception;
 # never run this on a developer or self-hosted machine.
 set -euo pipefail
 
@@ -31,6 +32,14 @@ echo "$PRETTY_NAME $(uname -srm)"
 nix --version
 go version
 dart --version
+# Containment needs the job user's systemd manager to delegate a scope; the
+# workflow starts it (linger) before entering the Nix shell.
+systemctl --user --no-pager show --property=Version,DefaultDelegate 2>/dev/null ||
+  true
+if ! busctl --user status >/dev/null 2>&1; then
+  echo 'The user systemd manager is not reachable; Linux containment cannot be verified.' >&2
+  exit 1
+fi
 export GOTOOLCHAIN=local
 bash tool/check-host-toolchain.sh --race
 dart pub get --enforce-lockfile
@@ -43,35 +52,94 @@ if [[ -n $unformatted ]]; then
 fi
 go -C apps/tuna vet ./...
 
-python3 tool/test/host_toolchain_test.py
-# Only the orchestrator's target selection and unsupported-host cases; the
-# full tooling suite has macOS/Windows fixtures that do not apply to Linux.
-dart test tool/test/dev_test.dart --name '^targets '
-dart test tool/test/ci_macos_test.dart tool/test/ci_linux_test.dart
+# Build one same-checkout broker outside the gate's output directory, so
+# check all can replace its own artifacts without replacing a running binary.
+ci="$RUNNER_TEMP/tuna-ci"
+mkdir "$ci"
+tuna="$ci/tuna"
+CGO_ENABLED=0 go -C apps/tuna build -trimpath -o "$tuna" .
 
-# No Linux broker exists to admit these; the disposable job runs them
-# sequentially and alone.
-nix flake check --system x86_64-linux --print-build-logs
-tuna="$(nix build .#tuna --no-link --print-out-paths --print-build-logs)/bin/tuna"
-go version -m "$tuna"
+"$tuna" service --port 49783 --data-dir "$ci/state" \
+  >"$ci/broker.stdout.log" 2>"$ci/broker.stderr.log" &
+broker=$!
 
-# The pinned Linux build must still refuse to act as a runner or broker.
-expect_refusal() {
-  local expected=$1
-  shift
-  local code=0
-  local stderr
-  stderr="$("$tuna" "$@" 2>&1 >/dev/null)" || code=$?
-  if [[ $code != 70 || $stderr != *"$expected"* ]]; then
-    printf 'Expected exit 70 and "%s" from tuna %s; got exit %s:\n%s\n' \
-      "$expected" "$*" "$code" "$stderr" >&2
+cleanup() {
+  local code=$?
+  # No service registration or restart: retire this job's broker only.
+  if kill -0 "$broker" 2>/dev/null; then
+    kill -TERM "$broker"
+    wait "$broker" || true
+  fi
+  for name in broker.stdout.log broker.stderr.log; do
+    if [[ -f $ci/$name ]]; then
+      echo "=== $name ==="
+      cat "$ci/$name"
+    fi
+  done
+  exit "$code"
+}
+trap cleanup EXIT
+
+ready=0
+for _ in $(seq 240); do
+  if ! kill -0 "$broker" 2>/dev/null; then
+    wait "$broker" && code=0 || code=$?
+    echo "CI broker exited before readiness (exit $code)." >&2
     exit 1
   fi
-}
-state="$RUNNER_TEMP/tuna-ci-linux"
-mkdir "$state"
-expect_refusal 'runner is implemented only on macOS and Windows' --port 49783 -- true
-expect_refusal 'broker is implemented only on macOS and Windows' \
-  service --port 49783 --data-dir "$state/broker"
+  if health="$(curl --fail --silent --show-error --max-time 2 http://127.0.0.1:49783/health 2>/dev/null)" &&
+    jq -e '.live and .ready and .serviceIdentity == "tuna"' <<<"$health" >/dev/null; then
+    ready=1
+    break
+  fi
+  sleep 0.25
+done
+if [[ $ready != 1 ]]; then
+  echo 'CI broker did not become ready on port 49783 within 60 seconds.' >&2
+  exit 1
+fi
+"$tuna" status --port 49783 --json
 
-CGO_ENABLED=1 go -C apps/tuna test -race ./scheduler ./storage -count=1
+gate() {
+  "$tuna" --port 49783 -- "$@"
+}
+
+# The runner admits, runs and reports the job's own exit status.
+gate /bin/sh -c 'test -n "$TUNA_JOB_ID"'
+code=0
+gate /bin/sh -c 'exit 3' || code=$?
+if [[ $code != 3 ]]; then
+  echo "Expected the runner to propagate exit 3; got $code." >&2
+  exit 1
+fi
+
+# Linux runtime and containment coverage. Helper scenarios report
+# HELPER-SKIP without a delegated scope; any skip other than the helper
+# entry points themselves fails the gate rather than passing silently.
+coverage="$ci/linux-coverage.json"
+gate go -C apps/tuna test -json -count=1 \
+  ./runner ./procid ./service ./jobmetrics ./scheduler \
+  -run 'Linux|Cgroup|Certify|SameTick|BindFails|ExitedAndSignal|ParseStat|Anchor' \
+  >"$coverage" || {
+  jq -r 'select(.Action == "output") | .Output' "$coverage" >&2 || true
+  exit 1
+}
+jq -r 'select(.Action == "pass" or .Action == "skip") | select(.Test) |
+  "\(.Action)\t\(.Package | split("/") | last)\t\(.Test)"' "$coverage" | sort
+skipped="$(jq -r 'select(.Action == "skip" and .Test and
+  .Test != "TestLinuxContainmentHelper" and .Test != "TestLinuxKillHelper") |
+  "\(.Package) \(.Test)"' "$coverage")"
+if [[ -n $skipped ]]; then
+  printf 'Linux runtime coverage was skipped, not verified:\n%s\n' "$skipped" >&2
+  jq -r 'select(.Action == "output" and (.Output | test("SKIP|HELPER-SKIP|no delegated|no cgroup2|no POSIX ACL"))) | .Output' \
+    "$coverage" >&2
+  exit 1
+fi
+
+gate dart test tool/test
+gate python3 tool/test/model_command_test.py
+gate python3 tool/test/host_toolchain_test.py
+gate dart tool/dev.dart check all
+gate nix flake check --system x86_64-linux --print-build-logs
+gate nix build .#tuna --no-link --print-build-logs
+gate go -C apps/tuna test -race ./scheduler ./storage ./service ./runner -count=1
