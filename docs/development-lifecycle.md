@@ -100,9 +100,11 @@ Installation is not a verification gate
 and requires separate deployment authorization; use temporary destinations
 in tooling tests. It stages the macOS runner at `~/.local/bin/tuna` and the
 monitor at `~/Applications/Tuna Monitor.app`; on Windows it stages the runner
-at `%LOCALAPPDATA%\Tuna\bin\tuna.exe`. On macOS it refuses running apps and
+at `%LOCALAPPDATA%\Tuna\bin\tuna.exe` and the monitor at
+`%LOCALAPPDATA%\Tuna\Monitor`. On macOS it refuses running apps and
 legacy symlinks, and never manages services, login settings or state;
-stop/drain and restart steps remain explicit. On Windows it refuses any
+stop/drain and restart steps remain explicit. On Windows it refuses a running
+monitor and any
 `tuna.exe` other than its own supervised broker, then stops, replaces and
 restarts that broker through the per-user logon task and adds the user
 `PATH` entry; see [installation](../README.md#install-and-supervision).

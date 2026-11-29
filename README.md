@@ -13,8 +13,8 @@ uses the [Nix dev shell](#development-with-nix). A
 runner/broker adapters are available. Windows commands use unnamed
 kill-on-close jobs, identity-bound termination and native 32-bit exit codes.
 Windows broker supervision uses a per-user Task Scheduler logon task
-([supervision](docs/supervision.md#windows)); the
-[Windows monitor](#windows-monitor) is not installable yet. Real-user
+([supervision](docs/supervision.md#windows)); `install all` also installs the
+[Windows monitor](#windows-monitor). Real-user
 installation and restart checks have run; logon startup and console
 appearance still require their recorded platform gates.
 
@@ -61,7 +61,7 @@ keeps the previous artifact.
 | `tuna-contract-swift` | SwiftPM `.build/` only (library) |
 | `tuna-contract-dotnet` | MSBuild `bin/`/`obj/` under `packages/tuna-contract-dotnet` only (library; macOS and Windows) |
 | `tuna-monitor-macos` | `build/tuna-monitor-macos/Tuna Monitor.app` |
-| `monitor-windows` | `build/monitor-windows/TunaMonitor.exe` (Windows only; not installable yet) |
+| `monitor-windows` | `build/monitor-windows/TunaMonitor.exe` (Windows only) |
 
 The orchestrator does not take part in admission itself. Run builds and test
 suites through the shared broker:
@@ -135,28 +135,32 @@ singleton lock, `~/.local/bin/tuna.previous` and PATH; see
 On Windows x64, `check all` selects `tuna`, the
 `tuna-contract-dotnet` library and `monitor-windows`, and a separately
 authorized `dart .\tool\dev.dart install all` installs its unchanged,
-validated `tuna.exe` under `%LOCALAPPDATA%\Tuna\bin`. The installer verifies
-the x64 executable and checksum and refuses any `tuna.exe` other than its own
-supervised broker (runners with queued or running jobs, manual brokers). It
-then stops the per-user logon task, replaces `tuna.exe`, registers the task
-if absent, adds the `bin` directory to the user `PATH`, starts the task and
-waits for broker readiness; `uninstall all` reverses this and keeps broker
-state. See [Windows supervision](docs/supervision.md#windows). It does not
-install the test-only broker. A Windows install must be validated through a
-compatible shared broker; first bootstrap still requires explicit
-authorization.
+validated `tuna.exe` under `%LOCALAPPDATA%\Tuna\bin` and the published
+monitor directory as `%LOCALAPPDATA%\Tuna\Monitor` (start
+`%LOCALAPPDATA%\Tuna\Monitor\TunaMonitor.exe`). The installer verifies
+both x64 executables and the checksum of every artifact file, stages both
+apps before replacement and rolls both back on a swap failure. It refuses a
+running `TunaMonitor.exe` and any `tuna.exe` other than its own supervised
+broker. Exit the monitor from its notification-area menu first; closing
+its window only hides it. After jobs drain, the installer stops the per-user
+logon task, replaces both apps, registers the task if absent, adds `bin` to
+the user `PATH`, starts the task and waits for broker readiness. It adds no
+monitor shortcut or login start and does not install the test-only broker.
+See [Windows supervision](docs/supervision.md#windows). A Windows install
+must be validated through a compatible shared broker; first bootstrap still
+requires explicit authorization.
 
 With separate authorization, `dart .\tool\dev.dart uninstall all` removes the
-Windows installation after jobs are drained. It refuses any `tuna.exe` other
-than its own supervised broker, a logon task that does not run the installed
-runner, failed process or task inspection, non-regular runner destinations,
-and leftover installer/uninstaller recovery directories. It then disables and
-stops the logon task, removes `tuna.exe` and the user `PATH` entry, and
-unregisters the task last; if a step fails it restores the runner, `PATH`
-entry and previous task state. It preserves broker data, logs, the singleton
-lock, installer lock and any runner backup. The Windows monitor is not
-installed or removed by this command. If recovery artifacts remain, inspect
-and restore them before retrying; do not delete them blindly.
+Windows runner and verified monitor directory after jobs are drained and the
+monitor exits. It refuses other `tuna.exe` processes, a logon task that does
+not run the installed runner, failed process or task inspection, non-regular
+destinations, a monitor directory without `TunaMonitor.exe` and
+`Tuna.Monitor.Core.dll`, and leftover recovery directories. It disables and
+stops the logon task, removes the apps and user `PATH` entry, and unregisters
+the task last; if a removal step fails it restores the apps, `PATH` entry and
+previous task state. It preserves broker data, logs, the singleton lock,
+installer lock and any runner backup. Inspect recovery artifacts before
+retrying; do not delete them blindly.
 
 An unavailable or incompatible shared broker is a build/test blocker, not
 permission to build unlocked. A first bootstrap or incompatible-version
@@ -624,13 +628,16 @@ not process-tree cancellation or recovery.
 
 `apps/tuna-monitor-windows` builds `TunaMonitor.exe`, a WPF window for a
 running `tuna service` on Windows x64, framework-dependent on the pinned
-.NET 10 runtime. It has no installer and is not started at login; build
-it and launch it directly:
+.NET 10 runtime. `install all` installs it as
+`%LOCALAPPDATA%\Tuna\Monitor\TunaMonitor.exe` (see
+[installation](#install-and-supervision)); it is not started at login and
+adds no shortcut. A build can also be launched directly:
 
 ```powershell
 & "$env:LOCALAPPDATA\Tuna\bin\tuna.exe" --port 49783 -- dart .\tool\dev.dart build monitor-windows
 .\build\monitor-windows\TunaMonitor.exe            # port 49783
 .\build\monitor-windows\TunaMonitor.exe --port 49917
+& "$env:LOCALAPPDATA\Tuna\Monitor\TunaMonitor.exe" # installed
 ```
 
 It shares the macOS monitor's core behavior, ported to the
@@ -832,8 +839,8 @@ refreshed; preserve local edits when doing so.
 
 For installation, first run the brokered `check all` command above to create
 the validation receipt, then separately authorize deployment, let jobs drain,
-and run `dart .\tool\dev.dart install all`. It stops and restarts only its
-own supervised broker (logon task) and waits for readiness; see
+exit the monitor, and run `dart .\tool\dev.dart install all`. It stops and
+restarts only its own supervised broker (logon task) and waits for readiness; see
 [Windows supervision](docs/supervision.md#windows). Initial
 bootstrap or cutover without a compatible shared broker requires explicit
 authorization. Native Windows runner/broker adapters are implemented;

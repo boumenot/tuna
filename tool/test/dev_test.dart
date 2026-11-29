@@ -273,7 +273,7 @@ void main() {
         await dev(['install', 'monitor-windows'], os: 'windows'),
         unavailableExitCode,
       );
-      expect('$err', contains('monitor-windows has no install support yet'));
+      expect('$err', contains('Use install all to keep matching'));
     });
 
     test(

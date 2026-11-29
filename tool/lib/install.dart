@@ -1,11 +1,15 @@
 part of 'dev.dart';
 
 const _monitorArtifact = 'tuna-monitor-macos/${TunaMonitorApp.bundleName}';
+const _windowsMonitorArtifact = 'monitor-windows';
+
+/// The installed Windows monitor directory under [localAppData].
+String _windowsMonitorPath(String localAppData) => '$localAppData/Tuna/Monitor';
 
 bool _checkInstallTargets(DevContext context) {
   final handled = switch (context.os) {
     'macos' => const {'tuna', 'tuna-monitor-macos'},
-    'windows' => const {'tuna'},
+    'windows' => const {'tuna', 'monitor-windows'},
     _ => const <String>{},
   };
   final supported = {
@@ -35,21 +39,22 @@ Future<String> _checksums(
   final windows = context.os == 'windows';
   final executable = windows ? 'tuna.exe' : 'tuna';
   final paths = {'tuna/$executable': tuna ?? '$buildRoot/tuna/$executable'};
-  if (!windows) {
-    final bundle = monitor ?? '$buildRoot/$_monitorArtifact';
-    await for (final entry in Directory(
-      bundle,
-    ).list(recursive: true, followLinks: false)) {
-      if (entry is Link) {
-        throw FileSystemException('Symlink in app artifact: ${entry.path}');
+  final artifact = windows ? _windowsMonitorArtifact : _monitorArtifact;
+  final bundle = monitor ?? '$buildRoot/$artifact';
+  await for (final entry in Directory(
+    bundle,
+  ).list(recursive: true, followLinks: false)) {
+    if (entry is Link) {
+      throw FileSystemException('Symlink in app artifact: ${entry.path}');
+    }
+    if (entry is File) {
+      if ((await entry.stat()).type != FileSystemEntityType.file) {
+        throw FileSystemException('Non-regular app artifact: ${entry.path}');
       }
-      if (entry is File) {
-        if ((await entry.stat()).type != FileSystemEntityType.file) {
-          throw FileSystemException('Non-regular app artifact: ${entry.path}');
-        }
-        paths['$_monitorArtifact/${entry.path.substring(bundle.length + 1)}'] =
-            entry.path;
-      }
+      final relative = entry.path
+          .substring(bundle.length + 1)
+          .replaceAll(r'\', '/');
+      paths['$artifact/$relative'] = entry.path;
     }
   }
   final names = paths.keys.toList()..sort();
@@ -96,6 +101,14 @@ Future<void> _validateArtifacts(
 }) async {
   if (context.os == 'windows') {
     await _validateWindowsExecutable(tuna ?? '$buildRoot/tuna/tuna.exe');
+    final directory = monitor ?? '$buildRoot/$_windowsMonitorArtifact';
+    if (await FileSystemEntity.type(directory, followLinks: false) !=
+        FileSystemEntityType.directory) {
+      throw FileSystemException('Missing regular app directory: $directory');
+    }
+    await _validateWindowsExecutable(
+      '$directory/${WindowsMonitorApp.executable}',
+    );
     return;
   }
   final bundle = monitor ?? '$buildRoot/$_monitorArtifact';
@@ -193,6 +206,7 @@ Future<void> _requireStopped(
         'retrying.',
       );
     }
+    await _requireWindowsMonitorStopped(context);
     return;
   }
   for (final name in ['tuna', 'TunaMonitor']) {
@@ -205,6 +219,16 @@ Future<void> _requireStopped(
         'Cannot determine whether $name is running: ${result.stderr}',
       );
     }
+  }
+}
+
+Future<void> _requireWindowsMonitorStopped(DevContext context) async {
+  final running = await context.windowsServices.monitorProcesses();
+  if (running.isNotEmpty) {
+    throw FileSystemException(
+      'TunaMonitor.exe is running (PIDs ${running.map((p) => p.pid).join(', ')}). '
+      'Exit the monitor from its notification-area menu before retrying.',
+    );
   }
 }
 
@@ -290,9 +314,13 @@ Future<int> _install(DevContext context, String target) async {
         '${bin.path}/tuna.exe',
         '$location/Tuna/service.log',
       );
+      await _requireWindowsMonitorStopped(context);
     }
     final items = windows
-        ? [('tuna/tuna.exe', '${bin.path}/tuna.exe', false)]
+        ? [
+            ('tuna/tuna.exe', '${bin.path}/tuna.exe', false),
+            (_windowsMonitorArtifact, _windowsMonitorPath(location), true),
+          ]
         : [
             ('tuna/tuna', '${bin.path}/tuna', false),
             (
@@ -311,13 +339,13 @@ Future<int> _install(DevContext context, String target) async {
       context,
       context.buildRoot,
       tuna: replacements[0].staged,
-      monitor: windows ? null : replacements[1].staged,
+      monitor: replacements[1].staged,
     );
     if (await _checksums(
           context,
           context.buildRoot,
           tuna: replacements[0].staged,
-          monitor: windows ? null : replacements[1].staged,
+          monitor: replacements[1].staged,
         ) !=
         expected) {
       throw const FormatException('Staged artifacts do not match check all');
@@ -347,6 +375,10 @@ Future<int> _install(DevContext context, String target) async {
     safeToClean = true;
     if (supervision != null) {
       context.out.writeln('Installed ${_windowsPath(bin.path)}\\tuna.exe.');
+      context.out.writeln(
+        'Installed ${_windowsPath(_windowsMonitorPath(location))}'
+        '\\${WindowsMonitorApp.executable}.',
+      );
       if (await context.windowsServices.userPath(
         _windowsPath(bin.path),
         present: true,

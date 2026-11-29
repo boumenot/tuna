@@ -583,7 +583,8 @@ class DotnetContractApp extends App {
 
 /// The Tuna Windows monitor (WPF). Its build publishes a framework-dependent
 /// x64 application into `build/monitor-windows`, keeping the previous
-/// output on failure. Installation is not implemented yet.
+/// output on failure; `install all` installs it under
+/// `%LOCALAPPDATA%\Tuna\Monitor`.
 class WindowsMonitorApp extends App {
   const WindowsMonitorApp();
 
@@ -594,8 +595,6 @@ class WindowsMonitorApp extends App {
   String get name => 'monitor-windows';
   @override
   String get description => 'Tuna Windows monitor and controls';
-  @override
-  bool get installable => false;
   @override
   Set<String> get hosts => const {'windows'};
 

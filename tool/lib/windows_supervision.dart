@@ -44,6 +44,7 @@ class WindowsTask {
 abstract class WindowsServices {
   Future<String> accountSid();
   Future<List<WindowsProcess>> processes();
+  Future<List<WindowsProcess>> monitorProcesses();
   Future<WindowsTask?> task(String name);
   Future<void> registerTask(String name, String xml);
   Future<void> setTaskEnabled(String name, {required bool enabled});
@@ -94,10 +95,18 @@ class PowerShellWindowsServices implements WindowsServices {
   }
 
   @override
-  Future<List<WindowsProcess>> processes() async {
+  Future<List<WindowsProcess>> processes() => this._processes('tuna.exe');
+
+  @override
+  Future<List<WindowsProcess>> monitorProcesses() =>
+      this._processes('TunaMonitor.exe');
+
+  Future<List<WindowsProcess>> _processes(String name) async {
     final json = await this._run(
-      'Inspecting tuna.exe processes',
-      r'''ConvertTo-Json -Compress -InputObject @(Get-CimInstance Win32_Process -Filter "Name='tuna.exe'" | ForEach-Object { [pscustomobject]@{ pid = [int]$_.ProcessId; parent = [int]$_.ParentProcessId; path = $_.ExecutablePath; commandLine = $_.CommandLine } })''',
+      'Inspecting $name processes',
+      'ConvertTo-Json -Compress -InputObject @('
+          'Get-CimInstance Win32_Process -Filter ${quote("Name='$name'")} | '
+          r'ForEach-Object { [pscustomobject]@{ pid = [int]$_.ProcessId; parent = [int]$_.ParentProcessId; path = $_.ExecutablePath; commandLine = $_.CommandLine } })',
     );
     final decoded = jsonDecode(json.isEmpty ? '[]' : json);
     final list = decoded is List ? decoded : [decoded];

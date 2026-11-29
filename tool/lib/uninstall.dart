@@ -110,7 +110,31 @@ Future<int> _uninstall(DevContext context, String target) async {
       ? '$home/Tuna'
       : '$home/Library/Application Support/tuna';
   final candidates = windows
-      ? [_Removal('runner', runner, FileSystemEntityType.file, () async {})]
+      ? [
+          _Removal('runner', runner, FileSystemEntityType.file, () async {}),
+          _Removal(
+            'monitor',
+            _windowsMonitorPath(home),
+            FileSystemEntityType.directory,
+            () async {
+              final directory = _windowsMonitorPath(home);
+              for (final name in [
+                WindowsMonitorApp.executable,
+                'Tuna.Monitor.Core.dll',
+              ]) {
+                if (await FileSystemEntity.type(
+                      '$directory/$name',
+                      followLinks: false,
+                    ) !=
+                    FileSystemEntityType.file) {
+                  throw FileSystemException(
+                    '$directory is not Tuna Monitor; inspect it',
+                  );
+                }
+              }
+            },
+          ),
+        ]
       : [
           _Removal('launch agent', agent, FileSystemEntityType.file, () async {
             final label = await _plistString(context, agent, 'Label');
@@ -209,8 +233,8 @@ Future<int> _uninstall(DevContext context, String target) async {
     if (removals.isEmpty && task == null) {
       context.out.writeln(
         windows
-            ? 'Tuna runner and logon task are not installed; nothing to '
-                  'remove.'
+            ? 'Tuna runner, monitor and logon task are not installed; '
+                  'nothing to remove.'
             : 'Tuna runner, monitor and launch agent are not installed; '
                   'nothing to remove.',
       );
@@ -222,6 +246,7 @@ Future<int> _uninstall(DevContext context, String target) async {
       if (windows) {
         // Disable, then stop only the supervised broker; recheck that nothing
         // else started before removing anything.
+        await _requireWindowsMonitorStopped(context);
         await supervision!.stop();
         await _requireStopped(context);
       } else {
