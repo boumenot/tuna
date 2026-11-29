@@ -422,6 +422,43 @@ func TestClaimSealOutcomeAndReleaseEvidence(t *testing.T) {
 	f.expect(ErrIdentity, func(tx *Tx) error { return tx.ReportFinished(j.JobId, j.Grant.GrantId, req.Runner, root, outcome) })
 }
 
+func TestContainmentReferenceIsWriteOnce(t *testing.T) {
+	f := setup(t)
+	req := f.request()
+	j := f.submit(req, contract.AdmissionNoWait, &Admission{}).Job
+	read := func() string {
+		var ref string
+		if err := f.store.View(context.Background(), func(r *Reader) error {
+			res, err := r.Reservation(j.JobId)
+			if res != nil {
+				ref = res.ContainmentRef
+			}
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return ref
+	}
+	if read() != "" {
+		t.Fatal("new reservation has a containment reference")
+	}
+	f.expect(ErrIdentity, func(tx *Tx) error {
+		return tx.RecordContainment(j.JobId, j.Grant.GrantId, f.request().Runner, "7:a")
+	})
+	if events := f.write(func(tx *Tx) error {
+		return tx.RecordContainment(j.JobId, j.Grant.GrantId, req.Runner, "7:a")
+	}); len(events) != 0 {
+		t.Fatal("containment reference emitted an event")
+	}
+	f.write(func(tx *Tx) error { return tx.RecordContainment(j.JobId, j.Grant.GrantId, req.Runner, "7:a") })
+	f.expect(ErrIdentity, func(tx *Tx) error {
+		return tx.RecordContainment(j.JobId, j.Grant.GrantId, req.Runner, "8:a")
+	})
+	if read() != "7:a" {
+		t.Fatalf("containment reference = %q", read())
+	}
+}
+
 func TestRediscoveredProcessInvalidatesExitEvidence(t *testing.T) {
 	f := setup(t)
 	req := f.request()

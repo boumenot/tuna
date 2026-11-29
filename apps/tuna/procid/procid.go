@@ -33,9 +33,10 @@ const (
 // return a zero start time.
 func Observe(pid int) (startTimeUnixNs int64, state State, err error) { return observe(pid) }
 
-// Of returns the identity of a live (or not yet reaped) process.
+// Of returns the identity of a live (or not yet reaped) process. On Linux the
+// identity is certified, so a reused PID can never reproduce its start key.
 func Of(pid int) (*pb.ProcessIdentity, error) {
-	start, state, err := observe(pid)
+	start, state, err := certify(pid)
 	if err != nil {
 		return nil, err
 	}

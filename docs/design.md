@@ -964,13 +964,14 @@ every supported platform:
 Only macOS is an initial stable release target; Linux and Windows are
 later targets. The Windows x64 design below is approved but not yet
 implemented or validated against the native APIs. The Linux design below
-is proposed for review ([#102](https://github.com/boumenot/tuna/issues/102));
-Linux runtime support is not implemented.
+is selected ([#102](https://github.com/boumenot/tuna/issues/102)) and its
+runtime mechanisms are implemented in [#103](https://github.com/boumenot/tuna/issues/103);
+Linux runtime support is not enabled until the host gates are lifted.
 
 | Platform | Candidate mechanisms and unresolved limits |
 |---|---|
 | macOS | [kqueue `EVFILT_PROC`/`NOTE_EXIT`](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/kqueue.2.html) can report a watched PID's exit; identity binding at registration, missed exits and restart still need verification. Signalling uses fingerprint-checked `kill` with an accepted race (below). The predecessor's `ps`/freeze/snapshot approach is useful prior art, not proof against PID reuse, reparenting or incomplete scans. |
-| Linux | [`pidfd_open`](https://man7.org/linux/man-pages/man2/pidfd_open.2.html), polling a pidfd and [`pidfd_send_signal`](https://man7.org/linux/man-pages/man2/pidfd_send_signal.2.html) bind observation and signalling to an opened process; a pidfd opened before the `/proc` start key is read is bound to a recorded incarnation whose identity was certified in a later tick than its start. `/proc` start time has clock-tick (10 ms) precision and needs a stable per-boot anchor. Containment uses a delegated cgroup v2 leaf when one is available. See the proposed design below. |
+| Linux | [`pidfd_open`](https://man7.org/linux/man-pages/man2/pidfd_open.2.html), polling a pidfd and [`pidfd_send_signal`](https://man7.org/linux/man-pages/man2/pidfd_send_signal.2.html) bind observation and signalling to an opened process; a pidfd opened before the `/proc` start key is read is bound to a recorded incarnation whose identity was certified in a later tick than its start. `/proc` start time has clock-tick (10 ms) precision and needs a stable per-boot anchor. Containment uses a delegated cgroup v2 leaf when one is available. See the selected design below. |
 | Windows | An opened process handle, [`GetProcessTimes`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesstimes) and [`WaitForSingleObject`](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitforsingleobject) are selected for incarnation and exit checks; [`TerminateProcess`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-terminateprocess) is asynchronous and is not itself exit proof. Handle acquisition, access rights, boot/restart identity and descendant handling need validation. See the approved x64 design below. |
 
 Process groups, Linux [cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html)
@@ -1173,12 +1174,12 @@ the macOS ones and changes no existing strict safety rule.
   for `tuna` inside `tuna` (Windows 8 or later). The exit codes reported
   after `TerminateJobObject`.
 
-**Proposed design: Linux x64 process identity, containment and termination
+**Selected design: Linux x64 process identity, containment and termination
 ([#102](https://github.com/boumenot/tuna/issues/102)).** Target: Ubuntu
-26.04 LTS x64 ([#96](https://github.com/boumenot/tuna/issues/96)). This is a
-design for review and the implementation requirements for
-[#103](https://github.com/boumenot/tuna/issues/103); it is not user approval
-of its policy effects and Linux runtime support is not implemented. It keeps
+26.04 LTS x64 ([#96](https://github.com/boumenot/tuna/issues/96)). Its policy
+effects were approved for [#103](https://github.com/boumenot/tuna/issues/103)
+(below), which implements it; Linux runtime support is enabled only when
+the host gates are lifted. It keeps
 every existing strict safety rule: identity stays PID plus start time,
 errors are never exit evidence, the broker never kills a live runner, and
 release still requires the root and every tracked process to be verified
@@ -1388,15 +1389,33 @@ cgroup, `mkdir` failed with `EPERM` and `clone3` with `EINVAL`.
   Linux runtime support, a Linux monitor, Linux broker resources (data
   directory, POSIX ACL checks, supervision) and the installer are outside
   this design.
-- **Policy effects needing user approval before #103 relies on them.**
-  Contained descendants die on cancellation and on takeover after runner
-  death, stronger than the accepted macOS rule and equivalent to the
-  approved Windows effect: persistent build servers (Gradle daemons,
-  `dotnet build-server`, `sccache`) started inside a job die with it.
-  Unlike Windows, contained descendants survive runner death until the
-  broker's takeover, because Linux has no kill-on-close. Whether an
-  environment without delegation runs jobs uncontained (proposed) or
-  refuses them is a user decision.
+- **Approved policy effects.** Contained descendants die on cancellation
+  and on takeover after runner death, stronger than the accepted macOS rule
+  and equivalent to the approved Windows effect: persistent build servers
+  (Gradle daemons, `dotnet build-server`, `sccache`) started inside a job
+  die with it. Unlike Windows, contained descendants survive runner death
+  until the broker's takeover, because Linux has no kill-on-close, and a
+  contained job whose root exited is released only once its leaf is empty.
+  An environment without delegation runs jobs uncontained with an explicit
+  runner warning and the best-effort cleanup above; it does not refuse them.
+- **As implemented in #103.** The runner acquires its scope once, at its
+  first launch, through `busctl --user call ... StartTransientUnit` (no
+  D-Bus library), named `tuna-runner-<incarnation>.scope` with
+  `Delegate=true`, then moves itself into the scope's `runner` leaf. It
+  creates `job-<id>` before the claim, so the claim already carries the
+  reference, and starts the root with `UseCgroupFD` (Go's process handle
+  is itself pidfd-based). `tuna-linux-job-cgroup` carries
+  `<cgroup id>:<path relative to the cgroup2 mount>` or `uncontained`;
+  the broker records the verified value in `reservations.containment_ref`
+  (schema version 6), write-once per grant. Nested `tuna` runs directly
+  inside the enclosing job's leaf without admission, so it needs no leaf of
+  its own. The runner removes an empty leaf after its reports drain; the
+  broker's release removes it otherwise. A subreaper goroutine reaps
+  adopted zombie orphans by PID and never the unreaped root. The broker runs
+  as a separate `systemd --user` service without `Delegate`; writing
+  `cgroup.kill` into a runner scope's job leaf from another user unit was
+  verified (`TestLinuxBrokerUnitKillsForkStorm`). Zombies are not cgroup
+  members, so an unreaped zombie never keeps a leaf populated.
 - **To validate in #103 before relying on it.** `StartTransientUnit`
   delegation from SSH, desktop and `systemd --user` service sessions on
   Ubuntu 26.04 (including whether scopes inherit `Delegate=yes`); the
@@ -1404,7 +1423,10 @@ cgroup, `mkdir` failed with `EPERM` and `clone3` with `EINVAL`.
   equal `CLOCK_BOOTTIME` floored to the tick on the Ubuntu 26.04 kernel,
   including across suspend; `hidepid=invisible` and a
   foreign PID namespace failing closed; nested `tuna` inside a job cgroup;
-  and `cgroup.kill` during a fork storm.
+  and `cgroup.kill` during a fork storm. Validated so far, on Ubuntu 26.04
+  under WSL 2: delegated scope creation from a login session, orphan kill
+  on cancellation, and cross-unit `cgroup.kill` during a fork storm. The
+  rest remains open until the host gates are lifted.
 - **#103 implementation requirements.** `procid_linux.go` (`Observe`,
   `Exited`, bound pidfd `Signal`, `Probe`, anchor, and `Certify`, the
   only path that produces a recordable identity),
@@ -1428,8 +1450,8 @@ visibly through the queue state. Cancel a waiting job by removing it and
 returning a distinct runner outcome. For the runner's own termination
 mechanism, preserve the current process-tree approach: freeze/snapshot on
 POSIX, signal and resume appropriately. Immediate force and the Windows
-mechanism above are selected; the Linux design is proposed and the other
-platform mechanisms are not selected.
+and Linux mechanisms above are selected; the other platform mechanisms are
+not selected.
 Untracked descendants are an explicitly accepted exception to complete tree
 verification (section 5).
 
@@ -3589,7 +3611,7 @@ replace `NOT NULL`, `CHECK`, enabled foreign keys or broker-side
 validation; the schema uses all of them.
 
 ```sql
--- Tuna SQLite schema (schema version 5).
+-- Tuna SQLite schema (schema version 6).
 --
 -- A new database is created at the current version and records every
 -- migration version it includes. Older databases are migrated in place by
@@ -3951,6 +3973,10 @@ CREATE TABLE queue_entries (
 ) STRICT;
 
 -- Durable capacity reservations. A grant is sent only after this row commits.
+-- containment_ref (schema v6) follows release_reason exactly as ALTER TABLE
+-- ... ADD COLUMN writes it. It is the platform's opaque, write-once reference
+-- to job containment that survives runner death (Linux: the job cgroup's id
+-- and path); NULL when none was recorded.
 CREATE TABLE reservations (
   job_id            TEXT    PRIMARY KEY REFERENCES jobs (id),
   grant_id          TEXT    NOT NULL UNIQUE CHECK (length(grant_id) = 36),
@@ -3972,7 +3998,7 @@ CREATE TABLE reservations (
   released_at_ns    INTEGER,  -- NULL while capacity is held
   release_reason    TEXT CHECK (release_reason IN (
                       'processes_exited', 'launch_failed', 'cancelled_before_start',
-                      'recovery_verified_gone')),
+                      'recovery_verified_gone')), containment_ref TEXT CHECK (length(containment_ref) BETWEEN 1 AND 4096),
   CHECK ((released_at_ns IS NULL) = (release_reason IS NULL)),
   CHECK ((fenced_at_ns IS NULL) = (fence_reason IS NULL)),
   CHECK (no_launch_proof IS NULL OR fenced_at_ns IS NOT NULL),
@@ -4052,8 +4078,9 @@ INSERT INTO schema_migrations (version, applied_at_ns, description)
         UNION ALL SELECT 2, 'explicit queue mode'
         UNION ALL SELECT 3, 'client OS version'
         UNION ALL SELECT 4, 'queue priority'
-        UNION ALL SELECT 5, 'finished job ordering');
-PRAGMA user_version = 5;
+        UNION ALL SELECT 5, 'finished job ordering'
+        UNION ALL SELECT 6, 'durable job containment');
+PRAGMA user_version = 6;
 
 COMMIT;
 ```

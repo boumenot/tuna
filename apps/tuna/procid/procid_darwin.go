@@ -18,6 +18,9 @@ func observe(pid int) (int64, State, error) {
 	return f.start, f.state, err
 }
 
+// certify needs no extra step: macOS start times have microsecond resolution.
+func certify(pid int) (int64, State, error) { return observe(pid) }
+
 func inspect(pid int) (fingerprint, error) {
 	if pid <= 0 {
 		return fingerprint{}, fmt.Errorf("invalid pid %d", pid)

@@ -3,7 +3,6 @@ package scheduler
 import (
 	"context"
 	"fmt"
-	"strconv"
 
 	pb "github.com/boumenot/tuna/apps/tuna/gen/tunapb"
 	"github.com/boumenot/tuna/apps/tuna/procid"
@@ -13,7 +12,10 @@ import (
 )
 
 // AdoptContainment verifies immutable grant ownership before interpreting
-// any process-local handle sent over the runner connection.
+// any process-local containment value sent over the runner connection.
+// The value is optional until the job has a root process and required
+// afterwards. A durable reference returned by the platform is recorded with
+// the reservation before the caller acknowledges the request.
 func (s *Scheduler) AdoptContainment(ctx context.Context, id, grant string, runner *pb.RunnerIncarnation, root *pb.ProcessIdentity) error {
 	if s.containment == nil {
 		return nil
@@ -34,20 +36,28 @@ func (s *Scheduler) AdoptContainment(ctx context.Context, id, grant string, runn
 	if root == nil {
 		root = job.Process
 	}
-	if root == nil {
-		return nil
-	}
 	if job.Process != nil && !proto.Equal(job.Process, root) {
 		return storage.ErrIdentity
 	}
 	md, _ := metadata.FromIncomingContext(ctx)
-	values := md.Get(procid.JobHandleMetadata)
-	if len(values) != 1 {
-		return fmt.Errorf("exactly one Windows job handle is required")
+	values := md.Get(procid.ContainmentMetadata)
+	switch {
+	case len(values) == 0 && root == nil:
+		return nil
+	case len(values) != 1:
+		return fmt.Errorf("exactly one %s value is required", procid.ContainmentMetadata)
 	}
-	handle, err := strconv.ParseUint(values[0], 10, 64)
-	if err != nil || handle == 0 {
-		return fmt.Errorf("invalid Windows job handle %q", values[0])
+	ref, err := s.containment.Adopt(ctx, id, runner, root, values[0])
+	if err != nil || ref == "" {
+		return err
 	}
-	return s.containment.Adopt(ctx, id, runner, root, handle)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.usable(false); err != nil {
+		return err
+	}
+	_, err = s.write(ctx, func(tx *storage.Tx) error {
+		return tx.RecordContainment(id, job.Grant.GrantId, runner, ref)
+	})
+	return err
 }

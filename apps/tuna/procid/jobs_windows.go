@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"sync"
 	"unsafe"
 
@@ -78,15 +79,29 @@ func openLiveRunner(runner *pb.RunnerIncarnation) (windows.Handle, error) {
 	return h, nil
 }
 
+// ContainmentMetadata carries the runner-local job object handle value.
+const ContainmentMetadata = "tuna-windows-job-handle"
+
 func NewJobRegistry() JobContainment { return &jobRegistry{jobs: make(map[string]heldJob)} }
 
-func (r *jobRegistry) Adopt(ctx context.Context, id string, runner *pb.RunnerIncarnation, root *pb.ProcessIdentity, source uint64) error {
+// Adopt duplicates the runner's job handle once the root is known. Before
+// the root exists there is nothing to verify membership against, and a
+// held handle is not durable, so the reference is always empty.
+func (r *jobRegistry) Adopt(ctx context.Context, id string, runner *pb.RunnerIncarnation, root *pb.ProcessIdentity, value string) (string, error) {
 	if err := ctx.Err(); err != nil {
-		return err
+		return "", err
 	}
-	if source == 0 || uint64(uintptr(source)) != source || runner == nil {
-		return errors.New("a valid Windows job handle and runner identity are required")
+	if root == nil {
+		return "", nil
 	}
+	source, err := strconv.ParseUint(value, 10, 64)
+	if err != nil || source == 0 || uint64(uintptr(source)) != source || runner == nil {
+		return "", fmt.Errorf("a valid Windows job handle and runner identity are required, got %q", value)
+	}
+	return "", r.adopt(id, runner, root, source)
+}
+
+func (r *jobRegistry) adopt(id string, runner *pb.RunnerIncarnation, root *pb.ProcessIdentity, source uint64) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if held, ok := r.jobs[id]; ok {
@@ -146,7 +161,7 @@ func (r *jobRegistry) Adopt(ctx context.Context, id string, runner *pb.RunnerInc
 	return nil
 }
 
-func (r *jobRegistry) Empty(ctx context.Context, job *pb.Job) (bool, error) {
+func (r *jobRegistry) Empty(ctx context.Context, job *pb.Job, _ string) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
@@ -169,7 +184,7 @@ func (r *jobRegistry) Empty(ctx context.Context, job *pb.Job) (bool, error) {
 	return true, nil
 }
 
-func (r *jobRegistry) Terminate(ctx context.Context, job *pb.Job) error {
+func (r *jobRegistry) Terminate(ctx context.Context, job *pb.Job, ref string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -181,11 +196,11 @@ func (r *jobRegistry) Terminate(ctx context.Context, job *pb.Job) error {
 		return err
 	}
 	r.mu.Unlock()
-	_, err := r.Empty(ctx, job)
+	_, err := r.Empty(ctx, job, ref)
 	return err
 }
 
-func (r *jobRegistry) Forget(id string) error {
+func (r *jobRegistry) Forget(id, _ string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	held, ok := r.jobs[id]

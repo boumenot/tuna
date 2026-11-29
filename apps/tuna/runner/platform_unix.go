@@ -3,7 +3,6 @@
 package runner
 
 import (
-	"context"
 	"os"
 	"os/exec"
 	"strconv"
@@ -18,12 +17,9 @@ func (r *runner) killChild(p *os.Process) error { return r.signalChild(p, syscal
 
 func commandIdentity(cmd *exec.Cmd) (*pb.ProcessIdentity, error) { return procid.Of(cmd.Process.Pid) }
 
-func startCommand(cmd *exec.Cmd) error                                { return cmd.Start() }
-func resumeCommand(_ *exec.Cmd, err error) error                      { return err }
-func closeCommand(*exec.Cmd) error                                    { return nil }
-func waitCommand(cmd *exec.Cmd) error                                 { return cmd.Wait() }
-func commandContext(ctx context.Context, _ *exec.Cmd) context.Context { return ctx }
-func forwardSignal(sig syscall.Signal) bool                           { return sig != syscall.SIGINT }
+func resumeCommand(_ *exec.Cmd, err error) error { return err }
+func waitCommand(cmd *exec.Cmd) error            { return cmd.Wait() }
+func forwardSignal(sig syscall.Signal) bool      { return sig != syscall.SIGINT }
 
 func exitStatus(state *os.ProcessState) (int, *pb.Outcome) {
 	if ws, ok := state.Sys().(syscall.WaitStatus); ok && ws.Signaled() {

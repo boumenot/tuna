@@ -111,8 +111,9 @@ The authoritative schema remains `docs/schema.sql`; run
 `go -C apps/tuna generate ./storage` to refresh the embedded copy. A focused
 test rejects a stale copy. Opening migrates older databases one version at a
 time with the steps in `storage/migrate.go` (version 2 adds the explicit
-queue mode, version 3 the client OS version, version 4 queue priority and
-version 5 the completion-order index) and refuses newer ones. The v5
+queue mode, version 3 the client OS version, version 4 queue priority,
+version 5 the completion-order index and version 6 the nullable Linux job
+cgroup reference `reservations.containment_ref`) and refuses newer ones. The v5
 migration rebuilds the finished-job index once, so its work grows with
 retained history. Every schema change needs a migration whose result matches
 `schema.sql` exactly.
