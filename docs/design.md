@@ -970,7 +970,7 @@ Linux runtime support is not implemented.
 | Platform | Candidate mechanisms and unresolved limits |
 |---|---|
 | macOS | [kqueue `EVFILT_PROC`/`NOTE_EXIT`](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/kqueue.2.html) can report a watched PID's exit; identity binding at registration, missed exits and restart still need verification. Signalling uses fingerprint-checked `kill` with an accepted race (below). The predecessor's `ps`/freeze/snapshot approach is useful prior art, not proof against PID reuse, reparenting or incomplete scans. |
-| Linux | [`pidfd_open`](https://man7.org/linux/man-pages/man2/pidfd_open.2.html), polling a pidfd and [`pidfd_send_signal`](https://man7.org/linux/man-pages/man2/pidfd_send_signal.2.html) bind observation and signalling to an opened process; a pidfd opened before the `/proc` start key is read is bound to the recorded incarnation. `/proc` start time has clock-tick (10 ms) precision and needs a stable per-boot anchor. Containment uses a delegated cgroup v2 leaf when one is available. See the proposed design below. |
+| Linux | [`pidfd_open`](https://man7.org/linux/man-pages/man2/pidfd_open.2.html), polling a pidfd and [`pidfd_send_signal`](https://man7.org/linux/man-pages/man2/pidfd_send_signal.2.html) bind observation and signalling to an opened process; a pidfd opened before the `/proc` start key is read is bound to a recorded incarnation whose identity was certified in a later tick than its start. `/proc` start time has clock-tick (10 ms) precision and needs a stable per-boot anchor. Containment uses a delegated cgroup v2 leaf when one is available. See the proposed design below. |
 | Windows | An opened process handle, [`GetProcessTimes`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesstimes) and [`WaitForSingleObject`](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitforsingleobject) are selected for incarnation and exit checks; [`TerminateProcess`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-terminateprocess) is asynchronous and is not itself exit proof. Handle acquisition, access rights, boot/restart identity and descendant handling need validation. See the approved x64 design below. |
 
 Process groups, Linux [cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html)
@@ -1206,7 +1206,9 @@ cgroup, `mkdir` failed with `EPERM` and `clone3` with `EINVAL`.
   5.14 and both the Ubuntu 26.04 generic kernel and the observed WSL2 6.18
   exceed it. x86-64 `USER_HZ` (`CLK_TCK`) is 100. Go 1.20+ `UseCgroupFD`,
   1.22+ `PidFD`. The runner, the broker and every job process share one PID
-  namespace and one cgroup namespace. Newer pidfs facilities (unique pidfd
+  namespace, one cgroup namespace and one time namespace (start ticks are
+  `CLOCK_BOOTTIME` offset by the time namespace). Newer pidfs facilities
+  (unique pidfd
   inodes, `PIDFD_GET_INFO`, pidfd file handles; 6.9 to 6.14) are optional
   hardening and are not required: persisting them would need new fields.
 - **Identity and start key.** The persisted identity stays PID plus start
@@ -1233,6 +1235,43 @@ cgroup, `mkdir` failed with `EPERM` and `clone3` with `EINVAL`.
   scope. Old boots' files may be pruned. Not chosen: a `boot_id`-derived
   synthetic anchor (stable, but `started_at` would no longer be a time);
   tolerant comparison (breaks exact storage keys); `btime` per read.
+- **Certified identities (same-tick PID reuse).** A 10 ms start key alone
+  does not distinguish an incarnation from a process that reused its PID
+  within the same tick. Linux allocates PIDs cyclically, so that needs a
+  `pid_max` wrap (or a small PID namespace) within 10 ms. That is unlikely
+  but not excluded, and the strict rule does not accept it. The kernel
+  derives the key as `nsec_to_clock_t(start_boottime)` (`fs/proc/array.c`),
+  that is `CLOCK_BOOTTIME` floored to the tick. So Tuna records or commits
+  an identity (the runner's own, the root's, and every discovered
+  descendant's) only once it is *certified*:
+  1. The recorder opens a pidfd for the PID (its own `PidFD` for the root),
+     then reads start tick `T` from `/proc/<pid>/stat`.
+  2. It reads `clock_gettime(CLOCK_BOOTTIME)` and waits until that value's
+     tick exceeds `T` (at most one tick).
+  3. After that read, `pidfd_send_signal(fd, 0)` must still succeed. It
+     succeeds on a zombie and fails with `ESRCH` once the process is reaped.
+  If step 3 succeeds, the pidfd's process held the PID from the open through
+  step 3. So the `/proc` read in step 1 saw that process, and it held its PID
+  in a later tick than `T`. Any later holder of that PID starts after it is
+  reaped, so its key is greater than `T`. From certification on, no other
+  process can hold that PID with that key; an earlier, never-certified
+  holder could share it, but it was reaped before the certified process
+  started. If step 3 fails, the process was reaped
+  and its identity is never committed. An uncertified key never reaches
+  storage, so it can never be matched.
+  The runner certifies itself (it is alive) before submitting its
+  incarnation. It certifies its root before `ReportStarted`, and it does
+  not reap the root before then, so certification cannot fail for the root.
+  The broker certifies a discovered descendant before committing it to the
+  tracked set. A descendant that is reaped before certification has exited
+  and is not tracked. This adds at most one tick of latency to the start
+  report and needs no new persisted or protobuf field. Exactness comes from
+  how the value was recorded, not from what is stored. Uncertified recording
+  is rejected (`LinuxSameTick`). Not chosen: pidfs inode numbers or
+  `PIDFD_GET_INFO` as identity (exact per boot on 6.9+ and 6.13+, but
+  persisting them is a contract and schema change and raises the kernel
+  floor); comparing only the cgroup membership of the reopened PID (it does
+  not cover uncontained jobs).
 - **Boot and user checks.** As on macOS, a signal or verification requires
   the recorded start to be no earlier than the current anchor, which ties it
   to the current boot; a previous boot's identity can match only if the
@@ -1240,11 +1279,15 @@ cgroup, `mkdir` failed with `EPERM` and `clone3` with `EINVAL`.
   the residual risk macOS already accepts. Real and effective uids from
   `/proc/<pid>/status` must equal the broker's.
 - **Binding a pidfd to a recorded identity.** `pidfd_open(pid)` first;
-  `ESRCH` is absence. Then read `/proc/<pid>/stat`. If the start key matches,
-  the pidfd refers to the recorded incarnation: the matching process held
-  the PID at the read and started before the open, so it held the PID at the
-  open. Reading `/proc` first and opening later would bind whatever reused
-  the PID in between. If the read fails with `ENOENT`, a readable pidfd
+  `ESRCH` is absence. Then read `/proc/<pid>/stat`. If the start key matches
+  a certified recorded identity, the pidfd refers to the recorded
+  incarnation. The open happens after certification, when no other process
+  can hold the PID with that key; the certified process started before the
+  open and held the PID through the read, so it held the PID at
+  the open. Without certification a same-tick reuser could match
+  (`LinuxSameTick`). Reading `/proc` first and opening later would bind
+  whatever reused the PID in between. If the read fails with `ENOENT`, a
+  readable pidfd
   proves exit and anything else fails closed (`hidepid` mounts hide entries
   of live processes). `EPERM`, `EACCES`, other errors and a PID namespace
   mismatch fail closed. A different start key proves the recorded
@@ -1324,7 +1367,9 @@ cgroup, `mkdir` failed with `EPERM` and `clone3` with `EINVAL`.
 - **Rejected alternatives**, each with a counterexample in the model:
   verifying through `/proc` and then `kill(2)` by number
   (`LinuxReopenKill`); signalling without the start-key check
-  (`LinuxUncheckedKill`); placing the root after it starts
+  (`LinuxUncheckedKill`); recording a start key without certification, so
+  a same-tick PID reuser matches it after runner death
+  (`LinuxSameTick`); placing the root after it starts
   (`LinuxLatePlace`); putting the runner in the job cgroup
   (`LinuxRunnerInCgroup`); reopening the cgroup by path without the id check
   (`LinuxUnverifiedPath`); releasing on identities while recorded
@@ -1355,11 +1400,15 @@ cgroup, `mkdir` failed with `EPERM` and `clone3` with `EINVAL`.
 - **To validate in #103 before relying on it.** `StartTransientUnit`
   delegation from SSH, desktop and `systemd --user` service sessions on
   Ubuntu 26.04 (including whether scopes inherit `Delegate=yes`); the
-  start-key anchor under `timedatectl set-time`; `hidepid=invisible` and a
+  start-key anchor under `timedatectl set-time`; that `/proc` start ticks
+  equal `CLOCK_BOOTTIME` floored to the tick on the Ubuntu 26.04 kernel,
+  including across suspend; `hidepid=invisible` and a
   foreign PID namespace failing closed; nested `tuna` inside a job cgroup;
   and `cgroup.kill` during a fork storm.
 - **#103 implementation requirements.** `procid_linux.go` (`Observe`,
-  `Exited`, bound pidfd `Signal`, `Probe`, anchor), `runner/wait_linux.go`,
+  `Exited`, bound pidfd `Signal`, `Probe`, anchor, and `Certify`, the
+  only path that produces a recordable identity),
+  `runner/wait_linux.go`,
   `runner` launch through `UseCgroupFD`/`PidFD` and subreaper,
   a Linux `JobContainment` registry (`Adopt` verifies path and id, `Empty`
   reads `cgroup.events`, `Terminate` writes `cgroup.kill`, `Forget` removes
@@ -1367,7 +1416,9 @@ cgroup, `mkdir` failed with `EPERM` and `clone3` with `EINVAL`.
   using it, and lifting the darwin/windows host gates only when #96 ships
   support. Focused tests: identity encoding across a simulated clock step;
   each `LinuxProcess.tla` mutation as a unit or integration regression
-  (`/proc`-then-signal ordering, start-key mismatch, `EPERM`/`ENOENT`
+  (`/proc`-then-signal ordering, start-key mismatch, uncertified identities
+  never committed (a fake clock and `/proc` source that reuse a PID in the
+  start tick), `EPERM`/`ENOENT`
   fail-closed, late placement, wrong cgroup id, runner outside the cgroup,
   release blocked by a populated cgroup); orphan capture with double fork and
   `setsid`; and the uncontained fallback.
