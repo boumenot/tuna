@@ -76,7 +76,13 @@ class ModelCommandTest(unittest.TestCase):
 
     def test_state_cleanup_accepts_an_absent_root(self):
         with tempfile.TemporaryDirectory() as temporary:
-            MODEL.remove_state(Path(temporary) / "absent", windows=True)
+            absent = Path(temporary) / "absent"
+            MODEL.remove_state(absent, windows=True)
+            with patch.object(
+                MODEL.shutil, "rmtree",
+                side_effect=FileNotFoundError(2, "missing root", absent),
+            ):
+                MODEL.remove_state(absent, windows=True)
 
     def test_temporal_counterexample_requires_expected_diagnostic_and_exit(self):
         for diagnostic, code, accepted in [
