@@ -32,8 +32,14 @@ $env:GOPATH = Join-Path $sdk 'go-work'
 $env:GOCACHE = Join-Path $sdk 'go-build-cache'
 $env:PUB_CACHE = Join-Path $sdk 'pub-cache'
 $env:TLA2TOOLS_JAR = Join-Path $sdk 'tla2tools.jar'
+$env:DOTNET_ROOT = Join-Path $sdk 'dotnet'
+$env:DOTNET_CLI_HOME = Join-Path $sdk 'dotnet-home'
+$env:NUGET_PACKAGES = Join-Path $sdk 'nuget-packages'
+$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
+$env:DOTNET_NOLOGO = '1'
 $env:Path = (@(
     (Join-Path $sdk 'dart-sdk\bin')
+    (Join-Path $sdk 'dotnet')
     (Join-Path $sdk 'go\bin')
     (Join-Path $sdk 'protoc\bin')
     (Join-Path $sdk 'plugins')

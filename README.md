@@ -807,34 +807,57 @@ are omitted, while native memory availability and interval CPU utilization
 govern resource sharing. Process CPU time and observed working-set peaks are
 historical metrics, not release evidence.
 
-### Windows pull-request CI
+### Continuous integration
 
-The `Windows pull request gates` workflow runs on disposable GitHub-hosted
-Windows x64 runners for pull requests, pushes to `master` and manual dispatch.
-It uses read-only repository permissions, does not persist checkout credentials,
-and needs no secrets. Actions are pinned to commits; Python and Java use exact
-versions, while the core SDKs, Go plugins and TLA+ jar use the existing
-checksum-verified Windows toolchain mirror.
+The `CI` workflow (`.github/workflows/ci.yml`) runs on disposable
+GitHub-hosted runners for pull requests, pushes to `master` and manual
+dispatch. It never uses `pull_request_target`. Fork pull requests need
+approval for all external contributors. It has read-only `contents`
+permissions, does not persist checkout credentials and uses no secrets.
+Actions are pinned to commits and runner images to versioned labels. A new
+push to a pull request cancels its superseded run; `master` runs are not
+cancelled.
 
-`tool\ci-windows.ps1` checks tool versions, locked Dart dependencies, analyzers,
-Dart/Go formatting and `go vet`. The **CI-only bootstrap exception** builds one
-same-checkout production runner/broker in the job's temporary directory, then
-starts it directly with private job-local state and the shared default port
-49783. It waits for live/ready health and checks contract compatibility; binding
-staleness, the tool tests and `dev.dart check all` then run through that broker.
-The bootstrap binary is separate from gate outputs to avoid replacing a running
-Windows executable. Every failed command or formatting/staleness check fails
-the job; broker logs are printed on success and failure.
+| Job | Runner | Gates |
+|---|---|---|
+| `macOS arm64` | `xcode-27`, Xcode 27.2 (`27B52`) via `DEVELOPER_DIR` | `nix develop -c tool/ci-macos.sh` |
+| `Windows x64` | `windows-2025` | `tool\ci-windows.ps1` |
 
-The helper refuses non-hosted/non-Windows-x64 environments. It installs no
-service, task or persistent runner, stops only its own broker after the gates,
-and relies on disposable job teardown on cancellation. This exception does not
-authorize unlocked developer builds, persistent self-hosted CI or changes to
-the installed shared broker. The workflow does not depend on Windows service
-supervision. macOS/Swift and Nix mirror verification remain separate gates:
-the required Xcode/Nix host is not provisioned by this Windows job. Hosted
-acceptance requires both a clean run and a deliberately broken Windows test
-that fails the workflow; adding the workflow alone is not evidence of either.
+Both scripts run the same gates as local development. They first run the
+direct checks: tool versions, locked `dart pub get`, `dart analyze`, Dart and
+Go formatting, and `go vet`. They then run the heavy gates through a broker:
+binding staleness (`generate.sh`/`generate.ps1 --check`), `dart test tool/test`,
+`model_command_test.py` and `dart tool/dev.dart check all`. On macOS they also
+run `nix build .#tuna` and
+`go -C apps/tuna test -race ./scheduler ./storage -count=1`. macOS uses the
+flake's pinned toolchain plus the pinned Xcode. Windows uses Python and Java
+at exact versions, and the core SDKs, Go plugins and TLA+ jar from the
+checksum-verified Windows toolchain mirror. Every failing command, formatting
+check or staleness check fails the job. The macOS job caches the Nix store,
+keyed on `flake.nix`, `flake.lock` and `go.sum`, and the SwiftPM repository
+cache, keyed on `Package.resolved`. GitHub scopes caches written by pull
+requests to that pull request, and SwiftPM builds only the revisions in
+`Package.resolved`.
+
+There is no installed shared broker in a hosted job, so CI uses a
+**CI-only bootstrap exception**. Each script builds one same-checkout
+production runner/broker into the job's temporary directory. It starts that
+broker directly with private job-local state on the shared default port
+49783, waits for live/ready health with the `tuna` identity and checks
+contract compatibility with `tuna status`. All heavy gates then run through
+that broker. The bootstrap binary is kept separate from gate outputs, so a
+gate never replaces a running executable. Broker logs are printed whether the
+gates pass or fail.
+
+The scripts refuse to run anywhere except a GitHub-hosted runner of their
+platform (`RUNNER_ENVIRONMENT=github-hosted`, macOS arm64 or Windows x64).
+They install no service, task or persistent runner, stop only their own
+broker, and rely on disposable job teardown if the job is cancelled. This
+exception does not authorize unlocked developer builds, persistent
+self-hosted CI or changes to an installed shared broker. Until CI is
+trusted, local brokered gates remain the
+[shipping criteria](docs/development-lifecycle.md#shipping-criteria). CI is
+not a required status check.
 
 ## Troubleshooting
 
