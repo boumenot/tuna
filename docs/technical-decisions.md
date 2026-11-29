@@ -52,8 +52,10 @@ fixed-model gates. "Implement/ship/merge/land #N" authorizes the
 repository's gates. [skills/tuna](../skills/tuna/SKILL.md) is the
 portable consumer template for the installed `tuna` runner, and
 [skills/list-worklogs](../skills/list-worklogs/SKILL.md) a read-only
-worklog-list template. Every repository invoker of heavy work uses the
-shared broker; nothing runs heavy work unlocked.
+worklog-list template. `dart tool/dev.dart package skill` packages only the
+`tuna` skill as a deterministic, unversioned tar release asset; the release
+workflow versions and publishes it. Every repository invoker of heavy work
+uses the shared broker; nothing runs heavy work unlocked.
 
 ## Nix development shell
 

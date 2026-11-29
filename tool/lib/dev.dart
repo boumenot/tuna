@@ -3,10 +3,12 @@
 // runs without `pub get`.
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 part 'install.dart';
 part 'uninstall.dart';
 part 'windows_supervision.dart';
+part 'package.dart';
 
 const usageExitCode = 64;
 const unavailableExitCode = 69;
@@ -25,6 +27,8 @@ Commands:
   uninstall all                Remove installed apps; on Windows also stops and
                                removes the logon task and user PATH entry. Keeps
                                broker data and logs.
+  package skill                Write the Tuna skill release asset to
+                               build/release/tuna-skill.tar.
 
 `all` selects the applications implemented for this host.''';
 
@@ -179,6 +183,8 @@ Future<int> runDev(List<String> arguments, DevContext context) async {
         context,
         () => _uninstall(context, rest.single),
       );
+    case 'package' when rest.length == 1:
+      return _withArtifactsLock(context, () => _package(context, rest.single));
   }
   context.err.writeln(_usage);
   return usageExitCode;
