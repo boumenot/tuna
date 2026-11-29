@@ -116,8 +116,9 @@ class PowerShellWindowsServices implements WindowsServices {
   Future<WindowsTask?> task(String name) async {
     final json = await this._run(
       'Inspecting the logon task',
-      '\$t = Get-ScheduledTask -TaskPath \'\\\' -TaskName ${quote(name)} '
-          '-ErrorAction SilentlyContinue; if (-not \$t) { \'null\' } else { '
+      '\$t = Get-ScheduledTask -ErrorAction Stop | Where-Object { '
+          '\$_.TaskPath -eq \'\\\' -and \$_.TaskName -eq ${quote(name)} }; '
+          'if (-not \$t) { \'null\' } else { '
           '[pscustomobject]@{ actions = @(\$t.Actions).Count; '
           'command = [string]@(\$t.Actions)[0].Execute; '
           'arguments = [string]@(\$t.Actions)[0].Arguments; '

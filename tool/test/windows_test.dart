@@ -112,6 +112,36 @@ class ScriptRecorder implements Shell {
   }) => throw UnimplementedError();
 }
 
+class TaskInspectionShell implements Shell {
+  TaskInspectionShell(this.setup);
+
+  final String setup;
+
+  @override
+  Future<int> fileMode(String path) => throw UnimplementedError();
+
+  @override
+  Future<ProcessResult> capture(
+    String executable,
+    List<String> arguments, {
+    String? workingDirectory,
+  }) {
+    final script = '${this.setup}; ${arguments.last}';
+    return const ProcessShell().capture(executable, [
+      ...arguments.take(arguments.length - 1),
+      script,
+    ], workingDirectory: workingDirectory);
+  }
+
+  @override
+  Future<int> run(
+    String executable,
+    List<String> arguments, {
+    String? workingDirectory,
+    Map<String, String>? environment,
+  }) => throw UnimplementedError();
+}
+
 /// Simulates Task Scheduler, tuna.exe processes and the user PATH.
 class FakeServices implements WindowsServices {
   FakeServices(this.base);
@@ -727,6 +757,55 @@ void main() {
       for (final process in await services.processes()) {
         expect(process.pid, greaterThan(0));
       }
+    },
+    skip: !Platform.isWindows ? 'requires Windows PowerShell' : false,
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
+
+  test(
+    'PowerShell task inspection reports errors instead of a missing task',
+    () async {
+      final services = PowerShellWindowsServices(
+        TaskInspectionShell(
+          "function Get-ScheduledTask { [CmdletBinding()] "
+          "param([string]\$TaskPath, [string]\$TaskName) "
+          "Write-Error -Category PermissionDenied 'synthetic access denied' }",
+        ),
+      );
+      await expectLater(
+        services.task(taskName),
+        throwsA(
+          isA<FileSystemException>().having(
+            (error) => error.message,
+            'message',
+            contains('synthetic access denied'),
+          ),
+        ),
+      );
+    },
+    skip: !Platform.isWindows ? 'requires Windows PowerShell' : false,
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
+
+  test(
+    'PowerShell task inspection selects only the named root task',
+    () async {
+      final services = PowerShellWindowsServices(
+        TaskInspectionShell('''
+function Get-ScheduledTask {
+  [CmdletBinding()] param()
+  [pscustomobject]@{ TaskPath = '\\other\\'; TaskName = '$taskName'; Actions = @(); Settings = @{ Enabled = \$false } }
+  [pscustomobject]@{ TaskPath = '\\'; TaskName = 'another'; Actions = @(); Settings = @{ Enabled = \$false } }
+  [pscustomobject]@{ TaskPath = '\\'; TaskName = '$taskName'; Actions = @(@{ Execute = 'tuna.exe'; Arguments = 'supervise --log x' }); Settings = @{ Enabled = \$true } }
+}
+'''),
+      );
+      final task = await services.task(taskName);
+      expect(task, isNotNull);
+      expect(task!.command, 'tuna.exe');
+      expect(task.arguments, 'supervise --log x');
+      expect(task.actions, 1);
+      expect(task.enabled, isTrue);
     },
     skip: !Platform.isWindows ? 'requires Windows PowerShell' : false,
     timeout: const Timeout(Duration(minutes: 2)),
