@@ -66,3 +66,24 @@ jobs:
           architecture: x64
       - name: Pinned toolchain and brokered gates
         run: .\tool\ci-windows.ps1
+
+  # Bootstrap checks only: Tuna has no Linux runner or broker yet (#101, #103).
+  linux:
+    name: Ubuntu 26.04 x64 (bootstrap)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+      - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: nix-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock', 'apps/tuna/go.sum') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-${{ runner.arch }}-
+          gc-max-store-size-linux: 8G
+      - name: Nix CI shell and bootstrap checks
+        run: nix develop .#ci -c tool/ci-linux.sh

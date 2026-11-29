@@ -55,6 +55,9 @@ its own safety rules:
   application, package and race gates. Failed, cancelled, missing or
   incomplete CI is not a pass; changes or rebases require fresh evidence
   for the resulting head.
+- The Ubuntu 26.04 x64 bootstrap `CI` job must also pass for that commit.
+  It establishes pinned-toolchain and repository checks on Linux only, not
+  Linux runtime or release support, which do not exist yet (#96).
 - CI is authoritative for the platform gates it covers. Duplicate local
   macOS/Windows runs are useful for development and diagnosis, not additional
   shipping requirements; do not prompt for a waiver of those duplicate runs.
@@ -156,25 +159,37 @@ The `CI` workflow runs the gates above on GitHub-hosted macOS arm64
 (`tool\ci-windows.ps1`) for pull requests, pushes to `master` and manual
 dispatch:
 
-| Local gate | macOS job | Windows job |
-|---|---|---|
-| `dart pub get`, `dart analyze`, `dart format`, `gofmt -l`, `go vet` | direct | direct |
-| `generate.sh`/`generate.ps1 --check` | brokered | brokered |
-| `dart test tool/test`, `model_command_test.py` | brokered | brokered |
-| `dart tool/dev.dart check all` | brokered | brokered |
-| `nix build .#tuna`, `go test -race ./scheduler ./storage` | brokered | not applicable |
+| Local gate | macOS job | Windows job | Ubuntu job |
+|---|---|---|---|
+| `dart pub get`, `dart analyze`, `dart format`, `gofmt -l`, `go vet` | direct | direct | direct |
+| `generate.sh`/`generate.ps1 --check` | brokered | brokered | not run (needs Swift) |
+| `dart test tool/test`, `model_command_test.py` | brokered | brokered | focused subset, direct |
+| `dart tool/dev.dart check all` | brokered | brokered | not run (no Linux target) |
+| `nix build .#tuna`, `go test -race ./scheduler ./storage` | brokered | not applicable | unbrokered, job only |
 
-Hosted jobs have a narrowly scoped bootstrap exception. Each script builds one
+The Ubuntu 26.04 x64 job (`nix develop .#ci -c tool/ci-linux.sh`) is a
+bootstrap job: Tuna has no Linux runner or broker yet. It also runs
+`nix flake check` and verifies that the Linux build refuses to act as runner
+or broker. Its focused tests are `host_toolchain_test.py`, the
+`dev_test.dart` target cases and the CI guard tests. Native Linux runtime
+gates follow the Linux platform layer (#103).
+
+Hosted jobs have a narrowly scoped bootstrap exception. The macOS and Windows
+scripts each build one
 same-checkout production broker in job-local temporary storage, without
 installation or service registration. It then runs the heavy gates through
 that broker at port 49783, or on Windows at an OS-assigned port when the
-image reserves 49783. This is not permission to bootstrap on developer
-or persistent self-hosted machines, and both scripts refuse to run there.
+image reserves 49783. With no Linux broker to build, the Ubuntu script runs
+its few heavy checks sequentially and unbrokered within its disposable job.
+This is not permission to bootstrap or run unbrokered on developer
+or persistent self-hosted machines, and all three scripts refuse to run there.
 See [Continuous integration](../README.md#continuous-integration).
 
-Passing both hosted jobs for the final revision is the authoritative platform
-shipping criterion, not merely a regression signal. Record the run URL, tested
-commit and each job's conclusion in the worklog. Local platform checks need
+Passing both platform jobs (macOS arm64 and Windows x64) for the final
+revision is the authoritative platform shipping criterion, not merely a
+regression signal; the Ubuntu bootstrap job must also pass. Record the run
+URL, tested commit and each job's conclusion in the worklog. Local platform
+checks need
 not duplicate passing CI and require no waiver; non-CI acceptance checks
 remain separate. This policy does not configure GitHub branch protections
 or imply that required status checks have been configured there.
