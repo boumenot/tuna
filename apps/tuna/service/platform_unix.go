@@ -6,10 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
-	"os/user"
 	"path/filepath"
-	"strings"
 	"syscall"
 
 	"golang.org/x/sys/unix"
@@ -20,14 +17,14 @@ func DefaultDataDir() (string, error) {
 	if os.Getuid() != os.Geteuid() {
 		return "", errors.New("broker does not support differing real and effective users")
 	}
-	account, err := user.Current()
+	account, err := currentAccount()
 	if err != nil {
 		return "", fmt.Errorf("resolve user account: %w", err)
 	}
 	if !filepath.IsAbs(account.HomeDir) {
 		return "", errors.New("user account has no absolute home directory")
 	}
-	return filepath.Join(account.HomeDir, "Library", "Application Support", "tuna"), nil
+	return accountDataDir(account.HomeDir), nil
 }
 
 // AcquireLock takes a non-blocking exclusive flock on dir/broker.lock.
@@ -67,20 +64,6 @@ func privateDir(dir string) error {
 		return fmt.Errorf("broker directory %q must be owned by the current user and private (0700); mode is %04o", dir, info.Mode().Perm())
 	}
 	return rejectACL(dir)
-}
-
-// Reject all ACLs conservatively; ls -q makes names with newlines unambiguous.
-func rejectACL(path string) error {
-	cmd := exec.Command("/bin/ls", "-ldeq", "--", path)
-	cmd.Env = []string{"LC_ALL=C"}
-	output, err := cmd.Output()
-	if err != nil {
-		return fmt.Errorf("inspect ACL of %q: %w", path, err)
-	}
-	if strings.Count(string(output), "\n") != 1 {
-		return fmt.Errorf("%q must not have an access control list", path)
-	}
-	return nil
 }
 
 func ownedByCurrentUser(info os.FileInfo) bool {

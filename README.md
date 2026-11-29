@@ -882,6 +882,25 @@ WSL is a development environment, not Linux runtime/release certification.
 Linux Tuna process containment, supervision, installation and release support
 remain in #96. `dart tool/dev.dart check all` intentionally refuses Linux.
 
+The Linux platform layer (#103) has started with pieces that do not depend on
+the process-safety design (#102), while the runner and broker still refuse to
+start on Linux:
+
+- The account data directory, holding `broker.lock` and the default
+  `broker.db`, is `~/.local/state/tuna` under the home directory from the
+  account database by uid, never `HOME` or `XDG_STATE_HOME`. A
+  `CGO_ENABLED=0` build reads only `/etc/passwd`, so an account known only
+  through NSS (LDAP, SSSD, systemd-homed) fails closed.
+- State directories and storage files are rejected if they carry any POSIX
+  (`system.posix_acl_access`, `system.posix_acl_default`) or NFSv4 ACL
+  extended attribute, including a minimal one; a filesystem without ACL
+  support has none.
+- The load sampler reads `MemTotal`/`MemAvailable` from `/proc/meminfo` and
+  the 1-minute load from `/proc/loadavg`; Linux load also counts tasks in
+  uninterruptible sleep.
+- The reported client OS version is `VERSION_ID` from `/etc/os-release`
+  (`/usr/lib/os-release` fallback).
+
 Start in the Ubuntu distro, not PowerShell. Inventory before changing anything:
 
 ```bash

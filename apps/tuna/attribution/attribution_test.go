@@ -216,7 +216,25 @@ func TestClientText(t *testing.T) {
 
 func TestOSVersion(t *testing.T) {
 	got := OSVersion()
-	if (runtime.GOOS == "darwin" || runtime.GOOS == "windows") && (got == "" || strings.ContainsAny(got, " \n")) {
+	if (runtime.GOOS == "darwin" || runtime.GOOS == "windows" || runtime.GOOS == "linux") && (got == "" || strings.ContainsAny(got, " \n")) {
 		t.Errorf("OSVersion = %q", got)
+	}
+}
+
+func TestParseOSReleaseVersion(t *testing.T) {
+	for content, want := range map[string]string{
+		"NAME=\"Ubuntu\"\nVERSION_ID=\"26.04\"\nVERSION=\"26.04 LTS\"\n": "26.04",
+		"ID=debian\nVERSION_ID=13\n":                                     "13",
+		"  VERSION_ID='3.21.0'  \n":                                      "3.21.0",
+		"ID=arch\n":                                                      "",
+		"VERSION_ID=\"\"\n":                                              "",
+		"VERSION_ID=\"26.04 LTS\"\n":                                     "",
+		"VERSION_ID=\"26.04\n":                                           "",
+		"VERSION_ID=$(id)\n":                                             "",
+		"VERSION_ID=" + strings.Repeat("1", 65):                          "",
+	} {
+		if got := ParseOSReleaseVersion(content); got != want {
+			t.Errorf("ParseOSReleaseVersion(%q) = %q, want %q", content, got, want)
+		}
 	}
 }
