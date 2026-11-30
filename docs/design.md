@@ -1209,7 +1209,18 @@ cgroup, `mkdir` failed with `EPERM` and `clone3` with `EINVAL`.
   exceed it. x86-64 `USER_HZ` (`CLK_TCK`) is 100. Go 1.20+ `UseCgroupFD`,
   1.22+ `PidFD`. The runner, the broker and every job process share one PID
   namespace, one cgroup namespace and one time namespace (start ticks are
-  `CLOCK_BOOTTIME` offset by the time namespace). Newer pidfs facilities
+  `CLOCK_BOOTTIME` offset by the time namespace). Identity enforces the PID
+  and time part: beside the anchor, the first reader on a boot publishes
+  `<boot_id>.ns` (the `/proc/self/ns/pid` and `/proc/self/ns/time` links,
+  `time:none` without time namespaces) with the same `link(2)` rule, and a
+  process whose namespaces differ has no identity (fail closed). Without it,
+  a runner in a user and PID namespace with its own `/proc` passes the
+  `/proc` check and reads the same anchor, but its PIDs mean different
+  processes to the broker, which would observe them as exited and release
+  the grant; a time namespace would offset its start keys. If a foreign
+  process publishes first, host Tuna refuses identity for that boot until a
+  reboot, or until the `.ns` file is removed while no Tuna process runs.
+  Newer pidfs facilities
   (unique pidfd
   inodes, `PIDFD_GET_INFO`, pidfd file handles; 6.9 to 6.14) are optional
   hardening and are not required: persisting them would need new fields.
@@ -1420,14 +1431,30 @@ cgroup, `mkdir` failed with `EPERM` and `clone3` with `EINVAL`.
 - **To validate in #103 before relying on it.** `StartTransientUnit`
   delegation from SSH, desktop and `systemd --user` service sessions on
   Ubuntu 26.04 (including whether scopes inherit `Delegate=yes`); the
-  start-key anchor under `timedatectl set-time`; that `/proc` start ticks
-  equal `CLOCK_BOOTTIME` floored to the tick on the Ubuntu 26.04 kernel,
-  including across suspend; `hidepid=invisible` and a
-  foreign PID namespace failing closed; nested `tuna` inside a job cgroup;
-  and `cgroup.kill` during a fork storm. Validated so far, on Ubuntu 26.04
-  under WSL 2: delegated scope creation from a login session, orphan kill
-  on cancellation, and cross-unit `cgroup.kill` during a fork storm. The
-  rest remains open until the host gates are lifted.
+  start-key anchor under `timedatectl set-time` on a native machine; that
+  `/proc` start ticks equal `CLOCK_BOOTTIME` across a real suspend; nested
+  `tuna` inside a job cgroup. Hosted Ubuntu 26.04 sets
+  `kernel.apparmor_restrict_unprivileged_userns=1`, which denies the
+  unprivileged user namespaces these tests (and a foreign-namespace runner)
+  need; CI lifts it on the disposable runner only. Validated so far, on Ubuntu
+  26.04 under WSL 2 (kernel 6.18) and in the disposable hosted Ubuntu 26.04
+  CI job, none of which is native acceptance: delegated scope creation from
+  a login session, orphan kill on cancellation, cross-unit `cgroup.kill`
+  during a fork storm (`TestLinuxBrokerUnitKillsForkStorm`); start ticks
+  equal `CLOCK_BOOTTIME` floored to the tick, also in a time namespace whose
+  `CLOCK_BOOTTIME` runs a day ahead of `CLOCK_MONOTONIC`, the divergence a
+  suspend leaves (`TestLinuxStartTicksFollowBoottime`); under a private
+  `hidepid=invisible` `/proc`, a hidden live non-dumpable process fails
+  closed (`Observe`, `Exited` and `Signal` error, `Table` omits it) and is
+  observed as exited once it is a zombie (`TestLinuxHidepidFailsClosed`); a
+  process in a foreign PID namespace with an inherited or private `/proc`,
+  or in a foreign time namespace, gets no identity and publishes nothing
+  (`TestLinuxForeignNamespacesFailClosed`; before the namespace record the
+  private-`/proc` and time cases derived identities); and the anchor keeps
+  start keys stable while a realtime step of one hour moves `btime`, on the
+  hosted job only (`TestLinuxAnchorAcrossClockStep`, gated by
+  `TUNA_TEST_CLOCK_STEP=1`). The rest remains open until native acceptance
+  in #96.
 - **#103 implementation requirements.** `procid_linux.go` (`Observe`,
   `Exited`, bound pidfd `Signal`, `Probe`, anchor, and `Certify`, the
   only path that produces a recordable identity),
