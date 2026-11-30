@@ -3,6 +3,14 @@ part of 'dev.dart';
 /// Release target per host, named in every platform asset.
 const releasePlatforms = {'macos': 'macos-arm64', 'windows': 'windows-x64'};
 
+/// Hosts whose `package release` archive is a pre-release rehearsal, never
+/// a release asset: [ReleaseAssets] and `release stage` exclude it until
+/// the Linux release decision (#65, #56).
+const rehearsalPlatforms = {'linux': 'linux-x64'};
+
+/// The program interpreter of Ubuntu x86-64 dynamic executables.
+const ubuntuX64Interpreter = '/lib64/ld-linux-x86-64.so.2';
+
 const _releaseRepository = 'boumenot/tuna';
 const _healthSource = 'apps/tuna/contract/health.go';
 const _monitorPackage = 'apps/tuna-monitor-macos';
@@ -491,15 +499,132 @@ Future<void> _requireNoNixLinks(
   }
 }
 
+/// Reasons an ELF64 x86-64 executable would not start on a clean Ubuntu
+/// host: an interpreter other than [ubuntuX64Interpreter], or a Nix store
+/// path in its interpreter, `NEEDED`, `RPATH` or `RUNPATH`. A static
+/// executable has none.
+List<String> elfPortabilityProblems(Uint8List bytes) {
+  if (bytes.length < 64 ||
+      bytes[0] != 0x7f ||
+      bytes[1] != 0x45 ||
+      bytes[2] != 0x4c ||
+      bytes[3] != 0x46 ||
+      bytes[4] != 2 ||
+      bytes[5] != 1) {
+    return ['not a little-endian ELF64 file'];
+  }
+  final data = ByteData.sublistView(bytes);
+  int u16(int offset) => data.getUint16(offset, Endian.little);
+  int u32(int offset) => data.getUint32(offset, Endian.little);
+  int u64(int offset) => data.getUint64(offset, Endian.little);
+  String text(int start, int end) {
+    var stop = start;
+    while (stop < end && bytes[stop] != 0) {
+      stop++;
+    }
+    return String.fromCharCodes(bytes, start, stop);
+  }
+
+  final phoff = u64(0x20);
+  final phentsize = u16(0x36);
+  final phnum = u16(0x38);
+  if (phentsize < 56 || phoff + phnum * phentsize > bytes.length) {
+    return ['truncated program headers'];
+  }
+  final loads = <(int, int, int)>[];
+  String? interpreter;
+  (int, int)? dynamic;
+  for (var index = 0; index < phnum; index++) {
+    final header = phoff + index * phentsize;
+    final type = u32(header);
+    final offset = u64(header + 8);
+    final address = u64(header + 16);
+    final size = u64(header + 32);
+    if (type != 1 && type != 2 && type != 3) continue;
+    if (offset + size > bytes.length) return ['truncated segment $index'];
+    switch (type) {
+      case 1:
+        loads.add((address, offset, size));
+      case 2:
+        dynamic = (offset, size);
+      case 3:
+        interpreter = text(offset, offset + size);
+    }
+  }
+  final problems = <String>[
+    if (interpreter != null && interpreter != ubuntuX64Interpreter)
+      'interpreter $interpreter',
+  ];
+  if (dynamic case (final start, final size)) {
+    int? strtab;
+    var strsz = 0;
+    final names = <(String, int)>[];
+    for (var entry = start; entry + 16 <= start + size; entry += 16) {
+      final tag = u64(entry);
+      final value = u64(entry + 8);
+      if (tag == 0) break;
+      switch (tag) {
+        case 1:
+          names.add(('NEEDED', value));
+        case 5:
+          strtab = value;
+        case 10:
+          strsz = value;
+        case 15:
+          names.add(('RPATH', value));
+        case 29:
+          names.add(('RUNPATH', value));
+      }
+    }
+    int? table;
+    for (final (address, offset, length) in loads) {
+      if (strtab != null && strtab >= address && strtab < address + length) {
+        table = offset + strtab - address;
+      }
+    }
+    if (names.isNotEmpty && table == null) {
+      problems.add('unmapped dynamic string table');
+    } else if (table != null) {
+      final end = table + strsz > bytes.length ? bytes.length : table + strsz;
+      for (final (kind, offset) in names) {
+        if (table + offset >= end) {
+          problems.add('$kind outside the string table');
+          continue;
+        }
+        final value = text(table + offset, end);
+        if (value.contains('/nix/store/')) problems.add('$kind $value');
+      }
+    }
+  }
+  return problems;
+}
+
+Future<void> _requirePortableElf(List<String> binaries) async {
+  for (final binary in binaries) {
+    final problems = elfPortabilityProblems(await File(binary).readAsBytes());
+    if (problems.isNotEmpty) {
+      throw ReleaseException(
+        '$binary would not run on a clean Ubuntu host: '
+        '${problems.join('; ')}. Build it with a host toolchain outside the '
+        'Nix store (for example the upstream Dart SDK).',
+      );
+    }
+  }
+}
+
 Future<int> _packageRelease(DevContext context) async {
-  final platform = releasePlatforms[context.os];
+  final platform =
+      releasePlatforms[context.os] ?? rehearsalPlatforms[context.os];
   if (platform == null) {
     context.err.writeln(
-      'Release packaging supports ${releasePlatforms.keys.join(' and ')}.',
+      'Release packaging supports ${releasePlatforms.keys.join(' and ')}; '
+      '${rehearsalPlatforms.keys.join(' and ')} packages a rehearsal only.',
     );
     return unavailableExitCode;
   }
   final windows = context.os == 'windows';
+  final macos = context.os == 'macos';
+  final linux = context.os == 'linux';
   final output = Directory('${context.buildRoot}/release');
   Directory? staging;
   try {
@@ -589,13 +714,13 @@ Future<int> _packageRelease(DevContext context) async {
     final top = '${staging.path}/$name';
     await Directory('$top/tuna').create(recursive: true);
     await File(tuna).copy('$top/tuna/$executable');
-    if (!windows) {
+    if (macos) {
       await Directory('$top/tuna-monitor-macos').create();
       await _copyDirectory(
         '${context.buildRoot}/$_monitorArtifact',
         '$top/$_monitorArtifact',
       );
-    } else {
+    } else if (windows) {
       await _copyDirectory(
         '${context.buildRoot}/$_windowsMonitorArtifact',
         '$top/$_windowsMonitorArtifact',
@@ -615,7 +740,7 @@ Future<int> _packageRelease(DevContext context) async {
       installer,
       '${context.root}/tool/release_install.dart',
     ], workingDirectory: context.root);
-    if (code == 0 && !windows) {
+    if (code == 0 && macos) {
       code = await context.shell.run('/usr/bin/codesign', [
         '--force',
         '--sign',
@@ -629,7 +754,8 @@ Future<int> _packageRelease(DevContext context) async {
       );
     }
     await _captureText(context, installer, ['--help']);
-    if (!windows) {
+    if (linux) await _requirePortableElf(['$top/tuna/tuna', installer]);
+    if (macos) {
       await _requireNoNixLinks(context, [
         '$top/tuna/tuna',
         '$top/$_monitorArtifact/Contents/MacOS/TunaMonitor',
@@ -642,7 +768,7 @@ Future<int> _packageRelease(DevContext context) async {
 
     final components = [
       ...await _goComponents(context, info),
-      if (!windows) ...await _swiftComponents(context),
+      if (macos) ...await _swiftComponents(context),
       if (windows)
         ...await releaseNugetComponents(
           context.root,
@@ -659,7 +785,10 @@ Future<int> _packageRelease(DevContext context) async {
     await File('$top/THIRD_PARTY_NOTICES.md')
         .writeAsString(await _notices(version, components));
     await File('$top/README.md').writeAsString(
-      (await File('${context.root}/tool/release/README.md').readAsString())
+      (await File(
+            '${context.root}/tool/release/'
+            '${linux ? 'README.linux.md' : 'README.md'}',
+          ).readAsString())
           .replaceAll('{{version}}', version)
           .replaceAll('{{platform}}', platform),
     );
@@ -697,6 +826,12 @@ Future<int> _packageRelease(DevContext context) async {
       await File('${staging.path}/$asset').rename('${output.path}/$asset');
       context.out.writeln('Packaged: ${output.path}/$asset');
     }
+    if (linux) {
+      context.out.writeln(
+        'The Linux archive is a pre-release rehearsal (#96), not a release '
+        'asset; do not publish it.',
+      );
+    }
     return 0;
   } on ReleaseException catch (error) {
     context.err.writeln('Cannot package release: ${error.message}');
@@ -726,22 +861,37 @@ Future<int> runReleaseInstaller(
     case ['uninstall']:
       return _withArtifactsLock(context, () => _uninstall(context, 'all'));
     case ['-h' || '--help' || 'help']:
-      context.out.writeln(_installerUsage);
+      context.out.writeln(_installerUsage(context.os));
       return 0;
   }
-  context.err.writeln(_installerUsage);
+  context.err.writeln(_installerUsage(context.os));
   return usageExitCode;
 }
 
-const _installerUsage = '''
+String _installerUsage(String os) {
+  final supervision = switch (os) {
+    'windows' =>
+      '\n             Also registers and (re)starts the per-user broker logon '
+          'task.',
+    'linux' =>
+      '\n             Also enables and (re)starts the systemd user unit '
+          '$linuxUnitName.',
+    _ => '',
+  };
+  final removal = switch (os) {
+    'windows' => ' and the logon task',
+    'linux' => ' and the systemd user unit',
+    _ => '',
+  };
+  return '''
 Usage: tuna-install <install|uninstall>
 
   install    Install this archive's validated Tuna apps for the current
-             account; refuses running or foreign installations. On Windows
-             also registers and (re)starts the per-user broker logon task.
-  uninstall  Remove installed Tuna apps; keeps broker data and logs.
+             account; refuses running or foreign installations.$supervision
+  uninstall  Remove installed Tuna apps$removal; keeps broker data and logs.
 
 See README.md in this directory.''';
+}
 
 Future<int> runRelease(List<String> arguments, DevContext context) async {
   try {

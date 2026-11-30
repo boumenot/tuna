@@ -56,8 +56,8 @@ its own safety rules:
   incomplete CI is not a pass; changes or rebases require fresh evidence
   for the resulting head.
 - The Ubuntu 26.04 x64 `CI` job must also pass for that commit. It runs the
-  native Linux runner, broker and containment gates; Linux release packaging
-  and native install/session acceptance remain #96.
+  native Linux runner, broker and containment gates and packages the Linux
+  rehearsal archive; Linux release assets remain #96.
 - CI is authoritative for the platform gates it covers. Duplicate local
   macOS/Windows runs are useful for development and diagnosis, not additional
   shipping requirements; do not prompt for a waiver of those duplicate runs.
@@ -171,8 +171,9 @@ dispatch:
 The Ubuntu 26.04 x64 job (`nix develop .#ci -c tool/ci-linux.sh`) starts the
 job user's systemd manager and runs the native Linux runner, broker and
 containment gates; it also runs `nix flake check`. Skipped containment
-coverage, such as a missing delegated scope, fails the job. Linux release
-packaging and native install/session acceptance remain #96.
+coverage, such as a missing delegated scope, fails the job. It then packages
+the Linux rehearsal archive with the pinned upstream Dart SDK; Linux release
+assets remain #96.
 
 Hosted jobs have a narrowly scoped bootstrap exception. Each script builds one
 same-checkout production broker in job-local temporary storage, without

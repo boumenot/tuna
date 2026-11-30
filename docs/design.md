@@ -966,8 +966,8 @@ later targets. The Windows x64 design below is approved but not yet
 implemented or validated against the native APIs. The Linux design below
 is selected ([#102](https://github.com/boumenot/tuna/issues/102)) and its
 runtime mechanisms are implemented in [#103](https://github.com/boumenot/tuna/issues/103)
-and enabled with the Ubuntu CI runtime gates (#101); native install/session
-acceptance and release support remain #96.
+and enabled with the Ubuntu CI runtime gates (#101); release support remains
+#96 and native-hardware gaps #114.
 
 | Platform | Candidate mechanisms and unresolved limits |
 |---|---|
@@ -1453,8 +1453,9 @@ cgroup, `mkdir` failed with `EPERM` and `clone3` with `EINVAL`.
   private-`/proc` and time cases derived identities); and the anchor keeps
   start keys stable while a realtime step of one hour moves `btime`, on the
   hosted job only (`TestLinuxAnchorAcrossClockStep`, gated by
-  `TUNA_TEST_CLOCK_STEP=1`). The rest remains open until native acceptance
-  in #96.
+  `TUNA_TEST_CLOCK_STEP=1`). The rest (real suspend, native clock steps,
+  SSH/desktop delegation, the default AppArmor policy, nested `tuna`) is
+  tracked in #114 and does not block a Linux release.
 - **#103 implementation requirements.** `procid_linux.go` (`Observe`,
   `Exited`, bound pidfd `Signal`, `Probe`, anchor, and `Certify`, the
   only path that produces a recordable identity),

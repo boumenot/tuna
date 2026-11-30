@@ -1,0 +1,45 @@
+# Tuna {{version}} ({{platform}}) — rehearsal archive, not a release
+
+This archive is a pre-release rehearsal of Tuna's Linux packaging
+(https://github.com/boumenot/tuna/issues/96). It is **not a supported or
+published release**: Linux is not supported yet, and no GitHub release
+contains this archive, its checksums or its provenance. Only use it to
+validate the Linux port, on a disposable Ubuntu 26.04 LTS x64 account.
+
+It holds the `tuna` runner/broker validated by one `check all` run of the
+commit in `BUILD-INFO.json` and `tuna-install`, which installs exactly that
+runner with the same safeguards as a checkout's
+`dart tool/dev.dart install all`. There is no Linux monitor. Source, issues
+and full documentation: https://github.com/boumenot/tuna.
+
+## Check
+
+Compare `sha256sum tuna/tuna` with the `tuna/tuna` entry in
+`validated-apps.json`, and check `BUILD-INFO.json` names the expected commit.
+
+## Install
+
+Drain work so no runners remain; `tuna-install` refuses any other `tuna`
+process, such as a runner or a manually started broker, and changes nothing
+then. It stops and restarts a broker that its own unit supervises.
+
+`./tuna-install install` installs `~/.local/bin/tuna` and writes, enables and
+starts the systemd user unit
+`~/.config/systemd/user/com.github.boumenot.tuna.service`, which runs
+`tuna service --port 49783` and appends to `~/.local/state/tuna/service.log`.
+Broker data is in `~/.local/state/tuna`. Lingering is not enabled: when the
+account's last session ends, the user manager stops the broker and runners'
+contained jobs. An existing unit is preserved; units with drop-ins or
+sandboxing directives are refused.
+
+## Upgrade and rollback
+
+Drain work and run `tuna-install install` from the new directory. It replaces the runner atomically and restores the previous one if
+replacement fails. Broker data and logs are kept. To roll back, do the same
+from an older directory; an older broker refuses a database written by a
+newer schema.
+
+## Uninstall
+
+`tuna-install uninstall` stops, disables and removes the unit and removes the
+runner after the same checks, and keeps broker data and logs.

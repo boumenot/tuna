@@ -71,8 +71,8 @@ job-local broker: runner admission and exit status, the Linux runtime and
 containment tests (any skip, including a missing delegated scope, fails the
 job; the workflow enables linger so the user manager can delegate),
 `dart test tool/test`, `check all`, `nix flake check`, `nix build .#tuna` and
-race tests. The script refuses any other machine. Linux release packaging and
-native install/session acceptance remain #96.
+race tests, then packages the Linux rehearsal archive. The script refuses
+any other machine. Linux release assets remain #96.
 
 ## Nix development shell
 
@@ -715,8 +715,9 @@ on the same head that lifts #103's runner and broker host gates (PR #110)
 and replaces the Ubuntu CI refusal checks with runtime gates. #103 verified
 that a separate broker unit with no `Delegate` and the default `KillMode`
 could `cgroup.kill` a job leaf in a runner's scope during a fork storm.
-Release-archive installation and native Ubuntu 26.04 lifecycle, restart,
-uninstall, SSH and desktop-session acceptance remain with #96.
+Release-archive installation is rehearsed under #96 on a disposable WSL user;
+native-hardware SSH and desktop-session checks are tracked in #114 and do not
+block a Linux release.
 
 ## Releases
 
@@ -771,3 +772,20 @@ excluded port range; changing the default is a contract decision left open.
 Tag rulesets and immutable releases are recommended repository settings,
 not applied here. The WPF monitor still needs real-hardware validation;
 hosted Windows Server CI is not validation of Windows 10 or 11.
+
+**Linux rehearsal archive (2026-11-29, #96).** `package release` on Linux
+builds a `linux-x64` archive from `rehearsalPlatforms`, which
+`ReleaseAssets` and `release stage` never read, so it cannot become a release
+asset before the Linux release decision (#65 version, #56 approval). Instead
+of macOS's `otool` check, packaging parses each ELF executable and requires
+the interpreter `/lib64/ld-linux-x86-64.so.2` and no `/nix/store` path in
+`DT_NEEDED`, `DT_RPATH` or `DT_RUNPATH`. The Nix Dart runtime fails this
+(Nix glibc interpreter, Nix icu4c/zlib RUNPATH) while the upstream SDK
+passes, so Linux packaging uses the upstream Dart SDK archive pinned with its
+SHA-256 in `tool/linux-toolchain.json`, which flake evaluation checks against
+the locked Nix Dart version, like the Windows mirror. Hosted Ubuntu CI
+installs it with `tool/setup-linux-dart.sh` and packages the archive on
+every run. The user decided (2026-11-29) that native Ubuntu hardware
+acceptance does not block a Linux release: hosted CI and a disposable-user
+WSL archive rehearsal are the acceptance evidence, and native-only gaps are
+tracked separately.
