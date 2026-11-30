@@ -67,5 +67,15 @@ void main() {
       expect(result.stderr, contains('nix develop .#ci -c tool/ci-linux.sh'));
       expect(await temporary.list().isEmpty, isTrue);
     });
+
+    test('Dart setup never replaces an existing directory', () async {
+      final result = await Process.run('/bin/bash', [
+        '${File(script).parent.path}/setup-linux-dart.sh',
+        temporary.path,
+      ]);
+      expect(result.exitCode, 1);
+      expect(result.stderr, contains('already exists'));
+      expect(await temporary.list().isEmpty, isTrue);
+    });
   }, skip: Platform.isWindows ? 'requires bash' : false);
 }

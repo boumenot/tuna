@@ -812,12 +812,14 @@ runs `package release` on every pull request.
 **Linux rehearsal archive (#96).** On Ubuntu 26.04 x64, `package release`
 builds `tuna-<V>-linux-x64.tar.gz` (runner/broker, `tuna-install`, its own
 [README](tool/release/README.linux.md) and the same documents) for
-pre-acceptance testing on a disposable account. It is not a release asset:
+pre-release testing on a disposable account. It is not a release asset:
 `release stage` and the workflow accept only the macOS and Windows assets
-above, and Linux stays unsupported until native Ubuntu acceptance. Packaging
-refuses any ELF executable whose interpreter is not
+above, and Linux stays unsupported until its release decision (#65, #56).
+Packaging refuses any ELF executable whose interpreter is not
 `/lib64/ld-linux-x86-64.so.2` or that names a Nix store path, so
-`tuna-install` must be compiled with the upstream Dart SDK, not the Nix one.
+`tuna-install` is compiled with the upstream Dart SDK pinned in
+`tool/linux-toolchain.json` (installed by `tool/setup-linux-dart.sh`, which
+verifies its SHA-256), not the Nix one.
 
 Recommended repository settings, not applied by this repository: a tag
 ruleset restricting who may create `v*` tags, and immutable releases so a
@@ -891,8 +893,8 @@ as `dart test tool/test/dev_test.dart` or a single Go package, run directly.
 WSL is a development environment, not Linux runtime/release certification.
 The Linux runner, broker and containment (#103) and broker supervision (#104)
 are enabled and gated by the Ubuntu CI job; `dart tool/dev.dart check all`
-covers `tuna` on Linux. Native install/session acceptance and release support
-remain in #96.
+covers `tuna` on Linux. Linux release assets remain #96; native-hardware
+gaps, which do not block a Linux release, are tracked in #114.
 
 The Linux platform layer (#103) includes:
 
@@ -1133,11 +1135,13 @@ skipped, including a helper's `HELPER-SKIP` for a missing delegated scope:
 skipped coverage is never a pass. It then runs `dart test tool/test`,
 `model_command_test.py`, `host_toolchain_test.py`, `check all` (`tuna` on
 Linux), `nix flake check --system x86_64-linux`, `nix build .#tuna` and
-`go test -race ./scheduler ./storage ./service ./runner`, all brokered. It
-does not run binding staleness checks (they need Swift) or packaging. The C
+`go test -race ./scheduler ./storage ./service ./runner`, all brokered, and
+finally installs the pinned upstream Dart SDK and runs `package release` for
+the Linux rehearsal archive (never a release asset). It does not run binding
+staleness checks (they need Swift). The C
 compiler for the race tests is the runner image's GCC, not pinned by the
-flake. The job caches the Nix store like the macOS job. Linux release
-packaging and native install/SSH/desktop-session acceptance remain #96.
+flake. The job caches the Nix store like the macOS job. Linux release assets
+remain #96.
 
 There is no installed shared broker in a hosted job, so CI uses a
 **CI-only bootstrap exception**. Each script builds one same-checkout

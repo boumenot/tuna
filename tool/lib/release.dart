@@ -3,9 +3,9 @@ part of 'dev.dart';
 /// Release target per host, named in every platform asset.
 const releasePlatforms = {'macos': 'macos-arm64', 'windows': 'windows-x64'};
 
-/// Hosts whose `package release` archive is a pre-acceptance rehearsal, never
+/// Hosts whose `package release` archive is a pre-release rehearsal, never
 /// a release asset: [ReleaseAssets] and `release stage` exclude it until
-/// native Ubuntu acceptance (#96).
+/// the Linux release decision (#65, #56).
 const rehearsalPlatforms = {'linux': 'linux-x64'};
 
 /// The program interpreter of Ubuntu x86-64 dynamic executables.
@@ -828,7 +828,7 @@ Future<int> _packageRelease(DevContext context) async {
     }
     if (linux) {
       context.out.writeln(
-        'The Linux archive is a pre-acceptance rehearsal (#96), not a release '
+        'The Linux archive is a pre-release rehearsal (#96), not a release '
         'asset; do not publish it.',
       );
     }

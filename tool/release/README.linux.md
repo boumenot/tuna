@@ -1,6 +1,6 @@
 # Tuna {{version}} ({{platform}}) — rehearsal archive, not a release
 
-This archive is a pre-acceptance rehearsal of Tuna's Linux packaging
+This archive is a pre-release rehearsal of Tuna's Linux packaging
 (https://github.com/boumenot/tuna/issues/96). It is **not a supported or
 published release**: Linux is not supported yet, and no GitHub release
 contains this archive, its checksums or its provenance. Only use it to

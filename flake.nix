@@ -234,6 +234,8 @@
       # Windows cannot evaluate Nix natively. This mirror is checked against
       # the locked nixpkgs packages whenever the flake is evaluated.
       windowsToolchainPins = builtins.fromJSON (builtins.readFile ./tool/windows-toolchain.json);
+      # The upstream Linux Dart SDK that compiles the clean-machine installer.
+      linuxToolchainPins = builtins.fromJSON (builtins.readFile ./tool/linux-toolchain.json);
       globalJsonSdk = (lib.importJSON ./global.json).sdk.version;
       checkWindowsToolchainPins =
         pkgs: value:
@@ -252,6 +254,8 @@
           throw "Windows toolchain mirror differs from locked nixpkgs: ${builtins.toJSON nixVersions}"
         else if globalJsonSdk != nixVersions.dotnet then
           throw "global.json selects .NET SDK ${globalJsonSdk}; nixpkgs provides ${nixVersions.dotnet}"
+        else if linuxToolchainPins.versions.dart != nixVersions.dart then
+          throw "tool/linux-toolchain.json pins Dart ${linuxToolchainPins.versions.dart}; nixpkgs provides ${nixVersions.dart}"
         else
           value;
     in

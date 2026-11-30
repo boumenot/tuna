@@ -2,7 +2,8 @@
 # Runs the Ubuntu x64 native gates in a disposable GitHub-hosted job, from
 # inside `nix develop .#ci`: toolchain and repository checks, then a
 # same-checkout broker that admits the Linux runtime, containment and tooling
-# gates. Release packaging and native install/session acceptance remain #96.
+# gates, then packages a Linux rehearsal archive (never a release asset).
+# Native install/session acceptance remains #96.
 # See README.md "Continuous integration" for the CI-only bootstrap exception;
 # never run this on a developer or self-hosted machine.
 set -euo pipefail
@@ -162,3 +163,8 @@ gate dart tool/dev.dart check all
 gate nix flake check --system x86_64-linux --print-build-logs
 gate nix build .#tuna --no-link --print-build-logs
 gate go -C apps/tuna test -race ./scheduler ./storage ./service ./runner -count=1
+
+# Rehearsal packaging (#96): the archive is never a release asset. Its
+# installer must come from the pinned upstream Dart SDK, not Nix Dart.
+bash tool/setup-linux-dart.sh "$ci/dart-sdk"
+gate env PATH="$ci/dart-sdk/bin:$PATH" dart tool/dev.dart package release
