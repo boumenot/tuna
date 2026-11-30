@@ -3,7 +3,7 @@
 # inside `nix develop .#ci`: toolchain and repository checks, then a
 # same-checkout broker that admits the Linux runtime, containment and tooling
 # gates, then packages a Linux rehearsal archive (never a release asset).
-# Native install/session acceptance remains #96.
+# Native-hardware gaps are tracked in #114.
 # See README.md "Continuous integration" for the CI-only bootstrap exception;
 # never run this on a developer or self-hosted machine.
 set -euo pipefail
