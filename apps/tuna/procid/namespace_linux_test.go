@@ -235,6 +235,36 @@ func TestLinuxAnchorAcrossClockStep(t *testing.T) {
 	t.Logf("%s", out)
 }
 
+func TestLinuxSelfStableAfterBackwardClockStep(t *testing.T) {
+	dir := t.TempDir()
+	bootID, err := os.ReadFile("/proc/sys/kernel/random/boot_id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	boot, err := btime()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadAnchor(dir, strings.TrimSpace(string(bootID)), func() (int64, error) {
+		return boot + int64(time.Minute), nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	useAnchorDir(t, dir)
+	id, err := Self()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !id.StartTime.AsTime().After(time.Now()) {
+		t.Fatal("the isolated anchor did not simulate a backward clock step")
+	}
+	t.Setenv(nsAnchorDir, dir)
+	cmd := exec.Command(os.Args[0], "-test.run=^TestSelfIsLiveAndStable$", "-test.v")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("self identity with a future start key: %v\n%s", err, out)
+	}
+}
+
 func TestLinuxNamespaceHelper(t *testing.T) {
 	mode := os.Getenv(nsHelperMode)
 	if mode == "" {
