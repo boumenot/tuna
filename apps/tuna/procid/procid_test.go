@@ -28,8 +28,11 @@ func TestSelfIsLiveAndStable(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, err := Self()
-	if err != nil || a.StartTime == nil || !proto.Equal(a.StartTime, b.StartTime) || a.StartTime.AsTime().After(time.Now()) {
+	if err != nil || a.StartTime == nil || !proto.Equal(a, b) {
 		t.Fatalf("unstable self identity %v %v: %v", a, b, err)
+	}
+	if err := a.StartTime.CheckValid(); err != nil {
+		t.Fatalf("invalid self start time: %v", err)
 	}
 	if exited, err := Exited(a); err != nil || exited {
 		t.Fatalf("self reported exited=%v err=%v", exited, err)
