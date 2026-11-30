@@ -1432,9 +1432,11 @@ cgroup, `mkdir` failed with `EPERM` and `clone3` with `EINVAL`.
   delegation from SSH, desktop and `systemd --user` service sessions on
   Ubuntu 26.04 (including whether scopes inherit `Delegate=yes`); the
   start-key anchor under `timedatectl set-time` on a native machine; that
-  `/proc` start ticks equal `CLOCK_BOOTTIME` across a real suspend; whether
-  Ubuntu's AppArmor user-namespace restriction changes the namespace
-  results; nested `tuna` inside a job cgroup. Validated so far, on Ubuntu
+  `/proc` start ticks equal `CLOCK_BOOTTIME` across a real suspend; nested
+  `tuna` inside a job cgroup. Hosted Ubuntu 26.04 sets
+  `kernel.apparmor_restrict_unprivileged_userns=1`, which denies the
+  unprivileged user namespaces these tests (and a foreign-namespace runner)
+  need; CI lifts it on the disposable runner only. Validated so far, on Ubuntu
   26.04 under WSL 2 (kernel 6.18) and in the disposable hosted Ubuntu 26.04
   CI job, none of which is native acceptance: delegated scope creation from
   a login session, orphan kill on cancellation, cross-unit `cgroup.kill`
