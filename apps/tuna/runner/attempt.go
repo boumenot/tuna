@@ -611,8 +611,11 @@ func (a *attempt) childExited(exit childExit) (result, bool) {
 		!a.grant.GetForced()
 	jobID, grant, proc, r := a.jobID, a.grant.GetGrantId(), a.proc, a.r
 	a.report("finish", func() (*pb.Job, error) {
-		// Once the outcome is known, a runner signal must not drop it.
-		return retry(context.WithoutCancel(r.interrupt), r.o.ReconnectWindow, func(c context.Context) (*pb.Job, error) {
+		// A runner signal bounds, but does not immediately drop, delivery
+		// of the known outcome.
+		ctx, cancel := r.finishContext()
+		defer cancel()
+		return retry(ctx, r.o.ReconnectWindow, func(c context.Context) (*pb.Job, error) {
 			return r.client.ReportFinished(commandContext(c, a.cmd), &pb.ReportFinishedRequest{
 				JobId: jobID, GrantId: grant, Outcome: outcome, Runner: r.inc, Process: proc,
 				Elapsed: optionalMilliseconds(exit.elapsedMs), RootCpuTime: optionalMilliseconds(exit.rootCPUMs),

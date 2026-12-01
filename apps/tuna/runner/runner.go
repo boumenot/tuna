@@ -55,9 +55,15 @@ const (
 	// unreachable broker while no command is running. A running command is
 	// never abandoned for broker loss.
 	DefaultReconnectWindow = 2 * time.Minute
-	healthTimeout          = 5 * time.Second
-	defaultHeartbeat       = 5 * time.Second
-	maxBackoff             = 2 * time.Second
+	// signalledFinishGrace bounds a finish report's delivery once the
+	// runner is signalled, so a service manager stopping the session (with
+	// the broker already gone) is not held for the reconnect window. An
+	// undelivered report leaves the reservation held until the broker
+	// verifies the command exited.
+	signalledFinishGrace = time.Second
+	healthTimeout        = 5 * time.Second
+	defaultHeartbeat     = 5 * time.Second
+	maxBackoff           = 2 * time.Second
 )
 
 var uuidV4 = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
@@ -222,6 +228,8 @@ type runner struct {
 	// anySignal records any runner signal, including one forwarded to a
 	// running command; a deliberate interruption is never retried.
 	anySignal bool
+	// signalledCh is closed by the first runner signal.
+	signalledCh chan struct{}
 }
 
 func (r *runner) routeSignals() {
@@ -239,7 +247,10 @@ func (r *runner) routeSignals() {
 					continue
 				}
 				r.mu.Lock()
-				r.anySignal = true
+				if !r.anySignal {
+					r.anySignal = true
+					close(r.signalledLocked())
+				}
 				child := r.child
 				if child == nil {
 					r.signal = sig
@@ -291,6 +302,37 @@ func (r *runner) signalled() bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.anySignal
+}
+
+func (r *runner) signalledLocked() chan struct{} {
+	if r.signalledCh == nil {
+		r.signalledCh = make(chan struct{})
+	}
+	return r.signalledCh
+}
+
+// finishContext outlives runner interruption, but bounds delivery once a
+// signal arrives. If already signalled, the grace starts when reporting begins.
+func (r *runner) finishContext() (context.Context, context.CancelFunc) {
+	r.mu.Lock()
+	signalled := r.signalledLocked()
+	r.mu.Unlock()
+	ctx, cancel := context.WithCancel(context.WithoutCancel(r.interrupt))
+	go func() {
+		select {
+		case <-signalled:
+		case <-ctx.Done():
+			return
+		}
+		grace := time.NewTimer(signalledFinishGrace)
+		defer grace.Stop()
+		select {
+		case <-grace.C:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	return ctx, cancel
 }
 
 func (r *runner) interrupted() (syscall.Signal, bool) {
