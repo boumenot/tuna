@@ -122,6 +122,7 @@ type blockedFinish struct {
 	ack     chan struct{}
 	stopped chan struct{}
 	reply   *pb.Job
+	request *pb.ReportFinishedRequest
 }
 
 type testJobStream struct {
@@ -147,7 +148,8 @@ func (c *blockedFinish) WatchJob(ctx context.Context, _ *pb.WatchJobRequest, _ .
 	return &testJobStream{ctx: ctx, events: c.events, stopped: c.stopped}, nil
 }
 
-func (c *blockedFinish) ReportFinished(ctx context.Context, _ *pb.ReportFinishedRequest, _ ...grpc.CallOption) (*pb.Job, error) {
+func (c *blockedFinish) ReportFinished(ctx context.Context, req *pb.ReportFinishedRequest, _ ...grpc.CallOption) (*pb.Job, error) {
+	c.request = req
 	close(c.entered)
 	select {
 	case <-c.release:
@@ -357,6 +359,89 @@ func TestCancelAcknowledgesWhileFinishReportIsBlocked(t *testing.T) {
 				}
 			case <-time.After(5 * time.Second):
 				t.Fatal("runner did not finish after the report was released")
+			}
+		})
+	}
+}
+
+// TestSignalWhileFinishReportPendingBoundsDelivery covers a runner signal
+// arriving after the command exited on its own, while its finish report is
+// already in flight (#117).
+func TestSignalWhileFinishReportPendingBoundsDelivery(t *testing.T) {
+	for _, replies := range []bool{false, true} {
+		name := "broker unresponsive"
+		if replies {
+			name = "broker replies within grace"
+		}
+		t.Run(name, func(t *testing.T) {
+			cmd := attemptTestCommand("success")
+			if err := cmd.Run(); err != nil {
+				t.Fatal(err)
+			}
+			client := &blockedFinish{
+				events: make(chan *pb.JobEvent), entered: make(chan struct{}),
+				release: make(chan struct{}), reply: &pb.Job{},
+			}
+			var releaseOnce sync.Once
+			release := func() { releaseOnce.Do(func() { close(client.release) }) }
+			defer release()
+			var logMu sync.Mutex
+			var logs strings.Builder
+			signals := make(chan os.Signal, 1)
+			r := &runner{
+				client: client, o: Options{ReconnectWindow: 10 * time.Second, Signals: signals},
+				inc: &pb.RunnerIncarnation{},
+				logf: func(format string, args ...any) {
+					logMu.Lock()
+					defer logMu.Unlock()
+					fmt.Fprintf(&logs, format+"\n", args...)
+				},
+			}
+			r.interrupt, r.stopInterrupt = context.WithCancel(context.Background())
+			defer r.stopInterrupt()
+			r.routeSignals()
+			a := &attempt{
+				r: r, jobID: "job", grant: &pb.Grant{GrantId: "grant"}, claimed: true, fenced: true,
+				running: true, cmd: cmd, proc: &pb.ProcessIdentity{Pid: int64(cmd.Process.Pid), StartTime: contract.Timestamp(1)},
+				exited: make(chan childExit, 1), heartbeat: defaultHeartbeat,
+			}
+			done := make(chan result, 1)
+			go func() { done <- a.loop(context.Background()) }()
+			a.exited <- childExit{state: cmd.ProcessState}
+			select {
+			case <-client.entered:
+			case <-time.After(2 * time.Second):
+				t.Fatal("finish report did not begin")
+			}
+			if outcome := client.request.GetOutcome(); outcome == nil ||
+				outcome.GetKind() != pb.OutcomeKind_OUTCOME_KIND_EXITED ||
+				outcome.ExitCode == nil || outcome.GetExitCode() != 0 {
+				t.Fatalf("reported outcome = %v, want exit code 0", outcome)
+			}
+			select {
+			case got := <-done:
+				t.Fatalf("runner returned %+v before its finish report or a signal", got)
+			case <-time.After(200 * time.Millisecond):
+			}
+			signals <- syscall.SIGTERM
+			if replies {
+				time.Sleep(250 * time.Millisecond)
+				release()
+			}
+			select {
+			case got := <-done:
+				if got.code != 0 || got.retryable {
+					t.Fatalf("result = %+v", got)
+				}
+			case <-time.After(3 * time.Second):
+				release()
+				<-done
+				t.Fatal("a runner signal did not bound the pending finish report")
+			}
+			logMu.Lock()
+			defer logMu.Unlock()
+			if dropped := strings.Contains(logs.String(), "finish report for job job not delivered"); dropped == replies {
+				t.Fatalf("undelivered finish report logged = %v; log:\n%s", dropped, logs.String())
 			}
 		})
 	}

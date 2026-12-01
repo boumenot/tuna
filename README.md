@@ -228,7 +228,10 @@ The runner:
   after an ambiguous claim, never resubmits under a new key and never
   relaunches on recovery. A broker lost while the command runs does not
   stop the command; its exit status still propagates, and the reservation
-  stays held until the broker verifies the exit.
+  stays held until the broker verifies the exit. After a runner signal, the
+  runner tries to deliver a finish report for at most one second, so a
+  session stop is not held by an unreachable broker; an undelivered report
+  likewise leaves the reservation held until the broker verifies the exit.
 
 The queue uses strict priority without aging, so a stream of lower-numbered
 jobs can starve higher-numbered ones. Use
