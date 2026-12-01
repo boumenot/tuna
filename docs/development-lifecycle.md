@@ -99,9 +99,9 @@ monitor's broker integration test runs when
 `build/tuna/tuna-test-broker` exists, which `check all` builds first; on
 Windows, `tuna`, the .NET contract library and `monitor-windows`); use `build`,
 `test` or `check` with a target name for one application. The `tuna` test
-target also runs the bounded descendant-discovery, finish-report, monitor
-freshness, priority and Windows process models and their witnesses; TLC logs
-go under `build/tuna-model`.
+target also runs focused cases from all [model families](model/README.md),
+including broker/runner scenarios and their witnesses; TLC logs go under
+`build/tuna-model`.
 Focused tests run directly, e.g. `dart test tool/test/dev_test.dart` for the
 orchestrator.
 The two host-wide operations are brokered `check all` (build and test),

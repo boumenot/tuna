@@ -304,6 +304,19 @@ void main() {
       () async {
         expect(await dev(['test', 'tuna']), 0);
         expect(shell.steps, ['go test', 'python3 $root/docs/model/check.py']);
+        expect(
+          shell.calls.last,
+          containsAll([
+            'BackfillScenarioSafety',
+            'RecoveryAdmissionSafety',
+            'NoWaitLaunchSafety',
+            'NoWaitLaunch',
+            'VolatileFence',
+            'QueuePriorityBadHistory',
+            'QueuePriorityBadJob',
+            'QueuePriorityBadTarget',
+          ]),
+        );
         expect(shell.calls.last, contains('DescendantScanSafety'));
         expect(shell.calls.last, contains('DescendantScanNoBarrier'));
         expect(shell.calls.last, contains('DescendantScanUnstable'));
