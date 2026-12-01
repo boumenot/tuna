@@ -179,6 +179,9 @@ bypass contention, or run heavy checks unlocked. In particular,
 `RecoveryReportSafety` and `RunnerDeathCleanup` have previously taken more
 than a minute in this session and require the gate.
 
+[`benchmark.md`](benchmark.md) measures fixed-duration TLC resource use
+across JVM heap sizes and records the latest `Safety` comparison.
+
 ## Modeled boundaries and choices
 
 `db` and `queue` represent committed SQLite rows and explicit queue order.
