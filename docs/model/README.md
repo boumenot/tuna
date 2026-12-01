@@ -369,14 +369,19 @@ cover a blocked reply, cancellation in the reply and a finished event arriving
 first. An additional runner test covers cancellation first observed in a
 different lifecycle reply while pending reports are drained.
 
-The model checks that acknowledgment requires a request, a runner cannot
-return before finishing the report, and retry requires a finished event and
-no committed cancellation. Under weak fairness for cancellation handling and
-acknowledgment, a withheld finish reply cannot indefinitely block the
-acknowledgment. This assumes the cancellation event reaches a live runner
-and the acknowledgment can commit; it does not model actual deadlines,
-failed RPCs, other lifecycle reports, recovery's `UNKNOWN` outcome, process
-termination, broker crashes or multiple jobs.
+The model checks that acknowledgment requires a request, the runner does not
+return while its modeled finish RPC remains pending, and retry requires a
+finished event and no committed cancellation. Under weak fairness for
+cancellation handling and acknowledgment, a withheld finish reply cannot
+indefinitely block the acknowledgment. This assumes the cancellation event
+reaches a live runner and the acknowledgment can commit; it does not model
+actual deadlines, failed RPCs, runner signals, other lifecycle reports,
+recovery's `UNKNOWN` outcome, process termination, broker crashes or multiple
+jobs. In the implementation, a signal bounds finish delivery to a one-second
+grace, after which an undelivered report can return without a committed
+outcome; the reservation stays held until the broker verifies exit. The
+runner's signal-before/during-report regressions exercise that behavior, but
+the model does not establish it.
 
 The bounded check explored 128 generated / 81 distinct states with no error.
 Blocking the event loop produced the expected temporal counterexample:

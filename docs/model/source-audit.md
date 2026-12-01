@@ -15,6 +15,13 @@ have focused CI coverage. The complete per-case results are in
 the authoritative list of constants, specification, checked invariants and
 properties.
 
+Before integration, the audit was reconciled with
+[`8f8ac514c043e35b5ccd2cbd0ba0598cbdece5cc`](https://github.com/boumenot/tuna/commit/8f8ac514c043e35b5ccd2cbd0ba0598cbdece5cc)
+([#119](https://github.com/boumenot/tuna/pull/119)), which changed the
+runner's finish-report behavior after a signal. The model configurations
+were unchanged, so the recorded baseline counts remain those measured at
+`afd9aa17`; the new signal/deadline limitation is noted below.
+
 [`tool/lib/dev.dart`](../../tool/lib/dev.dart) runs the selected cases after
 the Tuna Go tests, with a 45-second per-case limit. The macOS, Windows and
 Linux [CI workflow](../../.github/workflows/ci.yml) calls the corresponding
@@ -60,7 +67,7 @@ replacing them.
 |---|---|---|
 | [`BrokerRunner`](BrokerRunner.tla): design abstraction compared with current implementation | [scheduler](../../apps/tuna/scheduler/scheduler.go), [launch/reconcile](../../apps/tuna/scheduler/launch.go), [storage lifecycle](../../apps/tuna/storage/lifecycle.go), and [runner](../../apps/tuna/runner/attempt.go). Transactions, grant/claim/delivery, spawn, crash, discovery and release are separate actions. | **M.** `NormalFIFO` and some readiness checks record the scheduler's own decision rather than independently deriving it. Small independent backfill, recovery and no-wait scenarios now run in CI, but do not cover the full cross-product. Untracked descendants, uncertain outcomes and lost replies remain explicit; wider profiles and no unconditional liveness are not replaced by the small scenarios. |
 | [`DescendantScan`](DescendantScan.tla): implementation-informed focused model | [discovery](../../apps/tuna/scheduler/discovery.go) and [release recheck](../../apps/tuna/scheduler/launch.go); scan barrier, stable identities, persistence and a captured live child. | **M.** A scan may omit a live child and exit evidence is assumed sound; the launch fence is an input. Fair release assumes bounded failures and does not make live processes exit. Existing deterministic discovery/barrier regressions complement the model. |
-| [`RunnerFinish`](RunnerFinish.tla): implementation-informed focused model | [runner finish/cancellation loop](../../apps/tuna/runner/attempt.go), including withheld finish replies and early final events. | **L.** Weak fairness assumes cancellation delivery and an available acknowledgment; deadlines, failed RPCs, process termination and broker crash are omitted. Retain the temporal blocking mutation and early-final witness. |
+| [`RunnerFinish`](RunnerFinish.tla): implementation-informed focused model | [runner finish/cancellation loop](../../apps/tuna/runner/attempt.go) and [signal handling](../../apps/tuna/runner/runner.go), including withheld finish replies and early final events. | **M.** Weak fairness assumes cancellation delivery and an available acknowledgment; failed RPCs, signals, the one-second signalled finish grace, process termination and broker crash are omitted. A failed report may return without a committed outcome. Existing signal-before/during-report tests cover implementation paths, not model conformance. Retain the temporal blocking mutation and early-final witness. |
 | [`RunnerExit`](RunnerExit.tla): implementation-informed focused model | [discovery](../../apps/tuna/scheduler/discovery.go), [reconcile](../../apps/tuna/scheduler/launch.go) and [termination](../../apps/tuna/scheduler/terminate.go); report/exit/discovery races. | **L.** Discovery failures, probe behavior and multiple jobs need separate tests; liveness is only asserted in the fair no-permanent-failure profile. The old takeover rule and missing barrier have concrete counterexamples and Go regressions. |
 | [`MonitorFreshness`](MonitorFreshness.tla): implementation-informed abstraction | [broker health/watch](../../apps/tuna/broker/control.go), [monitor session](../../apps/tuna-monitor-macos/Sources/TunaMonitorCore/MonitorSession.swift) and [state](../../apps/tuna-monitor-macos/Sources/TunaMonitorCore/MonitorState.swift); stale, replay, loss and recovery. | **M.** The model makes snapshot application and Live one step, while Swift awaits a recent-history request between them. Bounded messages, abstract ticks and fairness do not prove immediate failure detection or permanent-partition recovery. Corrected broken code links in [its guide](MonitorFreshness.md); no semantics changed. |
 | [`QueuePriority`](QueuePriority.tla): implementation-informed queue abstraction | [submit](../../apps/tuna/storage/jobs.go), [queue edits](../../apps/tuna/storage/queue.go), [decision](../../apps/tuna/scheduler/policy.go) and [scheduler](../../apps/tuna/scheduler/scheduler.go); transactions, ordering, no-wait, reconnect and restart. | **L, fixed.** `TypeOK` omitted the `prev` snapshot and `last.job`/`last.target`; they are now typed, with three mutations. Launch, sharing, forced admission and oversized jobs remain outside this model; strict priority does not imply starvation freedom. |
@@ -264,8 +271,8 @@ installed or dynamically registered in this session.
 
 The matrix's medium-severity assumptions and the incomplete wide profiles
 remain limitations. A broader independent BrokerRunner ordering specification,
-the monitor's in-flight history request, Windows termination/fork evidence,
-and optional implementation-trace conformance would each need a separately
-scoped investigation before being claimed as covered. Preserve the existing
-platform acceptance work, including native Linux gaps, separately from model
-checking.
+signal-limited finish-report delivery, the monitor's in-flight history request,
+Windows termination/fork evidence, and optional implementation-trace
+conformance would each need a separately scoped investigation before being
+claimed as covered. Preserve the existing platform acceptance work, including
+native Linux gaps, separately from model checking.
