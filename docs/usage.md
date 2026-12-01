@@ -1,0 +1,266 @@
+# Using Tuna
+
+Detailed command-line, queue, control API, event, history, security and
+troubleshooting reference. For a first overview, see the
+[README](../README.md).
+
+```bash
+tuna service [--port 49783] [--data-dir DIR] [--capacity N] [--backfill-limit K] \
+  [--event-max-age 24h] \
+  [--event-max-count 100000] [--launch-timeout 30s] \
+  [--cancel-ack-timeout 5s] [--cancel-completion-timeout 30s]  # per-user broker; one per user
+tuna supervise --log ABSOLUTE_PATH [service options]  # Windows: restart the broker after exit
+tuna --port 49783 [--weight heavy|light|N] [--priority N] [--repository [HOST/]OWNER/NAME] \
+  [--worklog N|[HOST/]OWNER/NAME#N] [--no-wait] [--retries 0-3] \
+  -- <command> [arguments...]
+```
+
+`tuna service` takes the non-blocking per-user singleton lock
+(`broker.lock`, never unlinked) in the OS account's data directory and opens
+`broker.db` in the data directory (default
+`~/Library/Application Support/tuna` on macOS, or the account-derived
+Local AppData `Tuna` directory on Windows), then serves control gRPC,
+unary REST and the runner service on one IPv4 loopback port using plaintext
+HTTP/2 and HTTP/1.1. It logs `ready on 127.0.0.1:PORT` once
+admission is open and stops cleanly on SIGINT/SIGTERM. A second broker exits
+75 on the lock even with a different port or data directory (the design leaves
+the exit code unspecified); a port conflict exits 70. A per-user launchd agent
+on macOS, or a per-user logon task running `tuna supervise` on Windows, can
+start and supervise it at login; see the [supervision and installation
+guide](supervision.md) for manual-check evidence and limitations.
+`--capacity` accepts a positive 32-bit integer; absent it, capacity is
+`min(processors/3, memoryGiB/4)` clamped to 2–8. `--backfill-limit` accepts a non-negative 32-bit
+integer, defaults to 1, and 0 disables backfill. Both are fixed for a broker
+run; changing either requires a restart. Existing reservations remain held
+when capacity changes, and newly submitted weights above capacity are rejected.
+The runner:
+
+- accepts `--priority` as a signed 32-bit queue-admission priority; the
+  default is 1337 and lower numbers go first. Equal priorities follow durable
+  queue order. This does not change OS process priority or preempt work.
+- requires an explicit `--port`, a running, ready broker, and a command
+  after `--`; an unreachable, incompatible or recovering broker exits 69.
+  There is no fallback and no implicit broker start.
+- registers a stream with a fresh runner incarnation, waits in the queue
+  (or, with `--no-wait`, exits 75 when not admitted), then durably claims
+  the grant before it spawns the command once, without a shell. It seals
+  no-future-launch and reports start, finish or launch failure. Cancellation
+  remains responsive while a claim reply or finish report is delayed; the
+  runner fences its local launch and ignores a late claim reply.
+- sets `TUNA_JOB_ID` to the job ID in the command's environment. A nested
+  `tuna` that sees a valid marker runs its command directly, without the
+  broker; an invalid marker exits 64.
+- exits with the command's status (128+N for signal N; 127 not found,
+  126 not executable). Cancellation kills the command root with SIGKILL.
+  SIGTERM/SIGHUP are forwarded to the command; SIGINT is left to the
+  terminal's process group. A signal before launch exits 128+N and the
+  command never starts.
+- retries an eligible nonzero exit (not a signal, cancellation or
+  force-start) only with `--retries`, immediately, linking each attempt to
+  the previous job.
+- treats any unconfirmed claim, finish or release as held: it never spawns
+  after an ambiguous claim, never resubmits under a new key and never
+  relaunches on recovery. A broker lost while the command runs does not
+  stop the command; its exit status still propagates, and the reservation
+  stays held until the broker verifies the exit.
+
+The queue uses strict priority without aging, so a stream of lower-numbered
+jobs can starve higher-numbered ones. Use
+`tuna priority --job UUID --priority N` to change a queued job's priority,
+or `tuna reorder` to place it explicitly; reorder clamps the job's priority
+to its new neighbours when
+needed. Bounded backfill can admit an eligible follower past a capacity-blocked
+head. Force-start remains an explicit exception to normal admission.
+
+The configurable launch-investigation clock starts at reservation commit.
+When it expires, an unresolved launch without a definite outcome, reported
+root or no-launch proof is marked `UNKNOWN`; the reservation remains held.
+Cancellation has separate acknowledgment and completion deadlines. These
+monotonic clocks restart their full current interval once a restarted broker
+is ready; downtime is not charged. A timeout is never proof of exit.
+
+For release, the broker separately discovers stable descendants using Darwin
+PID/start identities and persists them. A failed or unstable identity scan
+holds the reservation; a missing process in a scan is not exit evidence.
+Discovery is best effort, so a descendant missed before reparenting or a
+broker crash can survive release. On cancellation the runner freezes its
+root, stops the descendants it can enumerate, then kills the tree; if that
+fails it reports `ReportCancelFailed`. After a recorded takeover the broker
+freezes and kills the tracked root and descendants (never the runner) with
+fingerprint-checked signals: each signal is sent only when the PID's start
+time is unchanged, the start is in the current boot, the process is not a
+zombie and its uids equal the broker's. This is best effort, not
+identity-bound: between the last check and `kill` the process can exit and
+its PID be reused, and no timing bound is claimed. A signal, mismatch or
+skipped signal is never exit evidence. A reservation without sufficient exit or
+no-launch evidence stays held, including a claimed job whose root is unknown.
+Process-observation failures are logged without replacing a reported native
+outcome. The reported unreconciled count includes every unreleased reservation
+from an earlier broker run and current reservations with outcome, cancellation
+or takeover evidence.
+Service identity, REST/CORS and submission equivalence are specified in the
+[design](design.md#6-apis-port-and-local-access-risks).
+Both APIs are unauthenticated; any local process, and potentially any web
+page permitted by the browser, can access exposed data and controls.
+
+For resource history, the broker samples the observed process tree every five
+seconds, checkpoints summaries at most once per minute during a run, and
+stores the final summary with the outcome. Root runtime uses the runner's
+monotonic exit observation and is unknown if that observation fails. CPU
+includes the root's final wait counter when available; peak CPU uses 100% per
+logical core, and peak memory is the largest sampled sum of process RSS.
+Missing measurements remain unknown. Summaries are always partial or
+unavailable: short-lived or reparented children and spikes can be missed,
+summed RSS can double-count shared pages, and total tree CPU can be incomplete
+or double-counted. A restart marks potentially lost samples partial. These
+historical measurements never control admission or release.
+
+The runner records the job's repository, branch and commit from the working
+directory's git checkout: `HEAD`, the current branch (absent when detached)
+and the host and `OWNER/NAME` of the branch's upstream remote, else
+`origin`, when its URL is an `https`, `ssh` or `user@host:` GitHub-style
+URL. The host is stored as `extra["repository_host"]`. Anything git cannot
+report, within a 2-second limit, stays unknown. `--repository` names
+another repository; the checkout's branch and commit are then kept only
+when it is the same repository. `--worklog N` belongs to the job's
+repository and is stored qualified as `OWNER/NAME#N` when that is known;
+`--worklog [HOST/]OWNER/NAME#N` names its repository explicitly. With a
+known host, `extra["worklog_url"]` records the issue URL. A runner started
+by a Copilot agent records `COPILOT_AGENT_SESSION_ID` as `agent_session`
+and `AI_AGENT` as `extra["ai_agent"]`. The client reports its OS from the
+Go platform and, on macOS, its version from `kern.osproductversion`
+(`ClientInfo.os_version`). gRPC clients may supply any of these fields,
+plus purpose, target, configuration and validated extra metadata.
+`tuna job --job ID` prints the recorded repository, branch, commit,
+worklog and its URL, agent session and its app link, and client.
+
+On macOS 26.7.3/arm64 (Apple A18 Pro), a locked benchmark on 2026-11-26
+observed about 507 system processes and measured 7.89–8.56 ms wall time and
+about 1.13 MB of Go allocations per snapshot (three runs of 30 snapshots).
+This includes launching `ps`, but not the child's CPU/allocations, per-job
+aggregation or checkpoint writes; cost can grow with the process table.
+Reproduce with:
+
+```bash
+"$HOME/.local/bin/tuna" --port 49783 -- nix develop -c go -C apps/tuna test ./jobmetrics -run '^$' \
+  -bench '^BenchmarkDarwinSnapshot$' -benchtime=30x -benchmem -count=3
+```
+
+## Security and local access
+
+The control domain uses the same scheduler and SQLite store as the runner,
+not a REST-specific queue. The service default is port 49783; a bind conflict
+is an error, never an automatic port change. It binds `127.0.0.1` only.
+Host/HTTP authority checks accept that loopback listener or `localhost`;
+these checks, loopback binding, CORS and private storage are **not
+authentication**. Other local users/processes can read commands, arguments,
+attribution and retained history, submit jobs through gRPC once runner RPCs
+are served, and invoke
+destructive controls. Any browser origin may read/control REST when the
+browser permits local-network access. There are no tokens or API prompts.
+REST responds with `Access-Control-Allow-Origin: *` (no credentials), permits
+route-supported methods and the `Accept`/`Content-Type` headers in preflight,
+and acknowledges supported private-network preflights; browser permission
+and local-network restrictions still apply and are not bypassed.
+
+Control commands:
+
+```bash
+tuna status --port 49783
+tuna queue --json
+tuna jobs --page-size 50                    # newest-first history and live jobs
+tuna jobs --page-token TOKEN                # next page, with unchanged filters
+tuna job --job JOB_UUID
+tuna pause
+tuna resume
+tuna reorder --job JOB_UUID --front         # or --back/--before UUID/--after UUID
+tuna cancel --job JOB_UUID --reason 'stop'
+tuna force-start --job JOB_UUID
+```
+
+Controls default to port 49783 and a total five-second RPC deadline
+(`--timeout 10s` overrides it); runners still require an explicit port.
+`--json` emits protobuf JSON including scalar defaults while omitting unknown
+optional values. `tuna status --json` and `/status` group available 1-, 5- and
+15-minute load averages in that order. Human output labels forced jobs `FORCED`,
+shows job times in the local time zone and reports available load averages;
+only the 1-minute load affects admission. These are the last values sampled
+for an admission decision, not a continuous poll; the monitor sees updates
+when a status event is published, so readings can lag. Usage errors exit 64,
+failed/unavailable/incompatible RPCs or output failures exit 70, successful
+controls exit 0. Error output
+includes the gRPC code and stable reason. All CLI controls execute without
+confirmation, including cancel and force-start; monitor confirmations
+remain the monitor's responsibility.
+
+Unary REST routes are `/health`, `/status`, `/queue`, `/jobs`,
+`/jobs/{job_id}` and `/submissions/{idempotency_key}` for inspection;
+POST `/queue/pause`, `/queue/resume`,
+`/jobs/{job_id}/move`, `/priority`, `/cancel` and `/force-start` invoke controls;
+priority accepts `{"priority": N}`.
+DELETE `/jobs/{job_id}` and `/history?finishedBefore=...`
+delete safe terminal history. Time query parameters such as `queuedAfter`,
+`queuedBefore` and `finishedBefore` accept RFC 3339 timestamps; encode `+` in
+offsets as `%2B`. Responses use protobuf JSON: timestamps are RFC 3339 strings,
+durations are strings such as `"1.234s"`, scalar defaults are emitted and
+unknown optionals are absent. Errors use
+`google.rpc.Status` JSON with the same code/message/details as gRPC.
+`GET /jobs?states=JOB_STATE_FINISHED&orderByFinishedAt=true` orders retained
+finished jobs by `(finished_at, job_id)` descending; without that option the
+order remains `(queued_at, job_id)` descending. Each page includes the
+event sequence read atomically with that page. Cursors are keyset-based, not
+cross-page snapshots, and completion timestamps are wall-clock observations
+that can move backwards.
+
+To follow broker events without polling:
+
+```bash
+curl -N http://127.0.0.1:49783/events
+```
+
+The first `snapshot` contains current status, queue and active jobs; subsequent
+named events contain protobuf JSON. Copy the last fully processed `id` to
+resume retained events, for example:
+
+```bash
+curl -N -H 'Last-Event-ID: ID_FROM_PREVIOUS_STREAM' http://127.0.0.1:49783/events
+```
+
+Alternatively use `?afterEventId=ID_FROM_PREVIOUS_STREAM`. A reconnect after a
+broker restart, expired retention or history deletion requires a fresh
+snapshot: discard the ID and reconnect without it. Replay is historical, not
+proof of current health; a heartbeat shows the initial replay has ended, but
+newer events may still be in flight. A `stream_error`, disconnect or missed
+heartbeats means the feed is no longer current. See the
+[SSE contract](design.md#rest-event-delivery)
+for framing, errors, timeouts and resynchronization. Runner-lifecycle calls
+remain gRPC-only.
+
+Health reports a SemVer service version. Stable clients require the same
+major and the minimum minor they need; prerelease clients and brokers require
+an exact version match. This unreleased contract uses `3.0.0-dev.3`, so
+update the broker, runner and monitor together.
+
+gRPC `WatchEvents` starts from an atomic snapshot/cursor at sequence 0;
+reconnects resume after the last processed sequence. The service maintains
+separate bounded replay (initial 24 hours/100,000 events, configurable via
+the control options); job history is retained indefinitely until explicitly
+deleted. `OUT_OF_RANGE / EVENTS_EXPIRED` means discard the cursor and refresh
+with sequence 0, including after pruning/history deletion or a replaced
+database. Replayed events are past state, not evidence of a live broker.
+
+## Troubleshooting
+
+- **Runner missing:** confirm `~/.local/bin/tuna` on macOS or
+  `%LOCALAPPDATA%\Tuna\bin\tuna.exe` on Windows exists. Do not run heavy
+  work unlocked.
+- **Broker unavailable (exit 69):** check `tuna status --port 49783`, the
+  launchd agent or Windows logon task and its log
+  ([supervision](supervision.md)). An
+  incompatible broker means the runner, broker and monitor come from
+  different builds; replace them together.
+- **Waiting:** read the reason (queue, capacity, settling or resources), let
+  the admitted job finish, or cancel your own run normally. Never delete
+  broker state or the lock.
+- **Monitor not live:** it shows the last known state, dimmed with its age,
+  and refuses controls until it reconnects.

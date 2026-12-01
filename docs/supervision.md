@@ -39,6 +39,32 @@ singleton or a queue. See [migrating an earlier installation](#migrating-an-earl
 The service is unauthenticated: private files do not prevent other local
 processes or browser origins from using its loopback APIs.
 
+## Validated app installer
+
+From a checkout, `dart tool/dev.dart install all` installs the unchanged app
+artifacts produced by a successful, brokered `check all`. That check writes a
+validation receipt for the host and artifact hashes; later build, test or
+check commands invalidate it. The installer verifies the executable formats
+and permissions, the macOS app plist and signature, and the Windows artifact
+checksums before and after staging. It stages both apps before replacement
+and rolls them back if replacement fails.
+
+Installation and uninstall are deliberate deployment actions, separate from
+building and testing. On macOS the installer does not stop or start the
+broker, change login settings or alter broker data; stop the broker and
+monitor first, then start the broker explicitly after installation. It
+refuses running apps and legacy runner symlinks. On Windows it refuses a
+running monitor or a runner other than its own supervised broker; its install
+flow updates the per-user task and PATH as described below. Neither platform
+installs test-only artifacts.
+
+If a swap or rollback is interrupted, recovery directories may contain the
+previous app pair. Keep the apps stopped, inspect and restore the matching
+pair before retrying; do not delete recovery artifacts blindly. Uninstall
+keeps broker state, logs and the singleton lock. An unavailable or
+incompatible shared broker blocks build/test work; a first bootstrap or
+cutover requires explicit coordinated authorization.
+
 ## Install
 
 These are instructions, not an action performed by the build. Installing a
@@ -54,7 +80,7 @@ nix develop -c dart tool/dev.dart install all
 
 These install the validated runner at `~/.local/bin/tuna` and monitor at
 `~/Applications/Tuna Monitor.app`; they do not install/load an agent. See the
-[artifact and replacement safeguards](../README.md#install-and-supervision).
+[artifact and replacement safeguards](#validated-app-installer).
 On a machine without a compatible running broker, first bootstrap/cutover
 requires explicit coordinated authorization. Do not run heavy work unlocked.
 
@@ -259,7 +285,7 @@ State, the database and `broker.lock` stay in the account's Local AppData
 ### Windows install and upgrade
 
 Installation is deliberate and requires separate deployment authorization.
-From this checkout, in the pinned [Windows toolchain](../README.md#windows-x64-development)
+From this checkout, in the pinned [Windows toolchain](development.md#windows-x64-development)
 environment, as the intended logged-on user:
 
 ```powershell

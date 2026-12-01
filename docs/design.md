@@ -371,7 +371,7 @@ queued warning or exit 75.
 
 **Delegated decision: `--no-wait`.** Preserve the predecessor's contract:
 exit **75** when a valid request cannot be admitted immediately
-([usage](../README.md#usage)). It performs one normal-admission decision;
+([usage](usage.md)). It performs one normal-admission decision;
 it never waits for a slot, queues for later admission, or uses force-start.
 Normal RPC processing, a resource sample and a durable commit still take
 time; "no-wait" is not a zero-latency guarantee.
@@ -2205,7 +2205,7 @@ identities may remain visible after reparenting, but no snapshot or absence
 is proof of exit for signaling or reservation release.
 Summaries remain `partial` or `unavailable`, including after recovery.
 The measured snapshot overhead and its scope are recorded in the
-[README](../README.md#usage).
+[usage guide](usage.md).
 
 **Recommendations.** Define measurement completeness and failure reasons
 alongside values, bound sampler overhead on large trees, and verify
