@@ -5,6 +5,9 @@ broker code or a proof of an implementation. The design record distinguishes
 user decisions from the model's simplifying assumptions and proposed RPC and
 storage layouts.
 
+The [source and model audit](source-audit.md) inventories all model families,
+maps them to current code, and records the reviewed bounds and limitations.
+
 The separate [monitor freshness model](MonitorFreshness.md) covers the
 broker-to-monitor stream, observed health, replay and stale presentation.
 The [SSE replay model](SSEReplay.md) covers listener-incarnation fencing,
@@ -101,8 +104,10 @@ global back or front of the priority level each violated its expected
 invariant. Reachability witnesses exercised priority overtaking, a
 lower-numbered job waiting behind a held job, clamping, and overtaking after
 restart. `QueuePriorityQuick` and the mutation/witness profiles run in the
-regular Tuna test target. These are bounded design checks, not proof of the
-implementation, real timing or larger workloads.
+regular Tuna test target. `QueuePriorityBadHistory`, `QueuePriorityBadJob`
+and `QueuePriorityBadTarget` corrupt the previous snapshot and the job and
+target in `last`, respectively; each must violate `TypeOK`. These are bounded
+design checks, not proof of the implementation, real timing or larger workloads.
 
 The remaining sections describe the separate `BrokerRunner.tla` model,
 which abstracts priority and uses sequence-only queue order.
@@ -146,8 +151,10 @@ temporary state directory, records the complete TLC log, and rejects parse
 errors, incomplete runs, wrong exit codes or unexpected properties. On
 Windows it retries removing that directory for up to five seconds when a
 file is briefly locked after TLC exits; a lock that persists still fails the
-run. Positive
-cases require TLC exit 0 and a completed search. Negative witnesses require
+run. Pass `--coverage` to enable TLC action coverage for every requested case;
+some families already enable it by default. Coverage can increase checking
+time and memory. Positive cases require TLC exit 0 and a completed search.
+Negative witnesses require
 exit 12 and the named deliberately violated invariant; the blocking-runner
 mutation requires exit 13 and a temporal violation. A successful wrapper exit
 means the intended trace was found, **not** that the property is true.
@@ -166,10 +173,9 @@ will remain quick after a model change. For example:
 ```
 
 Run `Stress` separately through the same gate when deliberately checking its
-larger bound. If a compatible installed runner is unavailable, the repository
-documents a same-checkout bootstrap *after all invokers have migrated*;
-otherwise report heavy checks as unrun. Do not execute another checkout's
-runner, bypass contention, or run heavy checks unlocked. In particular,
+larger bound. If the compatible installed runner or shared broker is
+unavailable, report heavy checks as unrun; do not bootstrap another runner,
+bypass contention, or run heavy checks unlocked. In particular,
 `RecoveryReportSafety` and `RunnerDeathCleanup` have previously taken more
 than a minute in this session and require the gate.
 
@@ -499,11 +505,11 @@ mutation-only `LateAssign`, `Squat`, `RunnerDropHandle`, `BrokerVerify` and
 design choice: #69 must confirm that a terminating process cannot create a
 live job member before relying on the identity fallback.
 
-These results were produced on Windows with TLC 2026.11.27 (`tla2tools.jar`)
-and Java 21 through a local copy of `check.py`, because the Nix shell and
-the shared broker are not yet available on Windows
-([#67](https://github.com/boumenot/tuna/issues/67)); they have not been
-rerun with the pinned `tlaplus18` or through the broker. Abstracted: Windows
+The original results were produced on Windows with TLC 2026.11.27
+(`tla2tools.jar`) and Java 21. The
+[source audit](source-audit.md) reran these bounded model cases with pinned
+TLC 2.18 through the shared macOS broker; that is not native Windows API
+validation. Abstracted: Windows
 API failures other than access denied, nested jobs, multiple jobs, outcome
 reporting, console events and broker handle duplication across logon
 sessions. Run them with:
@@ -830,13 +836,11 @@ finite job set would represent it as another job. The bypass count's
 interaction with crashes is not checked beyond its durable storage in `db`.
 
 The current `RecoverySchedulingSafety` configuration increases capacity to
-two and adds capacity invariants; that broader profile has **not** been run
-at the new bound. The earlier `Safety` and `Recovery` results belonged to a
-prior model revision. Their current configurations, and `Stress`, have
-**not** completed for this revision, including the added no-wait invariant.
-The old `Stress` run was itself incomplete. Until the shared runner
-migration is complete, these wider checks remain unrun; the tiny focused
-passes above are not substitutes.
+two and adds capacity invariants. The earlier `Safety` and `Recovery` results
+belonged to a prior model revision, and the old `Stress` run was incomplete.
+See the [source audit](source-audit.md) for the later bounded runs and
+remaining uncompleted profiles; the tiny focused passes above are not
+substitutes for the wider checks.
 
 Previously, `RecoveryReportSafety` and an earlier, larger
 `RunnerDeathCleanup` variant ran for over a minute without the required

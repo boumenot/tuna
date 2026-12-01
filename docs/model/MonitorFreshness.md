@@ -11,11 +11,11 @@ state or that a remote failure has not just occurred.
 
 | Model | Implementation |
 |---|---|
-| `broker.state`, `epoch`, `mode`, `seq`, `floor`, `log` | [Health and WatchEvents](../../../apps/tuna/broker/control.go), [durable events and retention](../../../apps/tuna/storage/events.go), and [Start/MarkReady](../../../apps/tuna/scheduler/scheduler.go). The epoch represents a process incarnation; sequence, retained data and mode survive a restart. |
+| `broker.state`, `epoch`, `mode`, `seq`, `floor`, `log` | [Health and WatchEvents](../../apps/tuna/broker/control.go), [durable events and retention](../../apps/tuna/storage/events.go), and [Start/MarkReady](../../apps/tuna/scheduler/scheduler.go). The epoch represents a process incarnation; sequence, retained data and mode survive a restart. |
 | `PublishStatus`, `Prune`, `Crash`, `StorageFailure`, `Restart`, `CompleteRecovery` | Committed status changes, retention, stopped/failed storage, supervised restart and recovery. Storage failure is sticky until restart; a running but recovering broker can answer Health and stream. |
-| `ObserveHealth`, `BeginWatch`, `SendSnapshot`, `SendReplay`, `FinishReplay`, `SendTail`, `SendHeartbeat` | [GetHealth/WatchEvents](../../../apps/tuna/broker/control.go), [atomic snapshot](../../../apps/tuna/scheduler/project.go), [subscription](../../../apps/tuna/broker/hub.go), and [MonitorSession.run/watch](../../../apps/tuna-monitor-macos/Sources/TunaMonitorCore/MonitorSession.swift). A successful compatible Health is required for every normal watch attempt, even a replay. |
-| `Receive`, `ReplayExpired`, `Disconnect`, `DetectServerLoss`, `Tick`, `Timeout` | [MonitorSession.receive/run/watch](../../../apps/tuna-monitor-macos/Sources/TunaMonitorCore/MonitorSession.swift) and [MonitorState.apply/requireSnapshot](../../../apps/tuna-monitor-macos/Sources/TunaMonitorCore/MonitorState.swift). A gap or unrecognized event resets the cursor and snapshot flag, retains cached data, marks it unavailable, and retries with a snapshot. An unrecognized event waits the normal reconnect delay; that delay is abstracted away. |
-| `monitor.mode`, `PresentedMode` | Last status's queue mode and the *current* diagnostics mode in [Diagnostics.swift](../../../apps/tuna-monitor-macos/Sources/TunaMonitorCore/Diagnostics.swift). Non-live means current mode unknown, even when a last-known value is retained. The separate queue **state** is error on `brokerError`, not unknown. |
+| `ObserveHealth`, `BeginWatch`, `SendSnapshot`, `SendReplay`, `FinishReplay`, `SendTail`, `SendHeartbeat` | [GetHealth/WatchEvents](../../apps/tuna/broker/control.go), [atomic snapshot](../../apps/tuna/scheduler/project.go), [subscription](../../apps/tuna/broker/hub.go), and [MonitorSession.run/watch](../../apps/tuna-monitor-macos/Sources/TunaMonitorCore/MonitorSession.swift). A successful compatible Health is required for every normal watch attempt, even a replay. |
+| `Receive`, `ReplayExpired`, `Disconnect`, `DetectServerLoss`, `Tick`, `Timeout` | [MonitorSession.receive/run/watch](../../apps/tuna-monitor-macos/Sources/TunaMonitorCore/MonitorSession.swift) and [MonitorState.apply/requireSnapshot](../../apps/tuna-monitor-macos/Sources/TunaMonitorCore/MonitorState.swift). A gap or unrecognized event resets the cursor and snapshot flag, retains cached data, marks it unavailable, and retries with a snapshot. An unrecognized event waits the normal reconnect delay; that delay is abstracted away. |
+| `monitor.mode`, `PresentedMode` | Last status's queue mode and the *current* diagnostics mode in [Diagnostics.swift](../../apps/tuna-monitor-macos/Sources/TunaMonitorCore/Diagnostics.swift). Non-live means current mode unknown, even when a last-known value is retained. The separate queue **state** is error on `brokerError`, not unknown. |
 
 `monitor.seen`, `monitor.loss`, `stream.healthEpoch` and the fault counters
 are model bookkeeping, not wire fields. `seen` records the last delivered
@@ -144,10 +144,10 @@ snapshot can only refresh fields understood by the current monitor. Focused
 session tests cover the empty-first, resumed-replay and already-live paths,
 including recovery and stale presentation.
 
-Existing [diagnostics tests](../../../apps/tuna-monitor-macos/Tests/TunaMonitorCoreTests/DiagnosticsTests.swift)
+Existing [diagnostics tests](../../apps/tuna-monitor-macos/Tests/TunaMonitorCoreTests/DiagnosticsTests.swift)
 also exercise unspecified and unrecognized live modes and distinguish
 non-live current mode from the retained last-known mode. The
-[session tests](../../../apps/tuna-monitor-macos/Tests/TunaMonitorCoreTests/TunaMonitorCoreTests.swift)
+[session tests](../../apps/tuna-monitor-macos/Tests/TunaMonitorCoreTests/TunaMonitorCoreTests.swift)
 cover replay expiry, heartbeat timeout, recovery and retained stale data.
 
 The Windows monitor's

@@ -1,7 +1,7 @@
 ---------------------------- MODULE LinuxProcess ----------------------------
-\* Proposed Linux (Ubuntu 26.04 LTS x64) process identity, containment and
-\* termination for one claimed job (design section 3, #102). This is a design
-\* model; Linux runtime support is not implemented.
+\* Linux (Ubuntu 26.04 LTS x64) process identity, containment and termination
+\* for one claimed job (design section 3, #102). The model informed the
+\* implemented runtime, but abstracts it and is not an implementation proof.
 \*
 \* The runner creates a job cgroup v2 leaf in a delegated subtree when one is
 \* available and starts the root directly inside it with clone3

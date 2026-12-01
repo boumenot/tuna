@@ -110,6 +110,9 @@ CASES = {
     "QueuePriorityQuick": None,
     "QueuePrioritySafety": None,
     "QueuePriorityStrictSafety": None,
+    "QueuePriorityBadHistory": "TypeOK",
+    "QueuePriorityBadJob": "TypeOK",
+    "QueuePriorityBadTarget": "TypeOK",
     "QueuePrioritySeqOnly": "OrderedAdmission",
     "QueuePriorityNoClamp": "MoveExact",
     "QueuePriorityNoWaitAppend": "NoWaitExact",
@@ -192,6 +195,10 @@ def main():
     parser.add_argument("cases", nargs="+", choices=CASES)
     parser.add_argument("--logs", type=Path, required=True)
     parser.add_argument("--timeout", type=float, help="maximum seconds per TLC case")
+    parser.add_argument(
+        "--coverage", action="store_true",
+        help="enable TLC action coverage for cases without it by default",
+    )
     args = parser.parse_args()
     if args.timeout is not None and (not math.isfinite(args.timeout) or args.timeout <= 0):
         parser.error("--timeout must be finite and positive")
@@ -207,7 +214,13 @@ def main():
                     *tlc, "-workers", "1", "-fpmem", "0.05",
                     "-noGenerateSpecTE", "-metadir", tmp,
                 ]
-                if case.startswith(("Monitor", "RunnerExit", "QueuePriority", "SSEReplay", "FinishedHistory", "Windows", "Linux", "StorageInitialization", "ReleasePublication")):
+                if args.coverage or case.startswith(
+                    (
+                        "Monitor", "RunnerExit", "QueuePriority", "SSEReplay",
+                        "FinishedHistory", "Windows", "Linux",
+                        "StorageInitialization", "ReleasePublication",
+                    )
+                ):
                     command.extend(["-coverage", "1"])
                 command.extend([
                     "-config", f"{case}.cfg",

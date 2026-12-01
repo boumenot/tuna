@@ -18,7 +18,8 @@ CONSTANTS
 ASSUME /\ Prios \subseteq Nat /\ Prios # {}
        /\ Capacity \in Nat \ {0} /\ BackfillLimit \in Nat /\ MaxCrashes \in Nat
        /\ \A j \in Jobs : Weight[j] \in 1..Capacity
-       /\ Variant \in {"correct", "seq_only", "no_clamp", "nowait_append", "nowait_front"}
+       /\ Variant \in {"correct", "seq_only", "no_clamp", "nowait_append", "nowait_front",
+                      "bad_history", "bad_job", "bad_target"}
 
 VARIABLES phase, prio, seq, nextSeq, bypass, connected, broker, crashes,
           prev, last
@@ -69,15 +70,23 @@ Bypassed(b) == IF b = None THEN bypass ELSE [bypass EXCEPT ![b] = @ + 1]
 
 Snap == [phase |-> phase, prio |-> prio, seq |-> seq, bypass |-> bypass,
          connected |-> connected, broker |-> broker]
-Step(act, j, t) == /\ prev' = Snap
-                   /\ last' = [act |-> act, job |-> j, target |-> t]
+Step(act, j, t) == /\ prev' = IF Variant = "bad_history"
+                              THEN [Snap EXCEPT !.broker = "invalid"]
+                              ELSE Snap
+                   /\ last' = [act |-> act,
+                               job |-> IF Variant = "bad_job" THEN "invalid" ELSE j,
+                               target |-> IF Variant = "bad_target" THEN "invalid" ELSE t]
 
 TypeOK ==
   /\ phase \in [Jobs -> Phases] /\ prio \in [Jobs -> Prios]
   /\ seq \in [Jobs -> 0..MaxSeq] /\ nextSeq \in 1..MaxSeq
   /\ bypass \in [Jobs -> 0..BackfillLimit] /\ connected \in [Jobs -> BOOLEAN]
   /\ broker \in {"ready", "down"} /\ crashes \in 0..MaxCrashes
-  /\ last.act \in Acts
+  /\ prev \in [phase : [Jobs -> Phases], prio : [Jobs -> Prios],
+               seq : [Jobs -> 0..MaxSeq], bypass : [Jobs -> 0..BackfillLimit],
+               connected : [Jobs -> BOOLEAN], broker : {"ready", "down"}]
+  /\ last \in [act : Acts, job : Jobs \cup {None},
+               target : Jobs \cup {None, "back"}]
 
 Init ==
   /\ phase = [j \in Jobs |-> "absent"] /\ prio = [j \in Jobs |-> Default]

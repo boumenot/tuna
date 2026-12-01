@@ -84,6 +84,31 @@ class ModelCommandTest(unittest.TestCase):
             ):
                 MODEL.remove_state(absent, windows=True)
 
+    def test_coverage_can_be_requested_for_any_model_family(self):
+        for case in [
+            "BackfillScenarioSafety", "DescendantScanSafety", "RunnerFinishSafety"
+        ]:
+            for enabled in [False, True]:
+                with self.subTest(case=case, enabled=enabled):
+                    with tempfile.TemporaryDirectory() as temporary:
+                        def run(command, **kwargs):
+                            self.assertEqual("-coverage" in command, enabled)
+                            kwargs["stdout"].write(
+                                "Model checking completed. No error has been found.\n"
+                            )
+                            return SimpleNamespace(returncode=0)
+
+                        argv = ["check.py", case, "--logs", temporary]
+                        if enabled:
+                            argv.append("--coverage")
+                        with (
+                            patch("sys.argv", argv),
+                            patch.object(MODEL, "tlc_command", return_value=["tlc"]),
+                            patch.object(MODEL.subprocess, "run", side_effect=run),
+                            contextlib.redirect_stdout(io.StringIO()),
+                        ):
+                            MODEL.main()
+
     def test_temporal_counterexample_requires_expected_diagnostic_and_exit(self):
         for diagnostic, code, accepted in [
             ("Error: Temporal property AckWhileFinishBlocked was violated.", 13, True),
