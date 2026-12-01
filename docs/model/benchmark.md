@@ -1,0 +1,128 @@
+# TLC heap benchmark
+
+[`benchmark.py`](benchmark.py) measures how much CPU, memory, GC and scratch
+disk one positive [`check.py`](check.py) case uses in a fixed time window, at
+one or more `-Xmx` values. It is a measurement of TLC on this machine, not a
+model check: the stopped search is incomplete.
+
+## Method
+
+For each heap, in the order given, the harness:
+
+1. runs `check.py <case>` with
+   `JAVA_TOOL_OPTIONS="-Xmx<heap> -Xlog:gc:file=<run>/gc.log:uptime,level,tags"`
+   and a private `TMPDIR` for TLC's state directory, so `check.py` keeps its
+   usual `-workers 1 -fpmem 0.05` command and the Nix JDK's
+   `-XX:+UseParallelGC`;
+2. samples the TLC JVM each second with `ps` (CPU time, RSS) and libproc
+   `proc_pid_rusage` (physical footprint, disk read/written, pageins), plus
+   load average, scratch size (`du`, every 2 s) and `memory_pressure`/swap
+   (every 5 s);
+3. attaches [`BenchmarkProbe.java`](BenchmarkProbe.java) to the JVM, which
+   records generated/distinct/queued states, depth, heap and per-collector GC
+   counters once per second, and calls `stop()` on TLC's
+   `tlc2.tool:type=ModelChecker` MBean at `--stop-seconds` after launch;
+4. records the JVM identity (binary, architecture, Rosetta flag), `pmset`
+   thermal/battery/low-power state, broker status and the top CPU processes
+   before and after the run, then deletes the scratch directory.
+
+A run passes only if `check.py` exits 0 without its `--timeout` backstop
+firing, the probe invoked `stop()` and TLC printed final state counts.
+
+### Why JMX `stop()`
+
+TLC 2.18's `-Dtlc2.TLC.stopAfter` arms a termination timer only for
+simulation; the breadth-first `ModelChecker` uses it just to choose a final
+checkpoint, so it does not stop the search. The always-registered
+`ModelChecker` MBean's `stop()` finishes the state queue, after which TLC
+prints its normal summary (`N states generated, N distinct states found, N
+states left on queue.`, depth and `Finished in`) and exits 0. That log also
+says "Model checking completed. No error has been found." even though the
+search was cut short; read it as "no error in the explored states". A
+`--timeout` kill instead leaves only TLC's periodic progress lines, which
+appear roughly once a minute after the first few seconds, so earlier
+timeout-based samples have no comparable final counts.
+
+## Reproduction
+
+macOS only. Run inside the Nix shell and through the shared broker; write
+evidence outside the checkout:
+
+```bash
+"$HOME/.local/bin/tuna" --port 49783 -- nix develop -c python3 \
+  docs/model/benchmark.py \
+  --heaps 512m,1024m,2048m,2048m,1024m,512m \
+  --out /tmp/tuna-tlc-benchmark
+```
+
+Defaults: `--case Safety`, `--stop-seconds 60`, `--backstop-seconds 150`,
+`--pause-seconds 10` between runs. Each invocation creates
+`<out>/tlc-benchmark-<case>-<UTC stamp>/` with `context.json` (host, TLC
+wrapper, git commit), a combined `summary.json` and `results.csv`, and one
+directory per run (`samples.csv`, `jmx.csv`, `gc.log`, `logs/`,
+`summary.json`, conditions and memory snapshots). The probe is compiled with
+the `javac` beside the JDK that the `tlc` wrapper executes. The stop deadline
+is measured from the `check.py` process launch, including JVM startup.
+The reported JMX state rates average successive pre-stop samples, rather than
+dividing the final state count by 60 seconds. CPU averages likewise cover the
+observed pre-stop sampling interval; scratch is the last sample before stop,
+which can be up to approximately two seconds earlier.
+
+## Results: `Safety`, 2026-12-01
+
+[`benchmark-results.csv`](benchmark-results.csv) holds the six runs below:
+one admission, heaps in counterbalanced order 512m, 1024m, 2048m, 2048m,
+1024m, 512m, each stopped at 60.0 s. The model was run from commit
+[`e526bc4`](https://github.com/boumenot/tuna/commit/e526bc4fab099b2a4091c7f2403abe86b636c764).
+Host: Mac17,5 (6 CPUs, 8 GiB, macOS 26.7.3 arm64). Before/after snapshots
+reported AC power, no `pmset` thermal warning and low-power mode off. TLC 2.18
+(rev 5b3286b) from Nix `tlaplus-1.8.0` on native arm64 Zulu JDK 21.0.11,
+not Rosetta-translated;
+TLC's banner says "x86_64" for its data model. TLC reported 455/910/1820 MB
+heap with 64 MB off-heap in every case.
+
+Values are means; brackets show the range of the two runs where listed:
+
+| Metric | 512m | 1024m | 2048m |
+| --- | --- | --- | --- |
+| Distinct states at stop | 1,355,793 [1,316,084–1,395,501] | 1,338,136 [1,315,740–1,360,531] | 1,267,696 [1,227,050–1,308,342] |
+| States generated | 7,230,627 | 7,127,114 | 6,733,612 |
+| States left on queue | 770,768 | 761,192 | 721,170 |
+| Distinct states/s (JMX, 1 s mean) | 22,974 [22,237–23,711] | 22,623 [22,258–22,988] | 21,540 [20,922–22,158] |
+| Average JVM CPU | 108.1% [106.9–109.2] | 105.7% [105.6–105.8] | 104.9% [104.8–105.1] |
+| Peak JVM RSS (MiB) | 432.2 [418.9–445.6] | 585.1 [571.9–598.4] | 833.1 [809.1–857.1] |
+| Peak physical footprint (MiB) | 597.9 | 858.8 | 978.4 |
+| Peak heap used / committed (MiB) | 455.5 / 495.0 | 724.9 / 762.0 | 810.4 / 871.5 |
+| Young GCs (total ms) | 232 (902) | 121 (771) | 75.5 (712.5) |
+| Full GCs (total ms) | 2 (97) | 0 | 0 |
+| GC pause max (ms) | 53.5 [50.9–56.2] | 43.7 [39.9–47.5] | 75.6 [52.4–98.8] |
+| Scratch last sampled before stop (MiB) | 245.8 [237.7–253.8] | 234.1 [229.8–238.3] | 221.6 [213.5–229.7] |
+| Load average (1 min) | 3.9 | 4.1 | 3.7 [2.97–4.40] |
+
+Depth reached 14 in every run. The minimum system-free percentage was 28–30%
+per run; sampled system swap usage ranged from about 5.4 to 5.8 GiB. Both are
+host-wide measures, not usage attributable to TLC alone.
+
+Findings:
+
+- Observed peak RSS increased from about 430 MiB to 585 MiB to 830 MiB as
+  the heap limit increased. Sampled peak heap use also increased, but did
+  not fill the configured maximum in these runs.
+- Young GC counts decreased across the tested heap sizes; both 512m runs
+  had two full GCs, while the other four had none. Logged total pause time
+  was 652–1,020 ms per run (less than 2% of the 60-second target).
+- The 512m and 1024m throughput ranges overlap. Both 2048m samples were
+  below both smaller-heap ranges, and the 2048m mean was about 6.2% below
+  512m and 4.8% below 1024m. Two samples per size cannot establish whether
+  the heap caused these differences or rule out a heap effect. Each run
+  used one TLC worker, and JVM CPU averaged roughly one core.
+- Mean last-sampled scratch size and mean final distinct-state count both
+  decreased as the tested heap limit increased. These observations do not
+  establish what caused the scratch difference.
+
+Treat these as unreliable or context only: two runs per heap; desktop
+background load (WindowServer near 43% CPU, the monitor, Terminal) with
+load average 3–5; different TLC fingerprint selections and seeds in each
+run; disk reads and pageins, which depend on the page cache; and GC pause
+maxima, which are single events. JVM disk bytes written and sampled scratch
+allocation were similar in magnitude, but measure different things.

@@ -14,6 +14,11 @@ SPEC = importlib.util.spec_from_file_location(
 )
 MODEL = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODEL)
+BENCHMARK_SPEC = importlib.util.spec_from_file_location(
+    "tuna_model_benchmark", ROOT / "docs" / "model" / "benchmark.py"
+)
+BENCHMARK = importlib.util.module_from_spec(BENCHMARK_SPEC)
+BENCHMARK_SPEC.loader.exec_module(BENCHMARK)
 
 
 class ModelCommandTest(unittest.TestCase):
@@ -133,6 +138,47 @@ class ModelCommandTest(unittest.TestCase):
                         else:
                             with self.assertRaisesRegex(SystemExit, "unexpected TLC outcome"):
                                 MODEL.main()
+
+
+class BenchmarkParserTest(unittest.TestCase):
+    def test_final_tlc_reads_the_stopped_search_summary(self):
+        log = (
+            "Progress(9) at 2026-12-01 04:27:05: 100 states generated\n"
+            "Model checking completed. No error has been found.\n"
+            "7,005,019 states generated, 1,316,084 distinct states found, "
+            "748,196 states left on queue.\n"
+            "The depth of the complete state graph search is 14.\n"
+            "Finished in 01min 00s at (2026-12-01 04:28:02)\n"
+        )
+        final = BENCHMARK.final_tlc(log)
+        self.assertEqual(
+            (final["generated"], final["distinct"], final["queued"], final["depth"]),
+            (7005019, 1316084, 748196, 14),
+        )
+        self.assertEqual(final["finished_in"], "01min 00s")
+        self.assertEqual(len(final["progress_lines"]), 1)
+
+    def test_final_tlc_has_no_counts_after_a_timeout_kill(self):
+        final = BENCHMARK.final_tlc("Progress(9) at now: 100 states generated\n")
+        self.assertNotIn("distinct", final)
+
+    def test_gc_pauses_keep_kind_and_duration(self):
+        log = (
+            "[1.2s][info][gc] GC(0) Pause Young (Allocation Failure) 64M->9M(245M) 3.517ms\n"
+            "[9.8s][info][gc] GC(7) Pause Full (Ergonomics) 400M->300M(490M) 48.250ms\n"
+            "[9.9s][info][gc] Using Parallel\n"
+        )
+        self.assertEqual(
+            BENCHMARK.gc_pauses(log), [("Young", 3.517), ("Full", 48.25)]
+        )
+
+    def test_tlc_java_follows_the_nix_wrapper(self):
+        wrapper = 'exec "/nix/store/x-jdk/bin/java" -XX:+UseParallelGC -cp a tlc2.TLC "$@"'
+        self.assertEqual(
+            BENCHMARK.tlc_java(wrapper), Path("/nix/store/x-jdk/bin/java")
+        )
+        with self.assertRaisesRegex(SystemExit, "tlc wrapper"):
+            BENCHMARK.tlc_java("exec java")
 
 
 if __name__ == "__main__":
