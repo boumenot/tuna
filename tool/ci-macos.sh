@@ -1,7 +1,8 @@
 #!/bin/bash
 # Runs the macOS gates in a disposable GitHub-hosted job, from inside
-# `nix develop .#ci`. See README.md "Continuous integration" for the CI-only
-# bootstrap exception; never run this on a developer or self-hosted machine.
+# `nix develop .#ci`. See docs/development-lifecycle.md#continuous-integration
+# for the CI-only bootstrap exception; never run this on a developer or
+# self-hosted machine.
 set -euo pipefail
 
 if [[ ${GITHUB_ACTIONS:-} != true ||

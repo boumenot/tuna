@@ -86,7 +86,7 @@ go -C apps/tuna vet ./...
 ```
 
 On Windows x64, use the pinned native toolchain and PowerShell commands in
-the [Windows development instructions](../README.md#windows-x64-development).
+the [Windows development instructions](development.md#windows-x64-development).
 The equivalent brokered gate is:
 
 ```powershell
@@ -118,7 +118,7 @@ stop/drain and restart steps remain explicit. On Windows it refuses a running
 monitor and any
 `tuna.exe` other than its own supervised broker, then stops, replaces and
 restarts that broker through the per-user logon task and adds the user
-`PATH` entry; see [installation](../README.md#install-and-supervision).
+`PATH` entry; see [installation](supervision.md#validated-app-installer).
 Record unperformed live-install/restart checks separately from focused
 installer tests. An unavailable/incompatible shared broker blocks heavy
 validation; bootstrap/cutover exceptions must be explicitly authorized,
@@ -129,12 +129,12 @@ Regenerate contract bindings through the shared runner with
 `--check` to verify them. Windows checks Go and C# bindings; macOS checks
 Go, Swift and C#. The `tuna-contract-dotnet` test target runs the .NET gRPC
 interoperability probe. The opt-in Swift gRPC interoperability probe
-in the [README](../README.md#contract-bindings) is an
+in the [development guide](development.md#contract-bindings) is an
 integration test and also uses the shared broker.
 
 If the installed broker is unavailable, do not run heavy work unlocked and
 do not run another checkout's build; report the blocker (see the
-[troubleshooting](../README.md#troubleshooting) notes). Do not mix
+[troubleshooting](usage.md#troubleshooting) notes). Do not mix
 incompatible runner and broker versions in actual workloads. Tests may use
 temporary brokers, ports and lock directories only inside their isolated
 child processes. Full/coverage suites, monitor suites and all compiles run
@@ -154,44 +154,40 @@ review requirements are imported.
 
 ### Continuous integration
 
-The `CI` workflow runs the gates above on GitHub-hosted macOS arm64
-(`nix develop .#ci -c tool/ci-macos.sh`, with pinned Xcode) and Windows x64
-(`tool\ci-windows.ps1`) for pull requests, pushes to `master` and manual
-dispatch:
+The `CI` workflow (`../.github/workflows/ci.yml`) runs on pull requests,
+pushes to `master` and manual dispatch. It uses disposable GitHub-hosted
+runners, does not use `pull_request_target`, and does not persist checkout
+credentials or repository secrets; permissions are read-only. Actions are
+pinned to commits and runner images to versioned labels. Fork pull requests
+from external contributors require approval before running. Superseded pull
+request runs are cancelled; `master` runs are not. Its platform jobs are:
 
-| Local gate | macOS job | Windows job | Ubuntu job |
-|---|---|---|---|
-| `dart pub get`, `dart analyze`, `dart format`, `gofmt -l`, `go vet` | direct | direct | direct |
-| `generate.sh`/`generate.ps1 --check` | brokered | brokered | not run (needs Swift) |
-| `dart test tool/test`, `model_command_test.py` | brokered | brokered | brokered |
-| `dart tool/dev.dart check all` | brokered | brokered | brokered (`tuna`) |
-| Linux runtime/containment tests, skips fail | not applicable | not applicable | brokered |
-| `nix build .#tuna`, `go test -race` | brokered | not applicable | brokered |
+| Job | Runner | Gate script |
+|---|---|---|
+| macOS arm64 | `xcode-27` | `nix develop .#ci -c tool/ci-macos.sh` |
+| Windows x64 | `windows-2025` | `tool\ci-windows.ps1` |
+| Ubuntu 26.04 x64 | `ubuntu-26.04` | `nix develop .#ci -c tool/ci-linux.sh` |
 
-The Ubuntu 26.04 x64 job (`nix develop .#ci -c tool/ci-linux.sh`) starts the
-job user's systemd manager and runs the native Linux runner, broker and
-containment gates; it also runs `nix flake check`. Skipped containment
-coverage, such as a missing delegated scope, fails the job. It then packages
-the Linux rehearsal archive with the pinned upstream Dart SDK; Linux release
-assets remain #96.
+The macOS and Windows jobs check pinned toolchains and locked dependencies,
+then run analyzers, formatters and vet directly. Brokered checks cover binding
+staleness, tooling tests, models, the host's supported apps and release
+packaging. macOS also runs the Nix package build and Go race tests. Ubuntu
+runs the native Linux runner, broker and containment tests and fails if
+required coverage is skipped; it also checks the host toolchain, Linux app,
+Nix flake/package and race tests, then packages a rehearsal archive (not a
+release asset). The shipping criteria above define which job results must
+pass for a final head. CI does not replace manual installation, restart or
+visible-behavior checks that it cannot establish.
 
-Hosted jobs have a narrowly scoped bootstrap exception. Each script builds one
-same-checkout production broker in job-local temporary storage, without
-installation or service registration. It then runs the heavy gates through
-that broker at port 49783, or on Windows at an OS-assigned port when the
-image reserves 49783.
-This is not permission to bootstrap or run unbrokered on developer
-or persistent self-hosted machines, and all three scripts refuse to run there.
-See [Continuous integration](../README.md#continuous-integration).
-
-Passing both platform jobs (macOS arm64 and Windows x64) for the final
-revision is the authoritative platform shipping criterion, not merely a
-regression signal; the Ubuntu x64 job must also pass. Record the run
-URL, tested commit and each job's conclusion in the worklog. Local platform
-checks need
-not duplicate passing CI and require no waiver; non-CI acceptance checks
-remain separate. This policy does not configure GitHub branch protections
-or imply that required status checks have been configured there.
+Hosted jobs use a narrowly scoped CI-only bootstrap: each builds a
+same-checkout broker with job-local state and runs heavy checks through it.
+Windows may use an OS-assigned loopback port if its image reserves 49783.
+No service or persistent runner is installed; the scripts refuse to run
+outside their matching GitHub-hosted runner. This exception does not
+authorize unlocked developer builds, persistent self-hosted CI or changes to
+an installed broker. See the [CI workflow](../.github/workflows/ci.yml) and
+its [macOS](../tool/ci-macos.sh), [Windows](../tool/ci-windows.ps1) and
+[Linux](../tool/ci-linux.sh) scripts for implementation details.
 
 ## Worklog state
 
