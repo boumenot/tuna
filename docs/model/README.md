@@ -631,13 +631,18 @@ Release IDs are never reused, and `Delete` is unconditional, as GitHub's
 | `Create`, `Upload` | `api.createDraft` with the staging title, then `api.upload` per asset |
 | `Verify` | `api.get` and compare each asset's GitHub `sha256:` digest with the local bytes (`VerifyBeforeFinalize`); a missing digest fails |
 | `Finalize` | `api.rename` to `v<V>` while still a draft |
-| `Crash` | the run stops after any call; its draft keeps the staging title |
+| `Crash` | the modeled run stops before `Finalize`; its draft keeps the staging title |
 | `UserPublish`, `UserDeleteDraft` | the maintainer, who publishes only a draft titled `v<V>` (`UserPublishesOnlyFinal`) |
 
-The implementation is stricter than the model in ways that only remove
-behaviors: it refuses drafts with unrecognized titles and duplicate reviewable
-drafts, re-reads a staging draft before deleting it, and checks that the tag
-still names the built commit before creating and before finalizing.
+The implementation refuses drafts with unrecognized titles and duplicate
+reviewable drafts, re-reads a staging draft before deleting it, and checks
+that the tag still names the built commit before creating and before
+finalizing. Unlike the model's atomic `Finalize`, it also rechecks the draft
+and tag after retitling. A detected failure attempts to mark a still-owned
+draft incomplete, but a crash, API error or concurrent edit may leave the
+final title in place. Maintainers must confirm that the latest tag-push
+workflow and its staging job succeeded for the tag's commit, and not edit
+or publish while staging runs; a title alone is not proof of success.
 
 Invariants: `NoPartialPublication` (a published release holds every asset,
 all from one build), `NoOverwrite` (a published release is never deleted and
@@ -657,14 +662,14 @@ reviewable draft holding exactly its assets).
 
 Results are from the pinned `tlaplus18` in the Nix shell, run directly
 (about five seconds). `tool/test/release_test.dart` turns each branch into a
-deterministic test against `stageRelease` with a fake API. Residual risk:
-GitHub offers no conditional delete or update, so if the user retitled a
-staging draft to `v<V>` and published it between the re-read and `DELETE`,
-it would be deleted; `ReleasePublicationStagingPublished` shows that
-publication still depends on the maintainer not publishing a draft titled as
-incomplete; the GitHub REST
-client itself, pagination, upload retries and the attestation step are not
-modeled. Run with:
+deterministic test against `stageRelease` with a fake API. Residual risk: GitHub offers no conditional delete or update, so a concurrent
+edit or publication can race a re-read and mutation; for example, a staging
+draft retitled and published between the re-read and `DELETE` would be
+deleted. `ReleasePublicationStagingPublished` shows that publication still
+depends on the maintainer not publishing a draft titled as incomplete.
+Post-finalization checks and failures, concurrent asset edits, prerelease and
+tag changes, the GitHub REST client itself, pagination, upload retries and
+the attestation step are not modeled. Run with:
 
 ```bash
 cd docs/model && nix develop ../.. -c env JAVA_TOOL_OPTIONS=-Xmx256m \

@@ -29,20 +29,138 @@ signature and format before and after staging, refuses running or foreign
 installations and replaces atomically with rollback. On Windows it also
 registers the broker logon task and installs the monitor at
 `%LOCALAPPDATA%\Tuna\Monitor`. The WPF monitor is framework-dependent and
-requires the pinned .NET 10 Desktop Runtime; it has not been validated on
-real Windows hardware. It does not install a macOS launch agent; see
+requires the pinned .NET 10 Desktop Runtime. Historical Windows development
+included WPF visual and restart checks; these are not acceptance of a final
+release package on Windows 10 and Windows 11. The installer does not install
+a macOS launch agent; see
 [supervision](supervision.md).
 
-Nothing is signed with a developer identity or notarized. Integrity comes
-from `SHA256SUMS` and the provenance attestation, which binds every asset to
-this repository, `release.yml` and the tag:
+Nothing is signed with a developer identity or notarized. Authenticate
+`SHA256SUMS` before using it, check the exact five payloads and verify their
+provenance against this repository, workflow, tag and the tag's resolved
+commit. The Sigstore bundle cannot attest itself. Replace `<V>` in the
+appropriate example with the release version, without the leading `v`.
+GitHub CLI 2.102.0 or newer is required because older versions can accept
+an attestation from a different workflow with the expected path as a prefix
+([GHSA-wjmr-j3rp-mh2g](https://github.com/cli/cli/security/advisories/GHSA-wjmr-j3rp-mh2g)).
 
-```sh
-gh release download v<V> -R boumenot/tuna
+### macOS (Bash)
+
+Run in an empty download directory with GitHub CLI 2.102.0 or newer installed:
+
+```bash
+set -euo pipefail
+gh_version="$(gh --version)" || { echo 'Cannot run gh --version' >&2; exit 1; }
+if ! printf '%s\n' "$gh_version" | awk '
+  NR == 1 {
+    split($3, v, "[.]")
+    if ($1 != "gh" || $2 != "version" ||
+        $3 !~ /^[0-9]+\.[0-9]+\.[0-9]+$/ ||
+        v[1] < 2 || (v[1] == 2 && v[2] < 102)) exit 1
+    valid = 1
+  }
+  END { if (!valid) exit 1 }
+'; then
+  echo 'GitHub CLI 2.102.0 or newer is required' >&2
+  exit 1
+fi
+repo='boumenot/tuna'
+tag='v<V>'
+version="${tag#v}"
+bundle="tuna-${version}.sigstore.json"
+workflow="$repo/.github/workflows/release.yml"
+gh release download "$tag" -R "$repo"
+commit="$(gh api "repos/$repo/commits/$tag" --jq .sha)"
+case "$commit" in
+  *[!0-9a-f]*|'') echo 'Invalid tag commit' >&2; exit 1 ;;
+esac
+if [ "${#commit}" -ne 40 ] && [ "${#commit}" -ne 64 ]; then
+  echo 'Invalid tag commit' >&2
+  exit 1
+fi
+verify() {
+  gh attestation verify "$1" -R "$repo" --bundle "$bundle" \
+    --signer-workflow "$workflow" --source-ref "refs/tags/$tag" \
+    --source-digest "$commit"
+}
+verify SHA256SUMS
+assets=(
+  "tuna-${version}-macos-arm64.spdx.json"
+  "tuna-${version}-macos-arm64.tar.gz"
+  "tuna-${version}-windows-x64.spdx.json"
+  "tuna-${version}-windows-x64.zip"
+  "tuna-skill-${version}.tar"
+)
+names="$(awk 'NF != 2 || length($1) != 64 || $1 !~ /^[0-9a-f]+$/ { exit 1 } { print $2 }' SHA256SUMS)" || {
+  echo 'Malformed SHA256SUMS' >&2; exit 1;
+}
+expected="$(printf '%s\n' "${assets[@]}")"
+[ "$names" = "$expected" ] || { echo 'Unexpected checksum subjects' >&2; exit 1; }
 shasum -a 256 -c SHA256SUMS
-gh attestation verify tuna-<V>-macos-arm64.tar.gz -R boumenot/tuna \
-  --bundle tuna-<V>.sigstore.json \
-  --signer-workflow boumenot/tuna/.github/workflows/release.yml
+for asset in "${assets[@]}"; do verify "$asset"; done
+```
+
+### Windows (PowerShell)
+
+Run in an empty download directory with GitHub CLI 2.102.0 or newer installed:
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$GhVersion = (& gh --version | Out-String)
+$GhMatch = [regex]::Match($GhVersion, '^gh version ([0-9]+)\.([0-9]+)\.([0-9]+)(?:\s|$)')
+if ($LASTEXITCODE -ne 0 -or -not $GhMatch.Success -or
+    [int]$GhMatch.Groups[1].Value -lt 2 -or
+    ([int]$GhMatch.Groups[1].Value -eq 2 -and [int]$GhMatch.Groups[2].Value -lt 102)) {
+  throw 'GitHub CLI 2.102.0 or newer is required'
+}
+$Repo = 'boumenot/tuna'
+$Tag = 'v<V>'
+$Version = $Tag.Substring(1)
+$Bundle = "tuna-$Version.sigstore.json"
+$Workflow = "$Repo/.github/workflows/release.yml"
+& gh release download $Tag -R $Repo
+if ($LASTEXITCODE -ne 0) { throw 'Release download failed' }
+$Commit = (& gh api "repos/$Repo/commits/$Tag" --jq '.sha' | Out-String).Trim()
+if ($LASTEXITCODE -ne 0 -or $Commit -cnotmatch '^(?:[0-9a-f]{40}|[0-9a-f]{64})$') {
+  throw 'Cannot resolve the tag to a commit'
+}
+function Test-Provenance([string] $File) {
+  & gh attestation verify $File -R $Repo --bundle $Bundle `
+    --signer-workflow $Workflow --source-ref "refs/tags/$Tag" `
+    --source-digest $Commit
+  if ($LASTEXITCODE -ne 0) { throw "Provenance verification failed: $File" }
+}
+Test-Provenance 'SHA256SUMS'
+$Expected = @(
+  "tuna-$Version-macos-arm64.spdx.json"
+  "tuna-$Version-macos-arm64.tar.gz"
+  "tuna-$Version-windows-x64.spdx.json"
+  "tuna-$Version-windows-x64.zip"
+  "tuna-skill-$Version.tar"
+)
+$Lines = @(Get-Content -LiteralPath 'SHA256SUMS')
+if ($Lines.Count -ne $Expected.Count) { throw 'Unexpected checksum count' }
+$Seen = @{}
+foreach ($Line in $Lines) {
+  $Match = [regex]::Match($Line, '^([0-9a-f]{64})  ([^/\\]+)$')
+  if (-not $Match.Success) { throw 'Malformed SHA256SUMS' }
+  $Hash = $Match.Groups[1].Value
+  $Name = $Match.Groups[2].Value
+  if ($Expected -cnotcontains $Name -or $Seen.ContainsKey($Name)) {
+    throw "Unexpected or duplicate checksum: $Name"
+  }
+  $Seen[$Name] = $true
+  if (-not (Test-Path -LiteralPath $Name -PathType Leaf)) {
+    throw "Missing asset: $Name"
+  }
+  if ((Get-FileHash -LiteralPath $Name -Algorithm SHA256).Hash.ToLowerInvariant() -cne $Hash) {
+    throw "Checksum mismatch: $Name"
+  }
+}
+foreach ($Name in $Expected) {
+  if (-not $Seen.ContainsKey($Name)) { throw "Missing checksum: $Name" }
+  Test-Provenance $Name
+}
 ```
 
 `gh release download` does not set the macOS quarantine attribute; a browser
@@ -51,9 +169,11 @@ download does, and Gatekeeper then blocks the ad-hoc-signed executables until
 
 ### Release process
 
-1. Set `ServiceVersion` in `apps/tuna/contract/health.go` to the release
-   version (a SemVer prerelease such as `3.0.0-rc.1` for prereleases), merge
-   it, and push the annotated tag `v<V>` on that `master` commit.
+1. Decide the first release version and the database/schema handling in
+   [#56](https://github.com/boumenot/tuna/issues/56). With authorization,
+   set `ServiceVersion` in `apps/tuna/contract/health.go` to the chosen
+   SemVer prerelease, merge it, and push the annotated tag `v<V>` on that
+   `master` commit.
 2. The workflow's macOS and Windows jobs run the full
    [CI gates](development-lifecycle.md#continuous-integration) from the tag with a fresh, uncached
    toolchain, then `package release`. Packaging refuses a dirty checkout, a
@@ -63,19 +183,31 @@ download does, and Gatekeeper then blocks the ad-hoc-signed executables until
    the skill tar are byte-reproducible for the same build outputs.
 3. An Ubuntu job (the only one with `contents: write`, `id-token: write` and
    `attestations: write`) checks the tag again, requires both platforms'
-   skill tars to be identical, writes `SHA256SUMS`, attests every asset,
-   verifies the attestation and runs `release stage`.
-4. `release stage` creates a **draft prerelease**. It never publishes, never
-   modifies a published release and never replaces a reviewable draft. Assets
-   are uploaded to a draft titled `v<V> (staging: incomplete, do not
-   publish)`, verified against GitHub's SHA-256 digests, and only then
-   retitled `v<V>`. A rerun after a crash deletes only a still-incomplete
-   staging draft; an identical reviewable draft is accepted unchanged; any
-   other draft or a moved tag stops the run. This protocol is model checked
-   in [docs/model](model/README.md#release-publication).
-5. Review the draft and its assets, then publish it manually as a
-   prerelease. To redo a version, delete its draft (never a published
-   release) or release a new version.
+   skill tars to be identical, writes `SHA256SUMS`, attests that manifest
+   and all five payloads, verifies their provenance using GitHub CLI 2.102.0
+   or newer and runs `release stage`.
+4. `release stage` creates a **draft prerelease**. It never publishes,
+   refuses an observed published release and never intentionally replaces a
+   reviewable draft. Assets are uploaded to a draft titled
+   `v<V> (staging: incomplete, do not publish)`, verified against GitHub's
+   SHA-256 digests, and only then retitled `v<V>`. A rerun after a crash
+   deletes only a still-incomplete staging draft; an identical reviewable
+   draft is accepted unchanged; any other draft or a moved tag stops the run.
+   This protocol is model checked in
+   [docs/model](model/README.md#release-publication), subject to the
+   limitations described there.
+5. **Do not edit or publish any draft for the tag while staging is running.**
+   GitHub does not support conditional release updates or deletion, so a
+   concurrent edit or publication can race the workflow's checks. After it
+   completes, confirm that the latest tag-push Release workflow run for the
+   tag succeeded, its `Attest and stage draft` job succeeded, and its commit
+   matches the tag before reviewing and manually publishing the draft.
+   A final title alone is not evidence of success, and a manual-dispatch
+   rehearsal never stages. If finalization fails, the workflow attempts to
+   mark the draft incomplete, but a crash, API error or concurrent change may
+   prevent that. Inspect failed or cancelled runs and drafts before retrying.
+   To redo a version, delete its draft (never a published release) or release
+   a new version.
 
 Manual dispatch (`workflow_dispatch`) is a rehearsal: it builds, tests and
 uploads the packaged assets as workflow artifacts but stages nothing. CI also
@@ -101,12 +233,24 @@ published release's assets and tag cannot change.
 
 ## Known issue: Windows
 
-The default port 49783 lies inside Windows' default
-dynamic port range (49152–65535), and Hyper-V, WSL or Docker can reserve it
-(`netsh interface ipv4 show excludedportrange protocol=tcp`), as on some
-hosted CI images. The broker then cannot listen on it, and the installed logon task, which
-always uses 49783, keeps retrying. A manually started broker can use another
-port (`tuna service --port N`, with the same port for every client).
-Changing the default is a contract change and is not part of this release.
-Releases have been exercised only on GitHub-hosted Windows Server 2025
-runners, not yet on a real Windows 10 or 11 machine.
+The default port 49783 lies inside Windows' default dynamic port range
+(49152–65535), and Hyper-V, WSL or Docker can reserve it, as on some hosted
+CI images. If the broker cannot listen, installation reports a readiness
+failure and the logon task keeps retrying on the same port; it does not
+discover another port. Inspect the exclusion and the service log:
+
+```powershell
+netsh interface ipv4 show excludedportrange protocol=tcp
+Get-Content "$env:LOCALAPPDATA\Tuna\service.log" -Tail 50
+& "$env:LOCALAPPDATA\Tuna\bin\tuna.exe" status --port 49783
+```
+
+Do not bypass the shared broker. Changing task or shared broker settings
+requires separate authorization, draining work and matching client ports;
+see [Windows supervision](supervision.md#windows). Changing the default is a
+contract change and is not part of this release.
+
+Windows development and WPF visual/restart checks have been performed
+historically, and packaging was rehearsed on GitHub-hosted Windows Server
+2025. Neither proves final-release installation, restart or visible-monitor
+acceptance on Windows 10 and Windows 11.

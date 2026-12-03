@@ -49,18 +49,36 @@ and a zero timestamp, so the same skill always yields identical bytes.
 versioned [release](releases.md) asset. Repository `.github/skills/` and other
 skills are not included.
 
-To install a released asset, back up any existing `~/.copilot/skills/tuna`,
-then extract it into your skills directory:
+Download and [verify](releases.md) the release first. Replace `<V>` below
+with its version. Back up or move any existing personal `tuna` skill before
+installing; the commands refuse an existing destination instead of
+overwriting it. On macOS:
 
 ```bash
 mkdir -p "$HOME/.copilot/skills"
-tar -xf tuna-skill-<version>.tar -C "$HOME/.copilot/skills"
+mkdir "$HOME/.copilot/skills/tuna" || {
+  echo 'Skill destination already exists or could not be created' >&2
+  exit 1
+}
+tar -xf "tuna-skill-<V>.tar" -C "$HOME/.copilot/skills"
 ```
 
-On Windows, extract it into `%USERPROFILE%\.copilot\skills` with the built-in
-`tar.exe`. This creates `~/.copilot/skills/tuna/SKILL.md`. The skill runs
-`$HOME/.local/bin/tuna` on macOS and `%LOCALAPPDATA%\Tuna\bin\tuna.exe` on
-Windows, where the release installer puts the runner. Then reload Copilot and invoke `/tuna`.
+On Windows PowerShell, use the built-in `tar.exe`:
+
+```powershell
+$Skills = Join-Path $env:USERPROFILE '.copilot\skills'
+$Target = Join-Path $Skills 'tuna'
+$Archive = Join-Path (Get-Location) 'tuna-skill-<V>.tar'
+New-Item -ItemType Directory -Path $Skills -Force | Out-Null
+New-Item -ItemType Directory -Path $Target -ErrorAction Stop | Out-Null
+& tar.exe -xf $Archive -C $Skills
+if ($LASTEXITCODE -ne 0) { throw "Skill extraction failed: $Archive" }
+```
+
+If extraction fails, inspect the partially created destination before
+retrying. The skill runs `$HOME/.local/bin/tuna` on macOS and
+`%LOCALAPPDATA%\Tuna\bin\tuna.exe` on Windows, where the release installer
+puts the runner. Reload Copilot and invoke `/tuna` to confirm discovery.
 
 [skills/list-worklogs](../skills/list-worklogs/) is an optional portable
 read-only queue skill; install it the same way into

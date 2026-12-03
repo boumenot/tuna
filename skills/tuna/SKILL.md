@@ -46,14 +46,33 @@ if (-not (Test-Path -LiteralPath $tuna -PathType Leaf)) {
   throw "tuna runner missing: $tuna"
 }
 
-& $tuna --port 49783 -- npm run build
+& $tuna --port 49783 -- cmd.exe /d /c npm.cmd run build
 & $tuna --port 49783 -- dotnet test
 & $tuna --port 49783 --weight light -- pytest tests/unit
 ```
 
 Run from the project directory. Put the command and its arguments after `--`.
-The runner does not invoke a shell; invoke one explicitly for pipelines or
-multiple commands. It returns the command's exit status.
+The runner does not invoke a shell. On Windows, run `.cmd` and `.bat` files
+through `cmd.exe`, as in the `npm` example above.
+
+Invoke a shell **inside** Tuna for shell built-ins, pipelines or multiple
+commands. On macOS, `pipefail` preserves an upstream failure:
+
+```bash
+"$tuna" --port 49783 -- bash -o pipefail -c 'npm run build 2>&1 | tee build.log'
+```
+
+On Windows, this PowerShell pipeline preserves the test exit code and also
+fails if the output step fails:
+
+```powershell
+& $tuna --port 49783 -- powershell.exe -NoProfile -Command `
+  'dotnet test | Tee-Object -FilePath test.log; $ok = $?; $code = $LASTEXITCODE; if ($null -ne $code -and $code -ne 0) { exit $code }; if (-not $ok) { exit 1 }'
+```
+
+For pipelines with multiple native programs, explicitly check each program's
+status; PowerShell's `$LASTEXITCODE` only holds the most recent native exit
+code. Tuna returns the admitted command's exit status.
 
 Heavy weight is the default (2 units); `--weight light` uses 1 unit for medium
 jobs that may share capacity. A positive integer weight is also accepted, but

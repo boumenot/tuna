@@ -1159,4 +1159,129 @@ void main() {
       expect(await dev(['package', 'other']), usageExitCode);
     });
   });
+
+  group('skill shell examples', () {
+    late String skill;
+    late Directory examples;
+    late Directory bin;
+
+    setUp(() async {
+      var repo = Directory.current;
+      while (!await File('${repo.path}/flake.nix').exists()) {
+        if (repo.parent.path == repo.path) {
+          throw StateError('Cannot find repository root');
+        }
+        repo = repo.parent;
+      }
+      skill = await File('${repo.path}/skills/tuna/SKILL.md').readAsString();
+      examples = await Directory('${temporary.path}/shell examples').create();
+      bin = await Directory('${examples.path}/bin').create();
+    });
+
+    test('Windows batch example preserves the command exit status', () async {
+      final match = RegExp(r'-- (cmd\.exe /d /c npm\.cmd run build)')
+          .firstMatch(skill);
+      expect(match, isNotNull);
+      await File('${bin.path}/npm.cmd').writeAsString(
+        '@echo off\r\necho npm fixture %*\r\nexit %TUNA_SKILL_EXIT%\r\n',
+      );
+      final command = match!.group(1)!.split(' ');
+      for (final code in [0, 17]) {
+        final result = await Process.run(
+          command.first,
+          command.skip(1).toList(),
+          workingDirectory: examples.path,
+          environment: {
+            'PATH': '${bin.path};${Platform.environment['PATH']}',
+            'TUNA_SKILL_EXIT': '$code',
+          },
+        );
+        expect(result.exitCode, code, reason: '${result.stderr}');
+        expect(result.stdout, contains('npm fixture run build'));
+      }
+    }, skip: !Platform.isWindows);
+
+    test(
+      'Windows pipeline propagates command and output failures',
+      () async {
+        final match = RegExp(
+          r"""-- powershell\.exe -NoProfile -Command\s*`\s*'([^']+)'""",
+        ).firstMatch(skill);
+        expect(match, isNotNull);
+        await File('${bin.path}/dotnet.cmd').writeAsString(
+          '@echo off\r\necho dotnet fixture %*\r\nexit %TUNA_SKILL_EXIT%\r\n',
+        );
+        final systemRoot = Platform.environment['SystemRoot'];
+        final executable =
+            '$systemRoot\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
+        Future<ProcessResult> run(
+          String script,
+          int code, {
+          bool producerAvailable = true,
+        }) => Process.run(
+          executable,
+          ['-NoProfile', '-NonInteractive', '-Command', script],
+          workingDirectory: examples.path,
+          environment: {
+            'PATH': producerAvailable
+                ? '${bin.path};${Platform.environment['PATH']}'
+                : '$systemRoot\\System32',
+            'PSModulePath':
+                '$systemRoot\\System32\\WindowsPowerShell\\v1.0\\Modules',
+            'TUNA_SKILL_EXIT': '$code',
+          },
+        );
+        final script = match!.group(1)!;
+        final success = await run(script, 0);
+        expect(success.exitCode, 0, reason: '${success.stderr}');
+        expect(
+          await File('${examples.path}/test.log').readAsBytes(),
+          containsAllInOrder('dotnet fixture test'.codeUnits),
+        );
+        final failure = await run(script, 17);
+        expect(failure.exitCode, 17, reason: '${failure.stderr}');
+        final missing = await run(script, 0, producerAvailable: false);
+        expect(missing.exitCode, isNot(0), reason: '${missing.stderr}');
+        expect(script, contains('-FilePath test.log'));
+        final outputFailure = await run(
+          script.replaceFirst(
+            '-FilePath test.log',
+            r'-FilePath "missing directory\test.log"',
+          ),
+          0,
+        );
+        expect(outputFailure.exitCode, isNot(0));
+      },
+      skip: !Platform.isWindows,
+      timeout: const Timeout(Duration(minutes: 2)),
+    );
+
+    test('Bash pipeline propagates an upstream failure', () async {
+      final match = RegExp(r"""-- bash -o pipefail -c '([^']+)'""")
+          .firstMatch(skill);
+      expect(match, isNotNull);
+      final npm = File('${bin.path}/npm');
+      await npm.writeAsString(
+        '#!/bin/sh\necho npm fixture "\$@"\nexit "\$TUNA_SKILL_EXIT"\n',
+      );
+      final chmod = await Process.run('chmod', ['+x', npm.path]);
+      expect(chmod.exitCode, 0, reason: '${chmod.stderr}');
+      for (final code in [0, 17]) {
+        final result = await Process.run(
+          '/bin/bash',
+          ['-o', 'pipefail', '-c', match!.group(1)!],
+          workingDirectory: examples.path,
+          environment: {
+            'PATH': '${bin.path}:/usr/bin:/bin',
+            'TUNA_SKILL_EXIT': '$code',
+          },
+        );
+        expect(result.exitCode, code, reason: '${result.stderr}');
+        expect(
+          await File('${examples.path}/build.log').readAsString(),
+          contains('npm fixture run build'),
+        );
+      }
+    }, skip: Platform.isWindows);
+  });
 }

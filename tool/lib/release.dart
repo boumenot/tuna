@@ -785,12 +785,14 @@ Future<int> _packageRelease(DevContext context) async {
     await File('$top/THIRD_PARTY_NOTICES.md')
         .writeAsString(await _notices(version, components));
     await File('$top/README.md').writeAsString(
-      (await File(
-            '${context.root}/tool/release/'
-            '${linux ? 'README.linux.md' : 'README.md'}',
-          ).readAsString())
-          .replaceAll('{{version}}', version)
-          .replaceAll('{{platform}}', platform),
+      renderReleaseReadme(
+        await File(
+          '${context.root}/tool/release/'
+          '${linux ? 'README.linux.md' : 'README.md'}',
+        ).readAsString(),
+        version,
+        platform,
+      ),
     );
     await File('$top/BUILD-INFO.json').writeAsString(
       '${const JsonEncoder.withIndent('  ').convert({'version': version, 'platform': platform, 'commit': commit, 'committed': '${committed.toIso8601String().split('.').first}Z', 'go': info.goVersion, 'goBuild': info.settings, 'dart': Platform.version})}\n',
@@ -900,6 +902,27 @@ Future<int> runRelease(List<String> arguments, DevContext context) async {
         final version = await verifyReleaseTag(context.root, tag);
         context.out.writeln('Release version: $version');
         return 0;
+      case ['assemble', final tag, final macos, final windows, final output]:
+        final version = await verifyReleaseTag(context.root, tag);
+        await assembleReleaseSubjects(version, macos, windows, output);
+        context.out.writeln('Assembled release assets in $output.');
+        return 0;
+      case ['attest-checksums', final tag, final directory, final output]:
+        final version = await verifyReleaseTag(context.root, tag);
+        await writeReleaseAttestationChecksums(version, directory, output);
+        context.out.writeln('Wrote attestation checksums to $output.');
+        return 0;
+      case ['verify-provenance', final tag, final directory, final commit]:
+        final version = await verifyReleaseTag(context.root, tag);
+        await verifyReleaseProvenance(
+          version,
+          tag,
+          directory,
+          commit,
+          context.shell,
+        );
+        context.out.writeln('Verified release provenance for $tag.');
+        return 0;
       case ['stage', final tag, final directory]:
         final version = await verifyReleaseTag(context.root, tag);
         final api = GitHubReleaseApi.fromEnvironment();
@@ -932,51 +955,367 @@ Future<int> runRelease(List<String> arguments, DevContext context) async {
   return usageExitCode;
 }
 
+Future<void> assembleReleaseSubjects(
+  String version,
+  String macosDirectory,
+  String windowsDirectory,
+  String outputDirectory,
+) async {
+  final assets = ReleaseAssets(version);
+  final files = <String, List<int>>{};
+  for (final (platform, directory) in [
+    ('macos-arm64', macosDirectory),
+    ('windows-x64', windowsDirectory),
+  ]) {
+    final expected = [
+      assets.archive(platform),
+      assets.sbom(platform),
+      assets.skill,
+    ]..sort();
+    final entries = await Directory(directory)
+        .list(followLinks: false)
+        .toList();
+    final names = [for (final entry in entries) _baseName(entry.path)]..sort();
+    if (names.join('\n') != expected.join('\n') ||
+        entries.any((entry) => entry is! File)) {
+      throw ReleaseException(
+        '$platform input must contain exactly the files '
+        '${expected.join(', ')}; found ${names.join(', ')}.',
+      );
+    }
+    for (final entry in entries) {
+      final name = _baseName(entry.path);
+      final bytes = await File(entry.path).readAsBytes();
+      final previous = files[name];
+      if (previous != null) {
+        if (!_sameBytes(previous, bytes)) {
+          throw const ReleaseException('The platform skill archives differ.');
+        }
+      } else {
+        files[name] = bytes;
+      }
+    }
+  }
+
+  final output = Directory(outputDirectory);
+  final type = await FileSystemEntity.type(output.path, followLinks: false);
+  if (type != FileSystemEntityType.notFound &&
+      (type != FileSystemEntityType.directory ||
+          !await output.list(followLinks: false).isEmpty)) {
+    throw ReleaseException('Output directory must be empty: $outputDirectory');
+  }
+  await output.create(recursive: true);
+  for (final name in assets.subjects) {
+    final file = File('$outputDirectory/$name');
+    await file.create(exclusive: true);
+    await file.writeAsBytes(files[name]!, flush: true);
+  }
+  final sums = File('$outputDirectory/${ReleaseAssets.sums}');
+  await sums.create(exclusive: true);
+  await sums.writeAsString(
+    '${[for (final name in assets.subjects) '${sha256Hex(files[name]!)}  $name'].join('\n')}\n',
+    flush: true,
+  );
+}
+
+bool _sameBytes(List<int> first, List<int> second) {
+  if (first.length != second.length) return false;
+  for (var index = 0; index < first.length; index++) {
+    if (first[index] != second[index]) return false;
+  }
+  return true;
+}
+
+Future<void> writeReleaseAttestationChecksums(
+  String version,
+  String directory,
+  String output,
+) async {
+  final files = await _readReleaseAssetSet(version, directory, bundle: false);
+  final assetDirectory = await Directory(directory).resolveSymbolicLinks();
+  final outputDirectory = await File(output).absolute.parent
+      .resolveSymbolicLinks();
+  final assetsPath = Platform.isWindows
+      ? assetDirectory.toLowerCase()
+      : assetDirectory;
+  final outputPath = Platform.isWindows
+      ? outputDirectory.toLowerCase()
+      : outputDirectory;
+  if (outputPath == assetsPath ||
+      outputPath.startsWith('$assetsPath${Platform.pathSeparator}')) {
+    throw const ReleaseException(
+      'Attestation checksums must be outside the release asset directory.',
+    );
+  }
+  final names = [...ReleaseAssets(version).subjects, ReleaseAssets.sums]
+    ..sort();
+  final file = File(output);
+  await file.create(exclusive: true);
+  await file.writeAsString(
+    '${[for (final name in names) '${sha256Hex(files[name]!)}  $name'].join('\n')}\n',
+    flush: true,
+  );
+}
+
+Future<void> verifyReleaseProvenance(
+  String version,
+  String tag,
+  String directory,
+  String commit,
+  Shell shell,
+) async {
+  if (!RegExp(r'^(?:[0-9a-f]{40}|[0-9a-f]{64})$').hasMatch(commit)) {
+    throw const ReleaseException('A full lowercase source commit is required.');
+  }
+  await _requirePatchedGitHubCli(shell);
+  final assets = ReleaseAssets(version);
+  Future<void> verify(String name) async {
+    final code = await shell.run('gh', [
+      'attestation',
+      'verify',
+      '$directory/$name',
+      '-R',
+      _releaseRepository,
+      '--bundle',
+      '$directory/${assets.bundle}',
+      '--signer-workflow',
+      '$_releaseRepository/.github/workflows/release.yml',
+      '--source-ref',
+      'refs/tags/$tag',
+      '--source-digest',
+      commit,
+    ]);
+    if (code != 0) {
+      throw ReleaseException(
+        'Provenance verification failed for $name (exit $code).',
+      );
+    }
+  }
+
+  await verify(ReleaseAssets.sums);
+  await readReleaseAssets(version, directory);
+  for (final name in assets.subjects) {
+    await verify(name);
+  }
+}
+
+Future<void> _requirePatchedGitHubCli(Shell shell) async {
+  const message =
+      'GitHub CLI 2.102.0 or newer is required for provenance verification.';
+  final ProcessResult result;
+  try {
+    result = await shell.capture('gh', ['--version']);
+  } on ProcessException catch (error) {
+    throw ReleaseException('$message Cannot run gh: ${error.message}');
+  }
+  final match = RegExp(r'^gh version ([0-9]+)\.([0-9]+)\.([0-9]+)(?:\s|$)')
+      .firstMatch(result.stdout.toString());
+  final major = match == null ? null : int.tryParse(match[1]!);
+  final minor = match == null ? null : int.tryParse(match[2]!);
+  final patch = match == null ? null : int.tryParse(match[3]!);
+  if (result.exitCode != 0 ||
+      major == null ||
+      minor == null ||
+      patch == null ||
+      major < 2 ||
+      (major == 2 && minor < 102)) {
+    throw const ReleaseException(message);
+  }
+}
+
 /// Reads exactly the expected release assets from [directory] and checks
 /// that `SHA256SUMS` covers every subject.
 Future<Map<String, List<int>>> readReleaseAssets(
   String version,
   String directory,
-) async {
+) => _readReleaseAssetSet(version, directory, bundle: true);
+
+Future<Map<String, List<int>>> _readReleaseAssetSet(
+  String version,
+  String directory, {
+  required bool bundle,
+}) async {
   final assets = ReleaseAssets(version);
-  final names = [
-    await for (final entry in Directory(directory).list(followLinks: false))
-      _baseName(entry.path),
+  final expected = [
+    ...assets.subjects,
+    ReleaseAssets.sums,
+    if (bundle) assets.bundle,
   ]..sort();
-  if (names.join('\n') != assets.all.join('\n')) {
+  final entries = await Directory(directory).list(followLinks: false).toList();
+  final names = [for (final entry in entries) _baseName(entry.path)]..sort();
+  if (names.join('\n') != expected.join('\n') ||
+      entries.any((entry) => entry is! File)) {
     throw ReleaseException(
-      'Asset directory must contain exactly ${assets.all.join(', ')}; '
+      'Asset directory must contain exactly ${expected.join(', ')}; '
       'found ${names.join(', ')}.',
     );
   }
   final files = <String, List<int>>{
-    for (final name in assets.all)
+    for (final name in expected)
       name: await File('$directory/$name').readAsBytes(),
   };
   final sums = [
     for (final name in assets.subjects) '${sha256Hex(files[name]!)}  $name',
   ].join('\n');
-  if (utf8.decode(files[ReleaseAssets.sums]!).trim() != sums) {
+  final String manifest;
+  try {
+    manifest = utf8.decode(files[ReleaseAssets.sums]!).trim();
+  } on FormatException {
+    throw const ReleaseException('SHA256SUMS is not valid UTF-8.');
+  }
+  if (manifest != sums) {
     throw const ReleaseException('SHA256SUMS does not match the assets.');
   }
   return files;
 }
 
+String renderReleaseReadme(String template, String version, String platform) =>
+    template
+        .replaceAll('{{version}}', version)
+        .replaceAll('{{platform}}', platform)
+        .replaceAll(
+          '{{verification}}',
+          releaseVerificationInstructions(version),
+        );
+
+String releaseVerificationInstructions(String version) =>
+    r'''
+### macOS (Bash)
+
+Run in an empty download directory with GitHub CLI 2.102.0 or newer installed:
+
+```bash
+set -euo pipefail
+gh_version="$(gh --version)" || { echo 'Cannot run gh --version' >&2; exit 1; }
+if ! printf '%s\n' "$gh_version" | awk '
+  NR == 1 {
+    split($3, v, "[.]")
+    if ($1 != "gh" || $2 != "version" ||
+        $3 !~ /^[0-9]+\.[0-9]+\.[0-9]+$/ ||
+        v[1] < 2 || (v[1] == 2 && v[2] < 102)) exit 1
+    valid = 1
+  }
+  END { if (!valid) exit 1 }
+'; then
+  echo 'GitHub CLI 2.102.0 or newer is required' >&2
+  exit 1
+fi
+repo='boumenot/tuna'
+tag='v{{version}}'
+version="${tag#v}"
+bundle="tuna-${version}.sigstore.json"
+workflow="$repo/.github/workflows/release.yml"
+gh release download "$tag" -R "$repo"
+commit="$(gh api "repos/$repo/commits/$tag" --jq .sha)"
+case "$commit" in
+  *[!0-9a-f]*|'') echo 'Invalid tag commit' >&2; exit 1 ;;
+esac
+if [ "${#commit}" -ne 40 ] && [ "${#commit}" -ne 64 ]; then
+  echo 'Invalid tag commit' >&2
+  exit 1
+fi
+verify() {
+  gh attestation verify "$1" -R "$repo" --bundle "$bundle" \
+    --signer-workflow "$workflow" --source-ref "refs/tags/$tag" \
+    --source-digest "$commit"
+}
+verify SHA256SUMS
+assets=(
+  "tuna-${version}-macos-arm64.spdx.json"
+  "tuna-${version}-macos-arm64.tar.gz"
+  "tuna-${version}-windows-x64.spdx.json"
+  "tuna-${version}-windows-x64.zip"
+  "tuna-skill-${version}.tar"
+)
+names="$(awk 'NF != 2 || length($1) != 64 || $1 !~ /^[0-9a-f]+$/ { exit 1 } { print $2 }' SHA256SUMS)" || {
+  echo 'Malformed SHA256SUMS' >&2; exit 1;
+}
+expected="$(printf '%s\n' "${assets[@]}")"
+[ "$names" = "$expected" ] || { echo 'Unexpected checksum subjects' >&2; exit 1; }
+shasum -a 256 -c SHA256SUMS
+for asset in "${assets[@]}"; do verify "$asset"; done
+```
+
+### Windows (PowerShell)
+
+Run in an empty download directory with GitHub CLI 2.102.0 or newer installed:
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$GhVersion = (& gh --version | Out-String)
+$GhMatch = [regex]::Match($GhVersion, '^gh version ([0-9]+)\.([0-9]+)\.([0-9]+)(?:\s|$)')
+if ($LASTEXITCODE -ne 0 -or -not $GhMatch.Success -or
+    [int]$GhMatch.Groups[1].Value -lt 2 -or
+    ([int]$GhMatch.Groups[1].Value -eq 2 -and [int]$GhMatch.Groups[2].Value -lt 102)) {
+  throw 'GitHub CLI 2.102.0 or newer is required'
+}
+$Repo = 'boumenot/tuna'
+$Tag = 'v{{version}}'
+$Version = $Tag.Substring(1)
+$Bundle = "tuna-$Version.sigstore.json"
+$Workflow = "$Repo/.github/workflows/release.yml"
+& gh release download $Tag -R $Repo
+if ($LASTEXITCODE -ne 0) { throw 'Release download failed' }
+$Commit = (& gh api "repos/$Repo/commits/$Tag" --jq '.sha' | Out-String).Trim()
+if ($LASTEXITCODE -ne 0 -or $Commit -cnotmatch '^(?:[0-9a-f]{40}|[0-9a-f]{64})$') {
+  throw 'Cannot resolve the tag to a commit'
+}
+function Test-Provenance([string] $File) {
+  & gh attestation verify $File -R $Repo --bundle $Bundle `
+    --signer-workflow $Workflow --source-ref "refs/tags/$Tag" `
+    --source-digest $Commit
+  if ($LASTEXITCODE -ne 0) { throw "Provenance verification failed: $File" }
+}
+Test-Provenance 'SHA256SUMS'
+$Expected = @(
+  "tuna-$Version-macos-arm64.spdx.json"
+  "tuna-$Version-macos-arm64.tar.gz"
+  "tuna-$Version-windows-x64.spdx.json"
+  "tuna-$Version-windows-x64.zip"
+  "tuna-skill-$Version.tar"
+)
+$Lines = @(Get-Content -LiteralPath 'SHA256SUMS')
+if ($Lines.Count -ne $Expected.Count) { throw 'Unexpected checksum count' }
+$Seen = @{}
+foreach ($Line in $Lines) {
+  $Match = [regex]::Match($Line, '^([0-9a-f]{64})  ([^/\\]+)$')
+  if (-not $Match.Success) { throw 'Malformed SHA256SUMS' }
+  $Hash = $Match.Groups[1].Value
+  $Name = $Match.Groups[2].Value
+  if ($Expected -cnotcontains $Name -or $Seen.ContainsKey($Name)) {
+    throw "Unexpected or duplicate checksum: $Name"
+  }
+  $Seen[$Name] = $true
+  if (-not (Test-Path -LiteralPath $Name -PathType Leaf)) {
+    throw "Missing asset: $Name"
+  }
+  if ((Get-FileHash -LiteralPath $Name -Algorithm SHA256).Hash.ToLowerInvariant() -cne $Hash) {
+    throw "Checksum mismatch: $Name"
+  }
+}
+foreach ($Name in $Expected) {
+  if (-not $Seen.ContainsKey($Name)) { throw "Missing checksum: $Name" }
+  Test-Provenance $Name
+}
+```
+'''
+        .replaceAll('{{version}}', version);
+
 String releaseNotes(String version) =>
     '''
 Tuna $version for macOS 26+ on Apple Silicon and Windows 10/11 x64.
 
-This is a prerelease. Assets are not code-signed or notarized; verify them
-before installing:
+This is a prerelease. Assets are not signed with a developer identity or
+notarized. Verify the checksum manifest and all five payloads before installing;
+the Sigstore bundle cannot attest itself.
 
-```sh
-gh release download v$version -R $_releaseRepository
-sha256sum -c SHA256SUMS   # macOS: shasum -a 256 -c SHA256SUMS
-gh attestation verify tuna-$version-macos-arm64.tar.gz -R $_releaseRepository \\
-  --bundle tuna-$version.sigstore.json \\
-  --signer-workflow $_releaseRepository/.github/workflows/release.yml
-```
+**Do not publish until the latest tag-push Release workflow run for this tag
+has succeeded, including its `Attest and stage draft` job, and its commit
+matches the tag.** A draft title alone does not prove finalization succeeded;
+manual-dispatch rehearsals never stage. Do not edit or publish a draft while
+staging is running; inspect failed or cancelled attempts before retrying.
 
+${releaseVerificationInstructions(version)}
 Each archive's README.md covers installation, upgrade, rollback and
 uninstall. Linux is not supported yet.''';
 
@@ -989,6 +1328,7 @@ class GitHubRelease {
     required this.tag,
     required this.name,
     required this.draft,
+    required this.prerelease,
     required this.assets,
   });
 
@@ -997,6 +1337,7 @@ class GitHubRelease {
     tag: json['tag_name'] as String,
     name: (json['name'] as String?) ?? '',
     draft: json['draft'] as bool,
+    prerelease: json['prerelease'] as bool,
     assets: {
       for (final asset
           in (json['assets'] as List? ?? const []).cast<Map<String, dynamic>>())
@@ -1009,6 +1350,7 @@ class GitHubRelease {
   final String tag;
   final String name;
   final bool draft;
+  final bool prerelease;
 
   /// Uploaded asset name to `sha256:` digest (empty when GitHub has none).
   final Map<String, String> assets;
@@ -1021,7 +1363,7 @@ abstract class ReleaseApi {
   Future<String> tagCommit(String tag);
   Future<GitHubRelease> createDraft(String tag, String name, String body);
   Future<void> upload(int id, String name, List<int> bytes);
-  Future<void> rename(int id, String name, String body);
+  Future<void> rename(int id, String name, String? body);
   Future<void> delete(int id);
 }
 
@@ -1033,8 +1375,9 @@ bool _hasExactly(GitHubRelease release, Map<String, List<int>> assets) =>
     );
 
 /// Stages [assets] as a reviewable draft prerelease named [tag]; see
-/// docs/model/ReleasePublication.tla. Never publishes, never touches a
-/// published release and never replaces a reviewable draft.
+/// docs/model/ReleasePublication.tla. Never publishes or intentionally
+/// replaces a reviewable draft. Maintainers must not edit or publish drafts
+/// during staging because GitHub cannot make updates or deletions conditional.
 Future<GitHubRelease> stageRelease(
   ReleaseApi api, {
   required String tag,
@@ -1070,8 +1413,24 @@ Future<GitHubRelease> stageRelease(
         .toList();
     if (reviewable.isNotEmpty) {
       if (reviewable.length == 1 && _hasExactly(reviewable.single, assets)) {
-        log('Draft ${reviewable.single.id} already holds these exact assets.');
-        return reviewable.single;
+        final existing = reviewable.single;
+        if (!existing.prerelease) {
+          throw ReleaseException('Draft ${existing.id} is not a prerelease.');
+        }
+        final current = await api.get(existing.id);
+        if (current == null ||
+            !current.draft ||
+            !current.prerelease ||
+            current.tag != tag ||
+            current.name != tag ||
+            !_hasExactly(current, assets)) {
+          throw ReleaseException(
+            'Draft ${existing.id} changed while verifying it.',
+          );
+        }
+        await requireTag();
+        log('Draft ${current.id} already holds these exact assets.');
+        return current;
       }
       throw ReleaseException(
         'A reviewable draft for $tag already exists with different assets. '
@@ -1092,7 +1451,10 @@ Future<GitHubRelease> stageRelease(
     for (final release in releases) {
       final current = await api.get(release.id);
       if (current == null) continue;
-      if (!current.draft || current.name != staging) {
+      if (!current.draft ||
+          !current.prerelease ||
+          current.tag != tag ||
+          current.name != staging) {
         throw ReleaseException(
           'Release ${release.id} changed while staging; inspect it first.',
         );
@@ -1108,6 +1470,14 @@ Future<GitHubRelease> stageRelease(
     'Incomplete: assets are still being uploaded or verified. Do not '
     'publish this draft.',
   );
+  if (!draft.draft ||
+      !draft.prerelease ||
+      draft.tag != tag ||
+      draft.name != staging) {
+    throw ReleaseException(
+      'New draft ${draft.id} is not an incomplete prerelease.',
+    );
+  }
   log('Created incomplete draft ${draft.id}.');
   for (final name in assets.keys.toList()..sort()) {
     await api.upload(draft.id, name, assets[name]!);
@@ -1116,6 +1486,8 @@ Future<GitHubRelease> stageRelease(
   final uploaded = await api.get(draft.id);
   if (uploaded == null ||
       !uploaded.draft ||
+      !uploaded.prerelease ||
+      uploaded.tag != tag ||
       uploaded.name != staging ||
       !_hasExactly(uploaded, assets)) {
     throw ReleaseException(
@@ -1125,12 +1497,39 @@ Future<GitHubRelease> stageRelease(
   }
   await requireTag();
   await api.rename(draft.id, tag, notes);
+
+  Future<void> quarantine() async {
+    final current = await api.get(draft.id);
+    if (current != null &&
+        current.draft &&
+        current.tag == tag &&
+        current.name == tag) {
+      await api.rename(draft.id, staging, null);
+      log('Marked draft ${draft.id} incomplete after failed finalization.');
+    } else {
+      log('Could not mark draft ${draft.id} incomplete; inspect it manually.');
+    }
+  }
+
   final staged = await api.get(draft.id);
   if (staged == null ||
       !staged.draft ||
+      !staged.prerelease ||
+      staged.tag != tag ||
       staged.name != tag ||
       !_hasExactly(staged, assets)) {
-    throw ReleaseException('Draft ${draft.id} changed while finalizing.');
+    await quarantine();
+    throw ReleaseException(
+      'Draft ${draft.id} changed while finalizing; do not publish it.',
+    );
+  }
+  try {
+    await requireTag();
+  } on ReleaseException catch (error) {
+    await quarantine();
+    throw ReleaseException(
+      '${error.message} Do not publish draft ${draft.id}.',
+    );
   }
   return staged;
 }
@@ -1270,11 +1669,11 @@ class GitHubReleaseApi implements ReleaseApi {
   }
 
   @override
-  Future<void> rename(int id, String name, String body) async {
+  Future<void> rename(int id, String name, String? body) async {
     final (status, response) = await this._request(
       'PATCH',
       this._api('/releases/$id'),
-      json: {'name': name, 'body': body, 'draft': true, 'prerelease': true},
+      json: {'name': name, if (body != null) 'body': body},
     );
     if (status != 200) this._fail('update draft $id', status, response);
   }
