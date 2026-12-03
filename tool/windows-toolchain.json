@@ -15,6 +15,6 @@
     "protoc": "f0c128dc0d8492eceece83bb459a4c0e316764b929ffbf1aa416357fd644edd3",
     "protoc-gen-go": "ab2aa2c53df000ad47c6a546e56556d9adb1767e38136f7c9a042e0a1c22793f",
     "protoc-gen-go-grpc": "58dad1ef6c53e508224378c1bc3f85bf47f8f860e32988dfd8abdec20da148f0",
-    "tlaplus": "df7cef5d37bcca879817424c001696e07fd094d68a72690449af3045fd972469"
+    "tlaplus": "71c10e61d3ffe3b55549a9915142f5e2da106449d83119ee5418524ac719aae7"
   }
 }
