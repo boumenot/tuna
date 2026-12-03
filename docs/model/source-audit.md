@@ -135,7 +135,8 @@ exceeded 120 seconds without completing. Their last progress reports
 recorded 4,929,336 / 956,967, 9,806,041 / 1,808,730 and
 5,768,258 / 1,389,439 generated / distinct states respectively, with
 substantial work still queued. Those are partial counts, not passes or final
-state-space sizes. The other 137 baseline configurations completed with their
+state-space sizes. Later 1–27 hour reruns, also incomplete, are recorded in
+[long-runs.md](long-runs.md). The other 137 baseline configurations completed with their
 expected outcomes.
 
 Most model families enabled TLC coverage by default. This audit adds the
