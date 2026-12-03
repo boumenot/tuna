@@ -91,6 +91,9 @@ knows how to send heavy commands through Tuna.
   [storage](docs/storage.md) and
   [technical decisions](docs/technical-decisions.md) — design and
   implementation reference.
+- [Windows job resource controls](docs/windows-job-resource-controls.md) —
+  research and measurements for possible per-job CPU and memory controls;
+  not current behavior.
 
 ## Contributing
 
