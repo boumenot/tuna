@@ -13,22 +13,14 @@ supported yet.
 ## Verify
 
 Download with the GitHub CLI (which, unlike a browser, does not mark files
-for macOS Gatekeeper quarantine), then check the checksums and the
-GitHub-signed build provenance:
+for macOS Gatekeeper quarantine), then authenticate `SHA256SUMS`, check its
+five payload hashes and verify the provenance of each payload. The Sigstore
+bundle cannot attest itself.
 
-```sh
-gh release download v{{version}} -R boumenot/tuna
-shasum -a 256 -c SHA256SUMS         # Linux shells: sha256sum -c SHA256SUMS
-for asset in tuna-{{version}}-{{platform}}.*; do
-  gh attestation verify "$asset" -R boumenot/tuna \
-    --bundle tuna-{{version}}.sigstore.json \
-    --signer-workflow boumenot/tuna/.github/workflows/release.yml
-done
-```
+{{verification}}
 
-On Windows PowerShell, compare `(Get-FileHash <file>).Hash` with
-`SHA256SUMS`. A browser download on macOS is quarantined; after verifying
-it, `xattr -dr com.apple.quarantine <extracted directory>` clears that.
+A browser download on macOS is quarantined; after verifying it,
+`xattr -dr com.apple.quarantine <extracted directory>` clears that.
 
 ## Install
 
@@ -47,16 +39,20 @@ then.
   `PATH`, and registers and starts the per-user broker logon task on port
   49783. Known issue: 49783 lies in Windows' dynamic port range and may be
   reserved (for example by Hyper-V, WSL or Docker; check with
-  `netsh interface ipv4 show excludedportrange protocol=tcp`). The broker then
-  cannot listen and its task keeps retrying; the installed task has no other
-  port yet. This release has not been validated on a real Windows 10 or 11
-  machine, only on GitHub-hosted Windows Server 2025 runners. The WPF
-  monitor requires .NET 10 Desktop Runtime (x64), is not self-contained,
-  and has not been validated on real hardware. Launch it with
+  `netsh interface ipv4 show excludedportrange protocol=tcp`). If the broker
+  cannot listen, installation reports a readiness failure and its task keeps
+  retrying on the same port; inspect `%LOCALAPPDATA%\Tuna\service.log`.
+  The task does not discover another port. Changing shared broker or task
+  configuration requires separate authorization and matching client ports;
+  do not bypass the broker. Windows and WPF development checks have been
+  performed, but they do not prove final-release acceptance on Windows 10
+  and Windows 11. The WPF monitor requires .NET 10 Desktop Runtime (x64)
+  and is not self-contained. Launch it with
   `%LOCALAPPDATA%\Tuna\Monitor\TunaMonitor.exe` after the broker is ready.
 
-Then install the `tuna` skill from `tuna-skill-{{version}}.tar` as described
-in the repository README.
+Then install the verified `tuna` skill from `tuna-skill-{{version}}.tar` as
+described in
+https://github.com/boumenot/tuna/blob/v{{version}}/docs/skills.md#skill-release-asset.
 
 ## Upgrade and rollback
 

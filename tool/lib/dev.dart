@@ -39,6 +39,12 @@ Commands:
                                build/release/; requires a clean checkout.
   release verify-tag <tag>     Require <tag> to name this checkout's
                                publishable ServiceVersion.
+  release assemble <tag> <mac> <win> <dir>
+                               Assemble the platform assets and checksums.
+  release attest-checksums <tag> <dir> <file>
+                               Write checksums for all attested subjects.
+  release verify-provenance <tag> <dir> <commit>
+                               Verify each release subject and its identity.
   release stage <tag> <dir>    Stage <dir>'s assets as a reviewable draft
                                GitHub release; never publishes or overwrites.
 
