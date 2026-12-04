@@ -412,11 +412,15 @@ import Testing
 
 @MainActor
 @Suite struct MonitorSessionTests {
-    func liveSession(_ broker: FakeBroker, snapshot: Tuna_BrokerEvent) async -> (
+    func liveSession(
+        _ broker: FakeBroker, snapshot: Tuna_BrokerEvent,
+        preferences: ConfirmationPreferences = ConfirmationPreferences()
+    ) async -> (
         MonitorSession, FakeBroker.Stream.Continuation
     ) {
         let stream = broker.openStream()
-        let session = MonitorSession(client: broker, reconnectDelay: .milliseconds(20))
+        let session = MonitorSession(
+            client: broker, reconnectDelay: .milliseconds(20), confirmationPreferences: preferences)
         broker.setRecentSequence(snapshot.eventSeq)
         session.start()
         stream.yield(snapshot)
@@ -753,6 +757,128 @@ import Testing
         #expect(await eventually { broker.snapshot.performed == [.cancel(running)] })
     }
 
+    @Test func optOutIsIndependentForEachActionAndAppliesAcrossJobs() async {
+        let broker = FakeBroker()
+        let (session, _) = await self.liveSession(broker, snapshot: snapshotEvent(seq: 1))
+        defer { session.stop() }
+        let first = JobReference(job("first", .queued))
+        let second = JobReference(job("second", .queued))
+        let running = JobReference(job("running", .running))
+
+        session.request(.forceStart(first))
+        #expect(session.pendingConfirmation == .forceStart(first))
+        #expect(!session.suppressPendingConfirmation)
+        session.suppressPendingConfirmation = true
+        session.confirmPending()
+        #expect(await eventually { broker.snapshot.performed == [.forceStart(first)] })
+
+        session.request(.forceStart(second))
+        #expect(session.pendingConfirmation == nil)
+        #expect(session.inFlight.contains(.forceStart(second)))
+        #expect(await eventually { broker.snapshot.performed == [.forceStart(first), .forceStart(second)] })
+
+        session.request(.cancel(running))
+        #expect(session.pendingConfirmation == .cancel(running))
+        #expect(!session.suppressPendingConfirmation)
+        session.confirmPending()
+        #expect(await eventually { broker.snapshot.performed.last == .cancel(running) })
+        session.request(.cancel(first))
+        #expect(session.pendingConfirmation == .cancel(first))
+        session.suppressPendingConfirmation = true
+        session.confirmPending()
+        #expect(await eventually { broker.snapshot.performed.last == .cancel(first) })
+
+        session.request(.cancel(second))
+        #expect(session.pendingConfirmation == nil)
+        #expect(await eventually { broker.snapshot.performed.last == .cancel(second) })
+
+        broker.failControls(BrokerFailure(code: "failedPrecondition", reason: "JOB_NOT_QUEUED", message: "not queued"))
+        session.request(.forceStart(first))
+        #expect(session.pendingConfirmation == nil)
+        #expect(await eventually { session.state.controlError == "Force start failed: JOB_NOT_QUEUED: not queued" })
+        #expect(session.inFlight.isEmpty)
+    }
+
+    @Test func dismissingCheckedConfirmationDoesNotOptOutOrSend() async {
+        let broker = FakeBroker()
+        let (session, _) = await self.liveSession(broker, snapshot: snapshotEvent(seq: 1))
+        defer { session.stop() }
+        let queued = JobReference(job("queued", .queued))
+
+        session.request(.cancel(queued))
+        session.suppressPendingConfirmation = true
+        session.dismissPending()
+        #expect(!session.suppressPendingConfirmation)
+        #expect(session.pendingConfirmation == nil)
+        #expect(broker.snapshot.performed.isEmpty)
+
+        session.request(.cancel(queued))
+        #expect(session.pendingConfirmation == .cancel(queued))
+        #expect(!session.suppressPendingConfirmation)
+        session.confirmPending()
+        #expect(await eventually { broker.snapshot.performed == [.cancel(queued)] })
+        session.request(.cancel(queued))
+        #expect(session.pendingConfirmation == .cancel(queued))
+        session.suppressPendingConfirmation = true
+        session.confirmPending()
+        #expect(await eventually { broker.snapshot.performed == [.cancel(queued), .cancel(queued)] })
+        session.request(.forceStart(queued))
+        #expect(session.pendingConfirmation == .forceStart(queued))
+        #expect(!session.suppressPendingConfirmation)
+    }
+
+    @Test func optOutSurvivesReconnectionAndNewSessionsButNotFreshProcessState() async {
+        let preferences = ConfirmationPreferences()
+        let broker = FakeBroker()
+        let (session, firstStream) = await self.liveSession(
+            broker, snapshot: snapshotEvent(seq: 1), preferences: preferences)
+        defer { session.stop() }
+        let first = JobReference(job("first", .queued))
+        let second = JobReference(job("second", .queued))
+
+        session.request(.forceStart(first))
+        session.suppressPendingConfirmation = true
+        session.confirmPending()
+        #expect(await eventually { broker.snapshot.performed == [.forceStart(first)] })
+
+        let secondStream = broker.openStream()
+        firstStream.finish(throwing: BrokerFailure(code: "unavailable", message: "disconnected"))
+        #expect(await eventually { !session.state.isLive })
+        session.request(.forceStart(second))
+        #expect(session.state.controlError?.contains("not live") == true)
+        #expect(broker.snapshot.performed == [.forceStart(first)])
+        #expect(await eventually { broker.snapshot.watches.count == 2 })
+        secondStream.yield(heartbeatEvent(seq: 1))
+        #expect(await eventually { session.state.isLive })
+        session.request(.forceStart(second))
+        #expect(session.pendingConfirmation == nil)
+        #expect(await eventually { broker.snapshot.performed == [.forceStart(first), .forceStart(second)] })
+
+        let otherBroker = FakeBroker()
+        let (otherSession, _) = await self.liveSession(
+            otherBroker, snapshot: snapshotEvent(seq: 1), preferences: preferences)
+        defer { otherSession.stop() }
+        otherSession.request(.forceStart(first))
+        #expect(otherSession.pendingConfirmation == nil)
+        #expect(await eventually { otherBroker.snapshot.performed == [.forceStart(first)] })
+        otherSession.request(.cancel(first))
+        #expect(otherSession.pendingConfirmation == .cancel(first))
+        otherSession.suppressPendingConfirmation = true
+        otherSession.confirmPending()
+        #expect(await eventually { otherBroker.snapshot.performed.last == .cancel(first) })
+
+        let freshBroker = FakeBroker()
+        let (freshSession, _) = await self.liveSession(
+            freshBroker, snapshot: snapshotEvent(seq: 1), preferences: ConfirmationPreferences())
+        defer { freshSession.stop() }
+        freshSession.request(.forceStart(first))
+        #expect(freshSession.pendingConfirmation == .forceStart(first))
+        #expect(!freshSession.suppressPendingConfirmation)
+        freshSession.dismissPending()
+        freshSession.request(.cancel(first))
+        #expect(freshSession.pendingConfirmation == .cancel(first))
+    }
+
     @Test func controlsAreRefusedWhileNotLive() async {
         let broker = FakeBroker()
         broker.setHealth(.failure(BrokerFailure(code: "internal", message: "down")))
@@ -774,10 +900,12 @@ import Testing
         defer { session.stop() }
         let queued = JobReference(job("q", .queued))
         session.request(.cancel(queued))
+        session.suppressPendingConfirmation = true
         broker.setHealth(.failure(BrokerFailure(code: "unavailable", message: "down")))
         stream.finish(throwing: BrokerFailure(code: "unavailable", message: "down"))
         #expect(await eventually { !session.state.isLive })
         session.confirmPending()
+        #expect(!session.suppressPendingConfirmation)
         try? await Task.sleep(for: .milliseconds(50))
         #expect(broker.snapshot.performed.isEmpty)
         #expect(session.state.controlError?.contains("no longer live") == true)

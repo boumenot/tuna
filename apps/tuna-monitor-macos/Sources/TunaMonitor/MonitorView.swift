@@ -50,6 +50,13 @@ struct MonitorView: View {
         } message: { confirmation in
             Text(confirmation.message)
         }
+        .dialogSuppressionToggle(
+            "Do not prompt me again",
+            isSuppressed: Binding(
+                get: { self.session.suppressPendingConfirmation },
+                set: { self.session.suppressPendingConfirmation = $0 }
+            )
+        )
         .onChange(of: Presentation.dockTile(state), initial: true) { _, tile in
             self.dockTile.show(tile)
         }

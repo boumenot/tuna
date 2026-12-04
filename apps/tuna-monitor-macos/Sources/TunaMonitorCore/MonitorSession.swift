@@ -12,10 +12,13 @@ public final class MonitorSession {
     /// A control waiting for the user's confirmation; nothing is sent until
     /// `confirmPending()`.
     public private(set) var pendingConfirmation: ControlAction?
+    /// The current dialog's checkbox; dismissal discards this choice.
+    public var suppressPendingConfirmation = false
     /// Controls sent and not yet answered.
     public private(set) var inFlight: Set<ControlAction> = []
 
     @ObservationIgnored private let client: any BrokerClient
+    @ObservationIgnored private let confirmationPreferences: ConfirmationPreferences
     @ObservationIgnored private let reconnectDelay: Duration
     @ObservationIgnored private let minimumHeartbeatTimeout: Duration
     @ObservationIgnored private var task: Task<Void, Never>?
@@ -29,9 +32,11 @@ public final class MonitorSession {
     public init(
         client: any BrokerClient,
         reconnectDelay: Duration = .seconds(2),
-        minimumHeartbeatTimeout: Duration = .seconds(15)
+        minimumHeartbeatTimeout: Duration = .seconds(15),
+        confirmationPreferences: ConfirmationPreferences = .shared
     ) {
         self.client = client
+        self.confirmationPreferences = confirmationPreferences
         self.reconnectDelay = reconnectDelay
         self.minimumHeartbeatTimeout = minimumHeartbeatTimeout
     }
@@ -48,14 +53,15 @@ public final class MonitorSession {
 
     // MARK: Controls
 
-    /// Sends a routine control at once; a cancellation or force-start waits
-    /// for `confirmPending()`.
+    /// Sends a routine or opted-out control at once; otherwise a
+    /// cancellation or force-start waits for `confirmPending()`.
     public func request(_ action: ControlAction) {
         guard self.state.isLive else {
             self.state.controlError = "The broker is not live; \(action.name) was not sent."
             return
         }
-        if action.confirmation != nil {
+        if let confirmation = action.confirmation, !self.confirmationPreferences.isSuppressed(confirmation.kind) {
+            self.suppressPendingConfirmation = false
             self.pendingConfirmation = action
             return
         }
@@ -64,7 +70,12 @@ public final class MonitorSession {
 
     public func confirmPending() {
         guard let action = self.pendingConfirmation else { return }
+        let suppress = self.suppressPendingConfirmation
         self.pendingConfirmation = nil
+        self.suppressPendingConfirmation = false
+        if suppress, let confirmation = action.confirmation {
+            self.confirmationPreferences.suppress(confirmation.kind)
+        }
         guard self.state.isLive else {
             self.state.controlError = "The broker is no longer live; \(action.name) was not sent."
             return
@@ -74,6 +85,7 @@ public final class MonitorSession {
 
     public func dismissPending() {
         self.pendingConfirmation = nil
+        self.suppressPendingConfirmation = false
     }
 
     private func send(_ action: ControlAction) {

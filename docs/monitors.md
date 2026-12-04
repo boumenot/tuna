@@ -58,10 +58,13 @@ icon button with a descriptive tooltip (1-second default delay, overridable
 by the macOS tooltip preference). Force-started jobs are marked
 `FORCED`, including in history. Pause, resume and move to front/back are
 sent immediately, in the order requested; a move is not offered to the job
-already at that end of the queue, where it would change nothing. Every
-cancel and force-start asks for confirmation, and the request is refused if
-the broker stopped being live meanwhile. There is no history deletion UI.
-The Dock tile shows the longest-running job's
+already at that end of the queue, where it would change nothing. Cancel and
+force-start ask for confirmation by default. Checking "Do not prompt me again"
+and confirming suppresses future prompts for that action only, across jobs
+and reconnections until the app exits; restarting the app restores both
+prompts. Dismissing a confirmation never saves the choice. The request is
+refused if the broker stopped being live meanwhile. There is no history
+deletion UI. The Dock tile shows the longest-running job's
 worklog (`#?` when unattributed, `—` idle, `+N` for other running jobs) in
 a green, grey or dashed red (not live) ring, with the queued count as a
 badge while live. The bordered tile also has a stop light from the
@@ -143,6 +146,8 @@ check, snapshot/replay/gap handling, heartbeat timeout and dimmed,
 age-labelled stale state. The compact active-work and recently finished
 tabs have selectable rows and a detail inspector, with an attention view,
 queue-order strip, job controls and confirmations for cancel and force-start.
+The session-only confirmation opt-outs are macOS-only; Windows continues to
+confirm every cancel and force-start.
 Finished history has outcome and worklog filters, and summaries over the
 most recent 10, 20, 25 or 50 jobs; it is
 marked current only after the event stream reaches the history query's

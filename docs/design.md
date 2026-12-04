@@ -68,8 +68,8 @@ choices are explicit user decisions.
 | Service | One independently supervised broker per OS user, protected by a port-independent OS singleton lock; the macOS launchd agent and the Windows logon task start it at login *(startup delegated)* |
 | Admission | Priority order with bounded backfill: a later eligible connected job may pass a head blocked only by slot capacity, at most K times per head (default 1; K = 0 disables backfill); manual reorder and force-start exceptions; weighted slots and existing live sharing checks |
 | No-wait | One registered-stream normal-admission decision; a definite refusal exits 75 without queueing, while an ambiguous result is an error, not 75 *(delegated)* |
-| Pause | Pause normal admissions until explicitly resumed, including across broker restarts; running jobs continue and confirmed force-start remains allowed |
-| Force-start | Bypass resource checks, including while paused; count toward occupied capacity, with monitor confirmation |
+| Pause | Pause normal admissions until explicitly resumed, including across broker restarts; running jobs continue and manual force-start remains allowed |
+| Force-start | Bypass resource checks, including while paused; count toward occupied capacity, with monitor confirmation by default and a macOS process-only opt-out |
 | Forced-job visibility | Show force-started jobs distinctly in the monitor and CLI *(delegated)* |
 | New submission while service unavailable | Fail immediately and clearly; do not auto-start, retry until restart, or run unscheduled |
 | Recovery | Persist valid existing-job rejoin/reports; become ready once trusted storage gives complete accounting, keeping each unreconciled reservation held and counted while normal scheduling continues *(delegated; supersedes global fail-closed blocking)*; never release or replay on uncertainty |
@@ -86,7 +86,7 @@ choices are explicit user decisions.
 | Backup policy | Deferred until active development; do not automatically replace a corrupt database |
 | Blocked cancel takeover | On deadline expiry with a live runner blocking safe coordination, broker tries to terminate that verified runner; takes over only after its exact incarnation is verified dead and coordination is safe; otherwise waits holding the reservation. Explicit cancel only; the broker never kills a runner for runner-death cleanup. Under the no-interlock termination decision no runner blocks the broker, so no runner is killed |
 | Takeover signals (macOS) | Fingerprint-checked best-effort `kill` (PID start time, current boot, not zombie, uids equal broker's); accepted check-to-signal race, no timing bound; freeze, settled discovery, then kill; never exit evidence *(user decision)* |
-| Cancel confirmation | Monitor confirms every cancel (queued, reserved or running); direct API clients get no prompt |
+| Cancel confirmation | Monitor confirms cancels by default, with a macOS process-only opt-out independent of force-start; direct API clients get no prompt |
 | Routine monitor controls | Pause, resume and reorder do not require confirmation |
 | Control activity log | No separate long-term log; retain required job state and bounded replay events |
 | Running-job cancellation | Explicit cancel: runner first; immediately force-stop verified job processes (no graceful phase; supersedes graceful-then-force); broker may take over on verified identities after acknowledgment/completion deadline expiry or verified runner death; expiry is not release evidence |
@@ -540,7 +540,7 @@ keep them quick to use. Confirming each would reduce accidental changes but
 add friction. An accidental resume can admit queued jobs immediately, and
 reordering can change which job starts next.
 
-**User decision: confirm every cancellation in the monitor.** The monitor
+**Original user decision: confirm every cancellation in the monitor.** The monitor
 must ask the user to confirm before sending any cancel request, whether the
 job is queued, reserved or running. Direct API clients (gRPC or curl/REST)
 do not get a monitor prompt; as with force-start, confirmation is a monitor
@@ -560,6 +560,14 @@ Alternatives considered:
   queued-to-active race to guard in the UI: whatever state the job reaches
   before the request lands, the user already confirmed cancelling it. The
   cost is an extra step for routine queued cancellations.
+
+**User decision: session-only confirmation opt-outs.** The macOS monitor
+offers an unchecked "Do not prompt me again" checkbox for cancel and
+force-start. An affirmative confirmation suppresses that action's later
+prompts across jobs and broker reconnections until the app exits; dismissing
+the dialog does not save the choice. The two opt-outs are independent and
+never persist to disk. This supersedes the earlier requirement to confirm
+every cancellation or force-start in the macOS monitor.
 
 **User decision: no history deletion in the monitor.** The monitor does not
 need controls for deleting one job or bulk history. Deletion remains
@@ -2827,8 +2835,9 @@ service ControlService {
   // assigned runner incarnation (never a disconnect or timeout alone), the
   // broker force-stops the job's verified processes through the same path,
   // without a CancelJob call; see the design record.
-  // The monitor confirms every cancellation (any state) before sending this;
-  // confirmation is a client UI responsibility and is not enforced here.
+  // The monitors normally confirm cancellation in any state; the macOS
+  // monitor permits a process-only opt-out. Confirmation is a client UI
+  // responsibility and is not enforced here.
   // Terminal jobs: FAILED_PRECONDITION / JOB_TERMINAL. Repeated cancellation
   // of the same job is a no-op success.
   rpc CancelJob(CancelJobRequest) returns (Job);

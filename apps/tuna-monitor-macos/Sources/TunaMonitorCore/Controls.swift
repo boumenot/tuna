@@ -20,10 +20,34 @@ public struct JobReference: Equatable, Hashable, Sendable {
 
 /// What the monitor asks before sending a control.
 public struct Confirmation: Equatable, Sendable {
+    enum Kind: Hashable, Sendable {
+        case forceStart
+        case cancel
+    }
+
+    let kind: Kind
     public var title: String
     public var message: String
     public var confirmTitle: String
     public var keepTitle: String
+}
+
+/// Confirmation choices shared by monitor sessions in this app process.
+@MainActor
+public final class ConfirmationPreferences {
+    public static let shared = ConfirmationPreferences()
+
+    private var suppressed: Set<Confirmation.Kind> = []
+
+    public init() {}
+
+    func isSuppressed(_ kind: Confirmation.Kind) -> Bool {
+        self.suppressed.contains(kind)
+    }
+
+    func suppress(_ kind: Confirmation.Kind) {
+        self.suppressed.insert(kind)
+    }
 }
 
 /// The monitor's queue controls. History deletion is deliberately absent: it
@@ -70,7 +94,7 @@ public enum ControlAction: Equatable, Hashable, Sendable {
         }
     }
 
-    /// Every cancellation and force-start is confirmed, whatever the job's
+    /// Cancellation and force-start have confirmations, whatever the job's
     /// state; pause, resume and reorder are sent without confirmation.
     public var confirmation: Confirmation? {
         switch self {
@@ -78,6 +102,7 @@ public enum ControlAction: Equatable, Hashable, Sendable {
             return nil
         case .forceStart(let job):
             return Confirmation(
+                kind: .forceStart,
                 title: "Force-start this job?",
                 message: """
                     \(job.command)
@@ -98,6 +123,7 @@ public enum ControlAction: Equatable, Hashable, Sendable {
                     "Its processes are stopped immediately without a graceful shutdown. This cannot be undone."
                 }
             return Confirmation(
+                kind: .cancel,
                 title: "Cancel this \(Presentation.stateName(job.state).lowercased()) job?",
                 message: "\(job.command)\n\n\(consequence)",
                 confirmTitle: "Cancel Job",
