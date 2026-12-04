@@ -300,6 +300,18 @@ def gc_pauses(text):
 
 
 def run_one(args, out, index, heap, java, context):
+    def handle_sigterm(signum, _frame):
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        raise SystemExit(128 + signum)
+
+    previous_handler = signal.signal(signal.SIGTERM, handle_sigterm)
+    try:
+        return _run_one(args, out, index, heap, java, context)
+    finally:
+        signal.signal(signal.SIGTERM, previous_handler)
+
+
+def _run_one(args, out, index, heap, java, context):
     run_dir = out / f"run{index}-{heap}"
     run_dir.mkdir()
     scratch = run_dir / "tmp"
@@ -416,11 +428,14 @@ def run_one(args, out, index, heap, java, context):
                 if remaining > 0:
                     time.sleep(remaining)
         finally:
+            terminate = proc.poll() is None
             try:
-                if proc.poll() is None:
+                if terminate:
                     terminate_run_group(proc)
             finally:
                 if probe is not None:
+                    if (terminate or backstop.exists()) and probe.poll() is None:
+                        probe.terminate()
                     try:
                         probe.wait(timeout=30)
                     except subprocess.TimeoutExpired:
