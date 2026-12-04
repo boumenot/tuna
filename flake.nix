@@ -320,30 +320,26 @@
       # module dependencies used by apps/tuna. Update it when the vendored
       # package set changes, even if go.sum does not.
       packages = forAllSystems (pkgs: {
-        tuna = checkWindowsToolchainPins pkgs (
-          checkGoPins (
-            pkgs.buildGoModule {
-              pname = "tuna";
-              version = "0.0.0";
-              src = ./apps/tuna;
-              vendorHash = "sha256-pqR/LhyPj9V2QKtFOTC+p4TQsjaKcU5Ls1NZj4v7mjg=";
-              env.CGO_ENABLED = 0;
-              # Tests run through `dart tool/dev.dart test tuna`.
-              doCheck = false;
-            }
-          )
-        );
+        tuna = checkWindowsToolchainPins pkgs (checkGoPins (
+          pkgs.buildGoModule {
+            pname = "tuna";
+            version = "0.0.0";
+            src = ./apps/tuna;
+            vendorHash = "sha256-pqR/LhyPj9V2QKtFOTC+p4TQsjaKcU5Ls1NZj4v7mjg=";
+            env.CGO_ENABLED = 0;
+            # Tests run through `dart tool/dev.dart test tuna`.
+            doCheck = false;
+          }
+        ));
       });
 
       # `nix flake check` also reports Swift pin drift.
       checks = forAllSystems (
         pkgs:
-        checkWindowsToolchainPins pkgs (
-          checkGoPins (checkSwiftPins {
-            swift-pins = pkgs.runCommand "swift-pins" { } "touch $out";
-            windows-toolchain-pins = pkgs.runCommand "windows-toolchain-pins" { } "touch $out";
-          })
-        )
+        checkWindowsToolchainPins pkgs (checkGoPins (checkSwiftPins {
+          swift-pins = pkgs.runCommand "swift-pins" { } "touch $out";
+          windows-toolchain-pins = pkgs.runCommand "windows-toolchain-pins" { } "touch $out";
+        }))
       );
 
       formatter = forAllSystems (pkgs: pkgs.nixfmt);

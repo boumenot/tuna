@@ -14,27 +14,43 @@ For each heap, in the order given, the harness:
    and a private `TMPDIR` for TLC's state directory, so `check.py` keeps its
    usual `-workers 1 -fpmem 0.05` command and the Nix JDK's
    `-XX:+UseParallelGC`;
-2. samples the TLC JVM each second with `ps` (CPU time, RSS) and libproc
-   `proc_pid_rusage` (physical footprint, disk read/written, pageins), plus
-   load average, scratch size (`du`, every 2 s) and `memory_pressure`/swap
-   (every 5 s);
+2. samples the TLC JVM each second by default with `ps` (CPU time, RSS) and
+   libproc `proc_pid_rusage` (physical footprint, disk read/written,
+   pageins), plus load average, scratch size (`du`, every 2 s by default)
+   and `memory_pressure`/swap (every 5 s);
 3. attaches [`BenchmarkProbe.java`](BenchmarkProbe.java) to the JVM, which
    records generated/distinct/queued states, depth, heap and per-collector GC
-   counters once per second, and calls `stop()` on TLC's
-   `tlc2.tool:type=ModelChecker` MBean at `--stop-seconds` after launch;
+   counters at the sampling interval, and calls `stop()` on TLC's
+   `tlc2.tool:type=ModelChecker` MBean at `--stop-seconds` after launch.
+   If the connection drops before the stop, the harness reattaches to the
+   same child JVM and appends the new samples;
 4. records the JVM identity (binary, architecture, Rosetta flag), `pmset`
    thermal/battery/low-power state, broker status and the top CPU processes
    before and after the run, then deletes the scratch directory.
 
-A run passes only if `check.py` exits 0 without its `--timeout` backstop
-firing, the probe invoked `stop()` and TLC printed final state counts.
+A run passes only if `check.py` exits 0, no safety guard or backstop fired,
+the probe invoked `stop()` and TLC printed final state counts.
+
+The harness refuses to start below its 30 GiB free-disk reserve, at critical
+macOS memory pressure, or off AC when `--require-ac` is set. It checks these
+conditions during the run, requests a JMX stop if one is breached, and marks
+the measurement unsuccessful even if final counts are available. The
+`kern.memorystatus_vm_pressure_level` values 3 and 4 are critical; 0–2 are
+not. `--min-disk-gib` changes the reserve.
+
+The wall-clock backstop is checked independently of TLC's monotonic timeout.
+If it fires, the harness sends SIGTERM only to its own isolated `check.py`/
+TLC process group and reports a failed run. Sampling commands have bounded
+timeouts; the backstop may be delayed by an in-flight sample or host sleep.
+The benchmark deletes its scratch directory, including TLC checkpoints.
+It does not support recovery of interrupted searches.
 
 ### Why JMX `stop()`
 
 TLC 2.18's `-Dtlc2.TLC.stopAfter` arms a termination timer only for
 simulation; the breadth-first `ModelChecker` uses it just to choose a final
 checkpoint, so it does not stop the search. The always-registered
-`ModelChecker` MBean's `stop()` finishes the state queue, after which TLC
+`ModelChecker` MBean's `stop()` stops processing the state queue, after which TLC
 prints its normal summary (`N states generated, N distinct states found, N
 states left on queue.`, depth and `Finished in`) and exits 0. That log also
 says "Model checking completed. No error has been found." even though the
@@ -42,6 +58,8 @@ search was cut short; read it as "no error in the explored states". A
 `--timeout` kill instead leaves only TLC's periodic progress lines, which
 appear roughly once a minute after the first few seconds, so earlier
 timeout-based samples have no comparable final counts.
+The stable v1.7.4 jar (TLC 2.19) also produced final counts after `stop()`
+in a short brokered smoke test.
 
 ## Reproduction
 
@@ -49,26 +67,38 @@ macOS only. Run inside the Nix shell and through the shared broker; write
 evidence outside the checkout:
 
 ```bash
-"$HOME/.local/bin/tuna" --port 49783 -- nix develop -c python3 \
+"$HOME/.local/bin/tuna" --port 49783 -- /usr/bin/caffeinate -s \
+  nix develop -c python3 \
   docs/model/benchmark.py \
   --heaps 512m,1024m,2048m,2048m,1024m,512m \
+  --require-ac \
   --out /tmp/tuna-tlc-benchmark
 ```
 
 Defaults: `--case Safety`, `--stop-seconds 60`, `--backstop-seconds 150`,
 `--pause-seconds 10` between runs. Each invocation creates
 `<out>/tlc-benchmark-<case>-<UTC stamp>/` with `context.json` (host, TLC
-wrapper, git commit), a combined `summary.json` and `results.csv`, and one
-directory per run (`samples.csv`, `jmx.csv`, `gc.log`, `logs/`,
+wrapper, git commit and worktree state), a combined `summary.json` and
+`results.csv`, and one directory per run (`samples.csv`, `jmx.csv`, `gc.log`, `logs/`,
 `summary.json`, conditions and memory snapshots). The probe is compiled with
 the `javac` beside the JDK that the `tlc` wrapper executes. The stop deadline
 is measured from the `check.py` process launch, including JVM startup.
 The reported JMX state rates average successive pre-stop samples, rather than
-dividing the final state count by 60 seconds. CPU averages likewise cover the
-observed pre-stop sampling interval; scratch is the last sample before stop,
-which can be up to approximately two seconds earlier.
+dividing the final state count by 60 seconds; the last-ten rate uses the last
+ten sample intervals, not necessarily ten seconds. CPU averages likewise
+cover the observed pre-stop sampling interval; scratch is the last sample
+before stop, up to approximately two seconds earlier at the default sampling
+interval. The harness requires a clean worktree for attributable results;
+`--allow-dirty` is only for diagnostic runs and records that fact.
 
-## Results: `Safety`, 2026-12-01
+For long runs, select and approve each duration before launching it. Run on
+AC under `caffeinate -s`, use `--require-ac`, increase `--sample-seconds`
+to reduce sampling overhead, and set `--backstop-seconds` beyond the
+approved stop time with sufficient time for TLC to print its final counts.
+Safety checks are scheduled every five seconds; in-flight sampling calls or
+host sleep can delay them.
+
+## Results: TLC 2.18 `Safety`, 2026-12-01
 
 [`benchmark-results.csv`](benchmark-results.csv) holds the six runs below:
 one admission, heaps in counterbalanced order 512m, 1024m, 2048m, 2048m,

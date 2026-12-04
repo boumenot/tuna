@@ -1,4 +1,5 @@
 import contextlib
+import csv
 import importlib.util
 import io
 import os
@@ -166,6 +167,7 @@ class ModelCommandTest(unittest.TestCase):
 class BenchmarkParserTest(unittest.TestCase):
     def test_final_tlc_reads_the_stopped_search_summary(self):
         log = (
+            "TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)\n"
             "Progress(9) at 2026-12-01 04:27:05: 100 states generated\n"
             "Model checking completed. No error has been found.\n"
             "7,005,019 states generated, 1,316,084 distinct states found, "
@@ -179,6 +181,7 @@ class BenchmarkParserTest(unittest.TestCase):
             (7005019, 1316084, 748196, 14),
         )
         self.assertEqual(final["finished_in"], "01min 00s")
+        self.assertEqual(final["tlc_version"], "2.19 rev 5a47802")
         self.assertEqual(len(final["progress_lines"]), 1)
 
     def test_final_tlc_has_no_counts_after_a_timeout_kill(self):
@@ -202,6 +205,75 @@ class BenchmarkParserTest(unittest.TestCase):
         )
         with self.assertRaisesRegex(SystemExit, "tlc wrapper"):
             BENCHMARK.tlc_java("exec java")
+
+    def test_benchmark_results_identify_the_measured_run(self):
+        summary = {
+            "run": 1,
+            "case": "Safety",
+            "git_commit": "a" * 40,
+            "tlc_version": "2.19 rev 5a47802",
+            "heap": "1024m",
+            "workers": 1,
+            "fpmem": 0.05,
+            "stop_elapsed_s": 60,
+            "stop_reason": "deadline JMX stop",
+            "completed": False,
+            "final_tlc": {"generated": 30, "distinct": 20, "queued": 10, "depth": 3},
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "results.csv"
+            BENCHMARK.write_results(path, [summary])
+            with path.open(newline="") as result_file:
+                row = next(csv.DictReader(result_file))
+        for field in (
+            "case", "git_commit", "tlc_version", "heap", "workers", "fpmem",
+            "stop_elapsed_s", "stop_reason",
+        ):
+            self.assertEqual(row[field], str(summary[field]))
+        self.assertEqual(row["completed"], "false")
+        for field in ("generated", "distinct", "queued", "depth"):
+            self.assertEqual(row[field], str(summary["final_tlc"][field]))
+
+    def test_resource_guards_stop_on_low_disk_critical_memory_or_lost_power(self):
+        check = BENCHMARK.safety_stop_reason
+        self.assertIsNone(check(30, 30, 2, True, True))
+        self.assertEqual(check(29, 30, 0, False, None), "low disk space")
+        self.assertEqual(check(30, 30, 3, False, None), "critical memory pressure")
+        self.assertEqual(check(30, 30, 4, False, None), "critical memory pressure")
+        self.assertEqual(check(30, 30, 0, True, False), "AC power unavailable")
+        self.assertEqual(check(30, 30, 0, True, None), "AC power unavailable")
+        with self.assertRaises(ValueError):
+            check(30, 30, 5, False, None)
+
+    def test_disconnected_probe_restarts_but_not_after_a_successful_stop(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / "probe.log"
+            log.write_text("stop_not_invoked\n")
+            self.assertTrue(BENCHMARK.probe_needs_restart(None, log))
+            self.assertFalse(BENCHMARK.probe_needs_restart(
+                SimpleNamespace(poll=lambda: None), log
+            ))
+            self.assertTrue(BENCHMARK.probe_needs_restart(
+                SimpleNamespace(poll=lambda: 1), log
+            ))
+            log.write_text("stop_not_invoked\nstop_invoked\n")
+            self.assertFalse(BENCHMARK.probe_needs_restart(
+                SimpleNamespace(poll=lambda: 0), log
+            ))
+
+    @unittest.skipUnless(os.name == "posix", "process groups are Unix-only")
+    def test_backstop_terminates_only_the_owned_process_group(self):
+        process = subprocess.Popen(
+            [sys.executable, "-c", "import time; time.sleep(60)"],
+            start_new_session=True,
+        )
+        try:
+            BENCHMARK.terminate_run_group(process)
+            self.assertIsNotNone(process.poll())
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                process.wait(timeout=10)
 
 
 if __name__ == "__main__":
