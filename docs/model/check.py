@@ -212,7 +212,7 @@ def main():
             with log.open("w") as output:
                 command = [
                     *tlc, "-workers", "1", "-fpmem", "0.05",
-                    "-noGenerateSpecTE", "-metadir", tmp,
+                    "-metadir", tmp,
                 ]
                 if args.coverage or case.startswith(
                     (

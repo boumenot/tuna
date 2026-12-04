@@ -85,7 +85,8 @@ would lose evidence; no such simplification was justified.
 
 ## Bounded baseline and revised checks
 
-The runs used Nix `tlaplus18` 1.8.0, TLC 2.18 (`5b3286b`), one worker,
+The historical runs used then-pinned Nix `tlaplus18` 1.8.0, TLC 2.18
+(`5b3286b`), one worker,
 `JAVA_TOOL_OPTIONS=-Xmx512m`, `-fpmem 0.05`, and 120 seconds per baseline
 case on macOS arm64. TLC reported a 455 MiB heap. The revised queue batch
 used a 180-second per-case limit. Reported times are TLC's rounded times,

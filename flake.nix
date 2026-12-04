@@ -231,6 +231,19 @@
       # Microsoft's .NET SDK binaries; the source-built `sdk_10_0` is a
       # different feature band. global.json selects exactly this SDK.
       dotnetSdk = pkgs: pkgs.dotnetCorePackages.sdk_10_0-bin;
+      # Use the stable release asset, not the continually republished 1.8.0
+      # prerelease. Keep Java 21 for the model benchmark and its JMX probe.
+      tlaplusVersion = "1.7.4";
+      tlaplusSha256 = "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88";
+      tlaplus =
+        pkgs:
+        (pkgs.tlaplus.override { jre8 = pkgs.zulu21; }).overrideAttrs (_: {
+          version = tlaplusVersion;
+          src = pkgs.fetchurl {
+            url = "https://github.com/tlaplus/tlaplus/releases/download/v${tlaplusVersion}/tla2tools.jar";
+            sha256 = tlaplusSha256;
+          };
+        });
       # Windows cannot evaluate Nix natively. This mirror is checked against
       # the locked nixpkgs packages whenever the flake is evaluated.
       windowsToolchainPins = builtins.fromJSON (builtins.readFile ./tool/windows-toolchain.json);
@@ -247,11 +260,13 @@
             protoc = lib.getVersion pkgs.protobuf;
             protoc-gen-go = lib.getVersion pkgs.protoc-gen-go;
             protoc-gen-go-grpc = lib.getVersion pkgs.protoc-gen-go-grpc;
-            tlaplus = lib.getVersion pkgs.tlaplus18;
+            tlaplus = lib.getVersion (tlaplus pkgs);
           };
         in
         if windowsToolchainPins.versions != nixVersions then
-          throw "Windows toolchain mirror differs from locked nixpkgs: ${builtins.toJSON nixVersions}"
+          throw "Windows toolchain mirror differs from Nix pins: ${builtins.toJSON nixVersions}"
+        else if windowsToolchainPins.sha256.tlaplus != tlaplusSha256 then
+          throw "Windows TLA+ jar SHA-256 differs from the Nix pin"
         else if globalJsonSdk != nixVersions.dotnet then
           throw "global.json selects .NET SDK ${globalJsonSdk}; nixpkgs provides ${nixVersions.dotnet}"
         else if linuxToolchainPins.versions.dart != nixVersions.dart then
@@ -286,7 +301,7 @@
                         pkgs.git
                         pkgs.gh
                         pkgs.jq
-                        pkgs.tlaplus18
+                        (tlaplus pkgs)
                       ];
                   }
                 )
@@ -305,26 +320,30 @@
       # module dependencies used by apps/tuna. Update it when the vendored
       # package set changes, even if go.sum does not.
       packages = forAllSystems (pkgs: {
-        tuna = checkWindowsToolchainPins pkgs (checkGoPins (
-          pkgs.buildGoModule {
-            pname = "tuna";
-            version = "0.0.0";
-            src = ./apps/tuna;
-            vendorHash = "sha256-pqR/LhyPj9V2QKtFOTC+p4TQsjaKcU5Ls1NZj4v7mjg=";
-            env.CGO_ENABLED = 0;
-            # Tests run through `dart tool/dev.dart test tuna`.
-            doCheck = false;
-          }
-        ));
+        tuna = checkWindowsToolchainPins pkgs (
+          checkGoPins (
+            pkgs.buildGoModule {
+              pname = "tuna";
+              version = "0.0.0";
+              src = ./apps/tuna;
+              vendorHash = "sha256-pqR/LhyPj9V2QKtFOTC+p4TQsjaKcU5Ls1NZj4v7mjg=";
+              env.CGO_ENABLED = 0;
+              # Tests run through `dart tool/dev.dart test tuna`.
+              doCheck = false;
+            }
+          )
+        );
       });
 
       # `nix flake check` also reports Swift pin drift.
       checks = forAllSystems (
         pkgs:
-        checkWindowsToolchainPins pkgs (checkGoPins (checkSwiftPins {
-          swift-pins = pkgs.runCommand "swift-pins" { } "touch $out";
-          windows-toolchain-pins = pkgs.runCommand "windows-toolchain-pins" { } "touch $out";
-        }))
+        checkWindowsToolchainPins pkgs (
+          checkGoPins (checkSwiftPins {
+            swift-pins = pkgs.runCommand "swift-pins" { } "touch $out";
+            windows-toolchain-pins = pkgs.runCommand "windows-toolchain-pins" { } "touch $out";
+          })
+        )
       );
 
       formatter = forAllSystems (pkgs: pkgs.nixfmt);

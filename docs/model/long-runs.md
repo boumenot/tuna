@@ -15,7 +15,7 @@ Per-run values are in [long-runs-results.csv](long-runs-results.csv).
 |---|---|
 | Repository commit | [`e526bc4fab099b2a4091c7f2403abe86b636c764`](https://github.com/boumenot/tuna/commit/e526bc4fab099b2a4091c7f2403abe86b636c764) for all seven runs (recorded as `git_head` at each launch from a clean worktree) |
 | Specification | [`BrokerRunner.tla`](BrokerRunner.tla) `Spec` with [`Safety.cfg`](Safety.cfg), [`Recovery.cfg`](Recovery.cfg) and [`Stress.cfg`](Stress.cfg), run by [`check.py`](check.py) at that commit |
-| TLC | 2.18 (rev `5b3286b`) from the pinned Nix `tlaplus18` package (TLA+ 1.8.0) |
+| TLC | 2.18 (rev `5b3286b`) from the then-pinned Nix `tlaplus18` package (TLA+ 1.8.0) |
 | JDK | Azul Zulu 21.0.11, native macOS aarch64. TLC's banner says `x86_64`, but that is a data-model label, not Rosetta. |
 | Host | macOS 26.7.3 aarch64, 6 cores, 8 GiB RAM, shared with other work |
 | JVM / TLC options | `JAVA_TOOL_OPTIONS=-Xmx1024m` (TLC reported 910 MB heap and 64 MB off-heap). `check.py` adds `-workers 1 -fpmem 0.05 -noGenerateSpecTE` and a temporary `-metadir`. |

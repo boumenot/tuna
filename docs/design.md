@@ -4467,7 +4467,9 @@ database.
 ## 12. TLA+ concurrency and recovery review
 
 The user requested TLA+ in the repository's flake and a runnable specification.
-The pinned dev shell now includes `pkgs.tlaplus18` (TLA+ 1.8.0/TLC 2.18).
+The pinned dev shell includes the stable TLA+ 1.7.4 release jar; Windows
+uses the same version and SHA-256. The mutable 1.8.0 prerelease is not a
+reproducible dependency.
 The [model and verification notes](model/README.md) describe separate
 database, message, runner and OS-process boundaries, finite TLC configurations,
 assumptions, counterexamples and reproduction commands.
