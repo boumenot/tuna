@@ -321,9 +321,11 @@ permissive CORS do not provide isolation or authentication.
 **Context.** Phase 7c ([#18](https://github.com/boumenot/heavy-lock/issues/18))
 implements the Swift monitor from
 [design section 3](design.md#3-monitor-controls). The user selected the
-confirmation rules (confirm every cancel and force-start; pause, resume and
-reorder unconfirmed), no history deletion and distinct forced jobs; the
-choices below were delegated.
+confirmation rules (initially confirm every cancel and force-start; pause,
+resume and reorder unconfirmed), no history deletion and distinct forced
+jobs; the choices below were delegated. Worklog #129 later added independent,
+process-only opt-outs for cancel and force-start after an affirmative
+confirmation; restarting the monitor restores both prompts.
 
 **Decision.** The monitor is a SwiftUI package,
 `apps/tuna-monitor-macos` (`Tuna Monitor.app`, `com.boumenot.tuna-monitor`,
