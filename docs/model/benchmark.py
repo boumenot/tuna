@@ -15,11 +15,13 @@ import ctypes
 from datetime import datetime, timezone
 import importlib.util
 import json
+import math
 import os
 from pathlib import Path
 import platform
 import re
 import shutil
+import signal
 import statistics
 import subprocess
 import sys
@@ -28,13 +30,19 @@ import time
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+MODEL_SPEC = importlib.util.spec_from_file_location("tuna_model_check", HERE / "check.py")
+MODEL = importlib.util.module_from_spec(MODEL_SPEC)
+MODEL_SPEC.loader.exec_module(MODEL)
 SAMPLE_INTERVAL = 1.0
 DISK_INTERVAL = 2.0
 MEMORY_INTERVAL = 5.0
 
 RESULT_FIELDS = [
-    "run", "heap", "tlc_heap_offheap", "stop_elapsed_s", "generated", "distinct",
-    "queued", "depth", "jmx_distinct_per_s_mean", "jmx_distinct_per_s_last10_mean",
+    "run", "case", "git_commit", "git_dirty", "tlc_version", "tuna_job_id",
+    "workers", "fpmem", "heap", "start_utc", "tlc_heap_offheap",
+    "stop_elapsed_s", "harness_wall_seconds", "stop_reason", "completed",
+    "generated", "distinct", "queued", "depth",
+    "jmx_distinct_per_s_mean", "jmx_distinct_per_s_last10_mean",
     "java_cpu_seconds_window", "java_avg_cpu_percent_window",
     "java_peak_5s_cpu_percent_window", "java_peak_rss_mib",
     "java_peak_phys_footprint_mib", "jmx_heap_used_peak_mib",
@@ -89,7 +97,9 @@ def cpu_seconds(value):
 
 def process_table():
     text = subprocess.check_output(
-        ["/bin/ps", "-axo", "pid=,ppid=,%cpu=,rss=,time=,command="], text=True
+        ["/bin/ps", "-axo", "pid=,ppid=,%cpu=,rss=,time=,command="],
+        text=True,
+        timeout=10,
     )
     rows = []
     for line in text.splitlines():
@@ -113,8 +123,16 @@ def descendants(rows, root):
 
 
 def memory_snapshot():
-    pressure = subprocess.check_output(["/usr/bin/memory_pressure"], text=True)
-    swap = subprocess.check_output(["/usr/sbin/sysctl", "vm.swapusage"], text=True)
+    pressure = subprocess.check_output(
+        ["/usr/bin/memory_pressure"], text=True, timeout=10
+    )
+    swap = subprocess.check_output(
+        ["/usr/sbin/sysctl", "vm.swapusage"], text=True, timeout=10
+    )
+    level = int(subprocess.check_output(
+        ["/usr/sbin/sysctl", "-n", "kern.memorystatus_vm_pressure_level"],
+        text=True, timeout=10,
+    ).strip())
     free = re.search(r"System-wide memory free percentage:\s*(\d+)%", pressure)
     used = re.search(r"\bused\s*=\s*([\d.]+)([KMG])", swap)
     if not free or not used:
@@ -122,10 +140,77 @@ def memory_snapshot():
     factors = {"K": 1 / 1024, "M": 1, "G": 1024}
     return {
         "system_free_percent": int(free.group(1)),
+        "pressure_level": level,
         "swap_used_mib": float(used.group(1)) * factors[used.group(2)],
         "memory_pressure_raw": pressure,
         "swap_raw": swap.strip(),
     }
+
+
+def ac_power_available():
+    text = subprocess.check_output(
+        ["/usr/bin/pmset", "-g", "batt"], text=True, timeout=10
+    )
+    if "Now drawing from 'AC Power'" in text:
+        return True
+    if "Now drawing from 'Battery Power'" in text:
+        return False
+    raise RuntimeError("Could not determine whether the Mac is on AC power")
+
+
+def safety_stop_reason(free_disk, min_disk, pressure_level, require_ac, on_ac):
+    if pressure_level not in range(5):
+        raise ValueError(f"Unknown macOS memory pressure level: {pressure_level}")
+    if free_disk < min_disk:
+        return "low disk space"
+    if pressure_level >= 3:
+        return "critical memory pressure"
+    if require_ac and on_ac is not True:
+        return "AC power unavailable"
+    return None
+
+
+def probe_needs_restart(probe, log):
+    if probe is None:
+        return True
+    if probe.poll() is None:
+        return False
+    return "stop_invoked" not in log.read_text().split()
+
+
+def git_state():
+    head = subprocess.check_output(
+        ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, timeout=10
+    ).strip()
+    dirty = bool(subprocess.check_output(
+        ["git", "status", "--porcelain"], cwd=ROOT, text=True, timeout=10
+    ).strip())
+    return head, dirty
+
+
+def terminate_run_group(process):
+    if process.poll() is not None:
+        return
+    try:
+        if os.getpgid(process.pid) != process.pid:
+            raise RuntimeError("Refusing to terminate an unexpected process group")
+        os.killpg(process.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        process.wait(timeout=10)
+        return
+    try:
+        process.wait(timeout=10)
+    except subprocess.TimeoutExpired as error:
+        raise RuntimeError("TLC process group did not stop after SIGTERM") from error
+    deadline = time.monotonic() + 10
+    while True:
+        try:
+            os.killpg(process.pid, 0)
+        except ProcessLookupError:
+            return
+        if time.monotonic() >= deadline:
+            raise RuntimeError("TLC process group remains alive after SIGTERM")
+        time.sleep(0.1)
 
 
 def host_conditions(tuna, port):
@@ -143,13 +228,15 @@ def host_conditions(tuna, port):
 
 
 def disk_allocated_kib(path):
-    return int(subprocess.check_output(["/usr/bin/du", "-sk", str(path)], text=True).split()[0])
+    return int(subprocess.check_output(
+        ["/usr/bin/du", "-sk", str(path)], text=True, timeout=10
+    ).split()[0])
 
 
 def jvm_identity(pid):
     def ps(field):
         return subprocess.check_output(
-            ["/bin/ps", "-o", f"{field}=", "-p", str(pid)], text=True
+            ["/bin/ps", "-o", f"{field}=", "-p", str(pid)], text=True, timeout=10
         ).strip()
     executable = ps("comm")
     real = os.path.realpath(executable)
@@ -159,7 +246,9 @@ def jvm_identity(pid):
         "executable": executable,
         "realpath": real,
         "command": ps("command"),
-        "file": subprocess.check_output(["/usr/bin/file", real], text=True).strip(),
+        "file": subprocess.check_output(
+            ["/usr/bin/file", real], text=True, timeout=10
+        ).strip(),
         "ps_flags_hex": flags,
         # P_TRANSLATED (0x20000) is set for Rosetta-translated processes.
         "rosetta_translated": bool(int(flags, 16) & 0x20000),
@@ -177,6 +266,11 @@ def tlc_java(wrapper_text):
 def final_tlc(text):
     """Parse TLC's end-of-run summary; empty counts mean no summary was printed."""
     out = {}
+    version = re.search(
+        r"^TLC2 Version ([\d.]+) of .* \(rev: ([\w]+)\)$", text, re.M
+    )
+    if version:
+        out["tlc_version"] = f"{version.group(1)} rev {version.group(2)}"
     counts = re.findall(
         r"^([\d,]+) states generated, ([\d,]+) distinct states found, "
         r"([\d,]+) states left on queue\.",
@@ -205,62 +299,95 @@ def gc_pauses(text):
     return pauses
 
 
-def run_one(args, out, index, heap, java):
+def run_one(args, out, index, heap, java, context):
     run_dir = out / f"run{index}-{heap}"
     run_dir.mkdir()
     scratch = run_dir / "tmp"
     scratch.mkdir()
     logs = run_dir / "logs"
     gc_log = run_dir / "gc.log"
+    probe_log = run_dir / "probe.log"
+    stop_request = run_dir / "stop-request.txt"
+    backstop = run_dir / "wall-backstop.txt"
     command = [sys.executable, str(HERE / "check.py"), args.case,
-               "--timeout", str(args.backstop_seconds), "--logs", str(logs)]
+               "--timeout", str(args.backstop_seconds + 60), "--logs", str(logs)]
     tool_options = f"-Xmx{heap} -Xlog:gc:file={gc_log}:uptime,level,tags"
     env = dict(os.environ, JAVA_TOOL_OPTIONS=tool_options, TMPDIR=str(scratch))
     probe_env = {k: v for k, v in os.environ.items() if k != "JAVA_TOOL_OPTIONS"}
     (run_dir / "conditions-before.json").write_text(
         json.dumps(host_conditions(args.tuna, args.port), indent=2) + "\n")
     before = memory_snapshot()
+    min_disk = int(args.min_disk_gib * 2**30)
+    reason = safety_stop_reason(
+        shutil.disk_usage(scratch).free, min_disk, before["pressure_level"],
+        args.require_ac, ac_power_available() if args.require_ac else None,
+    )
+    if reason:
+        raise RuntimeError(f"Cannot start benchmark: {reason}")
     samples, identity, probe = [], {}, None
     fields = ["elapsed_s", "java_pid", "java_cpu_s", "java_pcpu", "java_rss_kib",
               "java_phys_footprint_kib", "java_disk_read_bytes", "java_disk_written_bytes",
               "java_pageins", "process_tree_rss_kib", "all_processes_pcpu", "load1",
               "scratch_allocated_kib", "system_free_percent", "swap_used_mib"]
-    last_disk, last_memory, next_disk, next_memory = None, before, 0.0, 0.0
+    last_disk, last_memory = None, before
+    next_disk, next_memory, next_sample, next_probe = 0.0, 0.0, 0.0, 0.0
     with (run_dir / "wrapper.log").open("w") as stdout, \
             (run_dir / "samples.csv").open("w", newline="") as output, \
-            (run_dir / "probe.log").open("w") as probe_out:
+            probe_log.open("w") as probe_out:
         writer = csv.DictWriter(output, fieldnames=fields)
         writer.writeheader()
         launch_epoch = time.time()
         start = time.monotonic()
         proc = subprocess.Popen(command, cwd=ROOT, env=env, stdout=stdout,
-                                stderr=subprocess.STDOUT)
+                                stderr=subprocess.STDOUT, start_new_session=True)
         try:
             while proc.poll() is None:
-                elapsed = time.monotonic() - start
+                iteration_start = time.monotonic()
+                elapsed = time.time() - launch_epoch
+                if (elapsed >= args.backstop_seconds
+                        or iteration_start - start >= args.backstop_seconds):
+                    backstop.write_text("wall-clock backstop\n")
+                    terminate_run_group(proc)
+                    break
                 rows = process_table()
                 tree = descendants(rows, proc.pid)
                 tlc = [r for r in tree if r["command"].split(None, 1)[0].endswith("/java")
                        and "tlc2.TLC" in r["command"]]
                 if len(tlc) > 1:
                     raise RuntimeError("multiple TLC JVMs found")
+                if tlc and identity and tlc[0]["pid"] != identity["pid"]:
+                    raise RuntimeError("TLC JVM identity changed during the run")
                 if tlc and not identity:
                     identity.update(jvm_identity(tlc[0]["pid"]))
                     (run_dir / "jvm-identity.json").write_text(
                         json.dumps(identity, indent=2) + "\n")
+                if (tlc and elapsed >= next_probe
+                        and probe_needs_restart(probe, probe_log)):
+                    if probe is not None:
+                        print("JMX probe disconnected; retrying", file=probe_out, flush=True)
                     probe = subprocess.Popen(
                         [str(java), "-cp", str(out / "probe"), "BenchmarkProbe",
                          str(tlc[0]["pid"]),
                          str(int((launch_epoch + args.stop_seconds) * 1000)),
-                         str(run_dir / "jmx.csv"), "1000"],
+                         str(run_dir / "jmx.csv"),
+                         str(max(1, int(args.sample_seconds * 1000))), str(stop_request)],
                         env=probe_env, stdout=probe_out, stderr=subprocess.STDOUT)
+                    next_probe = elapsed + 2
                 if elapsed >= next_disk:
                     last_disk = disk_allocated_kib(scratch)
-                    next_disk = elapsed + DISK_INTERVAL
+                    next_disk = elapsed + max(DISK_INTERVAL, args.sample_seconds)
                 if elapsed >= next_memory:
                     last_memory = memory_snapshot()
                     next_memory = elapsed + MEMORY_INTERVAL
-                if tlc:
+                    reason = safety_stop_reason(
+                        shutil.disk_usage(scratch).free, min_disk,
+                        last_memory["pressure_level"], args.require_ac,
+                        ac_power_available() if args.require_ac else None,
+                    )
+                    if reason and not stop_request.exists():
+                        stop_request.write_text(reason + "\n")
+                        print(f"Safety stop requested: {reason}", flush=True)
+                if tlc and elapsed >= next_sample:
                     usage = rusage(tlc[0]["pid"])
                     row = {
                         "elapsed_s": round(elapsed, 3),
@@ -282,20 +409,24 @@ def run_one(args, out, index, heap, java):
                     writer.writerow(row)
                     output.flush()
                     samples.append(row)
-                remaining = SAMPLE_INTERVAL - (time.monotonic() - start - elapsed)
+                    next_sample = elapsed + args.sample_seconds
+                remaining = min(args.sample_seconds, MEMORY_INTERVAL) - (
+                    time.monotonic() - iteration_start
+                )
                 if remaining > 0:
                     time.sleep(remaining)
         finally:
-            # Do not abandon an admitted child if sampling fails.
-            if proc.poll() is None:
-                proc.wait()
-            if probe is not None:
-                try:
-                    probe.wait(timeout=30)
-                except subprocess.TimeoutExpired:
-                    probe.terminate()
-                    probe.wait()
-        wall_s = time.monotonic() - start
+            try:
+                if proc.poll() is None:
+                    terminate_run_group(proc)
+            finally:
+                if probe is not None:
+                    try:
+                        probe.wait(timeout=30)
+                    except subprocess.TimeoutExpired:
+                        probe.terminate()
+                        probe.wait(timeout=10)
+        wall_s = time.time() - launch_epoch
     after = memory_snapshot()
     (run_dir / "memory-before.json").write_text(json.dumps(before, indent=2) + "\n")
     (run_dir / "memory-after.json").write_text(json.dumps(after, indent=2) + "\n")
@@ -303,11 +434,11 @@ def run_one(args, out, index, heap, java):
         json.dumps(host_conditions(args.tuna, args.port), indent=2) + "\n")
     shutil.rmtree(scratch)
     return summarize(run_dir, index, heap, args, launch_epoch, wall_s, proc.returncode,
-                     samples, before, after, tool_options)
+                     samples, before, after, tool_options, context)
 
 
 def summarize(run_dir, index, heap, args, launch_epoch, wall_s, exit_code,
-              samples, before, after, tool_options):
+              samples, before, after, tool_options, context):
     wrapper = (run_dir / "wrapper.log").read_text()
     probe_text = (run_dir / "probe.log").read_text()
     log = run_dir / "logs" / f"{args.case}.log"
@@ -317,14 +448,43 @@ def summarize(run_dir, index, heap, args, launch_epoch, wall_s, exit_code,
         problems.append(f"wrapper exit {exit_code}: {wrapper[-400:]}")
     if "exceeded" in wrapper:
         problems.append("backstop timeout fired")
-    if "stop_invoked" not in probe_text.split():
+    stopped = "stop_invoked" in probe_text.split()
+    if not stopped:
         problems.append(f"probe did not invoke stop: {probe_text[-400:]}")
     final = final_tlc(text)
     if "distinct" not in final:
         problems.append("no final TLC state counts")
+    if "tlc_version" not in final:
+        problems.append("no TLC version in the log")
+    safety = run_dir / "stop-request.txt"
+    if (run_dir / "wall-backstop.txt").exists():
+        stop_reason = "wall-clock backstop"
+        problems.append("wall-clock backstop terminated the TLC process group")
+    elif safety.exists():
+        stop_reason = f"safety: {safety.read_text().strip()}"
+        problems.append(stop_reason)
+    elif stopped:
+        stop_reason = "deadline JMX stop"
+    else:
+        stop_reason = "not stopped"
+    metadata = {
+        "run": index,
+        "case": args.case,
+        "git_commit": context["git_head"],
+        "git_dirty": context["git_dirty"],
+        "tlc_version": final.get("tlc_version"),
+        "tuna_job_id": context["tuna_job_id"],
+        "workers": MODEL.WORKERS,
+        "fpmem": MODEL.FPMEM,
+        "heap": heap,
+        "start_utc": datetime.fromtimestamp(launch_epoch, timezone.utc).isoformat(),
+        "harness_wall_seconds": round(wall_s, 2),
+        "stop_reason": stop_reason,
+        "completed": False if stopped else None,
+    }
     if not samples:
         problems.append("no JVM samples")
-        summary = {"run": index, "heap": heap, "problems": problems}
+        summary = {**metadata, "problems": problems}
         (run_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
         return summary
     stop_ms = re.search(r"stop_epoch_ms=(\d+)", probe_text)
@@ -351,13 +511,11 @@ def summarize(run_dir, index, heap, args, launch_epoch, wall_s, exit_code,
     pauses = gc_pauses(Path(run_dir / "gc.log").read_text()) if (run_dir / "gc.log").exists() else []
     last = samples[-1]
     summary = {
-        "run": index,
-        "heap": heap,
+        **metadata,
         "problems": problems,
         "java_tool_options": tool_options,
         "stop_seconds_target": args.stop_seconds,
         "stop_elapsed_s": round(stop_elapsed, 2) if stop_elapsed else None,
-        "harness_wall_seconds": round(wall_s, 2),
         "final_tlc": {k: v for k, v in final.items() if k != "progress_lines"},
         "tlc_progress_lines": final.get("progress_lines"),
         "banner": next((l for l in text.splitlines() if l.startswith("Running ")), None),
@@ -420,6 +578,9 @@ def result_row(summary):
         java_disk_written_mib=summary.get("java_disk_written_mib_last_observed"),
         java_pageins=summary.get("java_pageins_last_observed"),
     )
+    for field in ("git_dirty", "completed"):
+        if row.get(field) is not None:
+            row[field] = str(row[field]).lower()
     return row
 
 
@@ -432,10 +593,7 @@ def write_results(path, summaries):
 
 
 def positive_case(case):
-    spec = importlib.util.spec_from_file_location("tuna_model_check", HERE / "check.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return case in module.CASES and module.CASES[case] is None
+    return case in MODEL.CASES and MODEL.CASES[case] is None
 
 
 def main():
@@ -448,6 +606,11 @@ def main():
     parser.add_argument("--stop-seconds", type=float, default=60)
     parser.add_argument("--backstop-seconds", type=float, default=150)
     parser.add_argument("--pause-seconds", type=float, default=10)
+    parser.add_argument("--sample-seconds", type=float, default=SAMPLE_INTERVAL)
+    parser.add_argument("--min-disk-gib", type=float, default=30)
+    parser.add_argument("--require-ac", action="store_true")
+    parser.add_argument("--allow-dirty", action="store_true",
+                        help="allow diagnostic runs whose source does not match a commit")
     parser.add_argument("--port", type=int, default=49783)
     parser.add_argument("--tuna", default=str(Path.home() / ".local/bin/tuna"))
     args = parser.parse_args()
@@ -457,14 +620,26 @@ def main():
         raise SystemExit("Benchmarks must run under a Tuna admission")
     if not positive_case(args.case):
         raise SystemExit(f"{args.case} is not a positive check.py case")
-    if args.backstop_seconds <= args.stop_seconds:
+    if not all(math.isfinite(value) for value in (
+        args.stop_seconds, args.backstop_seconds, args.pause_seconds,
+        args.sample_seconds, args.min_disk_gib,
+    )):
+        raise SystemExit("Durations and the disk reserve must be finite")
+    if args.stop_seconds <= 0 or args.backstop_seconds <= args.stop_seconds:
         raise SystemExit("--backstop-seconds must exceed --stop-seconds")
+    if args.pause_seconds < 0 or args.sample_seconds <= 0 or args.min_disk_gib <= 0:
+        raise SystemExit("Pause must be nonnegative; sampling and disk reserve must be positive")
     heaps = [heap.strip() for heap in args.heaps.split(",") if heap.strip()]
+    if not heaps or any(not re.fullmatch(r"[1-9]\d*[mMgG]", heap) for heap in heaps):
+        raise SystemExit("--heaps must contain positive JVM heap sizes such as 512m")
     wrapper = shutil.which("tlc")
     if not wrapper:
         raise SystemExit("tlc is not on PATH; run inside nix develop")
     wrapper_text = Path(wrapper).read_text()
     java = tlc_java(wrapper_text)
+    git_head, git_dirty = git_state()
+    if git_dirty and not args.allow_dirty:
+        raise SystemExit("Benchmark evidence requires a clean worktree; --allow-dirty is diagnostic only")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     out = args.out.resolve() / f"tlc-benchmark-{args.case}-{stamp}"
     (out / "probe").mkdir(parents=True)
@@ -478,6 +653,9 @@ def main():
         "stop_seconds": args.stop_seconds,
         "backstop_seconds": args.backstop_seconds,
         "pause_between_runs_s": args.pause_seconds,
+        "sample_seconds": args.sample_seconds,
+        "min_disk_gib": args.min_disk_gib,
+        "require_ac": args.require_ac,
         "host": {
             "platform": platform.platform(),
             "machine": platform.machine(),
@@ -488,19 +666,30 @@ def main():
                 ["/usr/sbin/sysctl", "-n", "hw.memsize"], text=True)),
         },
         "tlc_wrapper": wrapper_text,
-        "git_head": subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
+        "git_head": git_head,
+        "git_dirty": git_dirty,
     }
     (out / "context.json").write_text(json.dumps(context, indent=2) + "\n")
     summaries = []
     for index, heap in enumerate(heaps, 1):
         if index > 1:
             time.sleep(args.pause_seconds)
-        summary = run_one(args, out, index, heap, java)
+        current_head, current_dirty = git_state()
+        if current_head != git_head or (not git_dirty and current_dirty):
+            raise SystemExit("Worktree changed before the benchmark run")
+        summary = run_one(args, out, index, heap, java, context)
+        current_head, current_dirty = git_state()
+        if current_head != git_head or (not git_dirty and current_dirty):
+            summary["problems"].append("worktree changed during the benchmark run")
+            (out / f"run{index}-{heap}" / "summary.json").write_text(
+                json.dumps(summary, indent=2) + "\n"
+            )
         summaries.append(summary)
         print(json.dumps({k: summary.get(k) for k in (
             "run", "heap", "problems", "stop_elapsed_s", "final_tlc",
             "java_avg_cpu_percent_window", "java_peak_rss_mib")}), flush=True)
+        if summary["problems"]:
+            break
     (out / "summary.json").write_text(json.dumps(summaries, indent=2) + "\n")
     write_results(out / "results.csv", summaries)
     failed = [s["run"] for s in summaries if s["problems"]]

@@ -15,6 +15,8 @@ import time
 # Windows can briefly lock files after TLC exits; give it a bounded window.
 CLEANUP_ATTEMPTS = 20
 CLEANUP_DELAY_SECONDS = 0.25
+WORKERS = 1
+FPMEM = 0.05
 
 CASES = {
     "StorageInitializationSafe": None,
@@ -211,7 +213,7 @@ def main():
         try:
             with log.open("w") as output:
                 command = [
-                    *tlc, "-workers", "1", "-fpmem", "0.05",
+                    *tlc, "-workers", str(WORKERS), "-fpmem", str(FPMEM),
                     "-metadir", tmp,
                 ]
                 if args.coverage or case.startswith(
