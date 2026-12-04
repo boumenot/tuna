@@ -4,6 +4,8 @@ import importlib.util
 import io
 import os
 from pathlib import Path
+import select
+import signal
 import subprocess
 import sys
 import tempfile
@@ -274,6 +276,76 @@ class BenchmarkParserTest(unittest.TestCase):
             if process.poll() is None:
                 process.terminate()
                 process.wait(timeout=10)
+
+    @unittest.skipUnless(os.name == "posix", "process groups are Unix-only")
+    def test_sigterm_cleans_up_the_owned_process_group(self):
+        helper = """
+import importlib.util
+import os
+from pathlib import Path
+import subprocess
+import sys
+from types import SimpleNamespace
+
+root, out = Path(sys.argv[1]), Path(sys.argv[2])
+spec = importlib.util.spec_from_file_location("benchmark", root / "docs/model/benchmark.py")
+benchmark = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(benchmark)
+benchmark.host_conditions = lambda *_: {}
+benchmark.memory_snapshot = lambda: {
+    "pressure_level": 0, "system_free_percent": 100, "swap_used_mib": 0,
+}
+benchmark.disk_allocated_kib = lambda _: 0
+benchmark.shutil.disk_usage = lambda _: SimpleNamespace(free=2**40)
+spawn = subprocess.Popen
+child = None
+def start_child(*args, **kwargs):
+    global child
+    child = spawn([sys.executable, "-c", "import time; time.sleep(60)",
+                   f"tuna-benchmark-test-{os.getpid()}"], **kwargs)
+    return child
+def process_table():
+    print(f"ready {child.pid}", flush=True)
+    return []
+benchmark.subprocess.Popen = start_child
+benchmark.process_table = process_table
+args = SimpleNamespace(case="Safety", backstop_seconds=90, tuna="", port=49783,
+                       min_disk_gib=1, require_ac=False, sample_seconds=1,
+                       stop_seconds=60)
+benchmark.run_one(args, out, 1, "512m", Path("/unused"), {})
+"""
+        child_pid = None
+        with tempfile.TemporaryDirectory() as temporary:
+            process = subprocess.Popen(
+                [sys.executable, "-c", helper, str(ROOT), temporary],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            )
+            try:
+                ready, _, _ = select.select([process.stdout], [], [], 10)
+                self.assertTrue(ready, "benchmark did not start its child")
+                line = process.stdout.readline()
+                self.assertTrue(line.startswith("ready "), line)
+                child_pid = int(line.split()[1])
+                process.terminate()
+                _, stderr = process.communicate(timeout=10)
+                with self.assertRaises(ProcessLookupError):
+                    os.kill(child_pid, 0)
+                child_pid = None
+                self.assertEqual(process.returncode, 128 + signal.SIGTERM, stderr)
+            finally:
+                if child_pid is not None:
+                    command = subprocess.run(
+                        ["/bin/ps", "-o", "command=", "-p", str(child_pid)],
+                        capture_output=True, text=True, check=False,
+                    )
+                    if f"tuna-benchmark-test-{process.pid}" in command.stdout:
+                        try:
+                            os.kill(child_pid, signal.SIGTERM)
+                        except ProcessLookupError:
+                            pass
+                if process.poll() is None:
+                    process.terminate()
+                    process.wait(timeout=10)
 
 
 if __name__ == "__main__":

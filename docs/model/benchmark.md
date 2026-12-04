@@ -42,8 +42,10 @@ The wall-clock backstop is checked independently of TLC's monotonic timeout.
 If it fires, the harness sends SIGTERM only to its own isolated `check.py`/
 TLC process group and reports a failed run. Sampling commands have bounded
 timeouts; the backstop may be delayed by an in-flight sample or host sleep.
-The benchmark deletes its scratch directory, including TLC checkpoints.
-It does not support recovery of interrupted searches.
+If the benchmark process receives SIGTERM, it also terminates that process
+group and its probe rather than leaving TLC running. Normally finished runs
+delete scratch, including TLC checkpoints; interruption may leave scratch,
+but the harness does not support recovery of interrupted searches.
 
 ### Why JMX `stop()`
 
