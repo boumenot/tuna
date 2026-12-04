@@ -36,6 +36,7 @@ MODEL_SPEC.loader.exec_module(MODEL)
 SAMPLE_INTERVAL = 1.0
 DISK_INTERVAL = 2.0
 MEMORY_INTERVAL = 5.0
+SAFETY_STOP_GRACE_SECONDS = 30.0
 
 RESULT_FIELDS = [
     "run", "case", "git_commit", "git_dirty", "tlc_version", "tuna_job_id",
@@ -321,6 +322,7 @@ def _run_one(args, out, index, heap, java, context):
     probe_log = run_dir / "probe.log"
     stop_request = run_dir / "stop-request.txt"
     backstop = run_dir / "wall-backstop.txt"
+    safety_backstop = run_dir / "safety-backstop.txt"
     command = [sys.executable, str(HERE / "check.py"), args.case,
                "--timeout", str(args.backstop_seconds + 60), "--logs", str(logs)]
     tool_options = f"-Xmx{heap} -Xlog:gc:file={gc_log}:uptime,level,tags"
@@ -343,6 +345,7 @@ def _run_one(args, out, index, heap, java, context):
               "scratch_allocated_kib", "system_free_percent", "swap_used_mib"]
     last_disk, last_memory = None, before
     next_disk, next_memory, next_sample, next_probe = 0.0, 0.0, 0.0, 0.0
+    safety_started = None
     with (run_dir / "wrapper.log").open("w") as stdout, \
             (run_dir / "samples.csv").open("w", newline="") as output, \
             probe_log.open("w") as probe_out:
@@ -356,6 +359,14 @@ def _run_one(args, out, index, heap, java, context):
             while proc.poll() is None:
                 iteration_start = time.monotonic()
                 elapsed = time.time() - launch_epoch
+                if stop_request.exists():
+                    if safety_started is None:
+                        safety_started = (time.time(), iteration_start)
+                    elif (time.time() - safety_started[0] >= SAFETY_STOP_GRACE_SECONDS
+                          or iteration_start - safety_started[1] >= SAFETY_STOP_GRACE_SECONDS):
+                        safety_backstop.write_text("safety stop did not finish in time\n")
+                        terminate_run_group(proc)
+                        break
                 if (elapsed >= args.backstop_seconds
                         or iteration_start - start >= args.backstop_seconds):
                     backstop.write_text("wall-clock backstop\n")
@@ -434,12 +445,19 @@ def _run_one(args, out, index, heap, java, context):
                     terminate_run_group(proc)
             finally:
                 if probe is not None:
-                    if (terminate or backstop.exists()) and probe.poll() is None:
-                        probe.terminate()
+                    if (probe.poll() is None
+                            and (terminate or backstop.exists() or safety_backstop.exists())):
+                        try:
+                            probe.terminate()
+                        except ProcessLookupError:
+                            pass
                     try:
                         probe.wait(timeout=30)
                     except subprocess.TimeoutExpired:
-                        probe.terminate()
+                        try:
+                            probe.terminate()
+                        except ProcessLookupError:
+                            pass
                         probe.wait(timeout=10)
         wall_s = time.time() - launch_epoch
     after = memory_snapshot()
@@ -478,6 +496,8 @@ def summarize(run_dir, index, heap, args, launch_epoch, wall_s, exit_code,
     elif safety.exists():
         stop_reason = f"safety: {safety.read_text().strip()}"
         problems.append(stop_reason)
+        if (run_dir / "safety-backstop.txt").exists():
+            problems.append("safety backstop terminated the TLC process group")
     elif stopped:
         stop_reason = "deadline JMX stop"
     else:
@@ -670,6 +690,7 @@ def main():
         "pause_between_runs_s": args.pause_seconds,
         "sample_seconds": args.sample_seconds,
         "min_disk_gib": args.min_disk_gib,
+        "safety_stop_grace_seconds": SAFETY_STOP_GRACE_SECONDS,
         "require_ac": args.require_ac,
         "host": {
             "platform": platform.platform(),

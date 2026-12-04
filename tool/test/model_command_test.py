@@ -247,6 +247,46 @@ class BenchmarkParserTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             check(30, 30, 5, False, None)
 
+    @unittest.skipUnless(os.name == "posix", "process groups are Unix-only")
+    def test_safety_stop_escalates_when_probe_does_not_stop_tlc(self):
+        readings = iter([0, 3])
+
+        def memory_snapshot():
+            return {
+                "pressure_level": next(readings, 3),
+                "system_free_percent": 20,
+                "swap_used_mib": 0,
+            }
+
+        spawn = subprocess.Popen
+
+        def start_child(*_args, **kwargs):
+            return spawn([sys.executable, "-c", "import time; time.sleep(30)"], **kwargs)
+
+        args = SimpleNamespace(
+            case="Safety", backstop_seconds=3, tuna="", port=49783,
+            min_disk_gib=1, require_ac=False, sample_seconds=0.05, stop_seconds=2,
+        )
+        context = {"git_head": None, "git_dirty": False, "tuna_job_id": None}
+        with tempfile.TemporaryDirectory() as temporary:
+            out = Path(temporary)
+            with (
+                patch.object(BENCHMARK, "SAFETY_STOP_GRACE_SECONDS", 0.25, create=True),
+                patch.object(BENCHMARK, "host_conditions", return_value={}),
+                patch.object(BENCHMARK, "memory_snapshot", side_effect=memory_snapshot),
+                patch.object(BENCHMARK, "process_table", return_value=[]),
+                patch.object(BENCHMARK, "disk_allocated_kib", return_value=0),
+                patch.object(BENCHMARK.shutil, "disk_usage", return_value=SimpleNamespace(free=2**40)),
+                patch.object(BENCHMARK.subprocess, "Popen", side_effect=start_child),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                summary = BENCHMARK.run_one(args, out, 1, "512m", Path("/unused"), context)
+            run = out / "run1-512m"
+            self.assertTrue((run / "safety-backstop.txt").exists())
+            self.assertFalse((run / "wall-backstop.txt").exists())
+            self.assertEqual(summary["stop_reason"], "safety: critical memory pressure")
+            self.assertIn("safety backstop terminated the TLC process group", summary["problems"])
+
     def test_disconnected_probe_restarts_but_not_after_a_successful_stop(self):
         with tempfile.TemporaryDirectory() as temporary:
             log = Path(temporary) / "probe.log"
