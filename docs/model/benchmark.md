@@ -36,7 +36,9 @@ macOS memory pressure, or off AC when `--require-ac` is set. It checks these
 conditions during the run, requests a JMX stop if one is breached, and marks
 the measurement unsuccessful even if final counts are available. The
 `kern.memorystatus_vm_pressure_level` values 3 and 4 are critical; 0–2 are
-not. `--min-disk-gib` changes the reserve.
+not. `--min-disk-gib` changes the reserve. If TLC is still running 30 seconds
+after a safety stop request, the harness sends SIGTERM to its isolated
+process group even if the JMX probe is unresponsive.
 
 The wall-clock backstop is checked independently of TLC's monotonic timeout.
 If it fires, the harness sends SIGTERM only to its own isolated `check.py`/
@@ -100,9 +102,44 @@ approved stop time with sufficient time for TLC to print its final counts.
 Safety checks are scheduled every five seconds; in-flight sampling calls or
 host sleep can delay them.
 
+## Results: TLC 2.19 (v1.7.4) `Safety`, 2026-12-04
+
+The six v1.7.4 runs in [`benchmark-results.csv`](benchmark-results.csv)
+used clean commit
+[`cfdf31e`](https://github.com/boumenot/tuna/commit/cfdf31ef2f1421ee618bc4ed7e1bf83a70425429)
+and one shared-broker admission. Each used one worker, `-fpmem 0.05` and
+the same counterbalanced heap order as the earlier runs. The Mac17,5
+(6 CPUs, 8 GiB, macOS 26.7.3 arm64) was on AC; Zulu JDK 21.0.11 ran
+natively. TLC reported version 2.19 rev `5a47802`. Every JMX stop occurred
+at 60.00–60.01 s and produced final counts without a violation or safety
+stop. All six searches were incomplete, with nonempty queues.
+
+Values below are means; brackets show both runs' ranges.
+
+| Metric | 512m | 1024m | 2048m |
+| --- | --- | --- | --- |
+| Distinct states at stop | 1,280,193 [1,132,247–1,428,138] | 1,129,294 [802,278–1,456,309] | 1,220,319 [1,087,296–1,353,342] |
+| Distinct states/s (JMX mean) | 21,607 [19,119–24,095] | 19,155 [13,719–24,592] | 20,761 [18,470–23,052] |
+| Average JVM CPU | 106.2% | 103.0% | 104.9% |
+| Peak JVM RSS (MiB) | 492.7 | 548.0 | 814.4 |
+| Load average (1 min, per-run mean range) | 4.14–9.02 | 4.59–16.94 | 6.47–11.85 |
+
+Depth reached 13 in the first three runs and 14 in the last three. The
+minimum sampled system-free percentage was 27–34%; host-wide swap use was
+about 2.7 GiB.
+
+Compared with the TLC 2.18 means below, the v1.7.4 distinct-state means were
+about 5.6%, 15.6% and 3.7% lower for 512m, 1024m and 2048m respectively.
+That is not a controlled estimate of a TLC-version effect: there were only
+two runs per heap, fingerprint choices differed, and background load was
+substantially higher in the first three v1.7.4 runs. In particular, the
+1024m results ranged from 802,278 to 1,456,309 distinct states while their
+mean load averages were 16.94 and 4.59. The runs are independent; their
+counts must not be added across heaps or TLC versions.
+
 ## Results: TLC 2.18 `Safety`, 2026-12-01
 
-[`benchmark-results.csv`](benchmark-results.csv) holds the six runs below:
+[`benchmark-results.csv`](benchmark-results.csv) also holds the six runs below:
 one admission, heaps in counterbalanced order 512m, 1024m, 2048m, 2048m,
 1024m, 512m, each stopped at 60.0 s. The model was run from commit
 [`e526bc4`](https://github.com/boumenot/tuna/commit/e526bc4fab099b2a4091c7f2403abe86b636c764).

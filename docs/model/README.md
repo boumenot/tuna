@@ -131,7 +131,10 @@ upstream and cannot serve as a reproducible pin. `tlc` and
 their Nix JDK; no system `java` is required.
 
 Existing state counts in this guide are historical, not v1.7.4 results,
-unless explicitly identified otherwise.
+unless explicitly identified otherwise. The
+[heap benchmark](benchmark.md#results-tlc-219-v174-safety-2026-12-04)
+records six new, incomplete v1.7.4 searches separately from the TLC 2.18
+measurements.
 
 The stable jar accepts `-fpmem` and `-metadir`, but not the prerelease's
 `-noGenerateSpecTE` option. Its trace-spec generation is opt-in via
