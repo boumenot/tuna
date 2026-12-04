@@ -7,6 +7,9 @@ storage layouts.
 
 The [source and model audit](source-audit.md) inventories all model families,
 maps them to current code, and records the reviewed bounds and limitations.
+The [long model runs](long-runs.md) record what was explored when the wide
+`Safety`, `Recovery` and `Stress` profiles ran for 1 to 27 hours: the commit,
+duration, TLC settings and final counts. None of those runs completed.
 
 The separate [monitor freshness model](MonitorFreshness.md) covers the
 broker-to-monitor stream, observed health, replay and stale presentation.
@@ -852,8 +855,9 @@ The current `RecoverySchedulingSafety` configuration increases capacity to
 two and adds capacity invariants. The earlier `Safety` and `Recovery` results
 belonged to a prior model revision, and the old `Stress` run was incomplete.
 See the [source audit](source-audit.md) for the later bounded runs and
-remaining uncompleted profiles; the tiny focused passes above are not
-substitutes for the wider checks.
+remaining uncompleted profiles, and the [long model runs](long-runs.md) for
+1–27 hour partial searches of those profiles. The tiny focused passes above
+are not substitutes for the wider checks.
 
 Previously, `RecoveryReportSafety` and an earlier, larger
 `RunnerDeathCleanup` variant ran for over a minute without the required
