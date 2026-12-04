@@ -176,8 +176,10 @@ Dart must satisfy the workspace range `>=3.13.0 <4.0.0`, enforced by
 `dart pub get`. The shell requires Nix with `nix-command` and `flakes`
 enabled and provides the Protocol Buffers compiler (`protoc`) and Go protobuf/gRPC plugins
 (from pinned `nixpkgs-unstable`, see [flake.lock](../flake.lock)), Python 3,
-git, `gh`, `jq` and TLA+ 1.8 (`tlc`, `tlasany`, with a bundled Java
-runtime). Dart runs only the `tool/` orchestrator. Swift comes from the
+git, `gh`, `jq` and TLA+ 1.7.4 (`tlc`, `tlasany`, with a bundled Java 21
+runtime). Windows and Nix pin the same stable release jar and SHA-256; the
+1.8.0 prerelease asset is republished upstream and must not be used as a
+fixed dependency. Dart runs only the `tool/` orchestrator. Swift comes from the
 system Xcode toolchain (`xcode-select --install`), which Nix leaves
 untouched. It does not inject a C compiler; cgo/race gates require a working
 host compiler: Go's effective `go env CC` (`CC`, default `gcc` on Linux and

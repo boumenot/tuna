@@ -122,10 +122,20 @@ negative cases. `RunnerFinishBlocking` accepts TLC's named
 `AckWhileFinishBlocked` temporal violation and the older aggregate temporal
 diagnostic; a different named property is not an expected counterexample.
 
-The pinned Nix shell includes `pkgs.tlaplus18` (TLA+ 1.8.0, TLC 2.18) and
-its Java runtime. It was realized locally on macOS aarch64; `tlc` and
+The pinned Nix shell includes the stable TLA+ 1.7.4 jar and Java 21.
+The jar reports TLC 2.19 (rev `5a47802`, 8 August 2024); the earlier
+prerelease results below used TLC 2.18 (rev `5b3286b`). Windows uses the
+same jar and SHA-256. The 1.8.0 prerelease is continually republished
+upstream and cannot serve as a reproducible pin. `tlc` and
 `tlasany` resolve from the shell without a global install. The wrappers use
 their Nix JDK; no system `java` is required.
+
+Existing state counts in this guide are historical, not v1.7.4 results,
+unless explicitly identified otherwise.
+
+The stable jar accepts `-fpmem` and `-metadir`, but not the prerelease's
+`-noGenerateSpecTE` option. Its trace-spec generation is opt-in via
+`-generateSpecTE`, which the harness does not pass.
 
 ```bash
 nix develop -c tlc -help
@@ -666,7 +676,7 @@ reviewable draft holding exactly its assets).
 | `ReleasePublicationPublishedReached` | none | witness `NeverPublished` reached (1,300) |
 | `ReleasePublicationReplacedReached` | none | witness `NeverReplaced` reached (416) |
 
-Results are from the pinned `tlaplus18` in the Nix shell, run directly
+These historical results used Nix `tlaplus18` (TLC 2.18), run directly
 (about five seconds). `tool/test/release_test.dart` turns each branch into a
 deterministic test against `stageRelease` with a fake API. Residual risk: GitHub offers no conditional delete or update, so a concurrent
 edit or publication can race a re-read and mutation; for example, a staging

@@ -1,7 +1,10 @@
 import contextlib
 import importlib.util
 import io
+import os
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -22,6 +25,26 @@ BENCHMARK_SPEC.loader.exec_module(BENCHMARK)
 
 
 class ModelCommandTest(unittest.TestCase):
+    def test_pinned_tlc_runs_safe_mutation_and_witness(self):
+        with tempfile.TemporaryDirectory(prefix="tuna-model-test-") as logs:
+            result = subprocess.run(
+                [
+                    sys.executable, str(ROOT / "docs" / "model" / "check.py"),
+                    "StorageInitializationSafe", "StorageInitializationNoRetry",
+                    "StorageInitializationRetryReached", "--timeout", "30",
+                    "--logs", logs,
+                ],
+                cwd=ROOT,
+                env=dict(os.environ, JAVA_TOOL_OPTIONS="-Xmx256m"),
+                capture_output=True,
+                text=True,
+                timeout=90,
+            )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("StorageInitializationSafe: exit 0", result.stdout)
+        self.assertIn("StorageInitializationNoRetry: exit 12", result.stdout)
+        self.assertIn("StorageInitializationRetryReached: exit 12", result.stdout)
+
     def test_existing_unix_tlc_command_is_unchanged(self):
         self.assertEqual(MODEL.tlc_command(False, None), ["tlc"])
 
