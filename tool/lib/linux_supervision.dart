@@ -516,9 +516,9 @@ class LinuxSupervision {
         'tuna is running outside the supervised broker (PIDs '
         '${others.map((p) => p.pid).join(', ')}): runners hold queued or '
         'running jobs, or another broker/command is active. Run tuna '
-        'maintenance begin --wait to upgrade without draining, or let jobs '
-        'drain, and stop other brokers first. No process or service was '
-        'changed.',
+        'maintenance begin --wait to upgrade without draining when protocol '
+        'ranges are compatible, or let jobs drain, and stop other brokers '
+        'first. No process or service was changed.',
       );
     }
     if (live && !(existing?.active ?? false)) {

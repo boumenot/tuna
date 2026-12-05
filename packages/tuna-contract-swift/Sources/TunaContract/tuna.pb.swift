@@ -956,6 +956,10 @@ public nonisolated struct Tuna_ProcessIdentity: Sendable {
   /// Clears the value of `startTime`. Subsequent reads from it will return its default value.
   public mutating func clearStartTime() {self._startTime = nil}
 
+  /// Opaque platform boot identity. Empty means unknown, including records
+  /// migrated from older brokers; it must not be assumed to be the current boot.
+  public var bootID: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -2174,8 +2178,8 @@ public nonisolated struct Tuna_Health: Sendable {
   /// Wire protocol range this broker serves. A client is compatible when its
   /// own protocol lies in [min_protocol_version, protocol_version]; service
   /// and prerelease versions are informational. Zero (absent) is
-  /// incompatible. A broker keeps the immediately previous protocol during
-  /// upgrades and drops it later by raising the minimum.
+  /// incompatible. A broker may narrow the range for an incompatible upgrade;
+  /// queued and running clients may need to drain before replacement.
   public var protocolVersion: UInt32 = 0
 
   public var minProtocolVersion: UInt32 = 0
@@ -3037,7 +3041,7 @@ nonisolated extension Tuna_Attribution: SwiftProtobuf.Message, SwiftProtobuf._Me
 
 nonisolated extension Tuna_ProcessIdentity: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ProcessIdentity"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}pid\0\u{3}start_time\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}pid\0\u{3}start_time\0\u{3}boot_id\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -3047,6 +3051,7 @@ nonisolated extension Tuna_ProcessIdentity: SwiftProtobuf.Message, SwiftProtobuf
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularInt64Field(value: &self.pid) }()
       case 2: try { try decoder.decodeSingularMessageField(value: &self._startTime) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.bootID) }()
       default: break
       }
     }
@@ -3063,12 +3068,16 @@ nonisolated extension Tuna_ProcessIdentity: SwiftProtobuf.Message, SwiftProtobuf
     try { if let v = self._startTime {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
     } }()
+    if !self.bootID.isEmpty {
+      try visitor.visitSingularStringField(value: self.bootID, fieldNumber: 3)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Tuna_ProcessIdentity, rhs: Tuna_ProcessIdentity) -> Bool {
     if lhs.pid != rhs.pid {return false}
     if lhs._startTime != rhs._startTime {return false}
+    if lhs.bootID != rhs.bootID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

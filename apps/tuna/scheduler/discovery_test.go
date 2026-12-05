@@ -27,7 +27,7 @@ func discoverySnapshot(processes ...jobmetrics.Process) discoverySource {
 
 func observedProcess(pid, start, parent int64) jobmetrics.Process {
 	return jobmetrics.Process{
-		Identity:  jobmetrics.Identity{PID: pid, StartTimeUnixNs: start},
+		Identity:  jobmetrics.Identity{PID: pid, StartTimeUnixNs: start, BootID: "test-boot"},
 		ParentPID: parent,
 	}
 }
@@ -53,6 +53,48 @@ func hasTracked(processes []storage.Process, pid int64, role string) bool {
 		}
 	}
 	return false
+}
+
+func TestDiscoveryDoesNotFollowDifferentBoot(t *testing.T) {
+	root := observedProcess(10, 100, 1)
+	root.Identity.BootID = "boot-a"
+	child := observedProcess(11, 110, 10)
+	child.Identity.BootID = "boot-b"
+	target := discoveryTarget{
+		root: root.Identity,
+		anchors: []storage.Process{{Role: "command", Identity: &pb.ProcessIdentity{
+			Pid: 10, StartTime: contract.Timestamp(100), BootId: "boot-a",
+		}}},
+	}
+	results := discoverTargets([]discoveryTarget{target}, jobmetrics.Snapshot{Processes: []jobmetrics.Process{root, child}})
+	if len(results) != 1 || results[0].err == nil || len(results[0].processes) != 1 {
+		t.Fatalf("cross-boot child accepted: %+v", results)
+	}
+	child.Identity.BootID = "boot-a"
+	results = discoverTargets([]discoveryTarget{target}, jobmetrics.Snapshot{Processes: []jobmetrics.Process{root, child}})
+	if len(results) != 1 || results[0].err != nil || len(results[0].processes) != 2 ||
+		results[0].processes[1].identity.BootID != "boot-a" {
+		t.Fatalf("same-boot child not preserved: %+v", results)
+	}
+}
+
+func TestDiscoveryKeepsAmbiguousBootAnchorUnsettled(t *testing.T) {
+	root := observedProcess(10, 100, 1)
+	root.Identity.BootID = "current"
+	child := observedProcess(11, 110, 10)
+	child.Identity.BootID = "current"
+	for _, boot := range []string{"", "previous"} {
+		target := discoveryTarget{
+			root: jobmetrics.Identity{PID: 10, StartTimeUnixNs: 100, BootID: boot},
+			anchors: []storage.Process{{Role: "command", Identity: &pb.ProcessIdentity{
+				Pid: 10, StartTime: contract.Timestamp(100), BootId: boot,
+			}}},
+		}
+		results := discoverTargets([]discoveryTarget{target}, jobmetrics.Snapshot{Processes: []jobmetrics.Process{root, child}})
+		if len(results) != 1 || results[0].err == nil || len(results[0].processes) != 0 {
+			t.Fatalf("boot %q: ambiguous anchor settled or followed: %+v", boot, results)
+		}
+	}
 }
 
 func TestDiscoveryPersistsDescendantsAcrossRestartAndReparenting(t *testing.T) {
@@ -410,7 +452,7 @@ func TestDiscoveryDoesNotCoverRootsReportedAfterScanBegins(t *testing.T) {
 	if _, _, err := h.s.Seal(h.ctx, second.id, second.grant, second.req.Runner, false); err != nil {
 		t.Fatal(err)
 	}
-	second.proc = &pb.ProcessIdentity{Pid: 4342, StartTime: contract.Timestamp(5342)}
+	second.proc = &pb.ProcessIdentity{Pid: 4342, StartTime: contract.Timestamp(5342), BootId: "test-boot"}
 	if _, _, err := h.s.ReportStarted(h.ctx, second.id, second.grant, second.req.Runner, second.proc); err != nil {
 		t.Fatal(err)
 	}
@@ -498,7 +540,7 @@ func TestDiscoveryRefreshesPreviouslyVerifiedIdentity(t *testing.T) {
 	h, _ := launchHarness(t, 2, probe)
 	l := h.granted(2)
 	h.start1(&l, 4242)
-	child := &pb.ProcessIdentity{Pid: 4243, StartTime: contract.Timestamp(5243)}
+	child := &pb.ProcessIdentity{Pid: 4243, StartTime: contract.Timestamp(5243), BootId: "test-boot"}
 	if _, err := h.store.Write(h.ctx, func(tx *storage.Tx) error {
 		if err := tx.TrackProcess(l.id, child, "descendant"); err != nil {
 			return err

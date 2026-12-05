@@ -38,7 +38,7 @@ type discoveryResult struct {
 }
 
 func processIdentity(p *pb.ProcessIdentity) jobmetrics.Identity {
-	return jobmetrics.Identity{PID: p.GetPid(), StartTimeUnixNs: startNanos(p)}
+	return jobmetrics.Identity{PID: p.GetPid(), StartTimeUnixNs: startNanos(p), BootID: p.GetBootId()}
 }
 
 // startNanos returns 0, an invalid identity, when the start time is absent or invalid.
@@ -131,7 +131,7 @@ func (s *Scheduler) Discover(ctx context.Context, source jobmetrics.Source) erro
 				}
 				for _, p := range result.processes {
 					identity := &pb.ProcessIdentity{Pid: p.identity.PID,
-						StartTime: contract.Timestamp(p.identity.StartTimeUnixNs)}
+						StartTime: contract.Timestamp(p.identity.StartTimeUnixNs), BootId: p.identity.BootID}
 					if err := tx.TrackProcess(result.target.jobID, identity, p.role); err != nil {
 						return fmt.Errorf("track job %s PID %d: %w", result.target.jobID, p.identity.PID, err)
 					}
@@ -195,6 +195,11 @@ func discoverTargets(targets []discoveryTarget, snapshot jobmetrics.Snapshot) []
 				gaps = append(gaps, fmt.Errorf("unstable known PID %d", id.PID))
 				continue
 			}
+			if p.Identity.StartTimeUnixNs == id.StartTimeUnixNs &&
+				(id.BootID == "" || p.Identity.BootID == "" || p.Identity.BootID != id.BootID) {
+				gaps = append(gaps, fmt.Errorf("boot identity is ambiguous for known PID %d", id.PID))
+				continue
+			}
 			if p.Identity != id {
 				continue
 			}
@@ -217,6 +222,10 @@ func discoverTargets(targets []discoveryTarget, snapshot jobmetrics.Snapshot) []
 				if child.Identity.PID <= 0 || child.Identity.PID > math.MaxInt32 ||
 					child.Identity.StartTimeUnixNs <= 0 {
 					gaps = append(gaps, fmt.Errorf("invalid child identity of PID %d", p.Identity.PID))
+					continue
+				}
+				if child.Identity.BootID != p.Identity.BootID {
+					gaps = append(gaps, fmt.Errorf("different boot for child of PID %d", p.Identity.PID))
 					continue
 				}
 				if child.Identity.StartTimeUnixNs < p.Identity.StartTimeUnixNs {

@@ -57,13 +57,16 @@ https://github.com/boumenot/tuna/blob/v{{version}}/docs/skills.md#skill-release-
 ## Upgrade and rollback
 
 Drain work, stop the broker and monitor, and run `tuna-install install`
-from the new version's directory. Alternatively, from a broker with
-maintenance support, run `tuna maintenance begin --wait`, quit the monitor,
-install, then `tuna maintenance end`: queued runners wait through the swap
-(see docs/supervision.md). It replaces the apps atomically and
-restores the previous ones if replacement fails. Broker data and logs are
-kept. To roll back, do the same from an older release's directory; an older
-broker refuses a database written by a newer schema.
+from the new version's directory. The incompatible protocol-1-to-2 upgrade
+requires this full drain, including queued runners. For compatible protocol
+ranges, a broker with maintenance support can instead run
+`tuna maintenance begin --wait`; quit the monitor, install, then run
+`tuna maintenance end`. The installer refuses a live swap unless the new
+broker supports the installed broker's entire protocol range
+(see docs/supervision.md). It replaces the apps atomically and restores the
+previous ones if replacement fails. Broker data and logs are kept. To roll
+back, do the same from an older release's directory; an older broker refuses
+a database written by a newer schema.
 
 ## Uninstall
 

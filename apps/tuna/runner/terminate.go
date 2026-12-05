@@ -21,7 +21,10 @@ const maxFreezeRounds = 10
 // pass; some may have escaped the kill.
 var errTreeUnsettled = errors.New("descendants were still appearing after the last freeze pass")
 
-type treeID struct{ pid, start int64 }
+type treeID struct {
+	pid, start int64
+	boot       string
+}
 
 // stopTree cancels a running command and its descendants. A contained
 // Linux job is killed through its cgroup. Otherwise it stops the
@@ -44,7 +47,7 @@ func (r *runner) stopTree(root *os.Process, rootID *pb.ProcessIdentity) error {
 	if err != nil {
 		return errors.Join(fmt.Errorf("root identity: %w", err), r.killChild(root))
 	}
-	known := map[treeID]bool{{rootID.GetPid(), rootStart}: true}
+	known := map[treeID]bool{{rootID.GetPid(), rootStart, rootID.GetBootId()}: true}
 	var stopped []*pb.ProcessIdentity
 	var failures []error
 	settled := false
@@ -62,7 +65,7 @@ func (r *runner) stopTree(root *os.Process, rootID *pb.ProcessIdentity) error {
 		}
 		for _, id := range found {
 			known[id] = true
-			identity := &pb.ProcessIdentity{Pid: id.pid, StartTime: contract.Timestamp(id.start)}
+			identity := &pb.ProcessIdentity{Pid: id.pid, StartTime: contract.Timestamp(id.start), BootId: id.boot}
 			switch err := procid.Signal(identity, syscall.SIGSTOP); {
 			case err == nil:
 				stopped = append(stopped, identity)
@@ -96,12 +99,13 @@ func descendants(entries []procid.Entry, known map[treeID]bool) []treeID {
 	}
 	var found []treeID
 	for _, e := range entries {
-		id := treeID{e.PID, e.StartTimeUnixNs}
+		id := treeID{e.PID, e.StartTimeUnixNs, e.BootID}
 		if e.Zombie || e.StartTimeUnixNs <= 0 || known[id] {
 			continue
 		}
 		parent, ok := byPID[e.ParentPID]
-		if !ok || !known[treeID{parent.PID, parent.StartTimeUnixNs}] || e.StartTimeUnixNs < parent.StartTimeUnixNs {
+		if !ok || !known[treeID{parent.PID, parent.StartTimeUnixNs, parent.BootID}] ||
+			e.BootID != parent.BootID || e.StartTimeUnixNs < parent.StartTimeUnixNs {
 			continue
 		}
 		found = append(found, id)

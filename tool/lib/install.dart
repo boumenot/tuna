@@ -251,9 +251,9 @@ Future<void> _requireStopped(
   DevContext context, [
   String advice =
       'Drain all queued/running jobs (or run tuna maintenance begin --wait '
-      'to upgrade while they wait), then separately stop the broker agent '
-      'and quit the monitor; keep both stopped until installation finishes. '
-      'No process or service was changed.',
+      'to upgrade while they wait if the protocol ranges are compatible), '
+      'then separately stop the broker agent and quit the monitor; keep both '
+      'stopped until installation finishes. No process or service was changed.',
 ]) async {
   if (context.os == 'windows') {
     final running = await context.windowsServices.processes();
@@ -415,6 +415,36 @@ Future<int?> _schemaVersion(DevContext context, String executable) async {
     final version = jsonDecode(result.stdout as String);
     final schema = version is Map ? version['schema_version'] : null;
     return schema is int ? schema : null;
+  } on ProcessException {
+    return null;
+  } on FormatException {
+    return null;
+  }
+}
+
+/// The wire protocols an executable serves, or null if unavailable or invalid.
+Future<(int, int)?> _protocolRange(
+  DevContext context,
+  String executable,
+) async {
+  try {
+    final result = await context.shell.capture(executable, [
+      'version',
+      '--json',
+    ]);
+    if (result.exitCode != 0) return null;
+    final version = jsonDecode(result.stdout as String);
+    if (version is! Map) return null;
+    final low = version['min_protocol_version'];
+    final high = version['protocol_version'];
+    if (low is! int ||
+        high is! int ||
+        low < 1 ||
+        high < low ||
+        high > 0xffffffff) {
+      return null;
+    }
+    return (low, high);
   } on ProcessException {
     return null;
   } on FormatException {
@@ -609,12 +639,6 @@ Future<int> _install(DevContext context, String target) async {
     }
     final installed = windows ? '${bin.path}/tuna.exe' : '${bin.path}/tuna';
     live = await _quiescentMaintenance(context, installed);
-    if (live) {
-      context.out.writeln(
-        'The broker is in quiescent maintenance; replacing it while queued '
-        'runners wait.',
-      );
-    }
     if (!windows && !linux) {
       live
           ? await _requireMacMonitorStopped(context)
@@ -624,6 +648,30 @@ Future<int> _install(DevContext context, String target) async {
     lock = await File('${bin.path}/.tuna-install.lock')
         .open(mode: FileMode.append);
     await lock.lock(FileLock.exclusive);
+    if (live) {
+      final previous = await _protocolRange(context, installed);
+      final executable = windows ? 'tuna.exe' : 'tuna';
+      final replacement = await _protocolRange(
+        context,
+        '${context.buildRoot}/tuna/$executable',
+      );
+      if (previous == null ||
+          replacement == null ||
+          replacement.$1 > previous.$1 ||
+          replacement.$2 < previous.$2) {
+        throw const FileSystemException(
+          'Cannot safely replace the maintenance broker: the previous '
+          'protocol range is not fully supported by the replacement, or a '
+          'range is unavailable. Fully drain queued and running jobs and '
+          'stop the old runners, broker and monitor before retrying. '
+          'No process or service was changed.',
+        );
+      }
+      context.out.writeln(
+        'The broker is in quiescent maintenance; replacing it while queued '
+        'runners wait.',
+      );
+    }
     if (windows) {
       // Refuses runners, manual brokers and foreign tasks before any change.
       supervision = await _WindowsSupervision.inspect(

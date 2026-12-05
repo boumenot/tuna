@@ -67,7 +67,7 @@ func TestTakeoverFreezesDiscoversThenKillsWithoutReleasing(t *testing.T) {
 	l := h.granted(2)
 	h.start1(&l, 4242)
 	if _, err := h.store.Write(h.ctx, func(tx *storage.Tx) error {
-		return tx.TrackProcess(l.id, &pb.ProcessIdentity{Pid: 4243, StartTime: contract.Timestamp(5243)}, "descendant")
+		return tx.TrackProcess(l.id, &pb.ProcessIdentity{Pid: 4243, StartTime: contract.Timestamp(5243), BootId: "test-boot"}, "descendant")
 	}); err != nil {
 		t.Fatal(err)
 	}

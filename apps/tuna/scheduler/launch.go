@@ -33,7 +33,7 @@ const probeTimeout = 2 * time.Second
 var ErrGrantFenced = errors.New("grant is fenced and cannot be claimed")
 
 // ProcessProbe reports OS evidence that a tracked process has exited. It
-// must return true only when the identity (PID and start time) is verified
+// must return true only when the identity (PID, start time and boot) is verified
 // gone or replaced; any doubt is false or an error, which keeps the
 // reservation held.
 type ProcessProbe interface {
@@ -41,7 +41,7 @@ type ProcessProbe interface {
 }
 
 type probeIdentity struct {
-	role       string
+	role, boot string
 	pid, start int64
 }
 
@@ -52,7 +52,7 @@ type probeWarning struct {
 }
 
 func (s *Scheduler) probeExited(ctx context.Context, jobID, role string, p *pb.ProcessIdentity, warnings *[]probeWarning) (bool, error) {
-	key := probeIdentity{role: role, pid: p.GetPid(), start: startNanos(p)}
+	key := probeIdentity{role: role, pid: p.GetPid(), start: startNanos(p), boot: p.GetBootId()}
 	var exited bool
 	var err error
 	if s.processes == nil {
@@ -531,7 +531,7 @@ func (s *Scheduler) reconcile(ctx context.Context, tx *storage.Tx, id string, wa
 		return false, nil
 	}
 	if err == nil && s.containment != nil {
-		err = s.containment.Forget(id, res.ContainmentRef)
+		err = s.containment.Forget(job, res.ContainmentRef)
 	}
 	return err == nil, err
 }

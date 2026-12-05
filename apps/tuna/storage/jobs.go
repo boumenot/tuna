@@ -234,8 +234,8 @@ func (tx *Tx) Submit(req *pb.SubmitJobRequest, options Submission) (SubmissionRe
 			return result, err
 		}
 		if err := tx.exec(`INSERT INTO queue_entries(job_id,queue_seq,runner_incarnation_id,runner_pid,
-			runner_start_time_ns,grace_started_at_ns,grace_service_run_id) VALUES (?,?,?,?,?,?,?)`,
-			id, sequence, req.Runner.IncarnationId, req.Runner.Process.Pid, start, tx.at, options.ServiceRunID); err != nil {
+			runner_start_time_ns,runner_boot_id,grace_started_at_ns,grace_service_run_id) VALUES (?,?,?,?,?,?,?,?)`,
+			id, sequence, req.Runner.IncarnationId, req.Runner.Process.Pid, start, req.Runner.Process.BootId, tx.at, options.ServiceRunID); err != nil {
 			return result, err
 		}
 	}
@@ -355,8 +355,8 @@ func (r *Reader) Job(id string) (*pb.Job, error) {
 	g := &pb.Grant{Runner: &pb.RunnerIncarnation{Process: &pb.ProcessIdentity{}}}
 	var granted, runnerStart int64
 	err = r.scan(`SELECT grant_id,weight,forced,granted_at_ns,runner_incarnation_id,
-		runner_pid,runner_start_time_ns FROM reservations WHERE job_id=? AND released_at_ns IS NULL`,
-		[]any{id}, &g.GrantId, &g.Weight, &g.Forced, &granted, &g.Runner.IncarnationId, &g.Runner.Process.Pid, &runnerStart)
+		runner_pid,runner_start_time_ns,runner_boot_id FROM reservations WHERE job_id=? AND released_at_ns IS NULL`,
+		[]any{id}, &g.GrantId, &g.Weight, &g.Forced, &granted, &g.Runner.IncarnationId, &g.Runner.Process.Pid, &runnerStart, &g.Runner.Process.BootId)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
@@ -367,7 +367,7 @@ func (r *Reader) Job(id string) (*pb.Job, error) {
 	}
 	p := &pb.ProcessIdentity{}
 	var processStartNs int64
-	err = r.scan("SELECT pid,start_time_ns FROM job_processes WHERE job_id=? AND role='command'", []any{id}, &p.Pid, &processStartNs)
+	err = r.scan("SELECT pid,start_time_ns,boot_id FROM job_processes WHERE job_id=? AND role='command'", []any{id}, &p.Pid, &processStartNs, &p.BootId)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}

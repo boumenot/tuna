@@ -65,14 +65,14 @@ func (s LinuxSource) Snapshot(ctx context.Context) (Snapshot, error) {
 	}
 	var gaps []string
 	for i, e := range before {
-		observation := Process{Identity: Identity{PID: e.PID, StartTimeUnixNs: e.StartTimeUnixNs}, ParentPID: e.ParentPID}
+		observation := Process{Identity: Identity{PID: e.PID, StartTimeUnixNs: e.StartTimeUnixNs, BootID: e.BootID}, ParentPID: e.ParentPID}
 		current, found := later[e.PID]
 		r := readings[i]
 		switch {
 		case afterErr != nil:
 			observation.Problem = "process identity could not be verified"
 			observation.Unstable = true
-		case !found || duplicates[e.PID] || current.StartTimeUnixNs != e.StartTimeUnixNs || current.ParentPID != e.ParentPID:
+		case !found || duplicates[e.PID] || current.StartTimeUnixNs != e.StartTimeUnixNs || current.BootID != e.BootID || current.ParentPID != e.ParentPID:
 			observation.Problem = "process identity or parent changed during sampling"
 			observation.Unstable = true
 		case e.Zombie || current.Zombie:

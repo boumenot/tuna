@@ -28,6 +28,9 @@ var schemaV5 string
 //go:embed testdata/schema_v6.sql
 var schemaV6 string
 
+//go:embed testdata/schema_v7.sql
+var schemaV7 string
+
 // v1Database creates a database exactly as the version-1 broker did and
 // applies setup to it.
 func v1Database(t *testing.T, setup string) string {
@@ -212,6 +215,56 @@ func TestMigrateV5AddsEmptyContainment(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
+}
+
+func TestMigrateV7PreservesUnknownBootIdentities(t *testing.T) {
+	const queued = "11111111-1111-4111-8111-111111111111"
+	const running = "22222222-2222-4222-8222-222222222222"
+	path := oldDatabase(t, schemaV7, `
+		INSERT INTO service_runs(id,service_version,pid,started_at_ns) VALUES(1,'old',1,1);
+		INSERT INTO jobs(id,idempotency_key,request_sha256,command,weight,state,queued_at_ns,service_version)
+		VALUES('`+queued+`','`+queued+`',zeroblob(32),'queued',1,'queued',1,'old');
+		INSERT INTO jobs(id,idempotency_key,request_sha256,command,weight,state,queued_at_ns,admitted_at_ns,started_at_ns,service_version)
+		VALUES('`+running+`','`+running+`',zeroblob(32),'running',1,'running',1,2,103,'old');
+		INSERT INTO queue_entries(job_id,queue_seq,runner_incarnation_id,runner_pid,runner_start_time_ns,grace_service_run_id)
+		VALUES('`+queued+`',1,'`+queued+`',11,101,1);
+		INSERT INTO reservations(job_id,grant_id,weight,granted_at_ns,service_run_id,runner_incarnation_id,runner_pid,runner_start_time_ns)
+		VALUES('`+running+`','`+running+`',1,2,1,'`+running+`',12,102);
+		INSERT INTO job_processes(job_id,pid,start_time_ns,role,first_seen_at_ns)
+		VALUES('`+running+`',13,103,'command',3);`)
+	for range 2 {
+		store, err := Open(context.Background(), path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = store.View(context.Background(), func(r *Reader) error {
+			for _, c := range []struct {
+				query string
+				pid   int64
+				start int64
+			}{
+				{"SELECT runner_pid, runner_start_time_ns, runner_boot_id FROM queue_entries", 11, 101},
+				{"SELECT runner_pid, runner_start_time_ns, runner_boot_id FROM reservations", 12, 102},
+				{"SELECT pid, start_time_ns, boot_id FROM job_processes", 13, 103},
+			} {
+				var pid, start int64
+				var boot string
+				if err := r.scan(c.query, nil, &pid, &start, &boot); err != nil {
+					return err
+				}
+				if pid != c.pid || start != c.start || boot != "" {
+					t.Errorf("migrated identity: pid=%d start=%d boot=%q", pid, start, boot)
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := store.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 func TestMigrateV4PreservesFinishedJobs(t *testing.T) {

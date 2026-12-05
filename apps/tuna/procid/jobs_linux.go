@@ -151,6 +151,9 @@ func (cgroupRegistry) Adopt(ctx context.Context, id string, runner *pb.RunnerInc
 	if value == Uncontained {
 		return "", nil
 	}
+	if err := currentBootMatches(runner.Process); err != nil {
+		return "", err
+	}
 	fd, rel, err := openCgroup(value)
 	if errors.Is(err, errGone) && root != nil && path.Base(rel) == JobCgroupPrefix+id {
 		// A cgroup that no longer exists is empty; the scheduler still
@@ -203,17 +206,46 @@ func liveCgroup(p *pb.ProcessIdentity) (string, error) {
 		return "", errExited
 	}
 	cgroup, err := procCgroup(int(p.Pid))
-	if exited, exitErr := Exited(p); exitErr != nil || exited {
-		return "", errors.Join(errExited, exitErr)
+	if exited, exitErr := Exited(p); exitErr != nil {
+		return "", exitErr
+	} else if exited {
+		return "", errExited
 	}
 	return cgroup, err
 }
 
+// cgroupCurrentBoot relates a durable cgroup reference to the current
+// kernel boot. A cgroup cannot survive a different Linux kernel boot.
+func cgroupCurrentBoot(job *pb.Job, ref string) (bool, error) {
+	if _, _, err := ParseCgroupRef(ref); err != nil {
+		return false, err
+	}
+	runner := job.GetGrant().GetRunner().GetProcess()
+	if runner.GetBootId() == "" {
+		return false, ErrUnknownBoot
+	}
+	if !validBootID(runner.BootId) {
+		return false, errors.New("recorded Linux cgroup boot identity is invalid")
+	}
+	current, err := CurrentBootID()
+	if err != nil {
+		return false, err
+	}
+	return runner.BootId == current, nil
+}
+
 // Empty reports whether the recorded cgroup is unpopulated or gone. A job
 // without a reference relies on its tracked identities alone.
-func (cgroupRegistry) Empty(ctx context.Context, _ *pb.Job, ref string) (bool, error) {
+func (cgroupRegistry) Empty(ctx context.Context, job *pb.Job, ref string) (bool, error) {
 	if err := ctx.Err(); err != nil || ref == "" {
 		return err == nil, err
+	}
+	sameBoot, err := cgroupCurrentBoot(job, ref)
+	if err != nil {
+		return false, err
+	}
+	if !sameBoot {
+		return true, nil
 	}
 	fd, _, err := openCgroup(ref)
 	if errors.Is(err, errGone) {
@@ -240,8 +272,12 @@ func (cgroupRegistry) Empty(ctx context.Context, _ *pb.Job, ref string) (bool, e
 
 // Terminate kills every member of the recorded cgroup and its descendants,
 // including members forked during the kill.
-func (cgroupRegistry) Terminate(ctx context.Context, _ *pb.Job, ref string) error {
+func (cgroupRegistry) Terminate(ctx context.Context, job *pb.Job, ref string) error {
 	if err := ctx.Err(); err != nil || ref == "" {
+		return err
+	}
+	sameBoot, err := cgroupCurrentBoot(job, ref)
+	if err != nil || !sameBoot {
 		return err
 	}
 	fd, _, err := openCgroup(ref)
@@ -269,9 +305,13 @@ func KillCgroup(fd int) error {
 }
 
 // Forget removes the empty job leaf. A busy or missing leaf is left alone.
-func (cgroupRegistry) Forget(_ string, ref string) error {
+func (cgroupRegistry) Forget(job *pb.Job, ref string) error {
 	if ref == "" {
 		return nil
+	}
+	sameBoot, err := cgroupCurrentBoot(job, ref)
+	if err != nil || !sameBoot {
+		return err
 	}
 	fd, rel, err := openCgroup(ref)
 	if errors.Is(err, errGone) {

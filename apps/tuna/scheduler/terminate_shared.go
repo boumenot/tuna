@@ -17,5 +17,5 @@ type ProcessTerminator interface {
 var ErrSignalMismatch = procid.ErrMismatch
 
 func probeKey(p storage.Process) probeIdentity {
-	return probeIdentity{role: p.Role, pid: p.Identity.GetPid(), start: startNanos(p.Identity)}
+	return probeIdentity{role: p.Role, pid: p.Identity.GetPid(), start: startNanos(p.Identity), boot: p.Identity.GetBootId()}
 }

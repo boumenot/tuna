@@ -70,11 +70,11 @@ func (WindowsSource) Snapshot(ctx context.Context) (Snapshot, error) {
 		if err := ctx.Err(); err != nil {
 			return Snapshot{}, err
 		}
-		process := Process{Identity: Identity{PID: row.PID, StartTimeUnixNs: row.StartTimeUnixNs}, ParentPID: row.ParentPID}
+		process := Process{Identity: Identity{PID: row.PID, StartTimeUnixNs: row.StartTimeUnixNs, BootID: row.BootID}, ParentPID: row.ParentPID}
 		if row.Zombie {
 			process.Unstable, process.Problem = true, "process already exited"
 		} else {
-			identity := &pb.ProcessIdentity{Pid: row.PID, StartTime: contract.Timestamp(row.StartTimeUnixNs)}
+			identity := &pb.ProcessIdentity{Pid: row.PID, StartTime: contract.Timestamp(row.StartTimeUnixNs), BootId: row.BootID}
 			cpu, rss, err := windowsProcessMetrics(identity)
 			if err != nil {
 				process.Problem = err.Error()
@@ -95,7 +95,8 @@ func (WindowsSource) Snapshot(ctx context.Context) (Snapshot, error) {
 	for i := range result.Processes {
 		p := &result.Processes[i]
 		row, ok := later[p.Identity.PID]
-		if err != nil || !ok || row.StartTimeUnixNs != p.Identity.StartTimeUnixNs || row.ParentPID != p.ParentPID || row.Zombie {
+		if err != nil || !ok || row.StartTimeUnixNs != p.Identity.StartTimeUnixNs ||
+			row.BootID != p.Identity.BootID || row.ParentPID != p.ParentPID || row.Zombie {
 			p.Unstable = true
 			p.Problem = "process identity or parent changed during sampling"
 			p.CPUTimeNs, p.RSSBytes = nil, nil

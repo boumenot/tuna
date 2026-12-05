@@ -123,21 +123,56 @@ func TestCgroupAdoptVerifiesLeaf(t *testing.T) {
 	}
 }
 
+func TestCgroupAdoptRejectsInconclusiveRootRecheck(t *testing.T) {
+	cgroups := newFakeCgroups(t)
+	kernel := newFakeOS(t)
+	kernel.now = 10 * tickNanos
+	kernel.spawn(42, 1)
+	kernel.spawn(43, 42)
+	runnerID, err := Of(42)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := Of(43)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cgroups.members[42], cgroups.members[43] = "s/runner", "s/job-a"
+	ref := cgroups.leaf("s/job-a", "populated 1\n")
+	readCgroup := procCgroup
+	procCgroup = func(pid int) (string, error) {
+		member, err := readCgroup(pid)
+		if pid == 43 {
+			kernel.bootErr = syscall.EACCES
+		}
+		return member, err
+	}
+	runner := &pb.RunnerIncarnation{IncarnationId: "r", Process: runnerID}
+	if got, err := NewJobRegistry().Adopt(context.Background(), "a", runner, root, ref); got != "" || !errors.Is(err, syscall.EACCES) {
+		t.Fatalf("adopt after root recheck was denied: ref=%q err=%v", got, err)
+	}
+}
+
 func TestCgroupReleaseAndTermination(t *testing.T) {
 	f := newFakeCgroups(t)
 	ctx, r := context.Background(), NewJobRegistry()
+	self, err := Self()
+	if err != nil {
+		t.Fatal(err)
+	}
+	job := &pb.Job{JobId: "a", Grant: &pb.Grant{Runner: &pb.RunnerIncarnation{Process: self}}}
 	busy := f.leaf("s/job-a", "frozen 0\npopulated 1\n")
 	idle := f.leaf("s/job-b", "populated 0\nfrozen 0\n")
-	if empty, err := r.Empty(ctx, nil, busy); err != nil || empty {
+	if empty, err := r.Empty(ctx, job, busy); err != nil || empty {
 		t.Fatalf("populated cgroup empty=%v err=%v", empty, err)
 	}
-	if empty, err := r.Empty(ctx, nil, idle); err != nil || !empty {
+	if empty, err := r.Empty(ctx, job, idle); err != nil || !empty {
 		t.Fatalf("unpopulated cgroup empty=%v err=%v", empty, err)
 	}
 	if empty, err := r.Empty(ctx, nil, ""); err != nil || !empty {
 		t.Fatalf("uncontained job empty=%v err=%v", empty, err)
 	}
-	if err := r.Terminate(ctx, nil, busy); err != nil {
+	if err := r.Terminate(ctx, job, busy); err != nil {
 		t.Fatal(err)
 	}
 	if data, _ := os.ReadFile(filepath.Join(cgroupfs, "s/job-a/cgroup.kill")); string(data) != "1" {
@@ -145,26 +180,79 @@ func TestCgroupReleaseAndTermination(t *testing.T) {
 	}
 	id, rel, _ := ParseCgroupRef(busy)
 	replaced := FormatCgroupRef(id+1, rel)
-	if empty, err := r.Empty(ctx, nil, replaced); err != nil || !empty {
+	if empty, err := r.Empty(ctx, job, replaced); err != nil || !empty {
 		t.Fatalf("replaced cgroup empty=%v err=%v", empty, err)
 	}
-	if err := r.Terminate(ctx, nil, replaced); err != nil {
+	if err := r.Terminate(ctx, job, replaced); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(cgroupfs, "s/job-a/cgroup.events"), []byte("frozen 0\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.Empty(ctx, nil, busy); err == nil {
+	if _, err := r.Empty(ctx, job, busy); err == nil {
 		t.Fatal("cgroup.events without populated accepted")
 	}
 	if err := os.RemoveAll(filepath.Join(cgroupfs, "s")); err != nil {
 		t.Fatal(err)
 	}
-	if empty, err := r.Empty(ctx, nil, busy); err != nil || !empty {
+	if empty, err := r.Empty(ctx, job, busy); err != nil || !empty {
 		t.Fatalf("removed cgroup empty=%v err=%v", empty, err)
 	}
-	if err := r.Forget("a", busy); err != nil {
+	if err := r.Forget(job, busy); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestCgroupReferenceCannotActOnAnotherBoot(t *testing.T) {
+	f := newFakeCgroups(t)
+	ctx, registry := context.Background(), NewJobRegistry()
+	self, err := Self()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := f.leaf("s/job-a", "populated 1\n")
+	job := &pb.Job{JobId: "a", Grant: &pb.Grant{Runner: &pb.RunnerIncarnation{Process: self}}}
+	self.BootId = "22222222-2222-4222-8222-222222222222"
+	if empty, err := registry.Empty(ctx, job, ref); err != nil || !empty {
+		t.Fatalf("previous-boot cgroup: empty=%v err=%v", empty, err)
+	}
+	if err := registry.Terminate(ctx, job, ref); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.Forget(job, ref); err != nil {
+		t.Fatal(err)
+	}
+	if empty, err := registry.Empty(ctx, job, "malformed"); empty || err == nil {
+		t.Fatalf("malformed previous-boot cgroup: empty=%v err=%v", empty, err)
+	}
+	killPath := filepath.Join(cgroupfs, "s/job-a/cgroup.kill")
+	if data, err := os.ReadFile(killPath); err != nil || len(data) != 0 {
+		t.Fatalf("previous boot changed replacement cgroup: %q, %v", data, err)
+	}
+	self.BootId = ""
+	if empty, err := registry.Empty(ctx, job, ref); empty || !errors.Is(err, ErrUnknownBoot) {
+		t.Fatalf("unknown boot: empty=%v err=%v", empty, err)
+	}
+	if err := registry.Terminate(ctx, job, ref); !errors.Is(err, ErrUnknownBoot) {
+		t.Fatalf("unknown boot termination: %v", err)
+	}
+	if err := registry.Forget(job, ref); !errors.Is(err, ErrUnknownBoot) {
+		t.Fatalf("unknown boot cleanup: %v", err)
+	}
+	if data, err := os.ReadFile(killPath); err != nil || len(data) != 0 {
+		t.Fatalf("unknown boot changed cgroup: %q, %v", data, err)
+	}
+	fake := newFakeOS(t)
+	fake.bootErr = syscall.EACCES
+	self.BootId = fakeBootID
+	if empty, err := registry.Empty(ctx, job, ref); empty || !errors.Is(err, syscall.EACCES) {
+		t.Fatalf("boot read denied: empty=%v err=%v", empty, err)
+	}
+	if err := registry.Terminate(ctx, job, ref); !errors.Is(err, syscall.EACCES) {
+		t.Fatalf("boot read denied during termination: %v", err)
+	}
+	if err := registry.Forget(job, ref); !errors.Is(err, syscall.EACCES) {
+		t.Fatalf("boot read denied during cleanup: %v", err)
 	}
 }
 

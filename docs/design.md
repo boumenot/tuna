@@ -970,8 +970,9 @@ every supported platform:
   are not proof of death.
 
 Only macOS is an initial stable release target; Linux and Windows are
-later targets. The Windows x64 design below is approved but not yet
-implemented or validated against the native APIs. The Linux design below
+later targets. The Windows x64 handle and job-object mechanisms below are
+implemented and have hosted CI coverage; native-hardware acceptance remains
+separate. The Linux design below
 is selected ([#102](https://github.com/boumenot/tuna/issues/102)) and its
 runtime mechanisms are implemented in [#103](https://github.com/boumenot/tuna/issues/103)
 and enabled with the Ubuntu CI runtime gates (#101); release support remains
@@ -1004,9 +1005,9 @@ matches:
 - PID and the recorded `kern.proc` start time (microseconds). Start time
   survives `exec` and is the persisted identity.
 - The process is live and not a zombie.
-- The recorded start is not before the current `kern.boottime`. This checks
-  the current boot without a new persisted field; a forward clock step after
-  boot fails closed.
+- The recorded `kern.bootsessionuuid` matches the current boot. The separate
+  existing `kern.boottime` start guard may fail closed after a clock step;
+  it is not the persisted boot identity.
 - Real and effective uids equal the broker's. A credential change skips the
   signal.
 
@@ -1016,11 +1017,36 @@ failure, signal or skipped signal is never exit evidence; release still
 needs verified exit. Not keys: the executable path and UUID change on
 legitimate `exec` (`sh -c` then `make`), so matching them would hold
 capacity for ordinary jobs; argv and cwd are mutable. `ri_proc_start_abstime`
-and a boot-session UUID would need new persisted fields and a protocol
-change. Between the last check and `kill` the target can exit, be reaped and
+would need a separate persisted field and a protocol change. Between the last
+check and `kill` the target can exit, be reaped and
 have its PID reused. XNU skips occupied PIDs, and a process can be
 descheduled between check and signal, so no timing bound is claimed. This is
 not identity-bound signalling.
+
+**Boot identity and conservative recovery (#5).** Process identities persist
+an opaque boot ID with PID and start time. Linux uses
+`/proc/sys/kernel/random/boot_id`; macOS uses `kern.bootsessionuuid`, because
+Apple XNU can adjust `kern.boottime` when the wall clock changes. Windows x64
+combines `SYSTEM_BOOT_ENVIRONMENT_INFORMATION.BootIdentifier` with the
+`KUSER_SHARED_DATA.BootId` boot-attempt counter; the GUID alone is not
+sufficient to distinguish boots. Microsoft documents the
+[counter](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntddk/ns-ntddk-kuser_shared_data)
+but warns that
+[`NtQuerySystemInformation`](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntquerysysteminformation)
+may change; the information class and shared-page offset are native
+compatibility assumptions, not a stable Win32 contract. An inaccessible or
+invalid source fails closed; there is no wall-clock-derived fallback. Windows
+counter reset/wrap, restored system snapshots, hibernation and fast-startup
+behavior remain limitations, not claims of globally unique boot IDs.
+
+Pre-v8 identities have unknown boot IDs. Signaling them is refused, and a
+boot mismatch alone does not establish process exit: an independent
+observation of absence, zombie state or a different start is required.
+Linux additionally fences durable cgroup references by the runner's boot:
+unknown or inaccessible boot retains the reservation, and a known
+different boot cannot contain the former cgroup. The earlier bounded model
+assumes boot IDs uniquely distinguish the modeled boots and does not model
+these native APIs or containment.
 
 **Delegated decision: termination sequences without a cross-process
 interlock.** Validation of the interlock recommendation above found it
@@ -1790,12 +1816,12 @@ and process identities are identifiers, not authentication. The UUID does
 not prove the original runner has exited: OS verification remains required,
 and ambiguous identity retains the reservation.
 
-Compared with PID alone, combining PID and process-start time helps detect
-PID reuse, but start-time precision and availability vary by OS; boot
-identity and the exact platform validation method remain open. A coarser
-identity can leave a reservation blocked rather than risk confusing a
-replacement process with the original. The UUID separates process
-incarnations logically but cannot resolve those OS ambiguities by itself.
+Compared with PID alone, PID, process-start time and boot identity help
+detect reuse, but start-time precision and boot identity availability vary
+by OS. An ambiguous identity can leave a reservation blocked rather than
+risk confusing a replacement process with the original. The UUID separates
+process incarnations logically but cannot resolve those OS ambiguities by
+itself.
 
 **User decision: recovery reports.** During recovery, accept and persist
 narrowly scoped, validated, idempotent rejoin and lifecycle reports for
@@ -2357,11 +2383,13 @@ retries back off to at most two seconds, so a waiting runner re-registers
 well within the 30-second queued-disconnect grace, and each reconnect
 re-checks health and protocol compatibility. The installer swaps a quiescent
 maintenance broker without stopping its waiting runners and leaves
-maintenance on; `tuna maintenance end` restores the previous mode. A broker
-accepts runners and clients of the immediately previous protocol only
-(`min_protocol_version`), so one upgrade step is live; a later release
-raises the minimum to drop it. The first upgrade from a schema-6 broker,
-which has no maintenance mode, still needs a full drain. The
+maintenance on; `tuna maintenance end` restores the previous mode.
+Compatible protocol ranges permit waiting runners to reconnect. The #5
+protocol-1-to-2 transition is a user-approved exception: protocol 1 lacks
+boot identity, so the protocol-2 broker requires protocol 2 and the
+upgrade must fully drain both queued and running jobs. The first upgrade
+from a schema-6 broker, which has no maintenance mode, also needs a full
+drain. The
 [model](model/README.md) checks the barrier, quiescent swap and rollback
 guard.
 
@@ -2836,20 +2864,16 @@ service ControlService {
   // within one broker run and restart in full once a restarted broker is
   // ready; no takeover starts during recovery or storage failure.
   // Reconnects and repeated CancelJob calls never reset them.
-  // If either expires, or runner death is verified, the broker may fall back
-  // on verified process identities, subject to safe coordination.
-  // Expiry proves neither runner death nor process exit and never permits
-  // release. If a still-live runner blocks safe coordination, the broker may
-  // attempt to terminate that verified runner incarnation and takes over
-  // only after its death is verified; otherwise it waits with the
-  // reservation held. A takeover is durably recorded before signalling and
-  // is not revoked by a late runner report. Its first eligible reason is
-  // retained; simultaneous triggers are ordered as specified in the design.
-  // ReportCancelFailed allows takeover immediately but is never an outcome.
-  // Coordination with a still-live runner and kill
-  // mechanisms are not yet specified. A granted command may already be
-  // running, so neither the request, a termination attempt nor a report
-  // alone releases its reservation; the approved release checks still apply.
+  // If either expires, or runner death is verified, the broker may take over
+  // termination of verified job processes. Expiry proves neither runner
+  // death nor process exit and never permits release. There is no
+  // cross-process termination interlock: the runner and broker may race,
+  // and the broker never signals the runner. A takeover is durably recorded
+  // before signalling and is not revoked by a late runner report. Its first
+  // eligible reason is retained; simultaneous triggers are ordered as
+  // specified in the design. ReportCancelFailed allows takeover immediately
+  // but is never an outcome. Neither the request, a termination attempt nor
+  // a report alone releases the reservation; the release checks still apply.
   // Disconnection never stops a job. After OS-verified death of the
   // assigned runner incarnation (never a disconnect or timeout alone), the
   // broker force-stops the job's verified processes through the same path,
@@ -3097,6 +3121,9 @@ message ProcessIdentity {
   // identity is not proof of death. Compare only values derived by the same
   // platform method.
   google.protobuf.Timestamp start_time = 2;
+  // Opaque platform boot identity. Empty means unknown, including records
+  // migrated from older brokers; it must not be assumed to be the current boot.
+  string boot_id = 3;
 }
 
 // Each runner process generates a fresh UUIDv4 and pairs it with its OS
@@ -3368,8 +3395,8 @@ message Health {
   // Wire protocol range this broker serves. A client is compatible when its
   // own protocol lies in [min_protocol_version, protocol_version]; service
   // and prerelease versions are informational. Zero (absent) is
-  // incompatible. A broker keeps the immediately previous protocol during
-  // upgrades and drops it later by raising the minimum.
+  // incompatible. A broker may narrow the range for an incompatible upgrade;
+  // queued and running clients may need to drain before replacement.
   uint32 protocol_version = 11;
   uint32 min_protocol_version = 12;
 }
@@ -3722,7 +3749,7 @@ replace `NOT NULL`, `CHECK`, enabled foreign keys or broker-side
 validation; the schema uses all of them.
 
 ```sql
--- Tuna SQLite schema (schema version 7).
+-- Tuna SQLite schema (schema version 8).
 --
 -- A new database is created at the current version and records every
 -- migration version it includes. Older databases are migrated in place by
@@ -4073,6 +4100,9 @@ CREATE INDEX jobs_client_name ON jobs (client_name, queued_at_ns DESC, id)
 CREATE INDEX jobs_finished ON jobs (finished_at_ns DESC, id DESC)
   WHERE state = 'finished';
 
+-- runner_boot_id (schema v8) is an opaque boot identity; '' means unknown.
+-- It follows the original columns exactly as ALTER TABLE ... ADD COLUMN writes
+-- it, so migrated databases match this schema.
 -- Waiting jobs only. Equal priorities use queue_seq; reorder rewrites it. Because
 -- UNIQUE is checked per row, a renumbering UPDATE must avoid transient
 -- collisions (for example, move rows to negative values first).
@@ -4089,7 +4119,7 @@ CREATE TABLE queue_entries (
   grace_elapsed_us    INTEGER NOT NULL DEFAULT 0 CHECK (grace_elapsed_us >= 0),
                       -- monotonic grace consumed, checkpointed
   grace_started_at_ns INTEGER,  -- wall time of current disconnect, informational
-  grace_service_run_id INTEGER REFERENCES service_runs (id),
+  grace_service_run_id INTEGER REFERENCES service_runs (id), runner_boot_id TEXT NOT NULL DEFAULT '',
                       -- run in which grace was last counted; a different run
                       -- means the start time is stale (downtime excluded)
   CHECK (runner_connected = 1 OR grace_service_run_id IS NOT NULL),
@@ -4101,7 +4131,8 @@ CREATE TABLE queue_entries (
 -- containment_ref (schema v6) follows release_reason exactly as ALTER TABLE
 -- ... ADD COLUMN writes it. It is the platform's opaque, write-once reference
 -- to job containment that survives runner death (Linux: the job cgroup's id
--- and path); NULL when none was recorded.
+-- and path); NULL when none was recorded. runner_boot_id (schema v8) follows
+-- it; '' is an unknown boot identity, not the current boot.
 CREATE TABLE reservations (
   job_id            TEXT    PRIMARY KEY REFERENCES jobs (id),
   grant_id          TEXT    NOT NULL UNIQUE CHECK (length(grant_id) = 36),
@@ -4123,7 +4154,7 @@ CREATE TABLE reservations (
   released_at_ns    INTEGER,  -- NULL while capacity is held
   release_reason    TEXT CHECK (release_reason IN (
                       'processes_exited', 'launch_failed', 'cancelled_before_start',
-                      'recovery_verified_gone')), containment_ref TEXT CHECK (length(containment_ref) BETWEEN 1 AND 4096),
+                      'recovery_verified_gone')), containment_ref TEXT CHECK (length(containment_ref) BETWEEN 1 AND 4096), runner_boot_id TEXT NOT NULL DEFAULT '',
   CHECK ((released_at_ns IS NULL) = (release_reason IS NULL)),
   CHECK ((fenced_at_ns IS NULL) = (fence_reason IS NULL)),
   CHECK (no_launch_proof IS NULL OR fenced_at_ns IS NOT NULL),
@@ -4141,14 +4172,15 @@ CREATE TABLE job_processes (
   pid                 INTEGER NOT NULL CHECK (pid > 0),
   start_time_ns       INTEGER NOT NULL,  -- platform start time helps distinguish
                                          -- PID reuse; ambiguity is not death
+  boot_id             TEXT    NOT NULL DEFAULT '', -- '' means unknown
   role                TEXT    NOT NULL CHECK (role IN ('runner', 'command', 'descendant')),
   first_seen_at_ns    INTEGER NOT NULL,
   last_seen_at_ns     INTEGER,
   exited_verified_at_ns INTEGER,  -- NULL until the broker verified the process is gone
-  PRIMARY KEY (job_id, pid, start_time_ns)
+  PRIMARY KEY (job_id, pid, start_time_ns, boot_id)
 ) STRICT, WITHOUT ROWID;
 
-CREATE INDEX job_processes_live ON job_processes (pid, start_time_ns)
+CREATE INDEX job_processes_live ON job_processes (pid, start_time_ns, boot_id)
   WHERE exited_verified_at_ns IS NULL;
 
 -- One summary per job; updated in place from five-second samples.
@@ -4210,8 +4242,9 @@ INSERT INTO schema_migrations (version, applied_at_ns, description)
         UNION ALL SELECT 4, 'queue priority'
         UNION ALL SELECT 5, 'finished job ordering'
         UNION ALL SELECT 6, 'durable job containment'
-        UNION ALL SELECT 7, 'maintenance mode and machine id');
-PRAGMA user_version = 7;
+        UNION ALL SELECT 7, 'maintenance mode and machine id'
+        UNION ALL SELECT 8, 'process boot identity');
+PRAGMA user_version = 8;
 
 COMMIT;
 ```
@@ -4569,7 +4602,10 @@ migrated databases match. Existing jobs keep it `NULL`. Schema version 7
 (and a pause keeps its `paused_at_ns`), and the durable
 `broker_state.machine_id` UUIDv4, generated once. Because the `queue_mode`
 CHECK changes, the step rebuilds `broker_state` rather than altering it.
-Migration is one-way: an older broker refuses the upgraded database.
+Schema version 8 (#5) adds boot IDs to queue entries and reservations and
+rebuilds `job_processes` with boot ID in its primary key. Existing identities
+receive an empty, unknown boot ID. Migration is one-way: an older broker
+refuses the upgraded database.
 
 Before migrating an existing database, the broker copies it with
 `VACUUM INTO` to `<db>.backup-v<from>-to-v<to>-<UTC time>` under the

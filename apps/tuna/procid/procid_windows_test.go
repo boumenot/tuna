@@ -56,8 +56,24 @@ func startWindowsIdentityHelper(t *testing.T) (*exec.Cmd, *pb.ProcessIdentity) {
 
 func TestWindowsIdentityAndBoundTermination(t *testing.T) {
 	cmd, id := startWindowsIdentityHelper(t)
+	if id.BootId == "" {
+		t.Fatal("Windows process identity has no boot ID")
+	}
 	if exited, err := Exited(id); err != nil || exited {
 		t.Fatalf("live child: exited=%v error=%v", exited, err)
+	}
+	unknown := proto.Clone(id).(*pb.ProcessIdentity)
+	unknown.BootId = ""
+	if err := Signal(unknown, syscall.SIGKILL); !errors.Is(err, ErrUnknownBoot) {
+		t.Fatalf("unknown boot was not refused: %v", err)
+	}
+	foreign := proto.Clone(id).(*pb.ProcessIdentity)
+	foreign.BootId += "-other"
+	if err := Signal(foreign, syscall.SIGKILL); !errors.Is(err, ErrMismatch) {
+		t.Fatalf("different boot was not refused: %v", err)
+	}
+	if exited, err := Exited(id); err != nil || exited {
+		t.Fatalf("refused signals changed child: exited=%v error=%v", exited, err)
 	}
 	wrong := proto.Clone(id).(*pb.ProcessIdentity)
 	wrong.StartTime = timestamppb.New(id.StartTime.AsTime().Add(-100 * time.Nanosecond))
@@ -73,6 +89,41 @@ func TestWindowsIdentityAndBoundTermination(t *testing.T) {
 	}
 	if exited, err := Exited(id); err != nil || !exited {
 		t.Fatalf("terminated child: exited=%v error=%v", exited, err)
+	}
+}
+
+func TestWindowsBootIdentityComponentsAndFailures(t *testing.T) {
+	id := windows.GUID{Data1: 1}
+	guid := func() (windows.GUID, error) { return id, nil }
+	sequence := func() (uint32, error) { return 12, nil }
+	first, err := windowsBootIdentity(guid, sequence)
+	if err != nil || first == "" {
+		t.Fatalf("boot identity = %q, %v", first, err)
+	}
+	second, err := windowsBootIdentity(guid, func() (uint32, error) { return 13, nil })
+	if err != nil || second == first {
+		t.Fatalf("different boot sequence = %q, %v", second, err)
+	}
+	denied := errors.New("access denied")
+	for _, tc := range []struct {
+		name     string
+		guid     func() (windows.GUID, error)
+		sequence func() (uint32, error)
+	}{
+		{"GUID denied", func() (windows.GUID, error) { return windows.GUID{}, denied }, sequence},
+		{"counter denied", guid, func() (uint32, error) { return 0, denied }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := windowsBootIdentity(tc.guid, tc.sequence); !errors.Is(err, denied) {
+				t.Fatalf("failure was hidden: %v", err)
+			}
+		})
+	}
+	if _, err := windowsBootIdentity(func() (windows.GUID, error) { return windows.GUID{}, nil }, sequence); err == nil {
+		t.Fatal("empty installation GUID accepted")
+	}
+	if _, err := windowsBootIdentity(guid, func() (uint32, error) { return 0, nil }); err == nil {
+		t.Fatal("zero boot sequence accepted")
 	}
 }
 

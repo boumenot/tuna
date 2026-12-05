@@ -131,9 +131,12 @@ test rejects a stale copy. Opening migrates older databases one version at a
 time with the steps in `storage/migrate.go` (version 2 adds the explicit
 queue mode, version 3 the client OS version, version 4 queue priority,
 version 5 the completion-order index, version 6 the nullable Linux job
-cgroup reference `reservations.containment_ref` and version 7 the
-`maintenance` queue mode and durable `broker_state.machine_id`) and refuses
-newer ones. The v5
+cgroup reference `reservations.containment_ref`, version 7 the
+`maintenance` queue mode and durable `broker_state.machine_id`, and version 8
+boot identity beside each persisted PID/start pair) and refuses newer ones.
+Version 8 rebuilds `job_processes` with boot identity in its primary key;
+old identities keep an empty, unknown boot rather than inheriting the
+current boot. The v5
 migration rebuilds the finished-job index once, so its work grows with
 retained history. Every schema change needs a migration whose result matches
 `schema.sql` exactly.

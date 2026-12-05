@@ -43,6 +43,18 @@ type linuxOS interface {
 
 var system linuxOS = &kernel{}
 
+func bootIdentity() (string, error) {
+	raw, err := system.readFile("/proc/sys/kernel/random/boot_id")
+	if err != nil {
+		return "", err
+	}
+	id := string(bytes.TrimSpace(raw))
+	if !validBootID(id) {
+		return "", fmt.Errorf("malformed boot ID %q", id)
+	}
+	return id, nil
+}
+
 // stat is the part of /proc/<pid>/stat and status used for identity.
 type stat struct {
 	ticks      int64
@@ -239,6 +251,9 @@ func certify(pid int) (int64, State, error) {
 func Signal(p *pb.ProcessIdentity, sig syscall.Signal) error {
 	expected, err := expectedStart(p)
 	if err != nil {
+		return err
+	}
+	if err := currentBootMatches(p); err != nil {
 		return err
 	}
 	boot, err := system.anchor()
@@ -549,24 +564,6 @@ func parseAnchor(path, data string) (int64, error) {
 		return 0, fmt.Errorf("malformed start anchor %q", path)
 	}
 	return value, nil
-}
-
-func validBootID(id string) bool {
-	if len(id) != 36 {
-		return false
-	}
-	for i, c := range id {
-		switch {
-		case i == 8 || i == 13 || i == 18 || i == 23:
-			if c != '-' {
-				return false
-			}
-		case c >= '0' && c <= '9', c >= 'a' && c <= 'f':
-		default:
-			return false
-		}
-	}
-	return true
 }
 
 // Usage reads a process's CPU time and resident set from /proc, returning

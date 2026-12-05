@@ -5,6 +5,7 @@ package procid
 import (
 	"fmt"
 	"math"
+	"strings"
 	"syscall"
 
 	"golang.org/x/sys/unix"
@@ -12,6 +13,18 @@ import (
 
 // sZOMB is the BSD p_stat value for an exited, unreaped process.
 const sZOMB = 5
+
+func bootIdentity() (string, error) {
+	raw, err := unix.Sysctl("kern.bootsessionuuid")
+	if err != nil {
+		return "", err
+	}
+	id := strings.ToLower(strings.TrimSpace(raw))
+	if !validBootID(id) {
+		return "", fmt.Errorf("malformed boot session UUID %q", id)
+	}
+	return id, nil
+}
 
 func observe(pid int) (int64, State, error) {
 	f, err := inspect(pid)

@@ -312,7 +312,11 @@ func TestLinuxNamespaceHelper(t *testing.T) {
 	case "live":
 		pid, _ := strconv.ParseInt(os.Getenv(nsTargetPID), 10, 64)
 		start, _ := strconv.ParseInt(os.Getenv("TUNA_TEST_PROCID_START"), 10, 64)
-		exited, err := Exited(&pb.ProcessIdentity{Pid: pid, StartTime: timestamppb.New(time.Unix(0, start))})
+		boot, err := CurrentBootID()
+		if err != nil {
+			t.Fatal(err)
+		}
+		exited, err := Exited(&pb.ProcessIdentity{Pid: pid, StartTime: timestamppb.New(time.Unix(0, start)), BootId: boot})
 		if err != nil || exited {
 			t.Fatalf("recorded identity after the clock step: exited=%v err=%v", exited, err)
 		}
@@ -382,7 +386,11 @@ func observeScenario(t *testing.T, mode string) {
 	if err := unix.Capget(&caps, &data[0]); err != nil || data[0].Effective != 0 || data[1].Effective != 0 {
 		t.Fatalf("observer still has capabilities %+v: %v", data, err)
 	}
-	identity := &pb.ProcessIdentity{Pid: int64(pid), StartTime: timestamppb.New(time.Unix(0, fakeAnchor+1))}
+	boot, err := CurrentBootID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity := &pb.ProcessIdentity{Pid: int64(pid), StartTime: timestamppb.New(time.Unix(0, fakeAnchor+1)), BootId: boot}
 	if mode == "observe-exited" {
 		_, state, err := Observe(pid)
 		exited, exitErr := Exited(identity)

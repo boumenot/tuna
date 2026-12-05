@@ -87,7 +87,7 @@ func TestSignalKillsMatchingIncarnation(t *testing.T) {
 func TestSignalSkipsOtherIncarnationAndZombie(t *testing.T) {
 	requireSupported(t)
 	cmd, id := startSleeper(t)
-	reused := &pb.ProcessIdentity{Pid: id.Pid, StartTime: timestamppb.New(id.StartTime.AsTime().Add(time.Microsecond))}
+	reused := &pb.ProcessIdentity{Pid: id.Pid, StartTime: timestamppb.New(id.StartTime.AsTime().Add(time.Microsecond)), BootId: id.BootId}
 	if err := Signal(reused, syscall.SIGKILL); !errors.Is(err, ErrMismatch) {
 		t.Fatalf("signal to another incarnation = %v", err)
 	}
@@ -118,7 +118,7 @@ func TestTableListsChildWithParent(t *testing.T) {
 	}
 	for _, e := range entries {
 		if e.PID == id.Pid {
-			if e.ParentPID != int64(os.Getpid()) || e.StartTimeUnixNs != id.StartTime.AsTime().UnixNano() || e.Zombie {
+			if e.ParentPID != int64(os.Getpid()) || e.StartTimeUnixNs != id.StartTime.AsTime().UnixNano() || e.BootID != id.BootId || e.Zombie {
 				t.Fatalf("child entry %+v, identity %v", e, id)
 			}
 			return

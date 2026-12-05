@@ -28,9 +28,11 @@ The completion-ordered query and its event fence advance it to
 `3.0.0-dev.3`; a dev.2 broker, runner or monitor cannot be mixed with dev.3.
 From `3.0.0-dev.4` (#89), compatibility is decided by Health's protocol
 range rather than the version string: a broker serves protocols
-`min_protocol_version` through `protocol_version`, keeping only the
-immediately previous protocol during upgrades and raising the minimum later
-to drop it. The service version is informational.
+`min_protocol_version` through `protocol_version`. The user approved a
+pre-1.0 exception for #5: protocol 2 requires minimum 2 because protocol 1
+runners cannot supply boot identity. This upgrade requires a full drain of
+queued and running jobs. The service version is informational; the #56
+release reset will reset the protocol version to 1.
 
 ## Queue admission priority
 

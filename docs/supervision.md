@@ -146,8 +146,16 @@ remain queued with a warning.
 
 ## Upgrade and uninstall
 
-From a broker that supports maintenance (schema 7 or later), upgrade without
-draining the queue:
+**Protocol 1 to 2 requires a full drain.** Protocol 1 runners lack boot
+identity and cannot reconnect to a protocol 2 broker; protocol 2 clients
+also refuse a protocol 1 broker. Finish or cancel every queued and running
+job, verify that no reservations remain, and stop old runners and monitors
+before replacing the broker, runner and monitor together. Maintenance
+quiescence alone is insufficient because it leaves queued runners waiting.
+Do not perform a live upgrade or drain without separate authorization.
+
+For compatible protocol ranges, a broker that supports maintenance
+(schema 7 or later) can upgrade without draining the queue:
 
 ```sh
 tuna maintenance begin --wait     # block admission; wait for running jobs
@@ -158,16 +166,18 @@ tuna maintenance end              # restore the previous queue mode
 `maintenance begin --wait` returns once maintenance is quiescent: no
 reservation remains. Queued runners stay attached and keep their places.
 Quit the monitor first. `install all` asks the installed `tuna` for broker
-status; with quiescent maintenance and the agent loaded it tolerates the
-waiting runners, boots the agent out, replaces the apps, bootstraps the same
-plist and waits for readiness. It re-checks quiescence before stopping the
-broker and refuses if it was lost. Maintenance is durable, so the new broker
-starts in maintenance; the waiting runners reconnect (they wait up to 30
-minutes after a maintenance or shutdown notice) and run after
-`tuna maintenance end`. A running executable that cannot be removed is
-renamed to `.tuna-retired-*` and swept by the next install. Upgrading from
-a broker without maintenance (schema 6) still requires the drained procedure
-below.
+status and compares the installed and replacement executables' protocol
+ranges. It refuses a live swap if either range is unavailable or the new
+range does not contain the entire old range. With quiescent maintenance and
+the agent loaded it tolerates waiting runners, boots the agent out, replaces
+the apps, bootstraps the same plist and waits for readiness. It re-checks
+quiescence before stopping the broker and refuses if it was lost.
+Maintenance is durable, so the new broker starts in maintenance; the waiting
+runners reconnect (they wait up to 30 minutes after a maintenance or shutdown
+notice) and run after `tuna maintenance end`. A running executable that
+cannot be removed is renamed to `.tuna-retired-*` and swept by the next
+install. Upgrading from a broker without maintenance (schema 6) still
+requires the drained procedure below.
 
 The new broker migrates the database on start, after a
 [pre-migration backup](storage.md#pre-migration-backups). If the new broker
@@ -332,13 +342,14 @@ brokers, control commands), or a task with its name runs something else.
 Let jobs drain and exit the monitor from its notification-area menu first;
 closing its window only hides it.
 
-To upgrade without draining, run `tuna maintenance begin --wait` first and
+For compatible protocols, to upgrade without draining, run `tuna maintenance begin --wait` first and
 `tuna maintenance end` after `install all`. When broker status reports
 quiescent maintenance and the task is running, `install all` tolerates
 runners waiting in the queue and waits only for the broker processes to
 exit; the waiting runners reconnect to the new broker, which stays in
 maintenance. A running `tuna.exe` that cannot be deleted is renamed to
 `.tuna-retired-*` beside it and removed by a later install.
+The protocol-1-to-2 exception above requires a full drain on Windows too.
 
 It then disables the existing task (so its repetition cannot relaunch the old
 executable) and stops it, terminating the supervisor and, through its

@@ -33,7 +33,7 @@ func (c *fakeContainment) Terminate(_ context.Context, _ *pb.Job, ref string) er
 	c.seen = append(c.seen, ref)
 	return c.err
 }
-func (c *fakeContainment) Forget(_, ref string) error {
+func (c *fakeContainment) Forget(_ *pb.Job, ref string) error {
 	c.seen = append(c.seen, ref)
 	c.forgot = true
 	return nil

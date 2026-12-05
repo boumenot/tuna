@@ -80,7 +80,7 @@ func (h *harness) start1(l *launched, pid int64) {
 	if _, _, err := h.s.Seal(h.ctx, l.id, l.grant, l.req.Runner, false); err != nil {
 		h.t.Fatalf("seal: %v", err)
 	}
-	l.proc = &pb.ProcessIdentity{Pid: pid, StartTime: contract.Timestamp(1000 + pid)}
+	l.proc = &pb.ProcessIdentity{Pid: pid, StartTime: contract.Timestamp(1000 + pid), BootId: "test-boot"}
 	if _, _, err := h.s.ReportStarted(h.ctx, l.id, l.grant, l.req.Runner, l.proc); err != nil {
 		h.t.Fatalf("started: %v", err)
 	}
@@ -794,7 +794,7 @@ func (h *harness) startUndiscovered(l *launched, pid int64) {
 	if _, _, err := h.s.Seal(h.ctx, l.id, l.grant, l.req.Runner, false); err != nil {
 		h.t.Fatalf("seal: %v", err)
 	}
-	l.proc = &pb.ProcessIdentity{Pid: pid, StartTime: contract.Timestamp(1000 + pid)}
+	l.proc = &pb.ProcessIdentity{Pid: pid, StartTime: contract.Timestamp(1000 + pid), BootId: "test-boot"}
 	if _, _, err := h.s.ReportStarted(h.ctx, l.id, l.grant, l.req.Runner, l.proc); err != nil {
 		h.t.Fatalf("started: %v", err)
 	}

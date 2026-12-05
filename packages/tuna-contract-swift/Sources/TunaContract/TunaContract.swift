@@ -8,7 +8,7 @@ public enum TunaContract {
     /// Informational; compatibility uses the protocol range.
     public static let serviceVersion = "3.0.0-dev.4"
     /// The wire protocol this client speaks.
-    public static let protocolVersion: UInt32 = 1
+    public static let protocolVersion: UInt32 = 2
 
     public enum ServiceCompatibilityError: Error, Equatable {
         case identityMismatch

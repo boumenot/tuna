@@ -494,6 +494,91 @@ func TestRediscoveredProcessInvalidatesExitEvidence(t *testing.T) {
 	f.expect(ErrUnreconciled, func(tx *Tx) error { return tx.Release(j.JobId, "processes_exited") })
 }
 
+func TestBootIdentitiesSurviveQueueReservationAndRecovery(t *testing.T) {
+	f := setup(t)
+	req := f.request()
+	req.Runner.Process.BootId = "boot-a"
+	j := f.submit(req, contract.AdmissionQueued, nil).Job
+	err := f.store.View(f.ctx, func(r *Reader) error {
+		grace, err := r.QueueGrace(j.JobId)
+		if err == nil && !proto.Equal(grace.Runner, req.Runner) {
+			t.Errorf("queued runner = %v, want %v", grace.Runner, req.Runner)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrong := proto.Clone(req.Runner).(*pb.RunnerIncarnation)
+	wrong.Process.BootId = "boot-b"
+	f.expect(ErrIdentity, func(tx *Tx) error {
+		return tx.SetQueueConnection(j.JobId, wrong, true, f.run)
+	})
+	f.write(func(tx *Tx) error {
+		if err := tx.SetQueueConnection(j.JobId, req.Runner, true, f.run); err != nil {
+			return err
+		}
+		return tx.Reserve(j.JobId, f.run, Admission{})
+	})
+	j = f.job(j.JobId)
+	if !proto.Equal(j.Grant.Runner, req.Runner) {
+		t.Fatalf("reserved runner = %v, want %v", j.Grant.Runner, req.Runner)
+	}
+	root := &pb.ProcessIdentity{Pid: 2, StartTime: contract.Timestamp(3), BootId: "boot-a"}
+	first := &pb.ProcessIdentity{Pid: 3, StartTime: contract.Timestamp(4), BootId: "boot-a"}
+	second := proto.Clone(first).(*pb.ProcessIdentity)
+	second.BootId = "boot-b"
+	f.write(func(tx *Tx) error {
+		if _, err := tx.Claim(j.JobId, j.Grant.GrantId, req.Runner); err != nil {
+			return err
+		}
+		if err := tx.ReportStarted(j.JobId, j.Grant.GrantId, req.Runner, root); err != nil {
+			return err
+		}
+		if err := tx.TrackProcess(j.JobId, first, "descendant"); err != nil {
+			return err
+		}
+		if err := tx.TrackProcess(j.JobId, second, "descendant"); err != nil {
+			return err
+		}
+		return tx.VerifyProcessExited(j.JobId, first)
+	})
+	f.expect(ErrIdentity, func(tx *Tx) error {
+		return tx.ReportStarted(j.JobId, j.Grant.GrantId, req.Runner, &pb.ProcessIdentity{
+			Pid: root.Pid, StartTime: root.StartTime, BootId: "boot-b",
+		})
+	})
+	if err := f.store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	f.store, err = Open(f.ctx, f.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.job(j.JobId); !proto.Equal(got.Grant.Runner, req.Runner) || !proto.Equal(got.Process, root) {
+		t.Fatalf("recovered identities = %v", got)
+	}
+	err = f.store.View(f.ctx, func(r *Reader) error {
+		processes, err := r.Processes(j.JobId)
+		if err != nil {
+			return err
+		}
+		seen := map[string]bool{}
+		for _, p := range processes {
+			if p.Role == "descendant" {
+				seen[p.Identity.BootId] = p.ExitedVerifiedAt != nil
+			}
+		}
+		if len(seen) != 2 || !seen["boot-a"] || seen["boot-b"] {
+			t.Errorf("exit evidence crossed boots: %v", seen)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestProcessEvidenceRequiresStartIdentity(t *testing.T) {
 	f := setup(t)
 	for _, start := range []int64{0, -1} {
