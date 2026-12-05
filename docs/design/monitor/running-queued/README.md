@@ -31,3 +31,6 @@ retaining the broker's existing scheduling and control semantics.
 
 See the separate [Recently finished reference](../recently-finished/README.md)
 for its completion-order window, outcome ribbon and finished-job summary.
+
+Both monitors implement this reference through the shared
+[monitor UI contract](../README.md), which records later decisions.

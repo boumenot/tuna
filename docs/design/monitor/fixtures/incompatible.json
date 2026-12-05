@@ -1,0 +1,59 @@
+{
+  "description": "Another service answers on the port: nothing is shown as broker state.",
+  "now": "2026-12-04T14:30:00Z",
+  "window": {
+    "width": 1080,
+    "height": 760
+  },
+  "port": 49783,
+  "home": "/Users/dev",
+  "connection": {
+    "kind": "incompatible",
+    "message": "The service on this port is not tuna (service identity \"other\")."
+  },
+  "events": [],
+  "view": {
+    "page": "active",
+    "tab": "active"
+  },
+  "expect": {
+    "banner": {
+      "detail": "The service on this port is not tuna (service identity \"other\").",
+      "title": "Incompatible service on 127.0.0.1:49783",
+      "tone": "error"
+    },
+    "statusLine": null,
+    "indicator": {
+      "badge": null,
+      "label": "!",
+      "light": "unknown",
+      "otherRunning": 0,
+      "style": "notLive"
+    },
+    "tabs": {
+      "active": 0,
+      "attention": 0,
+      "queued": 0,
+      "running": 0
+    },
+    "rows": [],
+    "queueChips": [],
+    "activity": [],
+    "selected": null,
+    "finished": {
+      "counts": {
+        "cancelled": 0,
+        "failed": 0,
+        "success": 0,
+        "unknown": 0
+      },
+      "groups": [],
+      "longest": "—",
+      "mean": "—",
+      "measured": 0,
+      "median": "—",
+      "total": 0,
+      "visible": []
+    }
+  }
+}

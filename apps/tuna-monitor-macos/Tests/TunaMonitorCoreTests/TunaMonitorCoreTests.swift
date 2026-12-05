@@ -209,7 +209,14 @@ import Testing
         #expect(history.visible(outcome: nil, worklog: firstWorklog).map(\.job.jobID) == ["first"])
         #expect(history.visible(outcome: .failed, worklog: firstWorklog).isEmpty)
         #expect(history.summary.counts[.failed] == 1)
-        #expect(history.groups.last?.label == "No worklog")
+        #expect(
+            history.groups.map { $0.displayLabel(home: "/Users/dev") } == [
+                "#7 · repository unknown · /tmp/first-checkout",
+                "#7 · repository unknown · /tmp/other-checkout",
+                "No worklog",
+                "one/repo#7",
+                "other/repo#7",
+            ])
     }
 }
 

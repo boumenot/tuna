@@ -34,6 +34,11 @@ Follow [docs/development-lifecycle.md](docs/development-lifecycle.md).
   compatibility, REST paths, `TUNA_*` variables, `TUNA_JOB_ID` nesting,
   default port 49783 and the singleton lock). Coordinate any contract change
   explicitly; incompatible runners, brokers and monitors refuse each other.
+- The macOS and Windows monitors share one UI contract,
+  `docs/design/monitor/README.md`, and its fixtures. Change the contract and
+  fixtures first, then both Core libraries (both `MonitorFixtureTests` must
+  pass) and both apps together; document deliberate native differences
+  there. Review the paired CI fixture screenshots; pixels need not match.
 - Prefix Dart instance members with `this.`. Reuse existing admission,
   process-tree and status mechanisms.
 - Full suites and compiles use the installed shared runner: on macOS,

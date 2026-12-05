@@ -6,12 +6,26 @@ struct FinishedHistoryView<Details: View>: View {
     let state: MonitorState
     @ViewBuilder let details: (Tuna_Job) -> Details
 
-    @State private var limit = 20
+    @State private var limit = FinishedHistory.defaultLimit
     @State private var outcome: FinishedHistory.Outcome?
     @State private var worklog: FinishedHistory.Worklog?
     @State private var selectedID: String?
     @State private var matrixOpen = false
     @FocusState private var focusedID: String?
+
+    init(
+        state: MonitorState, initial: MonitorFixture.View? = nil,
+        @ViewBuilder details: @escaping (Tuna_Job) -> Details
+    ) {
+        self.state = state
+        self.details = details
+        if let initial {
+            self._limit = State(initialValue: initial.finishedLimit)
+            self._outcome = State(initialValue: initial.outcome)
+            self._selectedID = State(initialValue: initial.selectedJobID)
+            self._matrixOpen = State(initialValue: initial.worklogExpanded)
+        }
+    }
 
     var body: some View {
         let history = FinishedHistory(jobs: self.state.recent, limit: self.limit)
@@ -21,7 +35,7 @@ struct FinishedHistoryView<Details: View>: View {
             HStack {
                 Text("Last")
                 Picker("Finished job window", selection: self.$limit) {
-                    ForEach([10, 20, 25, 50], id: \.self) { count in Text("\(count)").tag(count) }
+                    ForEach(FinishedHistory.availableLimits, id: \.self) { count in Text("\(count)").tag(count) }
                 }
                 .labelsHidden()
                 .frame(width: 65)
@@ -49,7 +63,7 @@ struct FinishedHistoryView<Details: View>: View {
                         Divider()
                         if let worklog = self.worklog {
                             HStack {
-                                Text(worklog.label).lineLimit(1)
+                                Text(worklog.displayLabel()).lineLimit(1)
                                 Spacer()
                                 Button("All worklogs") {
                                     self.setWorklog(nil, history: history)
@@ -221,10 +235,10 @@ struct FinishedHistoryView<Details: View>: View {
                     .foregroundStyle(.secondary)
                     ForEach(history.groups) { group in
                         HStack(spacing: 3) {
-                            Text(group.label)
+                            Text(group.displayLabel())
                                 .lineLimit(1)
                                 .truncationMode(.middle)
-                                .help(group.label)
+                                .help(group.displayLabel())
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             ForEach(FinishedHistory.Outcome.allCases, id: \.self) { outcome in
                                 Text("\(group.counts[outcome, default: 0])")
@@ -235,8 +249,8 @@ struct FinishedHistoryView<Details: View>: View {
                                 self.setWorklog(group.id, history: history)
                             }
                             .frame(width: 40)
-                            .help("Show jobs for \(group.label)")
-                            .accessibilityLabel("Show \(group.total) jobs for \(group.label)")
+                            .help("Show jobs for \(group.displayLabel())")
+                            .accessibilityLabel("Show \(group.total) jobs for \(group.displayLabel())")
                         }
                         .padding(.vertical, 2)
                     }

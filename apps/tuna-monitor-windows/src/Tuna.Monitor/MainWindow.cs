@@ -24,7 +24,7 @@ internal sealed class MainWindow : Window
     internal static readonly SolidColorBrush Green = Frozen(Color.FromRgb(36, 138, 61));
 
     private readonly MonitorSession session;
-    private readonly string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+    private readonly string home;
     private readonly Ellipse bannerLight = new() { Width = 12, Height = 12, Margin = new Thickness(0, 0, 8, 0) };
     private readonly TextBlock bannerTitle = new() { FontWeight = FontWeights.SemiBold, FontSize = 15 };
     private readonly TextBlock bannerDetail = new() { Foreground = Secondary, TextWrapping = TextWrapping.Wrap };
@@ -42,10 +42,12 @@ internal sealed class MainWindow : Window
     private ConfirmationDialog? dialog;
     private bool allowClose;
 
-    public MainWindow(MonitorSession session, int port)
+    /// <param name="fixture">For fixture renders: the home directory and view to show.</param>
+    public MainWindow(MonitorSession session, int port, MonitorFixture? fixture = null)
     {
         this.session = session;
         this.Port = port;
+        this.home = fixture?.Home ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         this.active = new ActiveWorkView(session, this.home);
         this.finished = new FinishedHistoryView(this.home);
         this.Title = "Tuna monitor";
@@ -101,10 +103,23 @@ internal sealed class MainWindow : Window
         root.Children.Add(this.workspaces);
         this.Content = root;
 
+        if (fixture is not null)
+        {
+            this.active.ShowFixture(fixture.View);
+            this.finished.ShowFixture(fixture.View);
+            this.workspaces.SelectedIndex = fixture.View.Page == MonitorPage.Finished ? 1 : 0;
+        }
         this.session.Changed += this.OnChanged;
         this.clock = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => this.Refresh(), this.Dispatcher);
+        if (fixture is not null)
+        {
+            this.clock.Stop();
+        }
         this.Refresh();
     }
+
+    /// <summary>The time the monitor shows; fixture renders fix it.</summary>
+    internal static Func<DateTimeOffset> Clock { get; set; } = () => DateTimeOffset.Now;
 
     public int Port { get; }
 
@@ -151,7 +166,7 @@ internal sealed class MainWindow : Window
     {
         var state = this.session.State;
         var inFlight = this.session.InFlight;
-        var now = DateTimeOffset.Now;
+        var now = Clock();
 
         var banner = Presentation.Banner(state, this.Port, now);
         this.bannerTitle.Text = banner.Title;
@@ -175,7 +190,7 @@ internal sealed class MainWindow : Window
 
         this.active.Update(state, inFlight);
         this.finished.Update(state);
-        this.workspaces.Opacity = state.IsLive ? 1 : 0.72;
+        this.workspaces.Opacity = state.IsLive ? 1 : 0.6;
 
         SetText(this.controlError, state.ControlError);
         this.controlErrorBar.Visibility = this.controlError.Visibility;

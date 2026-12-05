@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Tuna.Monitor;
 
 public enum FinishedOutcome
@@ -8,13 +10,14 @@ public enum FinishedOutcome
     Unknown,
 }
 
+/// <summary>The outcome tabs, in their shown order.</summary>
 public enum FinishedHistoryFilter
 {
     All,
-    Succeeded,
     Failed,
     Cancelled,
     Unknown,
+    Succeeded,
 }
 
 public enum RecentHistoryLoad
@@ -30,6 +33,9 @@ public enum RecentHistoryLoad
 /// </summary>
 public sealed record FinishedWorklogKey(string? Repository, int? IssueNumber, string? RecordedValue, string? Cwd)
 {
+    public const string NoWorklog = "No worklog";
+
+    /// <summary>The label without the working directory.</summary>
     public string Label => this.IssueNumber is { } number
         ? this.Repository is { Length: > 0 } repository
             ? $"{repository}#{number}"
@@ -37,6 +43,45 @@ public sealed record FinishedWorklogKey(string? Repository, int? IssueNumber, st
         : this.Repository is { Length: > 0 } rawRepository
             ? $"{rawRepository} · {this.RecordedValue}"
             : $"{this.RecordedValue} · repository unknown";
+
+    /// <summary>The worklog a job is grouped under, or null for none.</summary>
+    public static FinishedWorklogKey? From(Job job)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        var attribution = job.Attribution;
+        if (attribution is null || !attribution.HasWorklog)
+        {
+            return null;
+        }
+
+        var reference = WorklogReference.From(job);
+        if (reference is not null)
+        {
+            return new FinishedWorklogKey(reference.Repository, reference.Number, null, reference.Repository is null && job.HasCwd ? job.Cwd : null);
+        }
+
+        var recorded = attribution.Worklog.Trim(' ', '\t');
+        return recorded.Length == 0
+            ? null
+            : new FinishedWorklogKey(
+                attribution.HasRepository ? attribution.Repository : null,
+                null,
+                recorded,
+                !attribution.HasRepository && job.HasCwd ? job.Cwd : null);
+    }
+
+    /// <summary>The label with the working directory that distinguishes it, if any.</summary>
+    public static string DisplayLabel(FinishedWorklogKey? key, string home) =>
+        key is null ? NoWorklog
+            : key.Cwd is { Length: > 0 } cwd ? $"{key.Label} · {Presentation.HomeRelative(cwd, home)}"
+            : key.Label;
+
+    /// <summary>Orders groups: larger first, then by label.</summary>
+    internal static IEnumerable<T> Ordered<T>(IEnumerable<T> items, Func<T, FinishedWorklogKey?> key, Func<T, int> count) =>
+        items
+            .OrderByDescending(count)
+            .ThenBy(item => key(item)?.Label ?? NoWorklog, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(item => key(item)?.Cwd ?? "", StringComparer.Ordinal);
 }
 
 public sealed record FinishedHistoryEntry(
@@ -76,15 +121,16 @@ public sealed class FinishedHistory
         this.Limit = limit;
         this.Entries = entries;
         this.Summary = Summarize(entries);
-        this.Groups = entries
-            .GroupBy(entry => entry.Worklog)
-            .Select(group =>
-            {
-                var items = (IReadOnlyList<FinishedHistoryEntry>)group.ToArray();
-                return new FinishedWorklogGroup(group.Key, items, Summarize(items));
-            })
-            .OrderByDescending(group => group.Count)
-            .ThenBy(group => group.Key?.Label ?? "No worklog", StringComparer.OrdinalIgnoreCase)
+        this.Groups = FinishedWorklogKey.Ordered(
+                entries
+                    .GroupBy(entry => entry.Worklog)
+                    .Select(group =>
+                    {
+                        var items = (IReadOnlyList<FinishedHistoryEntry>)group.ToArray();
+                        return new FinishedWorklogGroup(group.Key, items, Summarize(items));
+                    }),
+                group => group.Key,
+                group => group.Count)
             .ToArray();
     }
 
@@ -126,9 +172,44 @@ public sealed class FinishedHistory
         var entries = jobs
             .Where(job => job.State == JobState.Finished)
             .Take(limit)
-            .Select(job => new FinishedHistoryEntry(job, Classify(job), ElapsedSeconds(job), WorklogKey(job)))
+            .Select(job => new FinishedHistoryEntry(job, Classify(job), ElapsedSeconds(job), FinishedWorklogKey.From(job)))
             .ToArray();
         return new FinishedHistory(limit, entries);
+    }
+
+    public static string Title(FinishedOutcome outcome) => outcome switch
+    {
+        FinishedOutcome.Succeeded => "Success",
+        FinishedOutcome.Failed => "Failed",
+        FinishedOutcome.Cancelled => "Cancelled",
+        _ => "Unknown",
+    };
+
+    public static string Title(FinishedHistoryFilter filter) => filter switch
+    {
+        FinishedHistoryFilter.All => "All",
+        FinishedHistoryFilter.Succeeded => Title(FinishedOutcome.Succeeded),
+        FinishedHistoryFilter.Failed => Title(FinishedOutcome.Failed),
+        FinishedHistoryFilter.Cancelled => Title(FinishedOutcome.Cancelled),
+        _ => Title(FinishedOutcome.Unknown),
+    };
+
+    /// <summary>Root wall-clock elapsed time, e.g. <c>&lt;0.1s</c>, <c>12.4s</c> or <c>5m 18s</c>.</summary>
+    public static string FormatElapsed(double? seconds)
+    {
+        if (seconds is not { } value)
+        {
+            return "—";
+        }
+        if (value > 0 && value < 0.1)
+        {
+            return "<0.1s";
+        }
+        if (value < 60 && Math.Floor(value) != value)
+        {
+            return string.Create(CultureInfo.InvariantCulture, $"{value:0.0}s");
+        }
+        return Presentation.Duration((long)Math.Floor(value));
     }
 
     private static FinishedOutcome Classify(Job job)
@@ -161,30 +242,6 @@ public sealed class FinishedHistory
             return null;
         }
         return elapsed.Seconds + elapsed.Nanos / 1_000_000_000d;
-    }
-
-    private static FinishedWorklogKey? WorklogKey(Job job)
-    {
-        var attribution = job.Attribution;
-        if (attribution is null || !attribution.HasWorklog)
-        {
-            return null;
-        }
-
-        var reference = WorklogReference.From(job);
-        if (reference is not null)
-        {
-            return new FinishedWorklogKey(reference.Repository, reference.Number, null, reference.Repository is null ? job.Cwd : null);
-        }
-
-        var recorded = attribution.Worklog.Trim(' ', '\t');
-        return recorded.Length == 0
-            ? null
-            : new FinishedWorklogKey(
-                attribution.HasRepository ? attribution.Repository : null,
-                null,
-                recorded,
-                attribution.HasRepository ? null : job.Cwd);
     }
 
     private static FinishedHistorySummary Summarize(IReadOnlyList<FinishedHistoryEntry> entries)

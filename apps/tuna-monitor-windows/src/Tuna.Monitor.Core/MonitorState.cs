@@ -54,7 +54,6 @@ public enum ApplyResult
 /// </summary>
 public sealed class MonitorState
 {
-    public const int RecentLimit = 20;
     public const int RecentFetchLimit = 50;
 
     public Connection Connection { get; set; } = Connection.Connecting;
@@ -247,7 +246,7 @@ public sealed class MonitorState
             this.RecentLoadError = "Finished-history page was older than the live stream; waiting to retry.";
             return false;
         }
-        this.Recent = [.. page.Jobs.Where(job => job.State == JobState.Finished).Take(RecentFetchLimit)];
+        this.Recent = SortedRecent(page.Jobs.Where(job => job.State == JobState.Finished));
         this.RecentSnapshotSeq = page.EventSeq;
         this.RecentLoad = RecentHistoryLoad.Available;
         this.RecentLoadError = null;
@@ -288,12 +287,7 @@ public sealed class MonitorState
                 if (eventSeq > this.RecentSnapshotSeq)
                 {
                     this.Recent.RemoveAll(other => other.JobId == job.JobId);
-                    this.Recent.Add(job);
-                    this.Recent = [.. this.Recent
-                        .OrderByDescending(other => other.FinishedAt?.Seconds ?? long.MinValue)
-                        .ThenByDescending(other => other.FinishedAt?.Nanos ?? int.MinValue)
-                        .ThenByDescending(other => other.JobId, StringComparer.Ordinal)
-                        .Take(RecentFetchLimit)];
+                    this.Recent = SortedRecent([.. this.Recent, job]);
                 }
                 break;
             default:
@@ -314,6 +308,14 @@ public sealed class MonitorState
             this.Recent.RemoveAll(job => job.JobId == id);
         }
     }
+
+    /// <summary>Newest first, keeping <see cref="RecentFetchLimit"/>.</summary>
+    private static List<Job> SortedRecent(IEnumerable<Job> jobs) =>
+        [.. jobs
+            .OrderByDescending(other => other.FinishedAt?.Seconds ?? long.MinValue)
+            .ThenByDescending(other => other.FinishedAt?.Nanos ?? int.MinValue)
+            .ThenByDescending(other => other.JobId, StringComparer.Ordinal)
+            .Take(RecentFetchLimit)];
 
     private static List<Job> SortedActive(IEnumerable<Job> jobs) =>
         [.. jobs

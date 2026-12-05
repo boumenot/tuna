@@ -158,3 +158,29 @@ public final class GRPCBrokerClient: BrokerClient {
         }
     }
 }
+
+/// Reports a client that could not be created, or a monitor that must not
+/// contact a broker, instead of crashing.
+public struct UnavailableBrokerClient: BrokerClient {
+    public var message: String
+
+    public init(message: String) {
+        self.message = message
+    }
+
+    public func health() async throws -> Tuna_Health {
+        throw BrokerFailure(code: "error", message: self.message)
+    }
+
+    public func events(after afterEventSeq: Int64) -> AsyncThrowingStream<Tuna_BrokerEvent, any Error> {
+        AsyncThrowingStream { $0.finish(throwing: BrokerFailure(code: "error", message: self.message)) }
+    }
+
+    public func recentFinishedJobs(limit: UInt32) async throws -> Tuna_ListJobsResponse {
+        throw BrokerFailure(code: "error", message: self.message)
+    }
+
+    public func perform(_ action: ControlAction) async throws {
+        throw BrokerFailure(code: "error", message: self.message)
+    }
+}

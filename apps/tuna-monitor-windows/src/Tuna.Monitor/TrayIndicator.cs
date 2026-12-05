@@ -68,7 +68,7 @@ internal sealed class TrayIndicator : IDisposable
             this.current = next;
             this.shown = indicator;
         }
-        var banner = Presentation.Banner(state, this.window.Port, DateTimeOffset.Now);
+        var banner = Presentation.Banner(state, this.window.Port, MainWindow.Clock());
         var text = $"Tuna monitor · {banner.Title}";
         if (state.IsLive)
         {

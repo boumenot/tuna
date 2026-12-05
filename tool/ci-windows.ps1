@@ -128,6 +128,22 @@ try {
         '--port', $port, '--', 'python', 'tool\test\model_command_test.py'
     )
     Invoke-Checked $tuna @('--port', $port, '--', 'dart', 'tool\dev.dart', 'check', 'all')
+    # Paired fixture screenshots for human review (docs/design/monitor); the
+    # workflow uploads them with the macOS job's.
+    $screens = Join-Path $env:RUNNER_TEMP 'monitor-fixtures\windows'
+    New-Item -ItemType Directory -Path $screens -Force -ErrorAction Stop | Out-Null
+    $monitor = Join-Path $root 'build\monitor-windows\TunaMonitor.exe'
+    foreach ($fixture in Get-ChildItem -Path (Join-Path $root 'docs\design\monitor\fixtures') -Filter '*.json') {
+        $png = Join-Path $screens "$($fixture.BaseName).png"
+        $errors = Join-Path $ci "render-$($fixture.BaseName).stderr.log"
+        $render = Start-Process -FilePath $monitor -ArgumentList @(
+            '--render-fixture', "`"$($fixture.FullName)`"", '--output', "`"$png`""
+        ) -NoNewWindow -Wait -PassThru -RedirectStandardError $errors
+        if ($render.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $png)) {
+            Get-Content -LiteralPath $errors -ErrorAction SilentlyContinue
+            throw "Rendering $($fixture.Name) failed (exit $($render.ExitCode))."
+        }
+    }
     # Release assets from exactly the artifacts check all validated.
     Invoke-Checked $tuna @('--port', $port, '--', 'dart', 'tool\dev.dart', 'package', 'release')
 } finally {
