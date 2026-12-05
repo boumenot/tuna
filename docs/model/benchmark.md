@@ -45,9 +45,12 @@ If it fires, the harness sends SIGTERM only to its own isolated `check.py`/
 TLC process group and reports a failed run. Sampling commands have bounded
 timeouts; the backstop may be delayed by an in-flight sample or host sleep.
 If the benchmark process receives SIGTERM, it also terminates that process
-group and its probe rather than leaving TLC running. Normally finished runs
-delete scratch, including TLC checkpoints; interruption may leave scratch,
-but the harness does not support recovery of interrupted searches.
+group and its probe rather than leaving TLC running. It also stops remaining
+group members if the wrapper exits first. If group ownership cannot be
+verified or the group does not stop, the harness reports an error rather
+than signaling an unverified process. Normally finished runs delete scratch,
+including TLC checkpoints; interruption may leave scratch, but the harness
+does not support recovery of interrupted searches.
 
 ### Why JMX `stop()`
 

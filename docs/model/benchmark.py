@@ -98,15 +98,16 @@ def cpu_seconds(value):
 
 def process_table():
     text = subprocess.check_output(
-        ["/bin/ps", "-axo", "pid=,ppid=,%cpu=,rss=,time=,command="],
+        ["/bin/ps", "-axo", "pid=,ppid=,pgid=,stat=,%cpu=,rss=,time=,command="],
         text=True,
         timeout=10,
     )
     rows = []
     for line in text.splitlines():
-        pid, ppid, pcpu, rss, cpu_time, command = line.strip().split(None, 5)
+        pid, ppid, pgid, state, pcpu, rss, cpu_time, command = line.strip().split(None, 7)
         rows.append({
-            "pid": int(pid), "ppid": int(ppid), "pcpu": float(pcpu),
+            "pid": int(pid), "ppid": int(ppid), "pgid": int(pgid), "state": state,
+            "pcpu": float(pcpu),
             "rss_kib": int(rss), "cpu_seconds": cpu_seconds(cpu_time),
             "command": command,
         })
@@ -189,29 +190,60 @@ def git_state():
     return head, dirty
 
 
-def terminate_run_group(process):
-    if process.poll() is not None:
-        return
+def owned_group(process, rows):
+    leader = next((row for row in rows if row["pid"] == process.pid), None)
+    if leader is None or leader["ppid"] != os.getpid() or leader["pgid"] != process.pid:
+        raise RuntimeError("Cannot verify ownership of the TLC process group")
+    live = [
+        row for row in rows
+        if row["pgid"] == process.pid and not row["state"].startswith("Z")
+    ]
+    return leader, live
+
+
+def owned_group_has_live_members(process):
+    _, live = owned_group(process, process_table())
+    if live:
+        return True
+    if sys.platform != "darwin":
+        return False
     try:
-        if os.getpgid(process.pid) != process.pid:
-            raise RuntimeError("Refusing to terminate an unexpected process group")
-        os.killpg(process.pid, signal.SIGTERM)
+        os.killpg(process.pid, 0)
     except ProcessLookupError:
-        process.wait(timeout=10)
-        return
+        return False
+    except PermissionError:
+        # Darwin reports EPERM for a group containing only zombies.
+        _, live = owned_group(process, process_table())
+        if live:
+            raise
+        return False
+    return True
+
+
+def terminate_run_group(process):
+    if process.returncode is not None:
+        return False
+    _, live = owned_group(process, process_table())
+    signalled = False
     try:
-        process.wait(timeout=10)
-    except subprocess.TimeoutExpired as error:
-        raise RuntimeError("TLC process group did not stop after SIGTERM") from error
+        os.killpg(process.pid, signal.SIGTERM)
+        # Darwin rejects a signal to a group containing only zombies.
+        signalled = bool(live) or sys.platform == "darwin"
+    except ProcessLookupError:
+        pass
+    except PermissionError:
+        _, live = owned_group(process, process_table())
+        if live:
+            raise
     deadline = time.monotonic() + 10
     while True:
-        try:
-            os.killpg(process.pid, 0)
-        except ProcessLookupError:
-            return
+        if not owned_group_has_live_members(process):
+            break
         if time.monotonic() >= deadline:
             raise RuntimeError("TLC process group remains alive after SIGTERM")
         time.sleep(0.1)
+    process.wait(timeout=10)
+    return signalled
 
 
 def host_conditions(tuna, port):
@@ -301,18 +333,35 @@ def gc_pauses(text):
 
 
 def run_one(args, out, index, heap, java, context):
+    launching = False
+    pending_signal = None
+
     def handle_sigterm(signum, _frame):
+        nonlocal pending_signal
+        if launching:
+            pending_signal = signum
+            return
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
         raise SystemExit(128 + signum)
 
+    def begin_launch():
+        nonlocal launching
+        launching = True
+
+    def finish_launch():
+        nonlocal launching
+        launching = False
+        if pending_signal is not None:
+            handle_sigterm(pending_signal, None)
+
     previous_handler = signal.signal(signal.SIGTERM, handle_sigterm)
     try:
-        return _run_one(args, out, index, heap, java, context)
+        return _run_one(args, out, index, heap, java, context, begin_launch, finish_launch)
     finally:
         signal.signal(signal.SIGTERM, previous_handler)
 
 
-def _run_one(args, out, index, heap, java, context):
+def _run_one(args, out, index, heap, java, context, begin_launch, finish_launch):
     run_dir = out / f"run{index}-{heap}"
     run_dir.mkdir()
     scratch = run_dir / "tmp"
@@ -353,12 +402,19 @@ def _run_one(args, out, index, heap, java, context):
         writer.writeheader()
         launch_epoch = time.time()
         start = time.monotonic()
+        # A signal during Popen must wait until the child can be cleaned up.
+        begin_launch()
         proc = subprocess.Popen(command, cwd=ROOT, env=env, stdout=stdout,
                                 stderr=subprocess.STDOUT, start_new_session=True)
         try:
-            while proc.poll() is None:
+            finish_launch()
+            while True:
                 iteration_start = time.monotonic()
                 elapsed = time.time() - launch_epoch
+                rows = process_table()
+                leader, _ = owned_group(proc, rows)
+                if leader["state"].startswith("Z"):
+                    break
                 if stop_request.exists():
                     if safety_started is None:
                         safety_started = (time.time(), iteration_start)
@@ -372,7 +428,6 @@ def _run_one(args, out, index, heap, java, context):
                     backstop.write_text("wall-clock backstop\n")
                     terminate_run_group(proc)
                     break
-                rows = process_table()
                 tree = descendants(rows, proc.pid)
                 tlc = [r for r in tree if r["command"].split(None, 1)[0].endswith("/java")
                        and "tlc2.TLC" in r["command"]]
@@ -439,10 +494,11 @@ def _run_one(args, out, index, heap, java, context):
                 if remaining > 0:
                     time.sleep(remaining)
         finally:
-            terminate = proc.poll() is None
+            terminate = True
             try:
-                if terminate:
-                    terminate_run_group(proc)
+                # Keep the leader unreaped until its group has stopped, so its
+                # process-group ID cannot be reused by an unrelated process.
+                terminate = terminate_run_group(proc)
             finally:
                 if probe is not None:
                     if (probe.poll() is None
