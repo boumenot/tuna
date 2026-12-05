@@ -20,6 +20,11 @@ internal sealed class ActiveWorkView
     private const double StatusWidth = 190;
     private const double BarWidth = 60;
     private const double SecondsWidth = 92;
+    private const double ActionSize = 24;
+    private const double ActionGap = 3;
+
+    // Room for the most controls a job can have: front, back, force start and cancel.
+    private const double ActionsWidth = 6 + 4 * ActionSize + 3 * ActionGap;
     private static readonly SolidColorBrush Gray = MainWindow.Frozen(Color.FromRgb(142, 142, 147));
     private static readonly SolidColorBrush Selection = MainWindow.Tint(MainWindow.Blue, 0.14);
 
@@ -43,7 +48,6 @@ internal sealed class ActiveWorkView
     private readonly StackPanel selectedBody = new();
     private readonly TextBlock selectedId = new() { FontFamily = MainWindow.Mono, Foreground = MainWindow.Secondary, Margin = new Thickness(0, 0, 0, 4) };
     private readonly TextBlock headline = new() { FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) };
-    private readonly WrapPanel actions = new() { Orientation = Orientation.Horizontal };
     private readonly TextBox command = new()
     {
         IsReadOnly = true,
@@ -56,7 +60,6 @@ internal sealed class ActiveWorkView
     };
     private readonly StackPanel details = new();
     private readonly Dictionary<string, Button> rows = new(StringComparer.Ordinal);
-    private IReadOnlyList<ControlAction> shownActions = [];
     private string? slotsKey;
     private string? chipsKey;
     private string? tabsKey;
@@ -113,7 +116,6 @@ internal sealed class ActiveWorkView
 
         this.selectedBody.Children.Add(this.selectedId);
         this.selectedBody.Children.Add(this.headline);
-        this.selectedBody.Children.Add(this.actions);
         this.selectedBody.Children.Add(this.command);
         this.selectedBody.Children.Add(this.details);
         var selected = new StackPanel { Margin = new Thickness(12) };
@@ -442,7 +444,8 @@ internal sealed class ActiveWorkView
             Caption("Command"),
             Caption(columns.Status),
             new FrameworkElement(),
-            Caption(columns.Seconds));
+            Caption(columns.Seconds),
+            new FrameworkElement());
         ((TextBlock)header.Children[5]).TextAlignment = TextAlignment.Right;
         this.tables.Children.Add(new Border { Background = MainWindow.Panel, Padding = new Thickness(12, 4, 12, 4), Child = header });
         this.tables.Children.Add(HorizontalRule());
@@ -473,18 +476,19 @@ internal sealed class ActiveWorkView
         {
             return;
         }
-        var key = $"{row}|{longest}|{selected}";
+        var available = ControlAction.JobActions(job, state.Queue);
+        var enabled = available.Select(action => state.IsLive && !this.inFlight.Contains(action)).ToArray();
+        var key = $"{row}|{longest}|{selected}|{string.Join(",", available)}|{string.Join(",", enabled)}";
         if (!Equals(button.Tag, key))
         {
             button.Tag = key;
-            button.Content = this.RowContent(row, longest, selected);
+            button.Content = this.RowContent(row, longest, selected, available, enabled);
             button.ToolTip = row.Command;
             AutomationProperties.SetName(button, $"{row.Status}, {row.Command}");
             AutomationProperties.SetItemStatus(button, selected ? "Selected" : "");
         }
 
         var menu = button.ContextMenu;
-        var available = ControlAction.JobActions(job, state.Queue);
         if (!menu.IsOpen && !menu.Items.OfType<MenuItem>().Select(item => (ControlAction)item.Tag).SequenceEqual(available))
         {
             menu.Items.Clear();
@@ -502,7 +506,7 @@ internal sealed class ActiveWorkView
         ContextMenuService.SetIsEnabled(button, menu.Items.Count > 0);
     }
 
-    private Border RowContent(CompactRow row, double longest, bool selected)
+    private Border RowContent(CompactRow row, double longest, bool selected, IReadOnlyList<ControlAction> available, bool[] enabled)
     {
         var command = new DockPanel { LastChildFill = true, VerticalAlignment = VerticalAlignment.Center };
         if (row.Forced)
@@ -547,7 +551,8 @@ internal sealed class ActiveWorkView
             command,
             status,
             Bar(row.Seconds, longest, row.Position is null ? row.Attention ? MainWindow.Orange : MainWindow.Blue : Gray),
-            seconds);
+            seconds,
+            this.RowActions(available, enabled));
         return new Border
         {
             Height = 30,
@@ -557,6 +562,42 @@ internal sealed class ActiveWorkView
             Padding = new Thickness(selected ? 9 : 12, 0, 12, 0),
             Child = grid,
         };
+    }
+
+    /// <summary>Icon buttons for the row's job controls, right-aligned in a fixed column.</summary>
+    private StackPanel RowActions(IReadOnlyList<ControlAction> available, bool[] enabled)
+    {
+        var panel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+        for (var index = 0; index < available.Count; index++)
+        {
+            var action = available[index];
+            var button = MainWindow.FlatButton(new TextBlock
+            {
+                Text = action.Glyph,
+                FontFamily = MainWindow.Glyphs,
+                FontSize = 12,
+                Foreground = action.Kind == ControlKind.Cancel ? MainWindow.Red : Brushes.Black,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            button.Width = ActionSize;
+            button.Height = ActionSize;
+            button.Margin = new Thickness(index == 0 ? 0 : ActionGap, 0, 0, 0);
+            button.BorderBrush = MainWindow.Tint(MainWindow.Secondary, 0.35);
+            button.BorderThickness = new Thickness(1);
+            button.HorizontalContentAlignment = HorizontalAlignment.Center;
+            button.ToolTip = action.Title;
+            button.IsEnabled = enabled[index];
+            button.Opacity = enabled[index] ? 1 : 0.45;
+            AutomationProperties.SetName(button, action.Title);
+            button.Click += (_, args) =>
+            {
+                args.Handled = true;
+                this.session.Request(action);
+            };
+            panel.Children.Add(button);
+        }
+        return panel;
     }
 
     private static Grid Marker(CompactRow row)
@@ -614,7 +655,7 @@ internal sealed class ActiveWorkView
     private static Grid Columns(params FrameworkElement[] cells)
     {
         var grid = new Grid();
-        double[] widths = [TimeWidth, MarkerWidth, double.NaN, StatusWidth, BarWidth, SecondsWidth];
+        double[] widths = [TimeWidth, MarkerWidth, double.NaN, StatusWidth, BarWidth, SecondsWidth, ActionsWidth];
         for (var column = 0; column < widths.Length; column++)
         {
             grid.ColumnDefinitions.Add(new ColumnDefinition
@@ -676,8 +717,6 @@ internal sealed class ActiveWorkView
         {
             this.details.Children.Clear();
             this.detailsKey = null;
-            this.actions.Children.Clear();
-            this.shownActions = [];
             return;
         }
         this.selectedId.Text = job.JobId;
@@ -685,33 +724,6 @@ internal sealed class ActiveWorkView
         if (this.command.Text != job.Command)
         {
             this.command.Text = job.Command;
-        }
-
-        var available = ControlAction.JobActions(job, state.Queue);
-        if (!available.SequenceEqual(this.shownActions))
-        {
-            this.actions.Children.Clear();
-            foreach (var action in available)
-            {
-                var button = new Button
-                {
-                    Content = action.Title,
-                    Padding = new Thickness(8, 2, 8, 2),
-                    Margin = new Thickness(0, 0, 6, 6),
-                    Tag = action,
-                };
-                if (action.Kind == ControlKind.Cancel)
-                {
-                    button.Foreground = MainWindow.Red;
-                }
-                button.Click += (_, _) => this.session.Request(action);
-                this.actions.Children.Add(button);
-            }
-            this.shownActions = available;
-        }
-        foreach (Button button in this.actions.Children)
-        {
-            button.IsEnabled = state.IsLive && !this.inFlight.Contains((ControlAction)button.Tag);
         }
 
         var row = Presentation.Row(job, state.Status?.Capacity, now, this.home);
