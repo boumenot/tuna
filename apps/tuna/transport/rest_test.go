@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/boumenot/tuna/apps/tuna/contract"
 	tunapb "github.com/boumenot/tuna/apps/tuna/gen/tunapb"
@@ -19,6 +20,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/durationpb"
 )
 
 type recordingBroker struct {
@@ -102,6 +104,11 @@ func (b *recordingBroker) DeleteHistory(_ context.Context, r *tunapb.DeleteHisto
 	return &tunapb.DeleteHistoryResponse{}, nil
 }
 
+func (b *recordingBroker) GetJobAnalytics(_ context.Context, r *tunapb.GetJobAnalyticsRequest) (*tunapb.GetJobAnalyticsResponse, error) {
+	b.record("GetJobAnalytics", r)
+	return &tunapb.GetJobAnalyticsResponse{}, nil
+}
+
 func TestRESTUnaryMappings(t *testing.T) {
 	tests := []struct {
 		method  string
@@ -135,6 +142,11 @@ func TestRESTUnaryMappings(t *testing.T) {
 		{http.MethodPost, "/queue/maintenance/end", "{}", "EndMaintenance", &tunapb.EndMaintenanceRequest{}},
 		{http.MethodDelete, "/jobs/job-1", "", "DeleteJob", &tunapb.DeleteJobRequest{JobId: "job-1"}},
 		{http.MethodDelete, "/history?finishedBefore=1970-01-01T00:00:00.000000042Z", "", "DeleteHistory", &tunapb.DeleteHistoryRequest{FinishedBefore: contract.Timestamp(42)}},
+		{http.MethodGet, "/analytics/jobs?from=1970-01-01T00:00:00.000000042Z&to=1970-01-01T00:00:00.000000099Z&bucket=3600s&repository=repo&clientName=cli&includeHostCpu=true",
+			"", "GetJobAnalytics", &tunapb.GetJobAnalyticsRequest{
+				From: contract.Timestamp(42), To: contract.Timestamp(99), Bucket: durationpb.New(time.Hour),
+				Repository: proto.String("repo"), ClientName: proto.String("cli"), IncludeHostCpu: true,
+			}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.call, func(t *testing.T) {

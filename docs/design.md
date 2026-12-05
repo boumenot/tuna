@@ -2938,6 +2938,14 @@ service ControlService {
   // retries keep their predecessor IDs and are never changed by this deletion.
   rpc DeleteHistory(DeleteHistoryRequest) returns (DeleteHistoryResponse);
 
+  // Observational workload analytics over retained history: per-bucket job
+  // counts, concurrency, occupied capacity and optional host CPU/memory, plus
+  // finished-job statistics. Never used for scheduling. INVALID_ARGUMENT /
+  // INVALID_ARGUMENT_FIELD for invalid bounds, bucket sizes or more than 2000
+  // buckets (the message suggests a coarser bucket). Older brokers answer
+  // UNIMPLEMENTED; clients must handle that.
+  rpc GetJobAnalytics(GetJobAnalyticsRequest) returns (GetJobAnalyticsResponse);
+
   // Server-streaming broker event feed for monitors. Resumable by sequence.
   // Before announcing ready after a restart, commit status_changed and
   // queue_changed events with the current capacity and recomputed blocked
@@ -3526,6 +3534,101 @@ message DeleteHistoryResponse {
   uint32 skipped = 2;
 }
 
+// Buckets are fixed durations aligned to the UTC Unix epoch (a 1-day bucket
+// is 24 hours UTC). The first and last buckets are clipped to [from, to).
+// Bucketing uses wall-clock timestamps, so results are approximate when the
+// clock moved. Unset optional values mean no data, never zero.
+message GetJobAnalyticsRequest {
+  google.protobuf.Timestamp from = 1;        // inclusive; required
+  google.protobuf.Timestamp to = 2;          // exclusive; default and maximum now
+  google.protobuf.Duration bucket = 3;       // whole seconds, 1m..1d; default 1h
+  // Job filters (exact match). Host metrics are machine-wide and unfiltered.
+  optional string repository = 4;
+  optional string client_name = 5;
+  bool include_host_cpu = 6;                 // host CPU and memory samples
+}
+
+message GetJobAnalyticsResponse {
+  message Bucket {
+    google.protobuf.Timestamp start = 1;     // clipped to from
+    // Jobs whose recorded start / finish time falls in the bucket.
+    uint32 started = 2;
+    uint32 finished = 3;
+    // Peak concurrent started jobs, from recorded start to finish (or now),
+    // including jobs started before the bucket and forced jobs.
+    uint32 active_peak = 4;
+    // Reservation weight-seconds from grant to release (or now) divided by
+    // the bucket length, including forced reservations; may exceed capacity.
+    double occupied_units_avg = 5;
+    // Whole-machine CPU busy share, 0-100%, over host samples whose interval
+    // ends in the bucket: interval-weighted mean and one-minute peak.
+    optional double host_cpu_avg_percent = 6;
+    optional double host_cpu_peak_percent = 7;
+    uint32 host_cpu_samples = 8;
+    google.protobuf.Timestamp end = 9;       // exclusive; clipped to to
+    // Host memory in use (total minus available) at sample times.
+    optional int64 host_memory_used_avg_bytes = 10;
+    optional int64 host_memory_used_peak_bytes = 11;
+    optional int64 host_memory_total_bytes = 12;
+    uint32 host_memory_samples = 13;
+  }
+
+  // Statistics over finished jobs. Each metric has its own coverage count;
+  // a metric with no measurements is unset. Percentiles use nearest rank.
+  message Stats {
+    uint32 finished = 1;
+    uint32 with_resources = 2;               // jobs with any resource summary
+    uint32 with_cpu_time = 3;
+    google.protobuf.Duration cpu_time_total = 4; // observed process-tree CPU
+    google.protobuf.Duration cpu_time_avg = 5;
+    uint32 with_elapsed = 6;
+    google.protobuf.Duration elapsed_avg = 7;    // root-command runtime
+    google.protobuf.Duration elapsed_p50 = 8;
+    google.protobuf.Duration elapsed_p90 = 9;
+    uint32 with_peak_rss = 10;
+    optional int64 peak_rss_avg_bytes = 11;  // per-job peak combined RSS
+    optional int64 peak_rss_max_bytes = 12;
+  }
+
+  message OutcomeStats {
+    AnalyticsOutcome outcome = 1;
+    Stats stats = 2;
+  }
+
+  message Summary {
+    Stats all = 1;                           // finished jobs in [from, to)
+    repeated OutcomeStats by_outcome = 2;    // nonempty outcomes, enum order
+  }
+
+  repeated Bucket buckets = 1;
+  Summary summary = 2;
+  // Earliest retained host sample interval for machine_id; unset if none or
+  // not requested.
+  google.protobuf.Timestamp host_cpu_coverage_from = 3;
+  // Resolved bounds and bucket size.
+  google.protobuf.Timestamp from = 4;
+  google.protobuf.Timestamp to = 5;
+  google.protobuf.Duration bucket = 6;
+  // Job history is complete from this time: after the latest finish time of
+  // any deleted job, or since the database was created. Earlier buckets may
+  // undercount.
+  google.protobuf.Timestamp history_coverage_from = 7;
+  // Host metrics come only from this broker's machine; never merge per-host
+  // peaks or percentiles across machines.
+  string machine_id = 8;
+}
+
+enum AnalyticsOutcome {
+  ANALYTICS_OUTCOME_UNSPECIFIED = 0;
+  ANALYTICS_OUTCOME_SUCCEEDED = 1;              // exited with code 0
+  ANALYTICS_OUTCOME_FAILED = 2;                 // exited with a nonzero code
+  ANALYTICS_OUTCOME_SIGNALED = 3;
+  ANALYTICS_OUTCOME_CANCELLED_BEFORE_START = 4;
+  ANALYTICS_OUTCOME_REMOVED_DISCONNECTED = 5;
+  ANALYTICS_OUTCOME_LAUNCH_FAILED = 6;
+  ANALYTICS_OUTCOME_UNKNOWN = 7;
+}
+
 message WatchEventsRequest {
   // 0 means start with a snapshot. Otherwise resume after this sequence.
   // Replay defaults to at most 24 hours and the newest 100,000 events.
@@ -3607,6 +3710,7 @@ lexically first such key is reported.
 | `POST` | `/queue/resume` | `ResumeQueue` | Resumes normal admissions |
 | `DELETE` | `/jobs/{job_id}` | `DeleteJob` | Terminal, reconciled jobs only |
 | `DELETE` | `/history?finishedBefore=…` | `DeleteHistory` | Skips and counts ineligible jobs |
+| `GET` | `/analytics/jobs` | `GetJobAnalytics` | Query: required `from`; `to` (default now), `bucket` (protobuf duration such as `3600s`, whole seconds from 1m to 24h, default 1h; at most 2,000 buckets), `repository`, `clientName`, `includeHostCpu` |
 
 **Errors.** A non-OK RPC status becomes the standard HTTP equivalent, for
 example:
@@ -3749,7 +3853,7 @@ replace `NOT NULL`, `CHECK`, enabled foreign keys or broker-side
 validation; the schema uses all of them.
 
 ```sql
--- Tuna SQLite schema (schema version 8).
+-- Tuna SQLite schema (schema version 9).
 --
 -- A new database is created at the current version and records every
 -- migration version it includes. Older databases are migrated in place by
@@ -3806,6 +3910,10 @@ CREATE TABLE broker_state (
   mode_before_maintenance TEXT,           -- 'enabled' or 'paused' while in maintenance
   -- Durable broker identity, lowercase canonical UUIDv4; never changes.
   machine_id        TEXT    NOT NULL CHECK (length(machine_id) = 36),
+  -- Latest finished_at_ns of any deleted job (schema v9), or the v9
+  -- migration time if jobs were deleted earlier; NULL if no job history was
+  -- ever deleted. Analytics before it may be incomplete.
+  history_deleted_through_ns INTEGER,
   CHECK (event_floor_seq BETWEEN 0 AND last_event_seq),
   CHECK ((queue_mode = 'enabled' AND paused_at_ns IS NULL
             AND maintenance_at_ns IS NULL AND mode_before_maintenance IS NULL)
@@ -4099,6 +4207,9 @@ CREATE INDEX jobs_client_name ON jobs (client_name, queued_at_ns DESC, id)
   WHERE client_name IS NOT NULL;
 CREATE INDEX jobs_finished ON jobs (finished_at_ns DESC, id DESC)
   WHERE state = 'finished';
+-- Workload analytics (schema v9) select execution intervals by start time.
+CREATE INDEX jobs_started ON jobs (started_at_ns)
+  WHERE started_at_ns IS NOT NULL;
 
 -- runner_boot_id (schema v8) is an opaque boot identity; '' means unknown.
 -- It follows the original columns exactly as ALTER TABLE ... ADD COLUMN writes
@@ -4200,6 +4311,30 @@ CREATE TABLE job_resource_summaries (
   updated_at_ns            INTEGER NOT NULL
 ) STRICT;
 
+-- Whole-machine utilization (schema v9), sampled about once a minute and kept
+-- for 30 days. Observational only: never used for admission. The row ID is
+-- the key because the wall clock can move backwards. Each row covers the
+-- monotonic interval_ms ending at at_ns; counter resets, boot changes and
+-- downtime leave gaps rather than rows. cpu_busy_percent is the busy share
+-- of all logical CPUs (0-100). Memory is the point-in-time value at at_ns.
+-- NULL means the metric was unavailable for that sample, never 0.
+CREATE TABLE host_samples (
+  id                     INTEGER PRIMARY KEY,
+  machine_id             TEXT    NOT NULL CHECK (length(machine_id) = 36),
+  boot_id                TEXT    NOT NULL,  -- opaque boot identity; '' means unknown
+  at_ns                  INTEGER NOT NULL,  -- wall time at the interval end
+  interval_ms            INTEGER NOT NULL CHECK (interval_ms > 0),
+  logical_cpus           INTEGER NOT NULL CHECK (logical_cpus >= 1),
+  cpu_busy_percent       REAL    CHECK (cpu_busy_percent BETWEEN 0 AND 100),
+  memory_total_bytes     INTEGER CHECK (memory_total_bytes > 0),
+  memory_available_bytes INTEGER CHECK (memory_available_bytes >= 0),
+  CHECK ((memory_total_bytes IS NULL) = (memory_available_bytes IS NULL)),
+  CHECK (memory_available_bytes IS NULL OR memory_available_bytes <= memory_total_bytes),
+  CHECK (cpu_busy_percent IS NOT NULL OR memory_total_bytes IS NOT NULL)
+) STRICT;
+
+CREATE INDEX host_samples_at ON host_samples (machine_id, at_ns);
+
 -- Bounded log backing WatchEvents resume; configurable initial retention
 -- limits are 24 hours and the newest 100,000 events. seq is assigned from
 -- broker_state.last_event_seq + 1 in the same transaction as the change, so
@@ -4243,8 +4378,9 @@ INSERT INTO schema_migrations (version, applied_at_ns, description)
         UNION ALL SELECT 5, 'finished job ordering'
         UNION ALL SELECT 6, 'durable job containment'
         UNION ALL SELECT 7, 'maintenance mode and machine id'
-        UNION ALL SELECT 8, 'process boot identity');
-PRAGMA user_version = 8;
+        UNION ALL SELECT 8, 'process boot identity'
+        UNION ALL SELECT 9, 'workload analytics');
+PRAGMA user_version = 9;
 
 COMMIT;
 ```
@@ -4606,6 +4742,16 @@ Schema version 8 (#5) adds boot IDs to queue entries and reservations and
 rebuilds `job_processes` with boot ID in its primary key. Existing identities
 receive an empty, unknown boot ID. Migration is one-way: an older broker
 refuses the upgraded database.
+
+Schema version 9 (#30) adds workload analytics: the `host_samples` table
+(whole-machine CPU and memory, sampled every minute and kept for 30 days,
+keyed by row ID and tagged with `machine_id` and `boot_id`), the
+`jobs_started` index and `broker_state.history_deleted_through_ns`, the
+finish-time watermark of deleted history. Deleting a job raises the
+watermark; the migration sets it to the migration time when earlier
+deletions are recorded in `deleted_idempotency_keys`, because their finish
+times are unknown. `GetJobAnalytics` reports history coverage from the later
+of database creation and the watermark.
 
 Before migrating an existing database, the broker copies it with
 `VACUUM INTO` to `<db>.backup-v<from>-to-v<to>-<UTC time>` under the

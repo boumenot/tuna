@@ -15,6 +15,7 @@ import (
 
 	"github.com/boumenot/tuna/apps/tuna/broker"
 	pb "github.com/boumenot/tuna/apps/tuna/gen/tunapb"
+	"github.com/boumenot/tuna/apps/tuna/hostmetrics"
 	"github.com/boumenot/tuna/apps/tuna/jobmetrics"
 	"github.com/boumenot/tuna/apps/tuna/procid"
 	"github.com/boumenot/tuna/apps/tuna/scheduler"
@@ -46,6 +47,9 @@ type Options struct {
 	Sampler scheduler.Sampler
 	// JobSampler observes historical job resources independently of admission.
 	JobSampler jobmetrics.Source
+	// HostMetrics defaults to the host's native analytics source; samples
+	// are observational and never used for admission.
+	HostMetrics hostmetrics.Source
 	// EventMaxAge and EventMaxCount bound durable event replay; zero selects
 	// the initial 24-hour/100,000-event limits. Job history is unaffected.
 	EventMaxAge   time.Duration
@@ -181,10 +185,18 @@ func Run(ctx context.Context, o Options) (err error) {
 	var wg sync.WaitGroup
 	maintenance, stop := context.WithCancel(ctx)
 	defer func() { stop(); wg.Wait() }()
-	wg.Add(2)
+	wg.Add(3)
 	go func() {
 		defer wg.Done()
 		maintain(maintenance, sched, b, logf)
+	}()
+	go func() {
+		defer wg.Done()
+		hostSource := o.HostMetrics
+		if hostSource == nil {
+			hostSource = hostmetrics.Default()
+		}
+		sampleHost(maintenance, store, hostSource, logf)
 	}()
 	go func() {
 		defer wg.Done()
@@ -202,6 +214,44 @@ func Run(ctx context.Context, o Options) (err error) {
 			err = errors.New("transport stopped")
 		}
 		return err
+	}
+}
+
+// sampleHost records whole-machine CPU and memory every minute for workload
+// analytics and keeps 30 days. Failures are logged once until recovery.
+func sampleHost(ctx context.Context, store *storage.Store, source hostmetrics.Source, logf func(string, ...any)) {
+	sampler := hostmetrics.NewSampler(source)
+	ticker := time.NewTicker(hostmetrics.Interval)
+	defer ticker.Stop()
+	failing := false
+	for {
+		now := time.Now()
+		boot, err := procid.CurrentBootID()
+		if err != nil {
+			boot = ""
+		}
+		if sample, ok := sampler.Sample(now, boot); ok {
+			_, err = store.Write(ctx, func(tx *storage.Tx) error {
+				return tx.RecordHostSample(storage.HostSample{
+					AtNs:                 now.UnixNano(),
+					IntervalMs:           sample.Interval.Milliseconds(),
+					BootID:               boot,
+					LogicalCPUs:          int64(sample.LogicalCPUs),
+					CPUBusyPercent:       sample.CPUBusyPercent,
+					MemoryTotalBytes:     sample.MemoryTotalBytes,
+					MemoryAvailableBytes: sample.MemoryAvailableBytes,
+				}, now.Add(-hostmetrics.Retention).UnixNano())
+			})
+			if err != nil && ctx.Err() == nil && !failing {
+				logf("host metrics: %v", err)
+			}
+			failing = err != nil
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
 	}
 }
 

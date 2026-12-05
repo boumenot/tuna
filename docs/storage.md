@@ -132,8 +132,10 @@ time with the steps in `storage/migrate.go` (version 2 adds the explicit
 queue mode, version 3 the client OS version, version 4 queue priority,
 version 5 the completion-order index, version 6 the nullable Linux job
 cgroup reference `reservations.containment_ref`, version 7 the
-`maintenance` queue mode and durable `broker_state.machine_id`, and version 8
-boot identity beside each persisted PID/start pair) and refuses newer ones.
+`maintenance` queue mode and durable `broker_state.machine_id`, version 8
+boot identity beside each persisted PID/start pair, and version 9 the
+workload-analytics `host_samples` table, `jobs_started` index and
+history-deletion watermark) and refuses newer ones.
 Version 8 rebuilds `job_processes` with boot identity in its primary key;
 old identities keep an empty, unknown boot rather than inheriting the
 current boot. The v5

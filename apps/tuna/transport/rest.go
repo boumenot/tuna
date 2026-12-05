@@ -23,6 +23,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -200,6 +201,13 @@ func newRESTHandler(broker Broker) http.Handler {
 		}
 		return broker.DeleteHistory(r.Context(), &tunapb.DeleteHistoryRequest{FinishedBefore: cutoff})
 	}}})
+	register("/analytics/jobs", map[string]endpoint{http.MethodGet: {allowQuery: true, call: func(r *http.Request) (proto.Message, error) {
+		request, err := jobAnalyticsRequest(r)
+		if err != nil {
+			return nil, err
+		}
+		return broker.GetJobAnalytics(r.Context(), request)
+	}}})
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		writeRESTError(w, contract.Error(codes.NotFound, tunapb.ErrorReason_HTTP_ROUTE_NOT_FOUND,
 			"REST route not found", nil), http.StatusNotFound)
@@ -298,6 +306,46 @@ func listJobsRequest(r *http.Request) (*tunapb.ListJobsRequest, error) {
 			request.OrderByFinishedAt = false
 		default:
 			return nil, invalidField("orderByFinishedAt", "orderByFinishedAt must be true or false")
+		}
+	}
+	return request, nil
+}
+
+func jobAnalyticsRequest(r *http.Request) (*tunapb.GetJobAnalyticsRequest, error) {
+	query, err := parseQuery(r, map[string]bool{
+		"from": false, "to": false, "bucket": false, "repository": false, "clientName": false, "includeHostCpu": false,
+	})
+	if err != nil {
+		return nil, err
+	}
+	request := &tunapb.GetJobAnalyticsRequest{}
+	for field, target := range map[string]**timestamppb.Timestamp{"from": &request.From, "to": &request.To} {
+		if value, ok := query[field]; ok {
+			if *target, err = parseTimestamp(field, value[0]); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if value, ok := query["bucket"]; ok {
+		bucket := &durationpb.Duration{}
+		if err := protojson.Unmarshal([]byte(strconv.Quote(value[0])), bucket); err != nil {
+			return nil, invalidField("bucket", "bucket must be a protobuf JSON duration such as 3600s")
+		}
+		request.Bucket = bucket
+	}
+	if value, ok := query["repository"]; ok {
+		request.Repository = proto.String(value[0])
+	}
+	if value, ok := query["clientName"]; ok {
+		request.ClientName = proto.String(value[0])
+	}
+	if value, ok := query["includeHostCpu"]; ok {
+		switch value[0] {
+		case "true":
+			request.IncludeHostCpu = true
+		case "false":
+		default:
+			return nil, invalidField("includeHostCpu", "includeHostCpu must be true or false")
 		}
 	}
 	return request, nil

@@ -2149,6 +2149,19 @@ public enum Tuna_ControlService: Sendable {
                 type: .unary
             )
         }
+        /// Namespace for "GetJobAnalytics" metadata.
+        public enum GetJobAnalytics: Sendable {
+            /// Request type for "GetJobAnalytics".
+            public typealias Input = Tuna_GetJobAnalyticsRequest
+            /// Response type for "GetJobAnalytics".
+            public typealias Output = Tuna_GetJobAnalyticsResponse
+            /// Descriptor for "GetJobAnalytics".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "tuna.ControlService"),
+                method: "GetJobAnalytics",
+                type: .unary
+            )
+        }
         /// Namespace for "WatchEvents" metadata.
         public enum WatchEvents: Sendable {
             /// Request type for "WatchEvents".
@@ -2180,6 +2193,7 @@ public enum Tuna_ControlService: Sendable {
             EndMaintenance.descriptor,
             DeleteJob.descriptor,
             DeleteHistory.descriptor,
+            GetJobAnalytics.descriptor,
             WatchEvents.descriptor
         ]
     }
@@ -2624,6 +2638,34 @@ extension Tuna_ControlService {
             deserializer: some GRPCCore.MessageDeserializer<Tuna_DeleteHistoryResponse>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Tuna_DeleteHistoryResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "GetJobAnalytics" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Observational workload analytics over retained history: per-bucket job
+        /// > counts, concurrency, occupied capacity and optional host CPU/memory, plus
+        /// > finished-job statistics. Never used for scheduling. INVALID_ARGUMENT /
+        /// > INVALID_ARGUMENT_FIELD for invalid bounds, bucket sizes or more than 2000
+        /// > buckets (the message suggests a coarser bucket). Older brokers answer
+        /// > UNIMPLEMENTED; clients must handle that.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Tuna_GetJobAnalyticsRequest` message.
+        ///   - serializer: A serializer for `Tuna_GetJobAnalyticsRequest` messages.
+        ///   - deserializer: A deserializer for `Tuna_GetJobAnalyticsResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func getJobAnalytics<Result>(
+            request: GRPCCore.ClientRequest<Tuna_GetJobAnalyticsRequest>,
+            serializer: some GRPCCore.MessageSerializer<Tuna_GetJobAnalyticsRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Tuna_GetJobAnalyticsResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Tuna_GetJobAnalyticsResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
 
         /// Call the "WatchEvents" method.
@@ -3272,6 +3314,45 @@ extension Tuna_ControlService {
             )
         }
 
+        /// Call the "GetJobAnalytics" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Observational workload analytics over retained history: per-bucket job
+        /// > counts, concurrency, occupied capacity and optional host CPU/memory, plus
+        /// > finished-job statistics. Never used for scheduling. INVALID_ARGUMENT /
+        /// > INVALID_ARGUMENT_FIELD for invalid bounds, bucket sizes or more than 2000
+        /// > buckets (the message suggests a coarser bucket). Older brokers answer
+        /// > UNIMPLEMENTED; clients must handle that.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Tuna_GetJobAnalyticsRequest` message.
+        ///   - serializer: A serializer for `Tuna_GetJobAnalyticsRequest` messages.
+        ///   - deserializer: A deserializer for `Tuna_GetJobAnalyticsResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func getJobAnalytics<Result>(
+            request: GRPCCore.ClientRequest<Tuna_GetJobAnalyticsRequest>,
+            serializer: some GRPCCore.MessageSerializer<Tuna_GetJobAnalyticsRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Tuna_GetJobAnalyticsResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Tuna_GetJobAnalyticsResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Tuna_ControlService.Method.GetJobAnalytics.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
         /// Call the "WatchEvents" method.
         ///
         /// > Source IDL Documentation:
@@ -3822,6 +3903,40 @@ extension Tuna_ControlService.ClientProtocol {
             request: request,
             serializer: GRPCProtobuf.ProtobufSerializer<Tuna_DeleteHistoryRequest>(),
             deserializer: GRPCProtobuf.ProtobufDeserializer<Tuna_DeleteHistoryResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "GetJobAnalytics" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Observational workload analytics over retained history: per-bucket job
+    /// > counts, concurrency, occupied capacity and optional host CPU/memory, plus
+    /// > finished-job statistics. Never used for scheduling. INVALID_ARGUMENT /
+    /// > INVALID_ARGUMENT_FIELD for invalid bounds, bucket sizes or more than 2000
+    /// > buckets (the message suggests a coarser bucket). Older brokers answer
+    /// > UNIMPLEMENTED; clients must handle that.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Tuna_GetJobAnalyticsRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func getJobAnalytics<Result>(
+        request: GRPCCore.ClientRequest<Tuna_GetJobAnalyticsRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Tuna_GetJobAnalyticsResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.getJobAnalytics(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Tuna_GetJobAnalyticsRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Tuna_GetJobAnalyticsResponse>(),
             options: options,
             onResponse: handleResponse
         )
@@ -4434,6 +4549,44 @@ extension Tuna_ControlService.ClientProtocol {
             metadata: metadata
         )
         return try await self.deleteHistory(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "GetJobAnalytics" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Observational workload analytics over retained history: per-bucket job
+    /// > counts, concurrency, occupied capacity and optional host CPU/memory, plus
+    /// > finished-job statistics. Never used for scheduling. INVALID_ARGUMENT /
+    /// > INVALID_ARGUMENT_FIELD for invalid bounds, bucket sizes or more than 2000
+    /// > buckets (the message suggests a coarser bucket). Older brokers answer
+    /// > UNIMPLEMENTED; clients must handle that.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func getJobAnalytics<Result>(
+        _ message: Tuna_GetJobAnalyticsRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Tuna_GetJobAnalyticsResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Tuna_GetJobAnalyticsRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.getJobAnalytics(
             request: request,
             options: options,
             onResponse: handleResponse

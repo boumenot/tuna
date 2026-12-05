@@ -196,6 +196,10 @@ func (tx *Tx) DeleteJob(id string) error {
 		}
 	}
 	for _, statement := range []string{
+		`UPDATE broker_state SET history_deleted_through_ns=
+		   CASE WHEN history_deleted_through_ns IS NULL OR history_deleted_through_ns < j.finished_at_ns
+		        THEN j.finished_at_ns ELSE history_deleted_through_ns END
+		 FROM (SELECT finished_at_ns FROM jobs WHERE id=?1) AS j WHERE broker_state.id=1`,
 		"DELETE FROM reservations WHERE job_id=?",
 		"DELETE FROM job_processes WHERE job_id=?",
 		"DELETE FROM jobs WHERE id=?",

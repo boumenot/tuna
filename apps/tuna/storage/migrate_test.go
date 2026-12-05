@@ -31,6 +31,9 @@ var schemaV6 string
 //go:embed testdata/schema_v7.sql
 var schemaV7 string
 
+//go:embed testdata/schema_v8.sql
+var schemaV8 string
+
 // v1Database creates a database exactly as the version-1 broker did and
 // applies setup to it.
 func v1Database(t *testing.T, setup string) string {
@@ -257,6 +260,40 @@ func TestMigrateV7PreservesUnknownBootIdentities(t *testing.T) {
 				}
 			}
 			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := store.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestMigrateV8AddsWorkloadAnalytics(t *testing.T) {
+	path := oldDatabase(t, schemaV8, `
+		UPDATE broker_state SET queue_mode='paused', paused_at_ns=5, next_queue_seq=7,
+			machine_id='33333333-3333-4333-8333-333333333333';`)
+	for range 2 {
+		store, err := Open(context.Background(), path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = store.View(context.Background(), func(r *Reader) error {
+			var mode, machine string
+			var paused, next, last, floor int64
+			var watermark sql.NullInt64
+			if err := r.scan(`SELECT queue_mode, paused_at_ns, next_queue_seq, last_event_seq, event_floor_seq,
+				machine_id, history_deleted_through_ns FROM broker_state`, nil,
+				&mode, &paused, &next, &last, &floor, &machine, &watermark); err != nil {
+				return err
+			}
+			if mode != "paused" || paused != 5 || next != 7 || last != 0 || floor != 0 ||
+				machine != "33333333-3333-4333-8333-333333333333" || watermark.Valid {
+				t.Errorf("migrated broker_state: %s %d %d %d %d %s %v", mode, paused, next, last, floor, machine, watermark)
+			}
+			var samples int64
+			return r.scan("SELECT count(*) FROM host_samples", nil, &samples)
 		})
 		if err != nil {
 			t.Fatal(err)

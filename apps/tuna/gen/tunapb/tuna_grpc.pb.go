@@ -769,6 +769,7 @@ const (
 	ControlService_EndMaintenance_FullMethodName   = "/tuna.ControlService/EndMaintenance"
 	ControlService_DeleteJob_FullMethodName        = "/tuna.ControlService/DeleteJob"
 	ControlService_DeleteHistory_FullMethodName    = "/tuna.ControlService/DeleteHistory"
+	ControlService_GetJobAnalytics_FullMethodName  = "/tuna.ControlService/GetJobAnalytics"
 	ControlService_WatchEvents_FullMethodName      = "/tuna.ControlService/WatchEvents"
 )
 
@@ -882,6 +883,13 @@ type ControlServiceClient interface {
 	// unreconciled jobs are skipped and counted, never deleted. Retained
 	// retries keep their predecessor IDs and are never changed by this deletion.
 	DeleteHistory(ctx context.Context, in *DeleteHistoryRequest, opts ...grpc.CallOption) (*DeleteHistoryResponse, error)
+	// Observational workload analytics over retained history: per-bucket job
+	// counts, concurrency, occupied capacity and optional host CPU/memory, plus
+	// finished-job statistics. Never used for scheduling. INVALID_ARGUMENT /
+	// INVALID_ARGUMENT_FIELD for invalid bounds, bucket sizes or more than 2000
+	// buckets (the message suggests a coarser bucket). Older brokers answer
+	// UNIMPLEMENTED; clients must handle that.
+	GetJobAnalytics(ctx context.Context, in *GetJobAnalyticsRequest, opts ...grpc.CallOption) (*GetJobAnalyticsResponse, error)
 	// Server-streaming broker event feed for monitors. Resumable by sequence.
 	// Before announcing ready after a restart, commit status_changed and
 	// queue_changed events with the current capacity and recomputed blocked
@@ -1058,6 +1066,16 @@ func (c *controlServiceClient) DeleteHistory(ctx context.Context, in *DeleteHist
 	return out, nil
 }
 
+func (c *controlServiceClient) GetJobAnalytics(ctx context.Context, in *GetJobAnalyticsRequest, opts ...grpc.CallOption) (*GetJobAnalyticsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetJobAnalyticsResponse)
+	err := c.cc.Invoke(ctx, ControlService_GetJobAnalytics_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *controlServiceClient) WatchEvents(ctx context.Context, in *WatchEventsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[BrokerEvent], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	stream, err := c.cc.NewStream(ctx, &ControlService_ServiceDesc.Streams[0], ControlService_WatchEvents_FullMethodName, cOpts...)
@@ -1187,6 +1205,13 @@ type ControlServiceServer interface {
 	// unreconciled jobs are skipped and counted, never deleted. Retained
 	// retries keep their predecessor IDs and are never changed by this deletion.
 	DeleteHistory(context.Context, *DeleteHistoryRequest) (*DeleteHistoryResponse, error)
+	// Observational workload analytics over retained history: per-bucket job
+	// counts, concurrency, occupied capacity and optional host CPU/memory, plus
+	// finished-job statistics. Never used for scheduling. INVALID_ARGUMENT /
+	// INVALID_ARGUMENT_FIELD for invalid bounds, bucket sizes or more than 2000
+	// buckets (the message suggests a coarser bucket). Older brokers answer
+	// UNIMPLEMENTED; clients must handle that.
+	GetJobAnalytics(context.Context, *GetJobAnalyticsRequest) (*GetJobAnalyticsResponse, error)
 	// Server-streaming broker event feed for monitors. Resumable by sequence.
 	// Before announcing ready after a restart, commit status_changed and
 	// queue_changed events with the current capacity and recomputed blocked
@@ -1250,6 +1275,9 @@ func (UnimplementedControlServiceServer) DeleteJob(context.Context, *DeleteJobRe
 }
 func (UnimplementedControlServiceServer) DeleteHistory(context.Context, *DeleteHistoryRequest) (*DeleteHistoryResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteHistory not implemented")
+}
+func (UnimplementedControlServiceServer) GetJobAnalytics(context.Context, *GetJobAnalyticsRequest) (*GetJobAnalyticsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetJobAnalytics not implemented")
 }
 func (UnimplementedControlServiceServer) WatchEvents(*WatchEventsRequest, grpc.ServerStreamingServer[BrokerEvent]) error {
 	return status.Error(codes.Unimplemented, "method WatchEvents not implemented")
@@ -1563,6 +1591,24 @@ func _ControlService_DeleteHistory_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ControlService_GetJobAnalytics_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetJobAnalyticsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ControlServiceServer).GetJobAnalytics(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ControlService_GetJobAnalytics_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ControlServiceServer).GetJobAnalytics(ctx, req.(*GetJobAnalyticsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _ControlService_WatchEvents_Handler(srv interface{}, stream grpc.ServerStream) error {
 	m := new(WatchEventsRequest)
 	if err := stream.RecvMsg(m); err != nil {
@@ -1644,6 +1690,10 @@ var ControlService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteHistory",
 			Handler:    _ControlService_DeleteHistory_Handler,
+		},
+		{
+			MethodName: "GetJobAnalytics",
+			Handler:    _ControlService_GetJobAnalytics_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

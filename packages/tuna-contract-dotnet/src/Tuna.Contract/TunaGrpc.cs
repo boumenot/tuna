@@ -1103,6 +1103,10 @@ namespace Tuna {
     [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
     static readonly grpc::Marshaller<global::Tuna.DeleteHistoryResponse> __Marshaller_tuna_DeleteHistoryResponse = grpc::Marshallers.Create(__Helper_SerializeMessage, context => __Helper_DeserializeMessage(context, global::Tuna.DeleteHistoryResponse.Parser));
     [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+    static readonly grpc::Marshaller<global::Tuna.GetJobAnalyticsRequest> __Marshaller_tuna_GetJobAnalyticsRequest = grpc::Marshallers.Create(__Helper_SerializeMessage, context => __Helper_DeserializeMessage(context, global::Tuna.GetJobAnalyticsRequest.Parser));
+    [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+    static readonly grpc::Marshaller<global::Tuna.GetJobAnalyticsResponse> __Marshaller_tuna_GetJobAnalyticsResponse = grpc::Marshallers.Create(__Helper_SerializeMessage, context => __Helper_DeserializeMessage(context, global::Tuna.GetJobAnalyticsResponse.Parser));
+    [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
     static readonly grpc::Marshaller<global::Tuna.WatchEventsRequest> __Marshaller_tuna_WatchEventsRequest = grpc::Marshallers.Create(__Helper_SerializeMessage, context => __Helper_DeserializeMessage(context, global::Tuna.WatchEventsRequest.Parser));
     [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
     static readonly grpc::Marshaller<global::Tuna.BrokerEvent> __Marshaller_tuna_BrokerEvent = grpc::Marshallers.Create(__Helper_SerializeMessage, context => __Helper_DeserializeMessage(context, global::Tuna.BrokerEvent.Parser));
@@ -1234,6 +1238,14 @@ namespace Tuna {
         "DeleteHistory",
         __Marshaller_tuna_DeleteHistoryRequest,
         __Marshaller_tuna_DeleteHistoryResponse);
+
+    [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+    static readonly grpc::Method<global::Tuna.GetJobAnalyticsRequest, global::Tuna.GetJobAnalyticsResponse> __Method_GetJobAnalytics = new grpc::Method<global::Tuna.GetJobAnalyticsRequest, global::Tuna.GetJobAnalyticsResponse>(
+        grpc::MethodType.Unary,
+        __ServiceName,
+        "GetJobAnalytics",
+        __Marshaller_tuna_GetJobAnalyticsRequest,
+        __Marshaller_tuna_GetJobAnalyticsResponse);
 
     [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
     static readonly grpc::Method<global::Tuna.WatchEventsRequest, global::Tuna.BrokerEvent> __Method_WatchEvents = new grpc::Method<global::Tuna.WatchEventsRequest, global::Tuna.BrokerEvent>(
@@ -2171,6 +2183,74 @@ namespace Tuna {
       public virtual grpc::AsyncUnaryCall<global::Tuna.DeleteHistoryResponse> DeleteHistoryAsync(global::Tuna.DeleteHistoryRequest request, grpc::CallOptions options)
       {
         return CallInvoker.AsyncUnaryCall(__Method_DeleteHistory, null, options, request);
+      }
+      /// <summary>
+      /// Observational workload analytics over retained history: per-bucket job
+      /// counts, concurrency, occupied capacity and optional host CPU/memory, plus
+      /// finished-job statistics. Never used for scheduling. INVALID_ARGUMENT /
+      /// INVALID_ARGUMENT_FIELD for invalid bounds, bucket sizes or more than 2000
+      /// buckets (the message suggests a coarser bucket). Older brokers answer
+      /// UNIMPLEMENTED; clients must handle that.
+      /// </summary>
+      /// <param name="request">The request to send to the server.</param>
+      /// <param name="headers">The initial metadata to send with the call. This parameter is optional.</param>
+      /// <param name="deadline">An optional deadline for the call. The call will be cancelled if deadline is hit.</param>
+      /// <param name="cancellationToken">An optional token for canceling the call.</param>
+      /// <returns>The response received from the server.</returns>
+      [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+      public virtual global::Tuna.GetJobAnalyticsResponse GetJobAnalytics(global::Tuna.GetJobAnalyticsRequest request, grpc::Metadata headers = null, global::System.DateTime? deadline = null, global::System.Threading.CancellationToken cancellationToken = default(global::System.Threading.CancellationToken))
+      {
+        return GetJobAnalytics(request, new grpc::CallOptions(headers, deadline, cancellationToken));
+      }
+      /// <summary>
+      /// Observational workload analytics over retained history: per-bucket job
+      /// counts, concurrency, occupied capacity and optional host CPU/memory, plus
+      /// finished-job statistics. Never used for scheduling. INVALID_ARGUMENT /
+      /// INVALID_ARGUMENT_FIELD for invalid bounds, bucket sizes or more than 2000
+      /// buckets (the message suggests a coarser bucket). Older brokers answer
+      /// UNIMPLEMENTED; clients must handle that.
+      /// </summary>
+      /// <param name="request">The request to send to the server.</param>
+      /// <param name="options">The options for the call.</param>
+      /// <returns>The response received from the server.</returns>
+      [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+      public virtual global::Tuna.GetJobAnalyticsResponse GetJobAnalytics(global::Tuna.GetJobAnalyticsRequest request, grpc::CallOptions options)
+      {
+        return CallInvoker.BlockingUnaryCall(__Method_GetJobAnalytics, null, options, request);
+      }
+      /// <summary>
+      /// Observational workload analytics over retained history: per-bucket job
+      /// counts, concurrency, occupied capacity and optional host CPU/memory, plus
+      /// finished-job statistics. Never used for scheduling. INVALID_ARGUMENT /
+      /// INVALID_ARGUMENT_FIELD for invalid bounds, bucket sizes or more than 2000
+      /// buckets (the message suggests a coarser bucket). Older brokers answer
+      /// UNIMPLEMENTED; clients must handle that.
+      /// </summary>
+      /// <param name="request">The request to send to the server.</param>
+      /// <param name="headers">The initial metadata to send with the call. This parameter is optional.</param>
+      /// <param name="deadline">An optional deadline for the call. The call will be cancelled if deadline is hit.</param>
+      /// <param name="cancellationToken">An optional token for canceling the call.</param>
+      /// <returns>The call object.</returns>
+      [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+      public virtual grpc::AsyncUnaryCall<global::Tuna.GetJobAnalyticsResponse> GetJobAnalyticsAsync(global::Tuna.GetJobAnalyticsRequest request, grpc::Metadata headers = null, global::System.DateTime? deadline = null, global::System.Threading.CancellationToken cancellationToken = default(global::System.Threading.CancellationToken))
+      {
+        return GetJobAnalyticsAsync(request, new grpc::CallOptions(headers, deadline, cancellationToken));
+      }
+      /// <summary>
+      /// Observational workload analytics over retained history: per-bucket job
+      /// counts, concurrency, occupied capacity and optional host CPU/memory, plus
+      /// finished-job statistics. Never used for scheduling. INVALID_ARGUMENT /
+      /// INVALID_ARGUMENT_FIELD for invalid bounds, bucket sizes or more than 2000
+      /// buckets (the message suggests a coarser bucket). Older brokers answer
+      /// UNIMPLEMENTED; clients must handle that.
+      /// </summary>
+      /// <param name="request">The request to send to the server.</param>
+      /// <param name="options">The options for the call.</param>
+      /// <returns>The call object.</returns>
+      [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+      public virtual grpc::AsyncUnaryCall<global::Tuna.GetJobAnalyticsResponse> GetJobAnalyticsAsync(global::Tuna.GetJobAnalyticsRequest request, grpc::CallOptions options)
+      {
+        return CallInvoker.AsyncUnaryCall(__Method_GetJobAnalytics, null, options, request);
       }
       /// <summary>
       /// Server-streaming broker event feed for monitors. Resumable by sequence.

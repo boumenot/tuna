@@ -765,6 +765,70 @@ func (BrokerNoticeKind) EnumDescriptor() ([]byte, []int) {
 	return file_tuna_proto_rawDescGZIP(), []int{10}
 }
 
+type AnalyticsOutcome int32
+
+const (
+	AnalyticsOutcome_ANALYTICS_OUTCOME_UNSPECIFIED            AnalyticsOutcome = 0
+	AnalyticsOutcome_ANALYTICS_OUTCOME_SUCCEEDED              AnalyticsOutcome = 1 // exited with code 0
+	AnalyticsOutcome_ANALYTICS_OUTCOME_FAILED                 AnalyticsOutcome = 2 // exited with a nonzero code
+	AnalyticsOutcome_ANALYTICS_OUTCOME_SIGNALED               AnalyticsOutcome = 3
+	AnalyticsOutcome_ANALYTICS_OUTCOME_CANCELLED_BEFORE_START AnalyticsOutcome = 4
+	AnalyticsOutcome_ANALYTICS_OUTCOME_REMOVED_DISCONNECTED   AnalyticsOutcome = 5
+	AnalyticsOutcome_ANALYTICS_OUTCOME_LAUNCH_FAILED          AnalyticsOutcome = 6
+	AnalyticsOutcome_ANALYTICS_OUTCOME_UNKNOWN                AnalyticsOutcome = 7
+)
+
+// Enum value maps for AnalyticsOutcome.
+var (
+	AnalyticsOutcome_name = map[int32]string{
+		0: "ANALYTICS_OUTCOME_UNSPECIFIED",
+		1: "ANALYTICS_OUTCOME_SUCCEEDED",
+		2: "ANALYTICS_OUTCOME_FAILED",
+		3: "ANALYTICS_OUTCOME_SIGNALED",
+		4: "ANALYTICS_OUTCOME_CANCELLED_BEFORE_START",
+		5: "ANALYTICS_OUTCOME_REMOVED_DISCONNECTED",
+		6: "ANALYTICS_OUTCOME_LAUNCH_FAILED",
+		7: "ANALYTICS_OUTCOME_UNKNOWN",
+	}
+	AnalyticsOutcome_value = map[string]int32{
+		"ANALYTICS_OUTCOME_UNSPECIFIED":            0,
+		"ANALYTICS_OUTCOME_SUCCEEDED":              1,
+		"ANALYTICS_OUTCOME_FAILED":                 2,
+		"ANALYTICS_OUTCOME_SIGNALED":               3,
+		"ANALYTICS_OUTCOME_CANCELLED_BEFORE_START": 4,
+		"ANALYTICS_OUTCOME_REMOVED_DISCONNECTED":   5,
+		"ANALYTICS_OUTCOME_LAUNCH_FAILED":          6,
+		"ANALYTICS_OUTCOME_UNKNOWN":                7,
+	}
+)
+
+func (x AnalyticsOutcome) Enum() *AnalyticsOutcome {
+	p := new(AnalyticsOutcome)
+	*p = x
+	return p
+}
+
+func (x AnalyticsOutcome) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (AnalyticsOutcome) Descriptor() protoreflect.EnumDescriptor {
+	return file_tuna_proto_enumTypes[11].Descriptor()
+}
+
+func (AnalyticsOutcome) Type() protoreflect.EnumType {
+	return &file_tuna_proto_enumTypes[11]
+}
+
+func (x AnalyticsOutcome) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use AnalyticsOutcome.Descriptor instead.
+func (AnalyticsOutcome) EnumDescriptor() ([]byte, []int) {
+	return file_tuna_proto_rawDescGZIP(), []int{11}
+}
+
 type BrokerTermination_Reason int32
 
 const (
@@ -804,11 +868,11 @@ func (x BrokerTermination_Reason) String() string {
 }
 
 func (BrokerTermination_Reason) Descriptor() protoreflect.EnumDescriptor {
-	return file_tuna_proto_enumTypes[11].Descriptor()
+	return file_tuna_proto_enumTypes[12].Descriptor()
 }
 
 func (BrokerTermination_Reason) Type() protoreflect.EnumType {
-	return &file_tuna_proto_enumTypes[11]
+	return &file_tuna_proto_enumTypes[12]
 }
 
 func (x BrokerTermination_Reason) Number() protoreflect.EnumNumber {
@@ -4323,6 +4387,203 @@ func (x *DeleteHistoryResponse) GetSkipped() uint32 {
 	return 0
 }
 
+// Buckets are fixed durations aligned to the UTC Unix epoch (a 1-day bucket
+// is 24 hours UTC). The first and last buckets are clipped to [from, to).
+// Bucketing uses wall-clock timestamps, so results are approximate when the
+// clock moved. Unset optional values mean no data, never zero.
+type GetJobAnalyticsRequest struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	From   *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=from,proto3" json:"from,omitempty"`     // inclusive; required
+	To     *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=to,proto3" json:"to,omitempty"`         // exclusive; default and maximum now
+	Bucket *durationpb.Duration   `protobuf:"bytes,3,opt,name=bucket,proto3" json:"bucket,omitempty"` // whole seconds, 1m..1d; default 1h
+	// Job filters (exact match). Host metrics are machine-wide and unfiltered.
+	Repository     *string `protobuf:"bytes,4,opt,name=repository,proto3,oneof" json:"repository,omitempty"`
+	ClientName     *string `protobuf:"bytes,5,opt,name=client_name,json=clientName,proto3,oneof" json:"client_name,omitempty"`
+	IncludeHostCpu bool    `protobuf:"varint,6,opt,name=include_host_cpu,json=includeHostCpu,proto3" json:"include_host_cpu,omitempty"` // host CPU and memory samples
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *GetJobAnalyticsRequest) Reset() {
+	*x = GetJobAnalyticsRequest{}
+	mi := &file_tuna_proto_msgTypes[48]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetJobAnalyticsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetJobAnalyticsRequest) ProtoMessage() {}
+
+func (x *GetJobAnalyticsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tuna_proto_msgTypes[48]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetJobAnalyticsRequest.ProtoReflect.Descriptor instead.
+func (*GetJobAnalyticsRequest) Descriptor() ([]byte, []int) {
+	return file_tuna_proto_rawDescGZIP(), []int{48}
+}
+
+func (x *GetJobAnalyticsRequest) GetFrom() *timestamppb.Timestamp {
+	if x != nil {
+		return x.From
+	}
+	return nil
+}
+
+func (x *GetJobAnalyticsRequest) GetTo() *timestamppb.Timestamp {
+	if x != nil {
+		return x.To
+	}
+	return nil
+}
+
+func (x *GetJobAnalyticsRequest) GetBucket() *durationpb.Duration {
+	if x != nil {
+		return x.Bucket
+	}
+	return nil
+}
+
+func (x *GetJobAnalyticsRequest) GetRepository() string {
+	if x != nil && x.Repository != nil {
+		return *x.Repository
+	}
+	return ""
+}
+
+func (x *GetJobAnalyticsRequest) GetClientName() string {
+	if x != nil && x.ClientName != nil {
+		return *x.ClientName
+	}
+	return ""
+}
+
+func (x *GetJobAnalyticsRequest) GetIncludeHostCpu() bool {
+	if x != nil {
+		return x.IncludeHostCpu
+	}
+	return false
+}
+
+type GetJobAnalyticsResponse struct {
+	state   protoimpl.MessageState            `protogen:"open.v1"`
+	Buckets []*GetJobAnalyticsResponse_Bucket `protobuf:"bytes,1,rep,name=buckets,proto3" json:"buckets,omitempty"`
+	Summary *GetJobAnalyticsResponse_Summary  `protobuf:"bytes,2,opt,name=summary,proto3" json:"summary,omitempty"`
+	// Earliest retained host sample interval for machine_id; unset if none or
+	// not requested.
+	HostCpuCoverageFrom *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=host_cpu_coverage_from,json=hostCpuCoverageFrom,proto3" json:"host_cpu_coverage_from,omitempty"`
+	// Resolved bounds and bucket size.
+	From   *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=from,proto3" json:"from,omitempty"`
+	To     *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=to,proto3" json:"to,omitempty"`
+	Bucket *durationpb.Duration   `protobuf:"bytes,6,opt,name=bucket,proto3" json:"bucket,omitempty"`
+	// Job history is complete from this time: after the latest finish time of
+	// any deleted job, or since the database was created. Earlier buckets may
+	// undercount.
+	HistoryCoverageFrom *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=history_coverage_from,json=historyCoverageFrom,proto3" json:"history_coverage_from,omitempty"`
+	// Host metrics come only from this broker's machine; never merge per-host
+	// peaks or percentiles across machines.
+	MachineId     string `protobuf:"bytes,8,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetJobAnalyticsResponse) Reset() {
+	*x = GetJobAnalyticsResponse{}
+	mi := &file_tuna_proto_msgTypes[49]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetJobAnalyticsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetJobAnalyticsResponse) ProtoMessage() {}
+
+func (x *GetJobAnalyticsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_tuna_proto_msgTypes[49]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetJobAnalyticsResponse.ProtoReflect.Descriptor instead.
+func (*GetJobAnalyticsResponse) Descriptor() ([]byte, []int) {
+	return file_tuna_proto_rawDescGZIP(), []int{49}
+}
+
+func (x *GetJobAnalyticsResponse) GetBuckets() []*GetJobAnalyticsResponse_Bucket {
+	if x != nil {
+		return x.Buckets
+	}
+	return nil
+}
+
+func (x *GetJobAnalyticsResponse) GetSummary() *GetJobAnalyticsResponse_Summary {
+	if x != nil {
+		return x.Summary
+	}
+	return nil
+}
+
+func (x *GetJobAnalyticsResponse) GetHostCpuCoverageFrom() *timestamppb.Timestamp {
+	if x != nil {
+		return x.HostCpuCoverageFrom
+	}
+	return nil
+}
+
+func (x *GetJobAnalyticsResponse) GetFrom() *timestamppb.Timestamp {
+	if x != nil {
+		return x.From
+	}
+	return nil
+}
+
+func (x *GetJobAnalyticsResponse) GetTo() *timestamppb.Timestamp {
+	if x != nil {
+		return x.To
+	}
+	return nil
+}
+
+func (x *GetJobAnalyticsResponse) GetBucket() *durationpb.Duration {
+	if x != nil {
+		return x.Bucket
+	}
+	return nil
+}
+
+func (x *GetJobAnalyticsResponse) GetHistoryCoverageFrom() *timestamppb.Timestamp {
+	if x != nil {
+		return x.HistoryCoverageFrom
+	}
+	return nil
+}
+
+func (x *GetJobAnalyticsResponse) GetMachineId() string {
+	if x != nil {
+		return x.MachineId
+	}
+	return ""
+}
+
 type WatchEventsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 0 means start with a snapshot. Otherwise resume after this sequence.
@@ -4339,7 +4600,7 @@ type WatchEventsRequest struct {
 
 func (x *WatchEventsRequest) Reset() {
 	*x = WatchEventsRequest{}
-	mi := &file_tuna_proto_msgTypes[48]
+	mi := &file_tuna_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4351,7 +4612,7 @@ func (x *WatchEventsRequest) String() string {
 func (*WatchEventsRequest) ProtoMessage() {}
 
 func (x *WatchEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tuna_proto_msgTypes[48]
+	mi := &file_tuna_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4364,7 +4625,7 @@ func (x *WatchEventsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchEventsRequest.ProtoReflect.Descriptor instead.
 func (*WatchEventsRequest) Descriptor() ([]byte, []int) {
-	return file_tuna_proto_rawDescGZIP(), []int{48}
+	return file_tuna_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *WatchEventsRequest) GetAfterEventSeq() int64 {
@@ -4395,7 +4656,7 @@ type BrokerEvent struct {
 
 func (x *BrokerEvent) Reset() {
 	*x = BrokerEvent{}
-	mi := &file_tuna_proto_msgTypes[49]
+	mi := &file_tuna_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4407,7 +4668,7 @@ func (x *BrokerEvent) String() string {
 func (*BrokerEvent) ProtoMessage() {}
 
 func (x *BrokerEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_tuna_proto_msgTypes[49]
+	mi := &file_tuna_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4420,7 +4681,7 @@ func (x *BrokerEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BrokerEvent.ProtoReflect.Descriptor instead.
 func (*BrokerEvent) Descriptor() ([]byte, []int) {
-	return file_tuna_proto_rawDescGZIP(), []int{49}
+	return file_tuna_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *BrokerEvent) GetEventSeq() int64 {
@@ -4549,7 +4810,7 @@ type BrokerSnapshot struct {
 
 func (x *BrokerSnapshot) Reset() {
 	*x = BrokerSnapshot{}
-	mi := &file_tuna_proto_msgTypes[50]
+	mi := &file_tuna_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4561,7 +4822,7 @@ func (x *BrokerSnapshot) String() string {
 func (*BrokerSnapshot) ProtoMessage() {}
 
 func (x *BrokerSnapshot) ProtoReflect() protoreflect.Message {
-	mi := &file_tuna_proto_msgTypes[50]
+	mi := &file_tuna_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4574,7 +4835,7 @@ func (x *BrokerSnapshot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BrokerSnapshot.ProtoReflect.Descriptor instead.
 func (*BrokerSnapshot) Descriptor() ([]byte, []int) {
-	return file_tuna_proto_rawDescGZIP(), []int{50}
+	return file_tuna_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *BrokerSnapshot) GetStatus() *BrokerStatus {
@@ -4594,6 +4855,392 @@ func (x *BrokerSnapshot) GetQueue() *Queue {
 func (x *BrokerSnapshot) GetActiveJobs() []*Job {
 	if x != nil {
 		return x.ActiveJobs
+	}
+	return nil
+}
+
+type GetJobAnalyticsResponse_Bucket struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Start *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=start,proto3" json:"start,omitempty"` // clipped to from
+	// Jobs whose recorded start / finish time falls in the bucket.
+	Started  uint32 `protobuf:"varint,2,opt,name=started,proto3" json:"started,omitempty"`
+	Finished uint32 `protobuf:"varint,3,opt,name=finished,proto3" json:"finished,omitempty"`
+	// Peak concurrent started jobs, from recorded start to finish (or now),
+	// including jobs started before the bucket and forced jobs.
+	ActivePeak uint32 `protobuf:"varint,4,opt,name=active_peak,json=activePeak,proto3" json:"active_peak,omitempty"`
+	// Reservation weight-seconds from grant to release (or now) divided by
+	// the bucket length, including forced reservations; may exceed capacity.
+	OccupiedUnitsAvg float64 `protobuf:"fixed64,5,opt,name=occupied_units_avg,json=occupiedUnitsAvg,proto3" json:"occupied_units_avg,omitempty"`
+	// Whole-machine CPU busy share, 0-100%, over host samples whose interval
+	// ends in the bucket: interval-weighted mean and one-minute peak.
+	HostCpuAvgPercent  *float64               `protobuf:"fixed64,6,opt,name=host_cpu_avg_percent,json=hostCpuAvgPercent,proto3,oneof" json:"host_cpu_avg_percent,omitempty"`
+	HostCpuPeakPercent *float64               `protobuf:"fixed64,7,opt,name=host_cpu_peak_percent,json=hostCpuPeakPercent,proto3,oneof" json:"host_cpu_peak_percent,omitempty"`
+	HostCpuSamples     uint32                 `protobuf:"varint,8,opt,name=host_cpu_samples,json=hostCpuSamples,proto3" json:"host_cpu_samples,omitempty"`
+	End                *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=end,proto3" json:"end,omitempty"` // exclusive; clipped to to
+	// Host memory in use (total minus available) at sample times.
+	HostMemoryUsedAvgBytes  *int64 `protobuf:"varint,10,opt,name=host_memory_used_avg_bytes,json=hostMemoryUsedAvgBytes,proto3,oneof" json:"host_memory_used_avg_bytes,omitempty"`
+	HostMemoryUsedPeakBytes *int64 `protobuf:"varint,11,opt,name=host_memory_used_peak_bytes,json=hostMemoryUsedPeakBytes,proto3,oneof" json:"host_memory_used_peak_bytes,omitempty"`
+	HostMemoryTotalBytes    *int64 `protobuf:"varint,12,opt,name=host_memory_total_bytes,json=hostMemoryTotalBytes,proto3,oneof" json:"host_memory_total_bytes,omitempty"`
+	HostMemorySamples       uint32 `protobuf:"varint,13,opt,name=host_memory_samples,json=hostMemorySamples,proto3" json:"host_memory_samples,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
+}
+
+func (x *GetJobAnalyticsResponse_Bucket) Reset() {
+	*x = GetJobAnalyticsResponse_Bucket{}
+	mi := &file_tuna_proto_msgTypes[54]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetJobAnalyticsResponse_Bucket) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetJobAnalyticsResponse_Bucket) ProtoMessage() {}
+
+func (x *GetJobAnalyticsResponse_Bucket) ProtoReflect() protoreflect.Message {
+	mi := &file_tuna_proto_msgTypes[54]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetJobAnalyticsResponse_Bucket.ProtoReflect.Descriptor instead.
+func (*GetJobAnalyticsResponse_Bucket) Descriptor() ([]byte, []int) {
+	return file_tuna_proto_rawDescGZIP(), []int{49, 0}
+}
+
+func (x *GetJobAnalyticsResponse_Bucket) GetStart() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Start
+	}
+	return nil
+}
+
+func (x *GetJobAnalyticsResponse_Bucket) GetStarted() uint32 {
+	if x != nil {
+		return x.Started
+	}
+	return 0
+}
+
+func (x *GetJobAnalyticsResponse_Bucket) GetFinished() uint32 {
+	if x != nil {
+		return x.Finished
+	}
+	return 0
+}
+
+func (x *GetJobAnalyticsResponse_Bucket) GetActivePeak() uint32 {
+	if x != nil {
+		return x.ActivePeak
+	}
+	return 0
+}
+
+func (x *GetJobAnalyticsResponse_Bucket) GetOccupiedUnitsAvg() float64 {
+	if x != nil {
+		return x.OccupiedUnitsAvg
+	}
+	return 0
+}
+
+func (x *GetJobAnalyticsResponse_Bucket) GetHostCpuAvgPercent() float64 {
+	if x != nil && x.HostCpuAvgPercent != nil {
+		return *x.HostCpuAvgPercent
+	}
+	return 0
+}
+
+func (x *GetJobAnalyticsResponse_Bucket) GetHostCpuPeakPercent() float64 {
+	if x != nil && x.HostCpuPeakPercent != nil {
+		return *x.HostCpuPeakPercent
+	}
+	return 0
+}
+
+func (x *GetJobAnalyticsResponse_Bucket) GetHostCpuSamples() uint32 {
+	if x != nil {
+		return x.HostCpuSamples
+	}
+	return 0
+}
+
+func (x *GetJobAnalyticsResponse_Bucket) GetEnd() *timestamppb.Timestamp {
+	if x != nil {
+		return x.End
+	}
+	return nil
+}
+
+func (x *GetJobAnalyticsResponse_Bucket) GetHostMemoryUsedAvgBytes() int64 {
+	if x != nil && x.HostMemoryUsedAvgBytes != nil {
+		return *x.HostMemoryUsedAvgBytes
+	}
+	return 0
+}
+
+func (x *GetJobAnalyticsResponse_Bucket) GetHostMemoryUsedPeakBytes() int64 {
+	if x != nil && x.HostMemoryUsedPeakBytes != nil {
+		return *x.HostMemoryUsedPeakBytes
+	}
+	return 0
+}
+
+func (x *GetJobAnalyticsResponse_Bucket) GetHostMemoryTotalBytes() int64 {
+	if x != nil && x.HostMemoryTotalBytes != nil {
+		return *x.HostMemoryTotalBytes
+	}
+	return 0
+}
+
+func (x *GetJobAnalyticsResponse_Bucket) GetHostMemorySamples() uint32 {
+	if x != nil {
+		return x.HostMemorySamples
+	}
+	return 0
+}
+
+// Statistics over finished jobs. Each metric has its own coverage count;
+// a metric with no measurements is unset. Percentiles use nearest rank.
+type GetJobAnalyticsResponse_Stats struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Finished        uint32                 `protobuf:"varint,1,opt,name=finished,proto3" json:"finished,omitempty"`
+	WithResources   uint32                 `protobuf:"varint,2,opt,name=with_resources,json=withResources,proto3" json:"with_resources,omitempty"` // jobs with any resource summary
+	WithCpuTime     uint32                 `protobuf:"varint,3,opt,name=with_cpu_time,json=withCpuTime,proto3" json:"with_cpu_time,omitempty"`
+	CpuTimeTotal    *durationpb.Duration   `protobuf:"bytes,4,opt,name=cpu_time_total,json=cpuTimeTotal,proto3" json:"cpu_time_total,omitempty"` // observed process-tree CPU
+	CpuTimeAvg      *durationpb.Duration   `protobuf:"bytes,5,opt,name=cpu_time_avg,json=cpuTimeAvg,proto3" json:"cpu_time_avg,omitempty"`
+	WithElapsed     uint32                 `protobuf:"varint,6,opt,name=with_elapsed,json=withElapsed,proto3" json:"with_elapsed,omitempty"`
+	ElapsedAvg      *durationpb.Duration   `protobuf:"bytes,7,opt,name=elapsed_avg,json=elapsedAvg,proto3" json:"elapsed_avg,omitempty"` // root-command runtime
+	ElapsedP50      *durationpb.Duration   `protobuf:"bytes,8,opt,name=elapsed_p50,json=elapsedP50,proto3" json:"elapsed_p50,omitempty"`
+	ElapsedP90      *durationpb.Duration   `protobuf:"bytes,9,opt,name=elapsed_p90,json=elapsedP90,proto3" json:"elapsed_p90,omitempty"`
+	WithPeakRss     uint32                 `protobuf:"varint,10,opt,name=with_peak_rss,json=withPeakRss,proto3" json:"with_peak_rss,omitempty"`
+	PeakRssAvgBytes *int64                 `protobuf:"varint,11,opt,name=peak_rss_avg_bytes,json=peakRssAvgBytes,proto3,oneof" json:"peak_rss_avg_bytes,omitempty"` // per-job peak combined RSS
+	PeakRssMaxBytes *int64                 `protobuf:"varint,12,opt,name=peak_rss_max_bytes,json=peakRssMaxBytes,proto3,oneof" json:"peak_rss_max_bytes,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *GetJobAnalyticsResponse_Stats) Reset() {
+	*x = GetJobAnalyticsResponse_Stats{}
+	mi := &file_tuna_proto_msgTypes[55]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetJobAnalyticsResponse_Stats) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetJobAnalyticsResponse_Stats) ProtoMessage() {}
+
+func (x *GetJobAnalyticsResponse_Stats) ProtoReflect() protoreflect.Message {
+	mi := &file_tuna_proto_msgTypes[55]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetJobAnalyticsResponse_Stats.ProtoReflect.Descriptor instead.
+func (*GetJobAnalyticsResponse_Stats) Descriptor() ([]byte, []int) {
+	return file_tuna_proto_rawDescGZIP(), []int{49, 1}
+}
+
+func (x *GetJobAnalyticsResponse_Stats) GetFinished() uint32 {
+	if x != nil {
+		return x.Finished
+	}
+	return 0
+}
+
+func (x *GetJobAnalyticsResponse_Stats) GetWithResources() uint32 {
+	if x != nil {
+		return x.WithResources
+	}
+	return 0
+}
+
+func (x *GetJobAnalyticsResponse_Stats) GetWithCpuTime() uint32 {
+	if x != nil {
+		return x.WithCpuTime
+	}
+	return 0
+}
+
+func (x *GetJobAnalyticsResponse_Stats) GetCpuTimeTotal() *durationpb.Duration {
+	if x != nil {
+		return x.CpuTimeTotal
+	}
+	return nil
+}
+
+func (x *GetJobAnalyticsResponse_Stats) GetCpuTimeAvg() *durationpb.Duration {
+	if x != nil {
+		return x.CpuTimeAvg
+	}
+	return nil
+}
+
+func (x *GetJobAnalyticsResponse_Stats) GetWithElapsed() uint32 {
+	if x != nil {
+		return x.WithElapsed
+	}
+	return 0
+}
+
+func (x *GetJobAnalyticsResponse_Stats) GetElapsedAvg() *durationpb.Duration {
+	if x != nil {
+		return x.ElapsedAvg
+	}
+	return nil
+}
+
+func (x *GetJobAnalyticsResponse_Stats) GetElapsedP50() *durationpb.Duration {
+	if x != nil {
+		return x.ElapsedP50
+	}
+	return nil
+}
+
+func (x *GetJobAnalyticsResponse_Stats) GetElapsedP90() *durationpb.Duration {
+	if x != nil {
+		return x.ElapsedP90
+	}
+	return nil
+}
+
+func (x *GetJobAnalyticsResponse_Stats) GetWithPeakRss() uint32 {
+	if x != nil {
+		return x.WithPeakRss
+	}
+	return 0
+}
+
+func (x *GetJobAnalyticsResponse_Stats) GetPeakRssAvgBytes() int64 {
+	if x != nil && x.PeakRssAvgBytes != nil {
+		return *x.PeakRssAvgBytes
+	}
+	return 0
+}
+
+func (x *GetJobAnalyticsResponse_Stats) GetPeakRssMaxBytes() int64 {
+	if x != nil && x.PeakRssMaxBytes != nil {
+		return *x.PeakRssMaxBytes
+	}
+	return 0
+}
+
+type GetJobAnalyticsResponse_OutcomeStats struct {
+	state         protoimpl.MessageState         `protogen:"open.v1"`
+	Outcome       AnalyticsOutcome               `protobuf:"varint,1,opt,name=outcome,proto3,enum=tuna.AnalyticsOutcome" json:"outcome,omitempty"`
+	Stats         *GetJobAnalyticsResponse_Stats `protobuf:"bytes,2,opt,name=stats,proto3" json:"stats,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetJobAnalyticsResponse_OutcomeStats) Reset() {
+	*x = GetJobAnalyticsResponse_OutcomeStats{}
+	mi := &file_tuna_proto_msgTypes[56]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetJobAnalyticsResponse_OutcomeStats) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetJobAnalyticsResponse_OutcomeStats) ProtoMessage() {}
+
+func (x *GetJobAnalyticsResponse_OutcomeStats) ProtoReflect() protoreflect.Message {
+	mi := &file_tuna_proto_msgTypes[56]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetJobAnalyticsResponse_OutcomeStats.ProtoReflect.Descriptor instead.
+func (*GetJobAnalyticsResponse_OutcomeStats) Descriptor() ([]byte, []int) {
+	return file_tuna_proto_rawDescGZIP(), []int{49, 2}
+}
+
+func (x *GetJobAnalyticsResponse_OutcomeStats) GetOutcome() AnalyticsOutcome {
+	if x != nil {
+		return x.Outcome
+	}
+	return AnalyticsOutcome_ANALYTICS_OUTCOME_UNSPECIFIED
+}
+
+func (x *GetJobAnalyticsResponse_OutcomeStats) GetStats() *GetJobAnalyticsResponse_Stats {
+	if x != nil {
+		return x.Stats
+	}
+	return nil
+}
+
+type GetJobAnalyticsResponse_Summary struct {
+	state         protoimpl.MessageState                  `protogen:"open.v1"`
+	All           *GetJobAnalyticsResponse_Stats          `protobuf:"bytes,1,opt,name=all,proto3" json:"all,omitempty"`                              // finished jobs in [from, to)
+	ByOutcome     []*GetJobAnalyticsResponse_OutcomeStats `protobuf:"bytes,2,rep,name=by_outcome,json=byOutcome,proto3" json:"by_outcome,omitempty"` // nonempty outcomes, enum order
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetJobAnalyticsResponse_Summary) Reset() {
+	*x = GetJobAnalyticsResponse_Summary{}
+	mi := &file_tuna_proto_msgTypes[57]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetJobAnalyticsResponse_Summary) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetJobAnalyticsResponse_Summary) ProtoMessage() {}
+
+func (x *GetJobAnalyticsResponse_Summary) ProtoReflect() protoreflect.Message {
+	mi := &file_tuna_proto_msgTypes[57]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetJobAnalyticsResponse_Summary.ProtoReflect.Descriptor instead.
+func (*GetJobAnalyticsResponse_Summary) Descriptor() ([]byte, []int) {
+	return file_tuna_proto_rawDescGZIP(), []int{49, 3}
+}
+
+func (x *GetJobAnalyticsResponse_Summary) GetAll() *GetJobAnalyticsResponse_Stats {
+	if x != nil {
+		return x.All
+	}
+	return nil
+}
+
+func (x *GetJobAnalyticsResponse_Summary) GetByOutcome() []*GetJobAnalyticsResponse_OutcomeStats {
+	if x != nil {
+		return x.ByOutcome
 	}
 	return nil
 }
@@ -4941,7 +5588,77 @@ const file_tuna_proto_rawDesc = "" +
 	"\x0ffinished_before\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x0efinishedBefore\"K\n" +
 	"\x15DeleteHistoryResponse\x12\x18\n" +
 	"\adeleted\x18\x01 \x01(\rR\adeleted\x12\x18\n" +
-	"\askipped\x18\x02 \x01(\rR\askipped\"<\n" +
+	"\askipped\x18\x02 \x01(\rR\askipped\"\xbb\x02\n" +
+	"\x16GetJobAnalyticsRequest\x12.\n" +
+	"\x04from\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x04from\x12*\n" +
+	"\x02to\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x02to\x121\n" +
+	"\x06bucket\x18\x03 \x01(\v2\x19.google.protobuf.DurationR\x06bucket\x12#\n" +
+	"\n" +
+	"repository\x18\x04 \x01(\tH\x00R\n" +
+	"repository\x88\x01\x01\x12$\n" +
+	"\vclient_name\x18\x05 \x01(\tH\x01R\n" +
+	"clientName\x88\x01\x01\x12(\n" +
+	"\x10include_host_cpu\x18\x06 \x01(\bR\x0eincludeHostCpuB\r\n" +
+	"\v_repositoryB\x0e\n" +
+	"\f_client_name\"\xf6\x10\n" +
+	"\x17GetJobAnalyticsResponse\x12>\n" +
+	"\abuckets\x18\x01 \x03(\v2$.tuna.GetJobAnalyticsResponse.BucketR\abuckets\x12?\n" +
+	"\asummary\x18\x02 \x01(\v2%.tuna.GetJobAnalyticsResponse.SummaryR\asummary\x12O\n" +
+	"\x16host_cpu_coverage_from\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x13hostCpuCoverageFrom\x12.\n" +
+	"\x04from\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x04from\x12*\n" +
+	"\x02to\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x02to\x121\n" +
+	"\x06bucket\x18\x06 \x01(\v2\x19.google.protobuf.DurationR\x06bucket\x12N\n" +
+	"\x15history_coverage_from\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x13historyCoverageFrom\x12\x1d\n" +
+	"\n" +
+	"machine_id\x18\b \x01(\tR\tmachineId\x1a\x83\x06\n" +
+	"\x06Bucket\x120\n" +
+	"\x05start\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x05start\x12\x18\n" +
+	"\astarted\x18\x02 \x01(\rR\astarted\x12\x1a\n" +
+	"\bfinished\x18\x03 \x01(\rR\bfinished\x12\x1f\n" +
+	"\vactive_peak\x18\x04 \x01(\rR\n" +
+	"activePeak\x12,\n" +
+	"\x12occupied_units_avg\x18\x05 \x01(\x01R\x10occupiedUnitsAvg\x124\n" +
+	"\x14host_cpu_avg_percent\x18\x06 \x01(\x01H\x00R\x11hostCpuAvgPercent\x88\x01\x01\x126\n" +
+	"\x15host_cpu_peak_percent\x18\a \x01(\x01H\x01R\x12hostCpuPeakPercent\x88\x01\x01\x12(\n" +
+	"\x10host_cpu_samples\x18\b \x01(\rR\x0ehostCpuSamples\x12,\n" +
+	"\x03end\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\x03end\x12?\n" +
+	"\x1ahost_memory_used_avg_bytes\x18\n" +
+	" \x01(\x03H\x02R\x16hostMemoryUsedAvgBytes\x88\x01\x01\x12A\n" +
+	"\x1bhost_memory_used_peak_bytes\x18\v \x01(\x03H\x03R\x17hostMemoryUsedPeakBytes\x88\x01\x01\x12:\n" +
+	"\x17host_memory_total_bytes\x18\f \x01(\x03H\x04R\x14hostMemoryTotalBytes\x88\x01\x01\x12.\n" +
+	"\x13host_memory_samples\x18\r \x01(\rR\x11hostMemorySamplesB\x17\n" +
+	"\x15_host_cpu_avg_percentB\x18\n" +
+	"\x16_host_cpu_peak_percentB\x1d\n" +
+	"\x1b_host_memory_used_avg_bytesB\x1e\n" +
+	"\x1c_host_memory_used_peak_bytesB\x1a\n" +
+	"\x18_host_memory_total_bytes\x1a\xf9\x04\n" +
+	"\x05Stats\x12\x1a\n" +
+	"\bfinished\x18\x01 \x01(\rR\bfinished\x12%\n" +
+	"\x0ewith_resources\x18\x02 \x01(\rR\rwithResources\x12\"\n" +
+	"\rwith_cpu_time\x18\x03 \x01(\rR\vwithCpuTime\x12?\n" +
+	"\x0ecpu_time_total\x18\x04 \x01(\v2\x19.google.protobuf.DurationR\fcpuTimeTotal\x12;\n" +
+	"\fcpu_time_avg\x18\x05 \x01(\v2\x19.google.protobuf.DurationR\n" +
+	"cpuTimeAvg\x12!\n" +
+	"\fwith_elapsed\x18\x06 \x01(\rR\vwithElapsed\x12:\n" +
+	"\velapsed_avg\x18\a \x01(\v2\x19.google.protobuf.DurationR\n" +
+	"elapsedAvg\x12:\n" +
+	"\velapsed_p50\x18\b \x01(\v2\x19.google.protobuf.DurationR\n" +
+	"elapsedP50\x12:\n" +
+	"\velapsed_p90\x18\t \x01(\v2\x19.google.protobuf.DurationR\n" +
+	"elapsedP90\x12\"\n" +
+	"\rwith_peak_rss\x18\n" +
+	" \x01(\rR\vwithPeakRss\x120\n" +
+	"\x12peak_rss_avg_bytes\x18\v \x01(\x03H\x00R\x0fpeakRssAvgBytes\x88\x01\x01\x120\n" +
+	"\x12peak_rss_max_bytes\x18\f \x01(\x03H\x01R\x0fpeakRssMaxBytes\x88\x01\x01B\x15\n" +
+	"\x13_peak_rss_avg_bytesB\x15\n" +
+	"\x13_peak_rss_max_bytes\x1a{\n" +
+	"\fOutcomeStats\x120\n" +
+	"\aoutcome\x18\x01 \x01(\x0e2\x16.tuna.AnalyticsOutcomeR\aoutcome\x129\n" +
+	"\x05stats\x18\x02 \x01(\v2#.tuna.GetJobAnalyticsResponse.StatsR\x05stats\x1a\x8b\x01\n" +
+	"\aSummary\x125\n" +
+	"\x03all\x18\x01 \x01(\v2#.tuna.GetJobAnalyticsResponse.StatsR\x03all\x12I\n" +
+	"\n" +
+	"by_outcome\x18\x02 \x03(\v2*.tuna.GetJobAnalyticsResponse.OutcomeStatsR\tbyOutcome\"<\n" +
 	"\x12WatchEventsRequest\x12&\n" +
 	"\x0fafter_event_seq\x18\x01 \x01(\x03R\rafterEventSeq\"\x86\x03\n" +
 	"\vBrokerEvent\x12\x1b\n" +
@@ -5061,7 +5778,16 @@ const file_tuna_proto_rawDesc = "" +
 	"\x10BrokerNoticeKind\x12\"\n" +
 	"\x1eBROKER_NOTICE_KIND_UNSPECIFIED\x10\x00\x12\"\n" +
 	"\x1eBROKER_NOTICE_KIND_MAINTENANCE\x10\x01\x12\x1f\n" +
-	"\x1bBROKER_NOTICE_KIND_SHUTDOWN\x10\x022\x9d\x05\n" +
+	"\x1bBROKER_NOTICE_KIND_SHUTDOWN\x10\x02*\xb2\x02\n" +
+	"\x10AnalyticsOutcome\x12!\n" +
+	"\x1dANALYTICS_OUTCOME_UNSPECIFIED\x10\x00\x12\x1f\n" +
+	"\x1bANALYTICS_OUTCOME_SUCCEEDED\x10\x01\x12\x1c\n" +
+	"\x18ANALYTICS_OUTCOME_FAILED\x10\x02\x12\x1e\n" +
+	"\x1aANALYTICS_OUTCOME_SIGNALED\x10\x03\x12,\n" +
+	"(ANALYTICS_OUTCOME_CANCELLED_BEFORE_START\x10\x04\x12*\n" +
+	"&ANALYTICS_OUTCOME_REMOVED_DISCONNECTED\x10\x05\x12#\n" +
+	"\x1fANALYTICS_OUTCOME_LAUNCH_FAILED\x10\x06\x12\x1d\n" +
+	"\x19ANALYTICS_OUTCOME_UNKNOWN\x10\a2\x9d\x05\n" +
 	"\rRunnerService\x12<\n" +
 	"\tSubmitJob\x12\x16.tuna.SubmitJobRequest\x1a\x17.tuna.SubmitJobResponse\x12=\n" +
 	"\x11TrySubmitAndWatch\x12\x16.tuna.SubmitJobRequest\x1a\x0e.tuna.JobEvent0\x01\x123\n" +
@@ -5074,7 +5800,7 @@ const file_tuna_proto_rawDesc = "" +
 	"\x12ReportLaunchFailed\x12\x1f.tuna.ReportLaunchFailedRequest\x1a\t.tuna.Job\x12>\n" +
 	"\x11AcknowledgeCancel\x12\x1e.tuna.AcknowledgeCancelRequest\x1a\t.tuna.Job\x12@\n" +
 	"\x12ReportCancelFailed\x12\x1f.tuna.ReportCancelFailedRequest\x1a\t.tuna.Job\x128\n" +
-	"\x0eReportFinished\x12\x1b.tuna.ReportFinishedRequest\x1a\t.tuna.Job2\xe1\a\n" +
+	"\x0eReportFinished\x12\x1b.tuna.ReportFinishedRequest\x1a\t.tuna.Job2\xb1\b\n" +
 	"\x0eControlService\x121\n" +
 	"\tGetHealth\x12\x16.tuna.GetHealthRequest\x1a\f.tuna.Health\x127\n" +
 	"\tGetStatus\x12\x16.tuna.GetStatusRequest\x1a\x12.tuna.BrokerStatus\x12.\n" +
@@ -5092,7 +5818,8 @@ const file_tuna_proto_rawDesc = "" +
 	"\x10BeginMaintenance\x12\x1d.tuna.BeginMaintenanceRequest\x1a\x12.tuna.BrokerStatus\x12A\n" +
 	"\x0eEndMaintenance\x12\x1b.tuna.EndMaintenanceRequest\x1a\x12.tuna.BrokerStatus\x12<\n" +
 	"\tDeleteJob\x12\x16.tuna.DeleteJobRequest\x1a\x17.tuna.DeleteJobResponse\x12H\n" +
-	"\rDeleteHistory\x12\x1a.tuna.DeleteHistoryRequest\x1a\x1b.tuna.DeleteHistoryResponse\x12<\n" +
+	"\rDeleteHistory\x12\x1a.tuna.DeleteHistoryRequest\x1a\x1b.tuna.DeleteHistoryResponse\x12N\n" +
+	"\x0fGetJobAnalytics\x12\x1c.tuna.GetJobAnalyticsRequest\x1a\x1d.tuna.GetJobAnalyticsResponse\x12<\n" +
 	"\vWatchEvents\x12\x18.tuna.WatchEventsRequest\x1a\x11.tuna.BrokerEvent0\x01B6Z4github.com/boumenot/tuna/apps/tuna/gen/tunapb;tunapbb\x06proto3"
 
 var (
@@ -5107,222 +5834,252 @@ func file_tuna_proto_rawDescGZIP() []byte {
 	return file_tuna_proto_rawDescData
 }
 
-var file_tuna_proto_enumTypes = make([]protoimpl.EnumInfo, 12)
-var file_tuna_proto_msgTypes = make([]protoimpl.MessageInfo, 52)
+var file_tuna_proto_enumTypes = make([]protoimpl.EnumInfo, 13)
+var file_tuna_proto_msgTypes = make([]protoimpl.MessageInfo, 58)
 var file_tuna_proto_goTypes = []any{
-	(JobState)(0),                     // 0: tuna.JobState
-	(OutcomeKind)(0),                  // 1: tuna.OutcomeKind
-	(ClientOS)(0),                     // 2: tuna.ClientOS
-	(ClientArchitecture)(0),           // 3: tuna.ClientArchitecture
-	(MeasurementCompleteness)(0),      // 4: tuna.MeasurementCompleteness
-	(ProcessRole)(0),                  // 5: tuna.ProcessRole
-	(BlockedReason)(0),                // 6: tuna.BlockedReason
-	(QueueMode)(0),                    // 7: tuna.QueueMode
-	(QueueState)(0),                   // 8: tuna.QueueState
-	(ErrorReason)(0),                  // 9: tuna.ErrorReason
-	(BrokerNoticeKind)(0),             // 10: tuna.BrokerNoticeKind
-	(BrokerTermination_Reason)(0),     // 11: tuna.BrokerTermination.Reason
-	(*ClientInfo)(nil),                // 12: tuna.ClientInfo
-	(*Attribution)(nil),               // 13: tuna.Attribution
-	(*ProcessIdentity)(nil),           // 14: tuna.ProcessIdentity
-	(*RunnerIncarnation)(nil),         // 15: tuna.RunnerIncarnation
-	(*Grant)(nil),                     // 16: tuna.Grant
-	(*Outcome)(nil),                   // 17: tuna.Outcome
-	(*ResourceSummary)(nil),           // 18: tuna.ResourceSummary
-	(*Job)(nil),                       // 19: tuna.Job
-	(*BrokerTermination)(nil),         // 20: tuna.BrokerTermination
-	(*SubmitJobRequest)(nil),          // 21: tuna.SubmitJobRequest
-	(*SubmitJobResponse)(nil),         // 22: tuna.SubmitJobResponse
-	(*WatchJobRequest)(nil),           // 23: tuna.WatchJobRequest
-	(*RejoinJobRequest)(nil),          // 24: tuna.RejoinJobRequest
-	(*ClaimLaunchRequest)(nil),        // 25: tuna.ClaimLaunchRequest
-	(*ClaimLaunchResponse)(nil),       // 26: tuna.ClaimLaunchResponse
-	(*SealLaunchRequest)(nil),         // 27: tuna.SealLaunchRequest
-	(*JobEvent)(nil),                  // 28: tuna.JobEvent
-	(*BrokerNotice)(nil),              // 29: tuna.BrokerNotice
-	(*QueuePositionChanged)(nil),      // 30: tuna.QueuePositionChanged
-	(*CancelRequested)(nil),           // 31: tuna.CancelRequested
-	(*Heartbeat)(nil),                 // 32: tuna.Heartbeat
-	(*AcknowledgeCancelRequest)(nil),  // 33: tuna.AcknowledgeCancelRequest
-	(*ReportCancelFailedRequest)(nil), // 34: tuna.ReportCancelFailedRequest
-	(*ReportStartedRequest)(nil),      // 35: tuna.ReportStartedRequest
-	(*ReportLaunchFailedRequest)(nil), // 36: tuna.ReportLaunchFailedRequest
-	(*ReportFinishedRequest)(nil),     // 37: tuna.ReportFinishedRequest
-	(*GetHealthRequest)(nil),          // 38: tuna.GetHealthRequest
-	(*Health)(nil),                    // 39: tuna.Health
-	(*GetStatusRequest)(nil),          // 40: tuna.GetStatusRequest
-	(*BrokerStatus)(nil),              // 41: tuna.BrokerStatus
-	(*GetQueueRequest)(nil),           // 42: tuna.GetQueueRequest
-	(*Queue)(nil),                     // 43: tuna.Queue
-	(*ListJobsRequest)(nil),           // 44: tuna.ListJobsRequest
-	(*ListJobsResponse)(nil),          // 45: tuna.ListJobsResponse
-	(*GetJobRequest)(nil),             // 46: tuna.GetJobRequest
-	(*GetSubmissionRequest)(nil),      // 47: tuna.GetSubmissionRequest
-	(*CancelJobRequest)(nil),          // 48: tuna.CancelJobRequest
-	(*MoveJobRequest)(nil),            // 49: tuna.MoveJobRequest
-	(*SetJobPriorityRequest)(nil),     // 50: tuna.SetJobPriorityRequest
-	(*ForceStartJobRequest)(nil),      // 51: tuna.ForceStartJobRequest
-	(*PauseQueueRequest)(nil),         // 52: tuna.PauseQueueRequest
-	(*ResumeQueueRequest)(nil),        // 53: tuna.ResumeQueueRequest
-	(*BeginMaintenanceRequest)(nil),   // 54: tuna.BeginMaintenanceRequest
-	(*EndMaintenanceRequest)(nil),     // 55: tuna.EndMaintenanceRequest
-	(*DeleteJobRequest)(nil),          // 56: tuna.DeleteJobRequest
-	(*DeleteJobResponse)(nil),         // 57: tuna.DeleteJobResponse
-	(*DeleteHistoryRequest)(nil),      // 58: tuna.DeleteHistoryRequest
-	(*DeleteHistoryResponse)(nil),     // 59: tuna.DeleteHistoryResponse
-	(*WatchEventsRequest)(nil),        // 60: tuna.WatchEventsRequest
-	(*BrokerEvent)(nil),               // 61: tuna.BrokerEvent
-	(*BrokerSnapshot)(nil),            // 62: tuna.BrokerSnapshot
-	nil,                               // 63: tuna.Attribution.ExtraEntry
-	(*timestamppb.Timestamp)(nil),     // 64: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),       // 65: google.protobuf.Duration
+	(JobState)(0),                                // 0: tuna.JobState
+	(OutcomeKind)(0),                             // 1: tuna.OutcomeKind
+	(ClientOS)(0),                                // 2: tuna.ClientOS
+	(ClientArchitecture)(0),                      // 3: tuna.ClientArchitecture
+	(MeasurementCompleteness)(0),                 // 4: tuna.MeasurementCompleteness
+	(ProcessRole)(0),                             // 5: tuna.ProcessRole
+	(BlockedReason)(0),                           // 6: tuna.BlockedReason
+	(QueueMode)(0),                               // 7: tuna.QueueMode
+	(QueueState)(0),                              // 8: tuna.QueueState
+	(ErrorReason)(0),                             // 9: tuna.ErrorReason
+	(BrokerNoticeKind)(0),                        // 10: tuna.BrokerNoticeKind
+	(AnalyticsOutcome)(0),                        // 11: tuna.AnalyticsOutcome
+	(BrokerTermination_Reason)(0),                // 12: tuna.BrokerTermination.Reason
+	(*ClientInfo)(nil),                           // 13: tuna.ClientInfo
+	(*Attribution)(nil),                          // 14: tuna.Attribution
+	(*ProcessIdentity)(nil),                      // 15: tuna.ProcessIdentity
+	(*RunnerIncarnation)(nil),                    // 16: tuna.RunnerIncarnation
+	(*Grant)(nil),                                // 17: tuna.Grant
+	(*Outcome)(nil),                              // 18: tuna.Outcome
+	(*ResourceSummary)(nil),                      // 19: tuna.ResourceSummary
+	(*Job)(nil),                                  // 20: tuna.Job
+	(*BrokerTermination)(nil),                    // 21: tuna.BrokerTermination
+	(*SubmitJobRequest)(nil),                     // 22: tuna.SubmitJobRequest
+	(*SubmitJobResponse)(nil),                    // 23: tuna.SubmitJobResponse
+	(*WatchJobRequest)(nil),                      // 24: tuna.WatchJobRequest
+	(*RejoinJobRequest)(nil),                     // 25: tuna.RejoinJobRequest
+	(*ClaimLaunchRequest)(nil),                   // 26: tuna.ClaimLaunchRequest
+	(*ClaimLaunchResponse)(nil),                  // 27: tuna.ClaimLaunchResponse
+	(*SealLaunchRequest)(nil),                    // 28: tuna.SealLaunchRequest
+	(*JobEvent)(nil),                             // 29: tuna.JobEvent
+	(*BrokerNotice)(nil),                         // 30: tuna.BrokerNotice
+	(*QueuePositionChanged)(nil),                 // 31: tuna.QueuePositionChanged
+	(*CancelRequested)(nil),                      // 32: tuna.CancelRequested
+	(*Heartbeat)(nil),                            // 33: tuna.Heartbeat
+	(*AcknowledgeCancelRequest)(nil),             // 34: tuna.AcknowledgeCancelRequest
+	(*ReportCancelFailedRequest)(nil),            // 35: tuna.ReportCancelFailedRequest
+	(*ReportStartedRequest)(nil),                 // 36: tuna.ReportStartedRequest
+	(*ReportLaunchFailedRequest)(nil),            // 37: tuna.ReportLaunchFailedRequest
+	(*ReportFinishedRequest)(nil),                // 38: tuna.ReportFinishedRequest
+	(*GetHealthRequest)(nil),                     // 39: tuna.GetHealthRequest
+	(*Health)(nil),                               // 40: tuna.Health
+	(*GetStatusRequest)(nil),                     // 41: tuna.GetStatusRequest
+	(*BrokerStatus)(nil),                         // 42: tuna.BrokerStatus
+	(*GetQueueRequest)(nil),                      // 43: tuna.GetQueueRequest
+	(*Queue)(nil),                                // 44: tuna.Queue
+	(*ListJobsRequest)(nil),                      // 45: tuna.ListJobsRequest
+	(*ListJobsResponse)(nil),                     // 46: tuna.ListJobsResponse
+	(*GetJobRequest)(nil),                        // 47: tuna.GetJobRequest
+	(*GetSubmissionRequest)(nil),                 // 48: tuna.GetSubmissionRequest
+	(*CancelJobRequest)(nil),                     // 49: tuna.CancelJobRequest
+	(*MoveJobRequest)(nil),                       // 50: tuna.MoveJobRequest
+	(*SetJobPriorityRequest)(nil),                // 51: tuna.SetJobPriorityRequest
+	(*ForceStartJobRequest)(nil),                 // 52: tuna.ForceStartJobRequest
+	(*PauseQueueRequest)(nil),                    // 53: tuna.PauseQueueRequest
+	(*ResumeQueueRequest)(nil),                   // 54: tuna.ResumeQueueRequest
+	(*BeginMaintenanceRequest)(nil),              // 55: tuna.BeginMaintenanceRequest
+	(*EndMaintenanceRequest)(nil),                // 56: tuna.EndMaintenanceRequest
+	(*DeleteJobRequest)(nil),                     // 57: tuna.DeleteJobRequest
+	(*DeleteJobResponse)(nil),                    // 58: tuna.DeleteJobResponse
+	(*DeleteHistoryRequest)(nil),                 // 59: tuna.DeleteHistoryRequest
+	(*DeleteHistoryResponse)(nil),                // 60: tuna.DeleteHistoryResponse
+	(*GetJobAnalyticsRequest)(nil),               // 61: tuna.GetJobAnalyticsRequest
+	(*GetJobAnalyticsResponse)(nil),              // 62: tuna.GetJobAnalyticsResponse
+	(*WatchEventsRequest)(nil),                   // 63: tuna.WatchEventsRequest
+	(*BrokerEvent)(nil),                          // 64: tuna.BrokerEvent
+	(*BrokerSnapshot)(nil),                       // 65: tuna.BrokerSnapshot
+	nil,                                          // 66: tuna.Attribution.ExtraEntry
+	(*GetJobAnalyticsResponse_Bucket)(nil),       // 67: tuna.GetJobAnalyticsResponse.Bucket
+	(*GetJobAnalyticsResponse_Stats)(nil),        // 68: tuna.GetJobAnalyticsResponse.Stats
+	(*GetJobAnalyticsResponse_OutcomeStats)(nil), // 69: tuna.GetJobAnalyticsResponse.OutcomeStats
+	(*GetJobAnalyticsResponse_Summary)(nil),      // 70: tuna.GetJobAnalyticsResponse.Summary
+	(*timestamppb.Timestamp)(nil),                // 71: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),                  // 72: google.protobuf.Duration
 }
 var file_tuna_proto_depIdxs = []int32{
 	2,   // 0: tuna.ClientInfo.os:type_name -> tuna.ClientOS
 	3,   // 1: tuna.ClientInfo.architecture:type_name -> tuna.ClientArchitecture
-	63,  // 2: tuna.Attribution.extra:type_name -> tuna.Attribution.ExtraEntry
-	64,  // 3: tuna.ProcessIdentity.start_time:type_name -> google.protobuf.Timestamp
-	14,  // 4: tuna.RunnerIncarnation.process:type_name -> tuna.ProcessIdentity
-	64,  // 5: tuna.Grant.granted_at:type_name -> google.protobuf.Timestamp
-	65,  // 6: tuna.Grant.launch_timeout:type_name -> google.protobuf.Duration
-	15,  // 7: tuna.Grant.runner:type_name -> tuna.RunnerIncarnation
+	66,  // 2: tuna.Attribution.extra:type_name -> tuna.Attribution.ExtraEntry
+	71,  // 3: tuna.ProcessIdentity.start_time:type_name -> google.protobuf.Timestamp
+	15,  // 4: tuna.RunnerIncarnation.process:type_name -> tuna.ProcessIdentity
+	71,  // 5: tuna.Grant.granted_at:type_name -> google.protobuf.Timestamp
+	72,  // 6: tuna.Grant.launch_timeout:type_name -> google.protobuf.Duration
+	16,  // 7: tuna.Grant.runner:type_name -> tuna.RunnerIncarnation
 	1,   // 8: tuna.Outcome.kind:type_name -> tuna.OutcomeKind
-	65,  // 9: tuna.ResourceSummary.elapsed:type_name -> google.protobuf.Duration
-	65,  // 10: tuna.ResourceSummary.cpu_time:type_name -> google.protobuf.Duration
+	72,  // 9: tuna.ResourceSummary.elapsed:type_name -> google.protobuf.Duration
+	72,  // 10: tuna.ResourceSummary.cpu_time:type_name -> google.protobuf.Duration
 	4,   // 11: tuna.ResourceSummary.completeness:type_name -> tuna.MeasurementCompleteness
 	0,   // 12: tuna.Job.state:type_name -> tuna.JobState
-	12,  // 13: tuna.Job.client:type_name -> tuna.ClientInfo
-	13,  // 14: tuna.Job.attribution:type_name -> tuna.Attribution
-	64,  // 15: tuna.Job.queued_at:type_name -> google.protobuf.Timestamp
-	64,  // 16: tuna.Job.admitted_at:type_name -> google.protobuf.Timestamp
-	64,  // 17: tuna.Job.started_at:type_name -> google.protobuf.Timestamp
-	64,  // 18: tuna.Job.finished_at:type_name -> google.protobuf.Timestamp
-	64,  // 19: tuna.Job.cancel_requested_at:type_name -> google.protobuf.Timestamp
-	65,  // 20: tuna.Job.grace_remaining:type_name -> google.protobuf.Duration
-	16,  // 21: tuna.Job.grant:type_name -> tuna.Grant
-	14,  // 22: tuna.Job.process:type_name -> tuna.ProcessIdentity
-	17,  // 23: tuna.Job.outcome:type_name -> tuna.Outcome
-	18,  // 24: tuna.Job.resources:type_name -> tuna.ResourceSummary
-	64,  // 25: tuna.Job.cancel_acknowledged_at:type_name -> google.protobuf.Timestamp
-	20,  // 26: tuna.Job.broker_termination:type_name -> tuna.BrokerTermination
+	13,  // 13: tuna.Job.client:type_name -> tuna.ClientInfo
+	14,  // 14: tuna.Job.attribution:type_name -> tuna.Attribution
+	71,  // 15: tuna.Job.queued_at:type_name -> google.protobuf.Timestamp
+	71,  // 16: tuna.Job.admitted_at:type_name -> google.protobuf.Timestamp
+	71,  // 17: tuna.Job.started_at:type_name -> google.protobuf.Timestamp
+	71,  // 18: tuna.Job.finished_at:type_name -> google.protobuf.Timestamp
+	71,  // 19: tuna.Job.cancel_requested_at:type_name -> google.protobuf.Timestamp
+	72,  // 20: tuna.Job.grace_remaining:type_name -> google.protobuf.Duration
+	17,  // 21: tuna.Job.grant:type_name -> tuna.Grant
+	15,  // 22: tuna.Job.process:type_name -> tuna.ProcessIdentity
+	18,  // 23: tuna.Job.outcome:type_name -> tuna.Outcome
+	19,  // 24: tuna.Job.resources:type_name -> tuna.ResourceSummary
+	71,  // 25: tuna.Job.cancel_acknowledged_at:type_name -> google.protobuf.Timestamp
+	21,  // 26: tuna.Job.broker_termination:type_name -> tuna.BrokerTermination
 	6,   // 27: tuna.Job.blocked_reason:type_name -> tuna.BlockedReason
-	64,  // 28: tuna.BrokerTermination.started_at:type_name -> google.protobuf.Timestamp
-	11,  // 29: tuna.BrokerTermination.reason:type_name -> tuna.BrokerTermination.Reason
-	12,  // 30: tuna.SubmitJobRequest.client:type_name -> tuna.ClientInfo
-	13,  // 31: tuna.SubmitJobRequest.attribution:type_name -> tuna.Attribution
-	15,  // 32: tuna.SubmitJobRequest.runner:type_name -> tuna.RunnerIncarnation
-	19,  // 33: tuna.SubmitJobResponse.job:type_name -> tuna.Job
-	15,  // 34: tuna.WatchJobRequest.runner:type_name -> tuna.RunnerIncarnation
-	15,  // 35: tuna.RejoinJobRequest.runner:type_name -> tuna.RunnerIncarnation
-	15,  // 36: tuna.ClaimLaunchRequest.runner:type_name -> tuna.RunnerIncarnation
-	16,  // 37: tuna.ClaimLaunchResponse.grant:type_name -> tuna.Grant
-	15,  // 38: tuna.SealLaunchRequest.runner:type_name -> tuna.RunnerIncarnation
-	64,  // 39: tuna.JobEvent.at:type_name -> google.protobuf.Timestamp
-	19,  // 40: tuna.JobEvent.snapshot:type_name -> tuna.Job
-	30,  // 41: tuna.JobEvent.queue_position_changed:type_name -> tuna.QueuePositionChanged
-	16,  // 42: tuna.JobEvent.granted:type_name -> tuna.Grant
-	31,  // 43: tuna.JobEvent.cancel_requested:type_name -> tuna.CancelRequested
-	19,  // 44: tuna.JobEvent.finished:type_name -> tuna.Job
-	32,  // 45: tuna.JobEvent.heartbeat:type_name -> tuna.Heartbeat
-	29,  // 46: tuna.JobEvent.notice:type_name -> tuna.BrokerNotice
+	71,  // 28: tuna.BrokerTermination.started_at:type_name -> google.protobuf.Timestamp
+	12,  // 29: tuna.BrokerTermination.reason:type_name -> tuna.BrokerTermination.Reason
+	13,  // 30: tuna.SubmitJobRequest.client:type_name -> tuna.ClientInfo
+	14,  // 31: tuna.SubmitJobRequest.attribution:type_name -> tuna.Attribution
+	16,  // 32: tuna.SubmitJobRequest.runner:type_name -> tuna.RunnerIncarnation
+	20,  // 33: tuna.SubmitJobResponse.job:type_name -> tuna.Job
+	16,  // 34: tuna.WatchJobRequest.runner:type_name -> tuna.RunnerIncarnation
+	16,  // 35: tuna.RejoinJobRequest.runner:type_name -> tuna.RunnerIncarnation
+	16,  // 36: tuna.ClaimLaunchRequest.runner:type_name -> tuna.RunnerIncarnation
+	17,  // 37: tuna.ClaimLaunchResponse.grant:type_name -> tuna.Grant
+	16,  // 38: tuna.SealLaunchRequest.runner:type_name -> tuna.RunnerIncarnation
+	71,  // 39: tuna.JobEvent.at:type_name -> google.protobuf.Timestamp
+	20,  // 40: tuna.JobEvent.snapshot:type_name -> tuna.Job
+	31,  // 41: tuna.JobEvent.queue_position_changed:type_name -> tuna.QueuePositionChanged
+	17,  // 42: tuna.JobEvent.granted:type_name -> tuna.Grant
+	32,  // 43: tuna.JobEvent.cancel_requested:type_name -> tuna.CancelRequested
+	20,  // 44: tuna.JobEvent.finished:type_name -> tuna.Job
+	33,  // 45: tuna.JobEvent.heartbeat:type_name -> tuna.Heartbeat
+	30,  // 46: tuna.JobEvent.notice:type_name -> tuna.BrokerNotice
 	10,  // 47: tuna.BrokerNotice.kind:type_name -> tuna.BrokerNoticeKind
 	6,   // 48: tuna.QueuePositionChanged.head_blocked_reason:type_name -> tuna.BlockedReason
-	65,  // 49: tuna.Heartbeat.heartbeat_interval:type_name -> google.protobuf.Duration
-	15,  // 50: tuna.AcknowledgeCancelRequest.runner:type_name -> tuna.RunnerIncarnation
-	15,  // 51: tuna.ReportCancelFailedRequest.runner:type_name -> tuna.RunnerIncarnation
-	14,  // 52: tuna.ReportStartedRequest.process:type_name -> tuna.ProcessIdentity
-	15,  // 53: tuna.ReportStartedRequest.runner:type_name -> tuna.RunnerIncarnation
-	15,  // 54: tuna.ReportLaunchFailedRequest.runner:type_name -> tuna.RunnerIncarnation
-	17,  // 55: tuna.ReportFinishedRequest.outcome:type_name -> tuna.Outcome
-	15,  // 56: tuna.ReportFinishedRequest.runner:type_name -> tuna.RunnerIncarnation
-	14,  // 57: tuna.ReportFinishedRequest.process:type_name -> tuna.ProcessIdentity
-	65,  // 58: tuna.ReportFinishedRequest.elapsed:type_name -> google.protobuf.Duration
-	65,  // 59: tuna.ReportFinishedRequest.root_cpu_time:type_name -> google.protobuf.Duration
-	64,  // 60: tuna.Health.started_at:type_name -> google.protobuf.Timestamp
-	64,  // 61: tuna.BrokerStatus.paused_at:type_name -> google.protobuf.Timestamp
+	72,  // 49: tuna.Heartbeat.heartbeat_interval:type_name -> google.protobuf.Duration
+	16,  // 50: tuna.AcknowledgeCancelRequest.runner:type_name -> tuna.RunnerIncarnation
+	16,  // 51: tuna.ReportCancelFailedRequest.runner:type_name -> tuna.RunnerIncarnation
+	15,  // 52: tuna.ReportStartedRequest.process:type_name -> tuna.ProcessIdentity
+	16,  // 53: tuna.ReportStartedRequest.runner:type_name -> tuna.RunnerIncarnation
+	16,  // 54: tuna.ReportLaunchFailedRequest.runner:type_name -> tuna.RunnerIncarnation
+	18,  // 55: tuna.ReportFinishedRequest.outcome:type_name -> tuna.Outcome
+	16,  // 56: tuna.ReportFinishedRequest.runner:type_name -> tuna.RunnerIncarnation
+	15,  // 57: tuna.ReportFinishedRequest.process:type_name -> tuna.ProcessIdentity
+	72,  // 58: tuna.ReportFinishedRequest.elapsed:type_name -> google.protobuf.Duration
+	72,  // 59: tuna.ReportFinishedRequest.root_cpu_time:type_name -> google.protobuf.Duration
+	71,  // 60: tuna.Health.started_at:type_name -> google.protobuf.Timestamp
+	71,  // 61: tuna.BrokerStatus.paused_at:type_name -> google.protobuf.Timestamp
 	6,   // 62: tuna.BrokerStatus.head_blocked_reason:type_name -> tuna.BlockedReason
 	7,   // 63: tuna.BrokerStatus.queue_mode:type_name -> tuna.QueueMode
 	8,   // 64: tuna.BrokerStatus.queue_state:type_name -> tuna.QueueState
-	64,  // 65: tuna.BrokerStatus.maintenance_at:type_name -> google.protobuf.Timestamp
+	71,  // 65: tuna.BrokerStatus.maintenance_at:type_name -> google.protobuf.Timestamp
 	7,   // 66: tuna.BrokerStatus.mode_before_maintenance:type_name -> tuna.QueueMode
-	19,  // 67: tuna.Queue.jobs:type_name -> tuna.Job
+	20,  // 67: tuna.Queue.jobs:type_name -> tuna.Job
 	6,   // 68: tuna.Queue.head_blocked_reason:type_name -> tuna.BlockedReason
 	8,   // 69: tuna.Queue.queue_state:type_name -> tuna.QueueState
 	0,   // 70: tuna.ListJobsRequest.states:type_name -> tuna.JobState
-	64,  // 71: tuna.ListJobsRequest.queued_after:type_name -> google.protobuf.Timestamp
-	64,  // 72: tuna.ListJobsRequest.queued_before:type_name -> google.protobuf.Timestamp
-	19,  // 73: tuna.ListJobsResponse.jobs:type_name -> tuna.Job
-	64,  // 74: tuna.DeleteHistoryRequest.finished_before:type_name -> google.protobuf.Timestamp
-	64,  // 75: tuna.BrokerEvent.at:type_name -> google.protobuf.Timestamp
-	62,  // 76: tuna.BrokerEvent.snapshot:type_name -> tuna.BrokerSnapshot
-	19,  // 77: tuna.BrokerEvent.job_changed:type_name -> tuna.Job
-	43,  // 78: tuna.BrokerEvent.queue_changed:type_name -> tuna.Queue
-	41,  // 79: tuna.BrokerEvent.status_changed:type_name -> tuna.BrokerStatus
-	32,  // 80: tuna.BrokerEvent.heartbeat:type_name -> tuna.Heartbeat
-	41,  // 81: tuna.BrokerSnapshot.status:type_name -> tuna.BrokerStatus
-	43,  // 82: tuna.BrokerSnapshot.queue:type_name -> tuna.Queue
-	19,  // 83: tuna.BrokerSnapshot.active_jobs:type_name -> tuna.Job
-	21,  // 84: tuna.RunnerService.SubmitJob:input_type -> tuna.SubmitJobRequest
-	21,  // 85: tuna.RunnerService.TrySubmitAndWatch:input_type -> tuna.SubmitJobRequest
-	23,  // 86: tuna.RunnerService.WatchJob:input_type -> tuna.WatchJobRequest
-	24,  // 87: tuna.RunnerService.RejoinJob:input_type -> tuna.RejoinJobRequest
-	25,  // 88: tuna.RunnerService.ClaimLaunch:input_type -> tuna.ClaimLaunchRequest
-	27,  // 89: tuna.RunnerService.SealLaunch:input_type -> tuna.SealLaunchRequest
-	35,  // 90: tuna.RunnerService.ReportStarted:input_type -> tuna.ReportStartedRequest
-	36,  // 91: tuna.RunnerService.ReportLaunchFailed:input_type -> tuna.ReportLaunchFailedRequest
-	33,  // 92: tuna.RunnerService.AcknowledgeCancel:input_type -> tuna.AcknowledgeCancelRequest
-	34,  // 93: tuna.RunnerService.ReportCancelFailed:input_type -> tuna.ReportCancelFailedRequest
-	37,  // 94: tuna.RunnerService.ReportFinished:input_type -> tuna.ReportFinishedRequest
-	38,  // 95: tuna.ControlService.GetHealth:input_type -> tuna.GetHealthRequest
-	40,  // 96: tuna.ControlService.GetStatus:input_type -> tuna.GetStatusRequest
-	42,  // 97: tuna.ControlService.GetQueue:input_type -> tuna.GetQueueRequest
-	44,  // 98: tuna.ControlService.ListJobs:input_type -> tuna.ListJobsRequest
-	46,  // 99: tuna.ControlService.GetJob:input_type -> tuna.GetJobRequest
-	47,  // 100: tuna.ControlService.GetSubmission:input_type -> tuna.GetSubmissionRequest
-	48,  // 101: tuna.ControlService.CancelJob:input_type -> tuna.CancelJobRequest
-	49,  // 102: tuna.ControlService.MoveJob:input_type -> tuna.MoveJobRequest
-	50,  // 103: tuna.ControlService.SetJobPriority:input_type -> tuna.SetJobPriorityRequest
-	51,  // 104: tuna.ControlService.ForceStartJob:input_type -> tuna.ForceStartJobRequest
-	52,  // 105: tuna.ControlService.PauseQueue:input_type -> tuna.PauseQueueRequest
-	53,  // 106: tuna.ControlService.ResumeQueue:input_type -> tuna.ResumeQueueRequest
-	54,  // 107: tuna.ControlService.BeginMaintenance:input_type -> tuna.BeginMaintenanceRequest
-	55,  // 108: tuna.ControlService.EndMaintenance:input_type -> tuna.EndMaintenanceRequest
-	56,  // 109: tuna.ControlService.DeleteJob:input_type -> tuna.DeleteJobRequest
-	58,  // 110: tuna.ControlService.DeleteHistory:input_type -> tuna.DeleteHistoryRequest
-	60,  // 111: tuna.ControlService.WatchEvents:input_type -> tuna.WatchEventsRequest
-	22,  // 112: tuna.RunnerService.SubmitJob:output_type -> tuna.SubmitJobResponse
-	28,  // 113: tuna.RunnerService.TrySubmitAndWatch:output_type -> tuna.JobEvent
-	28,  // 114: tuna.RunnerService.WatchJob:output_type -> tuna.JobEvent
-	19,  // 115: tuna.RunnerService.RejoinJob:output_type -> tuna.Job
-	26,  // 116: tuna.RunnerService.ClaimLaunch:output_type -> tuna.ClaimLaunchResponse
-	19,  // 117: tuna.RunnerService.SealLaunch:output_type -> tuna.Job
-	19,  // 118: tuna.RunnerService.ReportStarted:output_type -> tuna.Job
-	19,  // 119: tuna.RunnerService.ReportLaunchFailed:output_type -> tuna.Job
-	19,  // 120: tuna.RunnerService.AcknowledgeCancel:output_type -> tuna.Job
-	19,  // 121: tuna.RunnerService.ReportCancelFailed:output_type -> tuna.Job
-	19,  // 122: tuna.RunnerService.ReportFinished:output_type -> tuna.Job
-	39,  // 123: tuna.ControlService.GetHealth:output_type -> tuna.Health
-	41,  // 124: tuna.ControlService.GetStatus:output_type -> tuna.BrokerStatus
-	43,  // 125: tuna.ControlService.GetQueue:output_type -> tuna.Queue
-	45,  // 126: tuna.ControlService.ListJobs:output_type -> tuna.ListJobsResponse
-	19,  // 127: tuna.ControlService.GetJob:output_type -> tuna.Job
-	19,  // 128: tuna.ControlService.GetSubmission:output_type -> tuna.Job
-	19,  // 129: tuna.ControlService.CancelJob:output_type -> tuna.Job
-	43,  // 130: tuna.ControlService.MoveJob:output_type -> tuna.Queue
-	19,  // 131: tuna.ControlService.SetJobPriority:output_type -> tuna.Job
-	19,  // 132: tuna.ControlService.ForceStartJob:output_type -> tuna.Job
-	41,  // 133: tuna.ControlService.PauseQueue:output_type -> tuna.BrokerStatus
-	41,  // 134: tuna.ControlService.ResumeQueue:output_type -> tuna.BrokerStatus
-	41,  // 135: tuna.ControlService.BeginMaintenance:output_type -> tuna.BrokerStatus
-	41,  // 136: tuna.ControlService.EndMaintenance:output_type -> tuna.BrokerStatus
-	57,  // 137: tuna.ControlService.DeleteJob:output_type -> tuna.DeleteJobResponse
-	59,  // 138: tuna.ControlService.DeleteHistory:output_type -> tuna.DeleteHistoryResponse
-	61,  // 139: tuna.ControlService.WatchEvents:output_type -> tuna.BrokerEvent
-	112, // [112:140] is the sub-list for method output_type
-	84,  // [84:112] is the sub-list for method input_type
-	84,  // [84:84] is the sub-list for extension type_name
-	84,  // [84:84] is the sub-list for extension extendee
-	0,   // [0:84] is the sub-list for field type_name
+	71,  // 71: tuna.ListJobsRequest.queued_after:type_name -> google.protobuf.Timestamp
+	71,  // 72: tuna.ListJobsRequest.queued_before:type_name -> google.protobuf.Timestamp
+	20,  // 73: tuna.ListJobsResponse.jobs:type_name -> tuna.Job
+	71,  // 74: tuna.DeleteHistoryRequest.finished_before:type_name -> google.protobuf.Timestamp
+	71,  // 75: tuna.GetJobAnalyticsRequest.from:type_name -> google.protobuf.Timestamp
+	71,  // 76: tuna.GetJobAnalyticsRequest.to:type_name -> google.protobuf.Timestamp
+	72,  // 77: tuna.GetJobAnalyticsRequest.bucket:type_name -> google.protobuf.Duration
+	67,  // 78: tuna.GetJobAnalyticsResponse.buckets:type_name -> tuna.GetJobAnalyticsResponse.Bucket
+	70,  // 79: tuna.GetJobAnalyticsResponse.summary:type_name -> tuna.GetJobAnalyticsResponse.Summary
+	71,  // 80: tuna.GetJobAnalyticsResponse.host_cpu_coverage_from:type_name -> google.protobuf.Timestamp
+	71,  // 81: tuna.GetJobAnalyticsResponse.from:type_name -> google.protobuf.Timestamp
+	71,  // 82: tuna.GetJobAnalyticsResponse.to:type_name -> google.protobuf.Timestamp
+	72,  // 83: tuna.GetJobAnalyticsResponse.bucket:type_name -> google.protobuf.Duration
+	71,  // 84: tuna.GetJobAnalyticsResponse.history_coverage_from:type_name -> google.protobuf.Timestamp
+	71,  // 85: tuna.BrokerEvent.at:type_name -> google.protobuf.Timestamp
+	65,  // 86: tuna.BrokerEvent.snapshot:type_name -> tuna.BrokerSnapshot
+	20,  // 87: tuna.BrokerEvent.job_changed:type_name -> tuna.Job
+	44,  // 88: tuna.BrokerEvent.queue_changed:type_name -> tuna.Queue
+	42,  // 89: tuna.BrokerEvent.status_changed:type_name -> tuna.BrokerStatus
+	33,  // 90: tuna.BrokerEvent.heartbeat:type_name -> tuna.Heartbeat
+	42,  // 91: tuna.BrokerSnapshot.status:type_name -> tuna.BrokerStatus
+	44,  // 92: tuna.BrokerSnapshot.queue:type_name -> tuna.Queue
+	20,  // 93: tuna.BrokerSnapshot.active_jobs:type_name -> tuna.Job
+	71,  // 94: tuna.GetJobAnalyticsResponse.Bucket.start:type_name -> google.protobuf.Timestamp
+	71,  // 95: tuna.GetJobAnalyticsResponse.Bucket.end:type_name -> google.protobuf.Timestamp
+	72,  // 96: tuna.GetJobAnalyticsResponse.Stats.cpu_time_total:type_name -> google.protobuf.Duration
+	72,  // 97: tuna.GetJobAnalyticsResponse.Stats.cpu_time_avg:type_name -> google.protobuf.Duration
+	72,  // 98: tuna.GetJobAnalyticsResponse.Stats.elapsed_avg:type_name -> google.protobuf.Duration
+	72,  // 99: tuna.GetJobAnalyticsResponse.Stats.elapsed_p50:type_name -> google.protobuf.Duration
+	72,  // 100: tuna.GetJobAnalyticsResponse.Stats.elapsed_p90:type_name -> google.protobuf.Duration
+	11,  // 101: tuna.GetJobAnalyticsResponse.OutcomeStats.outcome:type_name -> tuna.AnalyticsOutcome
+	68,  // 102: tuna.GetJobAnalyticsResponse.OutcomeStats.stats:type_name -> tuna.GetJobAnalyticsResponse.Stats
+	68,  // 103: tuna.GetJobAnalyticsResponse.Summary.all:type_name -> tuna.GetJobAnalyticsResponse.Stats
+	69,  // 104: tuna.GetJobAnalyticsResponse.Summary.by_outcome:type_name -> tuna.GetJobAnalyticsResponse.OutcomeStats
+	22,  // 105: tuna.RunnerService.SubmitJob:input_type -> tuna.SubmitJobRequest
+	22,  // 106: tuna.RunnerService.TrySubmitAndWatch:input_type -> tuna.SubmitJobRequest
+	24,  // 107: tuna.RunnerService.WatchJob:input_type -> tuna.WatchJobRequest
+	25,  // 108: tuna.RunnerService.RejoinJob:input_type -> tuna.RejoinJobRequest
+	26,  // 109: tuna.RunnerService.ClaimLaunch:input_type -> tuna.ClaimLaunchRequest
+	28,  // 110: tuna.RunnerService.SealLaunch:input_type -> tuna.SealLaunchRequest
+	36,  // 111: tuna.RunnerService.ReportStarted:input_type -> tuna.ReportStartedRequest
+	37,  // 112: tuna.RunnerService.ReportLaunchFailed:input_type -> tuna.ReportLaunchFailedRequest
+	34,  // 113: tuna.RunnerService.AcknowledgeCancel:input_type -> tuna.AcknowledgeCancelRequest
+	35,  // 114: tuna.RunnerService.ReportCancelFailed:input_type -> tuna.ReportCancelFailedRequest
+	38,  // 115: tuna.RunnerService.ReportFinished:input_type -> tuna.ReportFinishedRequest
+	39,  // 116: tuna.ControlService.GetHealth:input_type -> tuna.GetHealthRequest
+	41,  // 117: tuna.ControlService.GetStatus:input_type -> tuna.GetStatusRequest
+	43,  // 118: tuna.ControlService.GetQueue:input_type -> tuna.GetQueueRequest
+	45,  // 119: tuna.ControlService.ListJobs:input_type -> tuna.ListJobsRequest
+	47,  // 120: tuna.ControlService.GetJob:input_type -> tuna.GetJobRequest
+	48,  // 121: tuna.ControlService.GetSubmission:input_type -> tuna.GetSubmissionRequest
+	49,  // 122: tuna.ControlService.CancelJob:input_type -> tuna.CancelJobRequest
+	50,  // 123: tuna.ControlService.MoveJob:input_type -> tuna.MoveJobRequest
+	51,  // 124: tuna.ControlService.SetJobPriority:input_type -> tuna.SetJobPriorityRequest
+	52,  // 125: tuna.ControlService.ForceStartJob:input_type -> tuna.ForceStartJobRequest
+	53,  // 126: tuna.ControlService.PauseQueue:input_type -> tuna.PauseQueueRequest
+	54,  // 127: tuna.ControlService.ResumeQueue:input_type -> tuna.ResumeQueueRequest
+	55,  // 128: tuna.ControlService.BeginMaintenance:input_type -> tuna.BeginMaintenanceRequest
+	56,  // 129: tuna.ControlService.EndMaintenance:input_type -> tuna.EndMaintenanceRequest
+	57,  // 130: tuna.ControlService.DeleteJob:input_type -> tuna.DeleteJobRequest
+	59,  // 131: tuna.ControlService.DeleteHistory:input_type -> tuna.DeleteHistoryRequest
+	61,  // 132: tuna.ControlService.GetJobAnalytics:input_type -> tuna.GetJobAnalyticsRequest
+	63,  // 133: tuna.ControlService.WatchEvents:input_type -> tuna.WatchEventsRequest
+	23,  // 134: tuna.RunnerService.SubmitJob:output_type -> tuna.SubmitJobResponse
+	29,  // 135: tuna.RunnerService.TrySubmitAndWatch:output_type -> tuna.JobEvent
+	29,  // 136: tuna.RunnerService.WatchJob:output_type -> tuna.JobEvent
+	20,  // 137: tuna.RunnerService.RejoinJob:output_type -> tuna.Job
+	27,  // 138: tuna.RunnerService.ClaimLaunch:output_type -> tuna.ClaimLaunchResponse
+	20,  // 139: tuna.RunnerService.SealLaunch:output_type -> tuna.Job
+	20,  // 140: tuna.RunnerService.ReportStarted:output_type -> tuna.Job
+	20,  // 141: tuna.RunnerService.ReportLaunchFailed:output_type -> tuna.Job
+	20,  // 142: tuna.RunnerService.AcknowledgeCancel:output_type -> tuna.Job
+	20,  // 143: tuna.RunnerService.ReportCancelFailed:output_type -> tuna.Job
+	20,  // 144: tuna.RunnerService.ReportFinished:output_type -> tuna.Job
+	40,  // 145: tuna.ControlService.GetHealth:output_type -> tuna.Health
+	42,  // 146: tuna.ControlService.GetStatus:output_type -> tuna.BrokerStatus
+	44,  // 147: tuna.ControlService.GetQueue:output_type -> tuna.Queue
+	46,  // 148: tuna.ControlService.ListJobs:output_type -> tuna.ListJobsResponse
+	20,  // 149: tuna.ControlService.GetJob:output_type -> tuna.Job
+	20,  // 150: tuna.ControlService.GetSubmission:output_type -> tuna.Job
+	20,  // 151: tuna.ControlService.CancelJob:output_type -> tuna.Job
+	44,  // 152: tuna.ControlService.MoveJob:output_type -> tuna.Queue
+	20,  // 153: tuna.ControlService.SetJobPriority:output_type -> tuna.Job
+	20,  // 154: tuna.ControlService.ForceStartJob:output_type -> tuna.Job
+	42,  // 155: tuna.ControlService.PauseQueue:output_type -> tuna.BrokerStatus
+	42,  // 156: tuna.ControlService.ResumeQueue:output_type -> tuna.BrokerStatus
+	42,  // 157: tuna.ControlService.BeginMaintenance:output_type -> tuna.BrokerStatus
+	42,  // 158: tuna.ControlService.EndMaintenance:output_type -> tuna.BrokerStatus
+	58,  // 159: tuna.ControlService.DeleteJob:output_type -> tuna.DeleteJobResponse
+	60,  // 160: tuna.ControlService.DeleteHistory:output_type -> tuna.DeleteHistoryResponse
+	62,  // 161: tuna.ControlService.GetJobAnalytics:output_type -> tuna.GetJobAnalyticsResponse
+	64,  // 162: tuna.ControlService.WatchEvents:output_type -> tuna.BrokerEvent
+	134, // [134:163] is the sub-list for method output_type
+	105, // [105:134] is the sub-list for method input_type
+	105, // [105:105] is the sub-list for extension type_name
+	105, // [105:105] is the sub-list for extension extendee
+	0,   // [0:105] is the sub-list for field type_name
 }
 
 func init() { file_tuna_proto_init() }
@@ -5357,7 +6114,8 @@ func file_tuna_proto_init() {
 		(*MoveJobRequest_AfterJobId)(nil),
 	}
 	file_tuna_proto_msgTypes[38].OneofWrappers = []any{}
-	file_tuna_proto_msgTypes[49].OneofWrappers = []any{
+	file_tuna_proto_msgTypes[48].OneofWrappers = []any{}
+	file_tuna_proto_msgTypes[51].OneofWrappers = []any{
 		(*BrokerEvent_Snapshot)(nil),
 		(*BrokerEvent_JobChanged)(nil),
 		(*BrokerEvent_QueueChanged)(nil),
@@ -5365,13 +6123,15 @@ func file_tuna_proto_init() {
 		(*BrokerEvent_JobDeleted)(nil),
 		(*BrokerEvent_Heartbeat)(nil),
 	}
+	file_tuna_proto_msgTypes[54].OneofWrappers = []any{}
+	file_tuna_proto_msgTypes[55].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tuna_proto_rawDesc), len(file_tuna_proto_rawDesc)),
-			NumEnums:      12,
-			NumMessages:   52,
+			NumEnums:      13,
+			NumMessages:   58,
 			NumExtensions: 0,
 			NumServices:   2,
 		},
