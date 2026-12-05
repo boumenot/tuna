@@ -57,8 +57,8 @@ the client OS and version, architecture and tuna version, and the agent
 session: a `ghapp://sessions/ID` link to the Copilot app session when the
 app submitted the job, otherwise its ID as text. The cwd links to its git
 checkout's top-level directory and branch in Finder, or to the cwd itself
-outside git, with home shown as `~`. The selected job's available actions
-are text buttons in the inspector and in the row's context menu; tooltips
+outside git, with home shown as `~`. Each job's available actions
+are icon buttons at the end of its row and in the row's context menu; tooltips
 use a 1-second default delay, overridable by the macOS tooltip preference. Force-started jobs are marked
 `FORCED`, including in history. Pause, resume and move to front/back are
 sent immediately, in the order requested; a move is not offered to the job
@@ -152,8 +152,8 @@ It shares the macOS monitor's core behavior, ported to the
 check, snapshot/replay/gap handling, heartbeat timeout and dimmed,
 age-labelled stale state. Its Running & queued and Recently finished tabs
 have the contract's layout: selectable rows and an inspector, capacity
-slots, the admission-order strip, the attention view, job actions in the
-inspector and row context menu, and confirmations for cancel and force-start.
+slots, the admission-order strip, the attention view, job action buttons on
+each row and in its context menu, and confirmations for cancel and force-start.
 The session-only confirmation opt-outs are macOS-only; Windows continues to
 confirm every cancel and force-start.
 Finished history has outcome and worklog filters, and summaries over the

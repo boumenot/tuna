@@ -268,6 +268,7 @@ struct ActiveWorkView<Details: View>: View {
                 Text(columns.1).frame(width: 190, alignment: .leading)
                 Text("").frame(width: 60)
                 Text(columns.2).frame(width: 92, alignment: .trailing)
+                Text("").frame(width: Self.actionsWidth)
             }
             .font(.callout)
             .foregroundStyle(.secondary)
@@ -288,70 +289,98 @@ struct ActiveWorkView<Details: View>: View {
 
     private func row(_ job: Tuna_Job, row: ActiveWork.CompactRow, longest: TimeInterval, selected: Bool) -> some View {
         let actions = ControlAction.jobActions(for: job, in: self.state.queue)
-        return Button {
-            self.select(job.jobID)
-        } label: {
-            HStack(spacing: 6) {
-                Text(row.time.map(Presentation.shortTime) ?? "—")
-                    .font(.callout.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .frame(width: 64, alignment: .leading)
-                self.marker(row)
-                    .frame(width: 22)
-                HStack(spacing: 5) {
-                    if row.forced {
-                        Text("FORCED")
-                            .font(.caption.bold().monospaced())
-                            .foregroundStyle(.orange)
-                            .padding(.horizontal, 3)
-                            .background(.orange.opacity(0.18), in: .rect(cornerRadius: 3))
-                            .help("Force-started: admitted out of order, bypassing resource checks")
-                    }
-                    if let priority = row.priority {
-                        Text("p\(priority)")
-                            .font(.caption.bold().monospaced())
-                            .foregroundStyle(Color.blue)
-                            .padding(.horizontal, 3)
-                            .background(Color.blue.opacity(0.14), in: .rect(cornerRadius: 3))
-                            .help("Admission priority \(priority)")
-                    }
-                    Text(row.command)
-                        .font(.body.monospaced())
+        return HStack(spacing: 6) {
+            Button {
+                self.select(job.jobID)
+            } label: {
+                HStack(spacing: 6) {
+                    Text(row.time.map(Presentation.shortTime) ?? "—")
+                        .font(.callout.monospacedDigit())
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
-                        .truncationMode(.tail)
-                        .help(row.command)
+                        .frame(width: 64, alignment: .leading)
+                    self.marker(row)
+                        .frame(width: 22)
+                    HStack(spacing: 5) {
+                        if row.forced {
+                            Text("FORCED")
+                                .font(.caption.bold().monospaced())
+                                .foregroundStyle(.orange)
+                                .padding(.horizontal, 3)
+                                .background(.orange.opacity(0.18), in: .rect(cornerRadius: 3))
+                                .help("Force-started: admitted out of order, bypassing resource checks")
+                        }
+                        if let priority = row.priority {
+                            Text("p\(priority)")
+                                .font(.caption.bold().monospaced())
+                                .foregroundStyle(Color.blue)
+                                .padding(.horizontal, 3)
+                                .background(Color.blue.opacity(0.14), in: .rect(cornerRadius: 3))
+                                .help("Admission priority \(priority)")
+                        }
+                        Text(row.command)
+                            .font(.body.monospaced())
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .help(row.command)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Text((row.attention ? "⚠ " : "") + "\(row.status) · w\(row.weight)")
+                        .font(.callout)
+                        .foregroundStyle(row.attention ? Color.orange : row.status == "Awaiting launch" ? .secondary : .primary)
+                        .lineLimit(1)
+                        .frame(width: 190, alignment: .leading)
+                    self.bar(row.seconds, longest: longest, color: row.position == nil ? (row.attention ? .orange : .blue) : .gray)
+                        .frame(width: 60)
+                    Text(row.secondsText ?? "—")
+                        .font(.callout.monospacedDigit())
+                        .frame(width: 92, alignment: .trailing)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Text((row.attention ? "⚠ " : "") + "\(row.status) · w\(row.weight)")
-                    .font(.callout)
-                    .foregroundStyle(row.attention ? Color.orange : row.status == "Awaiting launch" ? .secondary : .primary)
-                    .lineLimit(1)
-                    .frame(width: 190, alignment: .leading)
-                self.bar(row.seconds, longest: longest, color: row.position == nil ? (row.attention ? .orange : .blue) : .gray)
-                    .frame(width: 60)
-                Text(row.secondsText ?? "—")
-                    .font(.callout.monospacedDigit())
-                    .frame(width: 92, alignment: .trailing)
+                .frame(height: 30)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 12)
-            .frame(height: 30)
-            .contentShape(Rectangle())
-            .background(selected ? Color.blue.opacity(0.14) : .clear)
-            .overlay(alignment: .leading) {
-                if selected { Rectangle().fill(Color.blue).frame(width: 3) }
-            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(row.status), \(row.command)")
+            .accessibilityValue(selected ? "Selected" : "")
+            self.rowActions(actions)
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, 12)
+        .background(selected ? Color.blue.opacity(0.14) : .clear)
+        .overlay(alignment: .leading) {
+            if selected { Rectangle().fill(Color.blue).frame(width: 3) }
+        }
         .contextMenu {
             ForEach(actions, id: \.self) { action in
                 Button(action.title) { self.session.request(action) }
                     .disabled(!self.state.isLive || self.session.inFlight.contains(action))
             }
         }
-        .accessibilityLabel("\(row.status), \(row.command)")
-        .accessibilityValue(selected ? "Selected" : "")
     }
+
+    /// Icon buttons for the row's job controls, right-aligned in a fixed column.
+    private func rowActions(_ actions: [ControlAction]) -> some View {
+        HStack(spacing: 3) {
+            ForEach(actions, id: \.self) { action in
+                Button {
+                    self.session.request(action)
+                } label: {
+                    Image(systemName: action.systemImageName)
+                        .foregroundStyle(action.isCancel ? Color.red : .primary)
+                        .frame(width: 22, height: 22)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .overlay { RoundedRectangle(cornerRadius: 4).stroke(.quaternary) }
+                .help(action.title)
+                .accessibilityLabel(action.title)
+                .disabled(!self.state.isLive || self.session.inFlight.contains(action))
+            }
+        }
+        .frame(width: Self.actionsWidth, alignment: .trailing)
+    }
+
+    /// Room for the most controls a job can have: front, back, force start and cancel.
+    private static var actionsWidth: CGFloat { 4 * 22 + 3 * 3 }
 
     @ViewBuilder
     private func marker(_ row: ActiveWork.CompactRow) -> some View {
@@ -425,20 +454,6 @@ struct ActiveWorkView<Details: View>: View {
                     if let job = selected {
                         Text(job.jobID).font(.callout.monospaced()).foregroundStyle(.secondary)
                         Text(ActiveWork.headline(job, state: self.state, now: self.now)).font(.callout.bold())
-                        let actions = ControlAction.jobActions(for: job, in: self.state.queue)
-                        if !actions.isEmpty {
-                            FlowLayout(spacing: 6) {
-                                ForEach(actions, id: \.self) { action in
-                                    Button(role: action.isCancel ? .destructive : nil) {
-                                        self.session.request(action)
-                                    } label: {
-                                        Text(action.title).foregroundStyle(action.isCancel ? Color.red : .primary)
-                                    }
-                                    .disabled(!self.state.isLive || self.session.inFlight.contains(action))
-                                }
-                            }
-                            .controlSize(.small)
-                        }
                         Text(job.command)
                             .font(.callout.monospaced())
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -471,54 +486,5 @@ extension ControlAction {
     fileprivate var isCancel: Bool {
         if case .cancel = self { return true }
         return false
-    }
-}
-
-/// Lays out its subviews left to right, wrapping to further rows as needed.
-struct FlowLayout: Layout {
-    var spacing: CGFloat
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let rows = self.rows(width: proposal.width ?? .infinity, subviews: subviews)
-        let width = rows.map { $0.width }.max() ?? 0
-        let height = rows.reduce(0) { $0 + $1.height } + self.spacing * CGFloat(max(0, rows.count - 1))
-        return CGSize(width: width, height: height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var y = bounds.minY
-        for row in self.rows(width: bounds.width, subviews: subviews) {
-            var x = bounds.minX
-            for index in row.indices {
-                let size = subviews[index].sizeThatFits(.unspecified)
-                subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
-                x += size.width + self.spacing
-            }
-            y += row.height + self.spacing
-        }
-    }
-
-    private struct Row {
-        var indices: [Int] = []
-        var width: CGFloat = 0
-        var height: CGFloat = 0
-    }
-
-    private func rows(width: CGFloat, subviews: Subviews) -> [Row] {
-        var rows: [Row] = []
-        var current = Row()
-        for index in subviews.indices {
-            let size = subviews[index].sizeThatFits(.unspecified)
-            let needed = current.indices.isEmpty ? size.width : current.width + self.spacing + size.width
-            if !current.indices.isEmpty, needed > width {
-                rows.append(current)
-                current = Row()
-            }
-            current.width = current.indices.isEmpty ? size.width : current.width + self.spacing + size.width
-            current.height = max(current.height, size.height)
-            current.indices.append(index)
-        }
-        if !current.indices.isEmpty { rows.append(current) }
-        return rows
     }
 }

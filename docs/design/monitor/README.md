@@ -86,7 +86,7 @@ them on both platforms.
 | C8 | Elapsed time: `<0.1s`, one decimal under a minute (`12.3s`), then `5m 18s`, `1h 4m`. |
 | C9 | Clock times use the local time zone and short time format; fixture renders use UTC and `en-US`. |
 | C10 | Running & queued tabs are `Active`, `Running`, `Queued` and `Attention`. |
-| C11 | Job actions are text buttons in the inspector, also offered from a native context menu on the row. |
+| C11 | Job actions are icon buttons at the end of each row, with the action title as tooltip and accessible name, also offered from a native context menu on the row. The inspector shows details only. |
 | C12 | The header has the title, `Pause Queue`/`Resume Queue`, status line and orange queue-head line described above; the queue state is in the status line, not a separate indicator. |
 | C13 | One compact row for active jobs: time, marker, `FORCED` and priority badges (priority only when not the default), command, `status · wN` and a bar relative to the longest in its table. |
 | C14 | Queue chips show position, `·pN` for a non-default priority and `⚠` for attention, e.g. `1·p100`, `3 ⚠`. |
@@ -122,6 +122,8 @@ The apps follow the mockup's structure, with these deliberate deviations:
   of the mockup's label/value grid, so both platforms share one wording.
 - Running rows use the same `status · wN` column as queued rows.
 - The queue state is the orange queue-head line in the header, not a pill.
+- Job actions are icon buttons on each row (C11), not buttons in the
+  inspector.
 
 ## Fixtures
 
