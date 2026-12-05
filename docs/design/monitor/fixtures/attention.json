@@ -1497,7 +1497,8 @@
       "summary": "Queued #3 · weight 1 · priority 1337 · queued 2m 0s ago",
       "warnings": [
         "Runner disconnected; 42s grace left"
-      ]
+      ],
+      "headline": "Queued #3 · 2m 0s so far"
     },
     "finished": {
       "counts": {
@@ -1647,6 +1648,24 @@
           "outcome": "success"
         }
       ]
-    }
+    },
+    "slots": [
+      "w4 running",
+      "w2 running",
+      "w2 running"
+    ],
+    "slotSummary": "8/8 held · 0 free",
+    "overview": [
+      "Now · capacity 8/8",
+      "Running: 3",
+      "Reserved: 0",
+      "Queued: 4",
+      "Attention: 2 ⚠",
+      "Longest running: 18m 0s",
+      "Oldest wait: 5m 0s",
+      "Queued weight: 19",
+      "Free slots: 0",
+      "Queue head: Needs capacity"
+    ]
   }
 }

@@ -84,6 +84,12 @@ import TunaContract
                 ] as [String: Any]
             },
             "queueChips": ActiveWork.queueChips(state, now: now).map(\.text),
+            "slots": ActiveWork.slots(state, now: now).map { "\($0.text) \($0.kind.rawValue)" },
+            "slotSummary": ActiveWork.slotSummary(state) as Any? ?? NSNull(),
+            "overview": {
+                let overview = ActiveWork.overview(state, now: now)
+                return [overview.title] + overview.items.map { "\($0.label): \($0.value)\($0.attention ? " ⚠" : "")" }
+            }(),
             "activity": ActiveWork.activity(state, finishedLimit: fixture.view.finishedLimit).map {
                 [
                     "label": $0.worklog.displayLabel(home: fixture.home), "running": $0.running,
@@ -116,6 +122,8 @@ import TunaContract
                 "id": row.id, "command": row.command, "summary": row.summary, "warnings": row.warnings,
                 "cwd": row.cwdDisplay as Any? ?? NSNull(),
                 "actions": ControlAction.jobActions(for: job, in: state.queue).map(\.title),
+                "headline": job.state == .finished
+                    ? NSNull() : ActiveWork.headline(job, state: state, now: now) as Any,
             ]
         } else {
             result["selected"] = NSNull()

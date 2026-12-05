@@ -1518,7 +1518,8 @@
       "summary": "Queued #1 · weight 2 · priority 100 · queued 5m 0s ago",
       "warnings": [
         "Waiting for capacity"
-      ]
+      ],
+      "headline": "Queued #1 · 5m 0s so far"
     },
     "finished": {
       "counts": {
@@ -1668,6 +1669,24 @@
           "outcome": "success"
         }
       ]
-    }
+    },
+    "slots": [
+      "w4 running",
+      "w2 running",
+      "w2 running"
+    ],
+    "slotSummary": "8/8 held · 0 free",
+    "overview": [
+      "Now · capacity 8/8",
+      "Running: 3",
+      "Reserved: 0",
+      "Queued: 4",
+      "Attention: 2 ⚠",
+      "Longest running: 18m 0s",
+      "Oldest wait: 5m 0s",
+      "Queued weight: 19",
+      "Free slots: 0",
+      "Queue head: Needs capacity"
+    ]
   }
 }

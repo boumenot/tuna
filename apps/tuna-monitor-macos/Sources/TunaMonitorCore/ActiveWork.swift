@@ -62,6 +62,34 @@ public enum ActiveWork {
         public var total: Int { self.running + self.queued + self.finished }
     }
 
+    public enum SlotKind: String, Sendable {
+        case running
+        case attention
+        case reserved
+    }
+
+    /// Capacity held by one active job, e.g. `w2`.
+    public struct Slot: Equatable, Sendable {
+        public var id: String
+        public var weight: UInt32
+        public var kind: SlotKind
+        public var text: String { "w\(self.weight)" }
+    }
+
+    public struct OverviewItem: Equatable, Sendable {
+        public var label: String
+        public var value: String
+        public var attention: Bool
+    }
+
+    /// The inspector's "Now" panel.
+    public struct Overview: Equatable, Sendable {
+        public var title: String
+        /// Held capacity as a fraction of capacity, capped at 1.
+        public var fraction: Double?
+        public var items: [OverviewItem]
+    }
+
     public static func jobs(_ state: MonitorState, tab: ActiveTab, now: Date?) -> [Tuna_Job] {
         switch tab {
         case .active: state.active + state.queue
@@ -135,6 +163,61 @@ public enum ActiveWork {
         case .finishing: return "Finishing"
         default: return Presentation.stateName(job.state)
         }
+    }
+
+    /// Capacity held by active work, in admission order.
+    public static func slots(_ state: MonitorState, now: Date?) -> [Slot] {
+        state.active.filter { $0.weight > 0 }.map { job in
+            let kind: SlotKind =
+                job.state == .reserved
+                ? .reserved : Self.needsAttention(job, state: state, now: now) ? .attention : .running
+            return Slot(id: job.jobID, weight: job.weight, kind: kind)
+        }
+    }
+
+    /// e.g. `6/6 held · 0 free`.
+    public static func slotSummary(_ state: MonitorState) -> String? {
+        guard let capacity = state.status?.capacity else { return nil }
+        let held = state.occupied
+        return held > capacity
+            ? "\(held)/\(capacity) held · over capacity" : "\(held)/\(capacity) held · \(capacity - held) free"
+    }
+
+    public static func overview(_ state: MonitorState, now: Date?) -> Overview {
+        let capacity = state.status?.capacity
+        let held = state.occupied
+        func longest(_ jobs: [Tuna_Job]) -> String {
+            jobs.compactMap { Self.compactRow($0, state: state, now: now).seconds }.max()
+                .map { Presentation.duration(seconds: Int64($0)) } ?? "—"
+        }
+        let attention = Self.jobs(state, tab: .attention, now: now).count
+        let items = [
+            OverviewItem(label: "Running", value: "\(state.runningCount)", attention: false),
+            OverviewItem(
+                label: "Reserved", value: "\(state.active.filter { $0.state == .reserved }.count)", attention: false),
+            OverviewItem(label: "Queued", value: "\(state.queue.count)", attention: false),
+            OverviewItem(label: "Attention", value: "\(attention)", attention: attention > 0),
+            OverviewItem(label: "Longest running", value: longest(state.active), attention: false),
+            OverviewItem(label: "Oldest wait", value: longest(state.queue), attention: false),
+            OverviewItem(
+                label: "Queued weight", value: "\(state.queue.reduce(0) { $0 + Int($1.weight) })", attention: false),
+            OverviewItem(
+                label: "Free slots", value: capacity.map { "\($0 > held ? $0 - held : 0)" } ?? "—", attention: false),
+            OverviewItem(
+                label: "Queue head", value: state.queue.first.map { Self.status($0, capacity: capacity) } ?? "—",
+                attention: false),
+        ]
+        return Overview(
+            title: capacity.map { "Now · capacity \(held)/\($0)" } ?? "Now",
+            fraction: capacity.flatMap { $0 > 0 ? min(1, Double(held) / Double($0)) : nil }, items: items)
+    }
+
+    /// The inspector's headline for running or queued work, e.g.
+    /// `Running · 24m 47s so far` or `Queued #1 · 5m 42s so far`.
+    public static func headline(_ job: Tuna_Job, state: MonitorState, now: Date?) -> String {
+        let row = Self.compactRow(job, state: state, now: now)
+        let lead = row.position.map { "Queued #\($0)" } ?? row.status
+        return row.secondsText.map { "\(lead) · \($0) so far" } ?? lead
     }
 
     /// Every queued job in admission order, e.g. `1·p100`, `2 ⚠`.

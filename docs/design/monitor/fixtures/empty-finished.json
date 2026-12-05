@@ -91,6 +91,20 @@
       "median": "—",
       "total": 0,
       "visible": []
-    }
+    },
+    "slots": [],
+    "slotSummary": "0/8 held · 8 free",
+    "overview": [
+      "Now · capacity 0/8",
+      "Running: 0",
+      "Reserved: 0",
+      "Queued: 0",
+      "Attention: 0",
+      "Longest running: —",
+      "Oldest wait: —",
+      "Queued weight: 0",
+      "Free slots: 8",
+      "Queue head: —"
+    ]
   }
 }

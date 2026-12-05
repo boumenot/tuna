@@ -15,30 +15,53 @@ approved decision. A UI change to either monitor must keep this contract,
 the [fixtures](fixtures) and both apps in step; see
 [Changing the monitor UI](#changing-the-monitor-ui).
 
-**Status:** the contract, fixtures, Core rules and screenshot rendering are
-in place on both platforms. Converging the two apps' view layouts onto the
-structure below is in progress under #91, pending approval of the
-whole-design mockup; until then the screenshots show each app's earlier
-layout.
+**Status:** the contract, fixtures, Core rules, screenshot rendering and
+both apps' layouts below are in place on both platforms, converged on the
+whole-design mockup shared for #91. The contract and the paired screenshots
+await user approval, including a review on a real Windows x64 machine.
 
 ## Structure
 
-Both monitors have one window with:
+Both monitors have one 1080×760 window with:
 
-1. **Header:** connection indicator and title (`Live · broker X.Y.Z`, or the
-   unavailable/incompatible message), a queue-state indicator, a
-   `Pause Queue`/`Resume Queue` button, a status line (capacity, running,
-   queued, queue state, free memory, load) and, when the queue is blocked or
-   paused, a queue-head line.
+1. **Header:** connection indicator and bold title (`Live · broker X.Y.Z`,
+   or the unavailable/incompatible message) with `Pause Queue` or
+   `Resume Queue` on the right; the banner detail when there is one; the
+   status line (capacity, running, queued, queue state, free memory, load);
+   and, when the queue is blocked or paused, the queue-head line in orange
+   (`Queue head: …`). The queue state is part of the status line rather than
+   a separate indicator.
 2. **Two top-level views**, `Running & queued` and `Recently finished`.
-3. **Running & queued:** tabs `Active`, `Running`, `Queued` and `Attention`
-   with counts; a capacity strip; queue-order chips; a collapsed-by-default
-   worklog activity matrix; compact rows on the left and the inspector
-   (selected job, details and actions) on the right.
-4. **Recently finished:** window choice, outcome ribbon and summary for the
-   full window; outcome tabs; a collapsed-by-default worklog outcome matrix
-   that can filter the list; compact rows on the left and the summary and
-   selected-job panel on the right.
+3. **Running & queued:** on the left,
+   - a strip with **Slots** (300 wide: one cell per running or reserved job,
+     proportional to its weight, then grey free capacity; `No capacity held`
+     only when the capacity is unknown or zero) and **Admission order**
+     (queue chips, `head → · priority, then FIFO`; choosing a chip selects
+     the job);
+   - tabs `Active`, `Running`, `Queued` and `Attention` with counts;
+   - the collapsed-by-default **Worklog activity matrix** (`N groups ·
+     running, queued and last 20 finished`);
+   - the **Running · N** table (`Start`, `State · weight`, `Elapsed so far`)
+     and the **Queued · N** table (`Queued`, `Admission status`, `Waiting so
+     far`), each with the time, a marker (queue position, or a play or stop
+     glyph), `FORCED` and `pN` badges, the command, `status · wN` and a bar
+     relative to the table's longest. The `Attention` tab shows only the
+     non-empty tables, or `Nothing needs attention`.
+
+   On the right, a 290-wide inspector: the **overview** (title, capacity
+   bar, labelled values, orange when they need attention), then the
+   **Selected job**: id, headline, action buttons, command, then summary,
+   warnings, details, worklog, agent session and checkout.
+4. **Recently finished:** `Last [10|20|25|50] jobs · N retained`; the
+   **Outcome ribbon · full window** (newest → oldest; choosing a cell
+   selects that job); outcome tabs with counts; the collapsed-by-default
+   **Worklog outcome matrix** (`N groups · full window`, ✓ ✕ – ? columns and
+   a `Jobs` button that filters the list by worklog); the table (`Finished`,
+   outcome marker, `Command · shown/total`, `Outcome`, bar, `Elapsed`). On
+   the right, `Last N finished jobs` with outcome counts, mean/median,
+   longest/measured and `Root wall-clock elapsed · not CPU`, then the
+   **Selected job**. A footer explains that elapsed is root-command
+   wall-clock time and `—` means not recorded.
 
 The presentation rules (text, counts, order, attention, available actions,
 outcomes and statistics) live in the platform Core libraries,
@@ -62,8 +85,9 @@ them on both platforms.
 | C9 | Clock times use the local time zone and short time format; fixture renders use UTC and `en-US`. |
 | C10 | Running & queued tabs are `Active`, `Running`, `Queued` and `Attention`. |
 | C11 | Job actions are text buttons in the inspector, also offered from a native context menu on the row. |
-| C12 | The header has the title, queue indicator, `Pause Queue`/`Resume Queue`, status line and queue-head line described above. |
-| C13 | One compact row for active jobs: time marker, weight, priority chip (only when not the default), command, status and an open-ended elapsed or wait bar. |
+| C12 | The header has the title, `Pause Queue`/`Resume Queue`, status line and orange queue-head line described above; the queue state is in the status line, not a separate indicator. |
+| C13 | One compact row for active jobs: time, marker, `FORCED` and priority badges (priority only when not the default), command, `status · wN` and a bar relative to the longest in its table. |
+| C15 | Selected rows are tinted blue with a blue leading edge; selected tabs are blue on a light blue fill. |
 | C14 | Queue chips show position, `·pN` for a non-default priority and `⚠` for attention, e.g. `1·p100`, `3 ⚠`. |
 
 **Attention** includes a queued job whose runner disconnected, whose weight
@@ -79,13 +103,22 @@ These are deliberate; screenshots are not expected to match pixel for pixel.
 | Area | macOS | Windows |
 |---|---|---|
 | Window | Unified title bar, Dock icon and badge | Standard title bar, taskbar and notification-area icon |
-| View and tab switching | Segmented controls | `TabControl` and toggle-style buttons |
+| View switching | Segmented control above the header | `TabControl` below the header |
 | Typography | SF Pro / SF Mono | Segoe UI / Cascadia Mono or Consolas |
-| Glyphs | SF Symbols | Segoe glyphs or text, e.g. no `✓` before `Success` |
-| Pickers | SwiftUI menu `Picker` | `ComboBox` |
-| Bars | Rounded capsules in the accent color | Flat bars in system colors |
+| Glyphs | SF Symbols | Segoe Fluent Icons and text glyphs (`✓ ✕ – ?`) |
+| Pickers and disclosure | SwiftUI menu `Picker`, `DisclosureGroup` | `ComboBox`, `Expander` |
+| Worklog link | Adds the issue title from `gh`, or `Title unavailable` | Link label only; no `gh` title lookup |
 | Confirmations | SwiftUI alerts | `MessageBox` dialogs |
 | Context menus | SwiftUI `contextMenu` | WPF `ContextMenu` |
+
+## Differences from the mockup
+
+The apps follow the mockup's structure, with these deliberate deviations:
+
+- The inspector shows the Core's summary, warnings and detail lines instead
+  of the mockup's label/value grid, so both platforms share one wording.
+- Running rows use the same `status · wN` column as queued rows.
+- The queue state is the orange queue-head line in the header, not a pill.
 
 ## Fixtures
 

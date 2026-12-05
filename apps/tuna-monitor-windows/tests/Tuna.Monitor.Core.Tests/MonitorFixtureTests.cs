@@ -105,6 +105,9 @@ public sealed class MonitorFixtureTests
                 };
             })]),
             ["queueChips"] = new JsonArray([.. ActiveWork.QueueChips(state, now).Select(chip => (JsonNode)chip.Text)]),
+            ["slots"] = new JsonArray([.. ActiveWork.Slots(state, now).Select(slot => (JsonNode)$"{slot.Text} {Name(slot.Kind)}")]),
+            ["slotSummary"] = ActiveWork.SlotSummary(state),
+            ["overview"] = Overview(ActiveWork.Overview(state, now)),
             ["activity"] = new JsonArray([.. ActiveWork.Activity(state, fixture.View.FinishedLimit).Select(row =>
                 (JsonNode)new JsonObject
                 {
@@ -158,10 +161,17 @@ public sealed class MonitorFixtureTests
                 ["warnings"] = new JsonArray([.. row.Warnings.Select(warning => (JsonNode)warning)]),
                 ["cwd"] = row.CwdDisplay,
                 ["actions"] = new JsonArray([.. ControlAction.JobActions(selected, state.Queue).Select(action => (JsonNode)action.Title)]),
+                ["headline"] = selected.State == JobState.Finished ? null : ActiveWork.Headline(selected, state, now),
             };
         }
         return result;
     }
+
+    private static JsonArray Overview(Overview overview) =>
+        [
+            (JsonNode)overview.Title,
+            .. overview.Items.Select(item => (JsonNode)$"{item.Label}: {item.Value}{(item.Attention ? " ⚠" : "")}"),
+        ];
 
     private static string Name<T>(T value)
         where T : struct, Enum

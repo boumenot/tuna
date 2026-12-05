@@ -54,6 +54,20 @@
       "median": "—",
       "total": 0,
       "visible": []
-    }
+    },
+    "slots": [],
+    "slotSummary": null,
+    "overview": [
+      "Now",
+      "Running: 0",
+      "Reserved: 0",
+      "Queued: 0",
+      "Attention: 0",
+      "Longest running: —",
+      "Oldest wait: —",
+      "Queued weight: 0",
+      "Free slots: —",
+      "Queue head: —"
+    ]
   }
 }
