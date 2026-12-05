@@ -1,5 +1,7 @@
 # Tuna
 
+[![CI](https://github.com/boumenot/tuna/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/boumenot/tuna/actions/workflows/ci.yml?query=branch%3Amaster)
+
 Building an app or running a full test suite can use a lot of your computer's
 processor and memory. When several of these jobs start together, they compete
 for the same resources. That can happen in different terminals, in different
