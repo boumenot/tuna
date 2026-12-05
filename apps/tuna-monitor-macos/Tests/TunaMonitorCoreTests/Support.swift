@@ -11,6 +11,7 @@ final class FakeBroker: BrokerClient {
         var performed: [ControlAction] = []
         var healthChecks = 0
         var recentRequests = 0
+        var analyticsRequests: [Tuna_GetJobAnalyticsRequest] = []
     }
 
     typealias Stream = AsyncThrowingStream<Tuna_BrokerEvent, any Error>
@@ -21,6 +22,8 @@ final class FakeBroker: BrokerClient {
     private let recentJobs = Mutex(Tuna_ListJobsResponse())
     private let recentFailure = Mutex<BrokerFailure?>(nil)
     private let performFailure = Mutex<BrokerFailure?>(nil)
+    private let analyticsResult = Mutex<Result<Tuna_GetJobAnalyticsResponse, BrokerFailure>>(
+        .failure(BrokerFailure(code: "unimplemented", message: "unknown method GetJobAnalytics")))
 
     init(health: Tuna_Health = FakeBroker.liveHealth()) {
         self.healthResult = Mutex(.success(health))
@@ -67,6 +70,15 @@ final class FakeBroker: BrokerClient {
 
     func failControls(_ failure: BrokerFailure?) {
         self.performFailure.withLock { $0 = failure }
+    }
+
+    func setAnalytics(_ result: Result<Tuna_GetJobAnalyticsResponse, BrokerFailure>) {
+        self.analyticsResult.withLock { $0 = result }
+    }
+
+    func jobAnalytics(_ request: Tuna_GetJobAnalyticsRequest) async throws -> Tuna_GetJobAnalyticsResponse {
+        self.recorded.withLock { $0.analyticsRequests.append(request) }
+        return try self.analyticsResult.withLock { $0 }.get()
     }
 
     func health() async throws -> Tuna_Health {

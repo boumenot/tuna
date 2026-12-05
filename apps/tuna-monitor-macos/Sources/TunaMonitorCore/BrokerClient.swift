@@ -13,6 +13,8 @@ public protocol BrokerClient: Sendable {
     /// Finished jobs ordered by completion time and the sequence they reflect.
     func recentFinishedJobs(limit: UInt32) async throws -> Tuna_ListJobsResponse
     func perform(_ action: ControlAction) async throws
+    /// Job and host analytics; brokers older than the call fail `unimplemented`.
+    func jobAnalytics(_ request: Tuna_GetJobAnalyticsRequest) async throws -> Tuna_GetJobAnalyticsResponse
 }
 
 /// A broker or transport failure reduced to what the monitor presents.
@@ -99,6 +101,10 @@ public final class GRPCBrokerClient: BrokerClient {
         return try await self.call { try await self.control.listJobs(listRequest, options: self.unaryOptions) }
     }
 
+    public func jobAnalytics(_ request: Tuna_GetJobAnalyticsRequest) async throws -> Tuna_GetJobAnalyticsResponse {
+        try await self.call { try await self.control.getJobAnalytics(request, options: self.unaryOptions) }
+    }
+
     public func perform(_ action: ControlAction) async throws {
         try await self.call {
             switch action {
@@ -181,6 +187,10 @@ public struct UnavailableBrokerClient: BrokerClient {
     }
 
     public func perform(_ action: ControlAction) async throws {
+        throw BrokerFailure(code: "error", message: self.message)
+    }
+
+    public func jobAnalytics(_ request: Tuna_GetJobAnalyticsRequest) async throws -> Tuna_GetJobAnalyticsResponse {
         throw BrokerFailure(code: "error", message: self.message)
     }
 }

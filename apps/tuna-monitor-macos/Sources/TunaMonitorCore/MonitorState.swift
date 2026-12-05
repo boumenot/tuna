@@ -35,6 +35,15 @@ public struct MonitorState: Equatable, Sendable {
         case unavailable(String)
     }
 
+    public enum AnalyticsLoad: Equatable, Sendable {
+        case idle
+        case loading
+        case available
+        /// The broker predates `GetJobAnalytics`.
+        case unsupported
+        case unavailable(String)
+    }
+
     public static let recentLimit = 50
 
     public var connection: Connection = .connecting
@@ -63,6 +72,11 @@ public struct MonitorState: Equatable, Sendable {
     public var notice: String?
     /// The most recent failed control, until the next control is sent.
     public var controlError: String?
+    /// The last workload analytics result, kept across failed refreshes.
+    public var analytics: Tuna_GetJobAnalyticsResponse?
+    /// The window `analytics` describes.
+    public var analyticsWindow: WorkloadWindow?
+    public var analyticsLoad: AnalyticsLoad = .idle
 
     public init() {}
 

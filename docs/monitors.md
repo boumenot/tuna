@@ -44,6 +44,20 @@ collapsed-by-default matrix and a row-selected right-hand inspector preserve
 details and links. Elapsed statistics are root-command wall-clock time, not
 CPU, and show how many jobs had measurements. See the
 [approved cross-platform reference](design/monitor/recently-finished/).
+The Workload view charts the last 24 hours (1-hour buckets), 7 days
+(6-hour buckets) or 30 days (daily buckets) from `GetJobAnalytics`: jobs
+started and finished, peak running jobs against average occupied units and
+the capacity line, and whole-machine CPU (average and peak) and memory in
+use, with gaps where the broker has no host samples. Buckets are aligned to
+UTC and labelled in local time. The inspector highlights the busiest bucket,
+time at full capacity and CPU and memory peaks, and summarizes jobs finished
+in the window: elapsed time (average and p50/p90), observed CPU and peak
+RSS, overall and by outcome, each labelled with how many jobs had the
+measurement; a statistic no job recorded
+shows as "not recorded", never as zero. Notes say when deleted history or
+missing host samples leave part of the window uncovered. It refreshes every
+minute while shown and live; a broker without the call shows that it is
+unsupported, and a failed refresh keeps the previous result with a note.
 Running and queued counts and occupancy come from the job events, because
 the broker does not publish `status_changed` for every start or finish.
 Rows show the command, state, weight, outcome and warnings, including a
@@ -150,8 +164,8 @@ adds no shortcut. A build can also be launched directly:
 It shares the macOS monitor's core behavior, ported to the
 `Tuna.Monitor.Core` library: the same port selection, Health compatibility
 check, snapshot/replay/gap handling, heartbeat timeout and dimmed,
-age-labelled stale state. Its Running & queued and Recently finished tabs
-have the contract's layout: selectable rows and an inspector, capacity
+age-labelled stale state. Its Running & queued, Recently finished and
+Workload tabs have the contract's layout: selectable rows and an inspector, capacity
 slots, the admission-order strip, the attention view, job action buttons on
 each row and in its context menu, and confirmations for cancel and force-start.
 The session-only confirmation opt-outs are macOS-only; Windows continues to
@@ -159,7 +173,8 @@ confirm every cancel and force-start.
 Finished history has outcome and worklog filters, and summaries over the
 most recent 10, 20, 25 or 50 jobs; it is
 marked current only after the event stream reaches the history query's
-sequence. The cancellation category includes signals following a cancellation
+sequence. The Workload tab draws the same charts, inspector and notes as
+the macOS view. The cancellation category includes signals following a cancellation
 request, which does not establish what caused the signal. Windows brokers
 report no load averages, so the status line
 omits them. The macOS Dock tile's equivalent appears as the

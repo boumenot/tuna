@@ -14,6 +14,9 @@ internal sealed class FakeBroker : IBrokerClient
     private readonly Queue<Channel<BrokerEvent>> streams = new();
     private readonly List<long> watches = [];
     private readonly List<ControlAction> performed = [];
+    private readonly List<GetJobAnalyticsRequest> analyticsRequests = [];
+    private Func<GetJobAnalyticsResponse> analytics = () =>
+        throw new BrokerFailure("unimplemented", null, "unknown method GetJobAnalytics");
     private Func<Health> health;
     private FinishedHistoryPage recent = new(0, []);
     private BrokerFailure? performFailure;
@@ -132,6 +135,49 @@ internal sealed class FakeBroker : IBrokerClient
         lock (this.gate)
         {
             this.performFailure = failure;
+        }
+    }
+
+    public IReadOnlyList<GetJobAnalyticsRequest> AnalyticsRequests
+    {
+        get
+        {
+            lock (this.gate)
+            {
+                return [.. this.analyticsRequests];
+            }
+        }
+    }
+
+    public void SetAnalytics(GetJobAnalyticsResponse response)
+    {
+        lock (this.gate)
+        {
+            this.analytics = () => response;
+        }
+    }
+
+    public void FailAnalytics(BrokerFailure failure)
+    {
+        lock (this.gate)
+        {
+            this.analytics = () => throw failure;
+        }
+    }
+
+    public Task<GetJobAnalyticsResponse> JobAnalyticsAsync(GetJobAnalyticsRequest request, CancellationToken cancellationToken)
+    {
+        lock (this.gate)
+        {
+            this.analyticsRequests.Add(request);
+            try
+            {
+                return Task.FromResult(this.analytics());
+            }
+            catch (BrokerFailure failure)
+            {
+                return Task.FromException<GetJobAnalyticsResponse>(failure);
+            }
         }
     }
 

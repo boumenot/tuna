@@ -424,6 +424,57 @@ public sealed class MonitorSessionTests
         Assert.AreEqual("No broker state has been received.", Presentation.Banner(session.State, 49783, DateTimeOffset.Now).Detail);
     }
 
+    [TestMethod]
+    public async Task AnalyticsRequestsWholeUtcBucketsEndingNow()
+    {
+        var broker = new FakeBroker();
+        var session = this.Track(new MonitorSession(broker));
+        var now = DateTimeOffset.FromUnixTimeSeconds((100 * 86_400) + (5 * 3_600) + 1_234);
+        await session.LoadAnalyticsAsync(WorkloadWindow.Day, CancellationToken.None, now);
+        await session.LoadAnalyticsAsync(WorkloadWindow.Week, CancellationToken.None, now);
+        var requests = broker.AnalyticsRequests;
+        CollectionAssert.AreEqual(
+            new long[] { (100 * 86_400) + (5 * 3_600) - (23 * 3_600), (400 * 21_600) - (27 * 21_600) },
+            requests.Select(request => request.From.Seconds).ToArray());
+        CollectionAssert.AreEqual(new long[] { 8_659_234, 8_659_234 }, requests.Select(request => request.To.Seconds).ToArray());
+        CollectionAssert.AreEqual(new long[] { 3_600, 21_600 }, requests.Select(request => request.Bucket.Seconds).ToArray());
+        Assert.IsTrue(requests.All(request => request.IncludeHostCpu));
+    }
+
+    [TestMethod]
+    public async Task AnalyticsFromAnOlderBrokerIsUnsupported()
+    {
+        var session = this.Track(new MonitorSession(new FakeBroker()));
+        await session.LoadAnalyticsAsync(WorkloadWindow.Day, CancellationToken.None);
+        Assert.AreEqual(AnalyticsLoad.Unsupported, session.State.AnalyticsLoad);
+        Assert.IsNull(session.State.Analytics);
+        Assert.AreEqual(Workload.UnsupportedMessage, Workload.Build(session.State, WorkloadWindow.Day).Message);
+    }
+
+    [TestMethod]
+    public async Task FailedRefreshKeepsThePreviousResultForTheSameWindowOnly()
+    {
+        var broker = new FakeBroker();
+        var response = new GetJobAnalyticsResponse { Buckets = { new GetJobAnalyticsResponse.Types.Bucket() } };
+        broker.SetAnalytics(response);
+        var session = this.Track(new MonitorSession(broker));
+        await session.LoadAnalyticsAsync(WorkloadWindow.Day, CancellationToken.None);
+        Assert.AreEqual(AnalyticsLoad.Available, session.State.AnalyticsLoad);
+
+        broker.FailAnalytics(new BrokerFailure("unavailable", null, "down"));
+        await session.LoadAnalyticsAsync(WorkloadWindow.Day, CancellationToken.None);
+        Assert.AreEqual(AnalyticsLoad.Unavailable, session.State.AnalyticsLoad);
+        Assert.AreEqual("down", session.State.AnalyticsError);
+        Assert.AreEqual(response, session.State.Analytics);
+        var page = Workload.Build(session.State, WorkloadWindow.Day);
+        Assert.IsNull(page.Message);
+        Assert.AreEqual("The last refresh failed (down); showing the previous result.", page.Notes[0]);
+
+        await session.LoadAnalyticsAsync(WorkloadWindow.Week, CancellationToken.None);
+        Assert.IsNull(session.State.Analytics);
+        Assert.AreEqual("Workload analytics unavailable: down", Workload.Build(session.State, WorkloadWindow.Week).Message);
+    }
+
     private MonitorSession Track(MonitorSession session)
     {
         this.sessions.Add(session);
