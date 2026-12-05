@@ -40,7 +40,10 @@ monitor (`apps/tuna-monitor-macos`), the Swift and .NET contract libraries
 6. **Close the loop.** Record actual results, commit/PR links, remaining
    risks and follow-ups in the worklog. Do not call local completion
    "merged". Close only when its agreed scope is done. Required unperformed
-   checks need explicit acceptance, not an invented pass.
+   checks need explicit acceptance, not an invented pass. A worklog never
+   requires work or verification on two machines at once; when it would,
+   split that work into a new worklog specific to the OS or OSes involved
+   and link it.
 
 ## Shipping criteria
 
