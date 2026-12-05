@@ -11,14 +11,14 @@ import (
 func TestExitedRequiresIndependentObservation(t *testing.T) {
 	denied := errors.New("access denied")
 	for _, tc := range []struct {
-		name        string
-		recorded    string
-		bootErr     error
-		start       int64
-		state       State
-		observeErr  error
-		wantExited  bool
-		wantErr     error
+		name       string
+		recorded   string
+		bootErr    error
+		start      int64
+		state      State
+		observeErr error
+		wantExited bool
+		wantErr    error
 	}{
 		{name: "same boot live", recorded: "boot-a", start: 100, state: Live},
 		{name: "unknown boot live", start: 100, state: Live, wantErr: ErrUnknownBoot},
