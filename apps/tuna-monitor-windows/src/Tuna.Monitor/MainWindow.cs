@@ -22,13 +22,21 @@ internal sealed class MainWindow : Window
     internal static readonly SolidColorBrush Orange = Frozen(Color.FromRgb(201, 105, 0));
     internal static readonly SolidColorBrush Red = Frozen(Color.FromRgb(215, 0, 21));
     internal static readonly SolidColorBrush Green = Frozen(Color.FromRgb(36, 138, 61));
+    internal static readonly SolidColorBrush Blue = Frozen(Color.FromRgb(0, 122, 255));
+    internal static readonly SolidColorBrush Rule = Frozen(Color.FromRgb(225, 225, 228));
+    internal static readonly SolidColorBrush Panel = Frozen(Color.FromRgb(246, 246, 247));
+    internal static readonly SolidColorBrush Track = Frozen(Color.FromRgb(232, 232, 235));
+
+    /// <summary>A borderless button template: a border around the content, without system chrome.</summary>
+    internal static readonly ControlTemplate FlatTemplate = CreateFlatTemplate();
 
     private readonly MonitorSession session;
     private readonly string home;
     private readonly Ellipse bannerLight = new() { Width = 12, Height = 12, Margin = new Thickness(0, 0, 8, 0) };
-    private readonly TextBlock bannerTitle = new() { FontWeight = FontWeights.SemiBold, FontSize = 15 };
+    private readonly TextBlock bannerTitle = new() { FontWeight = FontWeights.Bold, FontSize = 17 };
     private readonly TextBlock bannerDetail = new() { Foreground = Secondary, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock statusLine = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock queueLine = new() { Foreground = Orange, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock notice = new() { Foreground = Orange, TextWrapping = TextWrapping.Wrap };
     private readonly Button queueButton = new() { Padding = new Thickness(10, 2, 10, 2), MinWidth = 110 };
     private readonly ActiveWorkView active;
@@ -77,6 +85,7 @@ internal sealed class MainWindow : Window
         header.Children.Add(titleRow);
         header.Children.Add(this.bannerDetail);
         header.Children.Add(this.statusLine);
+        header.Children.Add(this.queueLine);
         header.Children.Add(this.notice);
 
         this.workspaces.Margin = new Thickness(8, 2, 8, 8);
@@ -152,11 +161,45 @@ internal sealed class MainWindow : Window
         base.OnClosing(e);
     }
 
-    private static SolidColorBrush Frozen(Color color)
+    internal static SolidColorBrush Frozen(Color color)
     {
         var brush = new SolidColorBrush(color);
         brush.Freeze();
         return brush;
+    }
+
+    /// <summary>The brush's colour at the given opacity.</summary>
+    internal static SolidColorBrush Tint(SolidColorBrush brush, double opacity) =>
+        Frozen(Color.FromArgb((byte)Math.Round(255 * opacity), brush.Color.R, brush.Color.G, brush.Color.B));
+
+    internal static Button FlatButton(object content) => new()
+    {
+        Content = content,
+        Template = FlatTemplate,
+        Background = Brushes.Transparent,
+        BorderBrush = Brushes.Transparent,
+        BorderThickness = new Thickness(0),
+        HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        VerticalContentAlignment = VerticalAlignment.Center,
+        Cursor = System.Windows.Input.Cursors.Hand,
+    };
+
+    private static ControlTemplate CreateFlatTemplate()
+    {
+        var border = new FrameworkElementFactory(typeof(Border));
+        border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+        border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
+        border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Control.BorderThicknessProperty));
+        border.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
+        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(4));
+        border.SetValue(UIElement.SnapsToDevicePixelsProperty, true);
+        var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+        presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty, new TemplateBindingExtension(Control.HorizontalContentAlignmentProperty));
+        presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, new TemplateBindingExtension(Control.VerticalContentAlignmentProperty));
+        border.AppendChild(presenter);
+        var template = new ControlTemplate(typeof(Button)) { VisualTree = border };
+        template.Seal();
+        return template;
     }
 
     private void OnChanged(object? sender, EventArgs args) =>
@@ -177,7 +220,9 @@ internal sealed class MainWindow : Window
             _ => state.IsLive ? Green : Secondary,
         };
         SetText(this.bannerDetail, banner.Detail);
-        SetText(this.statusLine, Presentation.StatusLine(state));
+        var status = Presentation.StatusLine(state)?.Split('\n', 2);
+        SetText(this.statusLine, status?[0]);
+        SetText(this.queueLine, status is { Length: 2 } ? status[1] : null);
         SetText(this.notice, state.Notice);
 
         this.queueAction = Presentation.QueueAction(state.Status);

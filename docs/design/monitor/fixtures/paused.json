@@ -523,7 +523,8 @@
       "summary": "Queued #1 · weight 2 · priority 100 · queued 5m 0s ago",
       "warnings": [
         "Paused"
-      ]
+      ],
+      "headline": "Queued #1 · 5m 0s so far"
     },
     "finished": {
       "counts": {
@@ -587,6 +588,22 @@
           "outcome": "failed"
         }
       ]
-    }
+    },
+    "slots": [
+      "w4 running"
+    ],
+    "slotSummary": "4/8 held · 4 free",
+    "overview": [
+      "Now · capacity 4/8",
+      "Running: 1",
+      "Reserved: 0",
+      "Queued: 2",
+      "Attention: 0",
+      "Longest running: 18m 0s",
+      "Oldest wait: 5m 0s",
+      "Queued weight: 6",
+      "Free slots: 4",
+      "Queue head: Paused"
+    ]
   }
 }

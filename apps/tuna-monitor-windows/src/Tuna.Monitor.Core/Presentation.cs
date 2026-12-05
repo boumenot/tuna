@@ -484,7 +484,7 @@ public static class Presentation
     public static string ShortTime(DateTimeOffset time) =>
         TimeZoneInfo.ConvertTime(time, DisplayTimeZone).ToString("t", DisplayCulture);
 
-    internal static string EventTimeText(DateTimeOffset time)
+    public static string EventTimeText(DateTimeOffset time)
     {
         var local = TimeZoneInfo.ConvertTime(time, DisplayTimeZone);
         return $"{local.ToString("d", DisplayCulture)} {local.ToString("T", DisplayCulture)}";

@@ -32,8 +32,9 @@ live it keeps the last known state dimmed and labelled with its age, never
 as live, and disables controls.
 
 It shows capacity, occupancy, running/queued counts, pause state and the
-head's blocked reason; running jobs; queued jobs in order; and a compact
-Recently finished section. The monitor keeps the latest 50 completions and
+head's blocked reason in the header, and the contract's two views:
+Running & queued (capacity slots, admission order, running and queued
+tables and an inspector) and Recently finished. The monitor keeps the latest 50 completions and
 summarizes the last 20 by default; 10, 20, 25 and 50 are selectable. It
 reconciles the completion-ordered `ListJobs` page's event sequence with the
 stream, refills after deletion, and labels unavailable or catching-up history
@@ -56,9 +57,9 @@ the client OS and version, architecture and tuna version, and the agent
 session: a `ghapp://sessions/ID` link to the Copilot app session when the
 app submitted the job, otherwise its ID as text. The cwd links to its git
 checkout's top-level directory and branch in Finder, or to the cwd itself
-outside git, with home shown as `~`. Each available row action has its own
-icon button with a descriptive tooltip (1-second default delay, overridable
-by the macOS tooltip preference). Force-started jobs are marked
+outside git, with home shown as `~`. The selected job's available actions
+are text buttons in the inspector and in the row's context menu; tooltips
+use a 1-second default delay, overridable by the macOS tooltip preference. Force-started jobs are marked
 `FORCED`, including in history. Pause, resume and move to front/back are
 sent immediately, in the order requested; a move is not offered to the job
 already at that end of the queue, where it would change nothing. Cancel and
@@ -149,9 +150,10 @@ adds no shortcut. A build can also be launched directly:
 It shares the macOS monitor's core behavior, ported to the
 `Tuna.Monitor.Core` library: the same port selection, Health compatibility
 check, snapshot/replay/gap handling, heartbeat timeout and dimmed,
-age-labelled stale state. The compact active-work and recently finished
-tabs have selectable rows and a detail inspector, with an attention view,
-queue-order strip, job controls and confirmations for cancel and force-start.
+age-labelled stale state. Its Running & queued and Recently finished tabs
+have the contract's layout: selectable rows and an inspector, capacity
+slots, the admission-order strip, the attention view, job actions in the
+inspector and row context menu, and confirmations for cancel and force-start.
 The session-only confirmation opt-outs are macOS-only; Windows continues to
 confirm every cancel and force-start.
 Finished history has outcome and worklog filters, and summaries over the

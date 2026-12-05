@@ -10,24 +10,53 @@ struct MonitorView: View {
     /// Set for fixture renders: a fixed clock and the view to show.
     var fixture: MonitorFixture?
     @State private var dockTile = DockTileView(frame: NSRect(x: 0, y: 0, width: 128, height: 128))
+    @State private var page: MonitorFixture.View.Page
+
+    init(
+        session: MonitorSession, port: Int, diagnostics: DiagnosticsHost.Status, metadata: JobMetadata,
+        fixture: MonitorFixture? = nil
+    ) {
+        self.session = session
+        self.port = port
+        self.diagnostics = diagnostics
+        self.metadata = metadata
+        self.fixture = fixture
+        self._page = State(initialValue: fixture?.view.page ?? .active)
+    }
 
     var body: some View {
         let state = self.session.state
         VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Spacer()
+                Picker("Page", selection: self.$page) {
+                    Text("Running & queued").tag(MonitorFixture.View.Page.active)
+                    Text("Recently finished").tag(MonitorFixture.View.Page.finished)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                Spacer()
+            }
+            .padding(.top, 8)
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 self.header(state, now: self.fixture?.now ?? context.date)
             }
             Divider()
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 let now = self.fixture?.now ?? context.date
-                List {
-                    self.section("Running", jobs: state.active, state: state, now: now, empty: "No running jobs")
-                    self.section("Queued", jobs: state.queue, state: state, now: now, empty: "Queue is empty")
-                    Section("Recently finished") {
+                let observed = Presentation.observationTime(state, now: now)
+                Group {
+                    switch self.page {
+                    case .active:
+                        ActiveWorkView(session: self.session, state: state, now: observed, initial: self.fixture?.view) {
+                            job in
+                            self.activeDetails(job, state: state, now: observed)
+                        }
+                    case .finished:
                         FinishedHistoryView(state: state, initial: self.fixture?.view) { job in
                             self.finishedDetails(job, state: state, now: now)
                         }
-                        .listRowInsets(EdgeInsets())
                     }
                 }
                 .opacity(state.isLive ? 1 : 0.6)
@@ -72,7 +101,7 @@ struct MonitorView: View {
             HStack(alignment: .firstTextBaseline) {
                 Image(systemName: Self.symbol(banner.tone, live: state.isLive))
                     .foregroundStyle(Self.color(banner.tone, live: state.isLive))
-                Text(banner.title).font(.headline)
+                Text(banner.title).font(.title3.bold())
                 Spacer()
                 if let status = state.status, status.queueMode != .maintenance {
                     let action: ControlAction = status.queueMode == .paused ? .resume : .pause
@@ -81,102 +110,52 @@ struct MonitorView: View {
                 }
             }
             if let detail = banner.detail {
-                Text(detail).font(.callout).foregroundStyle(.secondary)
+                Text(detail).foregroundStyle(.secondary)
             }
             if let line = Presentation.statusLine(state) {
-                Text(line).font(.callout)
+                let lines = line.split(separator: "\n", maxSplits: 1).map(String.init)
+                Text(lines[0])
+                if lines.count > 1 {
+                    Text(lines[1]).foregroundStyle(.orange)
+                }
             }
             if let notice = state.notice {
-                Text(notice).font(.callout).foregroundStyle(.orange)
+                Text(notice).foregroundStyle(.orange)
             }
             switch self.diagnostics {
             case .off: EmptyView()
             case .starting(let port):
-                Text("Diagnostics starting on 127.0.0.1:\(port)…").font(.caption).foregroundStyle(.secondary)
+                Text("Diagnostics starting on 127.0.0.1:\(port)…").font(.callout).foregroundStyle(.secondary)
             case .listening(let port):
                 Text("Diagnostics: http://127.0.0.1:\(port)\(DiagnosticsServer.path)")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(.secondary)
             case .failed(let message):
-                Text("Diagnostics unavailable: \(message)").font(.caption).foregroundStyle(.red)
+                Text("Diagnostics unavailable: \(message)").font(.callout).foregroundStyle(.red)
             }
         }
-        .padding(10)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
         .textSelection(.enabled)
     }
 
+    /// The inspector's details for running or queued work, below its id,
+    /// headline, actions and command.
     @ViewBuilder
-    private func section(
-        _ title: String, jobs: [Tuna_Job], state: MonitorState, now: Date, empty: String
-    ) -> some View {
-        Section(title) {
-            if jobs.isEmpty {
-                Text(empty).foregroundStyle(.secondary)
-            }
-            ForEach(jobs, id: \.jobID) { job in
-                self.jobRow(job, state: state, now: now)
-            }
-        }
-    }
-
-    private func jobRow(_ job: Tuna_Job, state: MonitorState, now: Date) -> some View {
+    private func activeDetails(_ job: Tuna_Job, state: MonitorState, now: Date?) -> some View {
         let row = Presentation.row(job, capacity: state.status?.capacity, now: now)
-        return HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    if row.forced {
-                        Text("FORCED")
-                            .font(.caption.bold())
-                            .padding(.horizontal, 4)
-                            .background(.orange.opacity(0.25), in: .rect(cornerRadius: 3))
-                            .help("Force-started: admitted out of order, bypassing resource checks")
-                    }
-                    Text(row.command).font(.body.monospaced()).lineLimit(2).truncationMode(.middle)
-                }
-                Text(row.summary).font(.caption)
-                if let worklog = row.worklog {
-                    self.worklogLink(worklog, cwd: row.cwd)
-                }
-                if let session = row.session {
-                    Self.sessionLink(session)
-                }
-                if let cwd = row.cwd {
-                    self.checkoutLink(cwd, display: row.cwdDisplay ?? cwd)
-                }
-                ForEach(row.details, id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary) }
-                ForEach(row.warnings, id: \.self) { warning in
-                    Label(warning, systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                }
+        VStack(alignment: .leading, spacing: 4) {
+            Text(row.summary).font(.callout)
+            ForEach(row.warnings, id: \.self) { warning in
+                Label(warning, systemImage: "exclamationmark.triangle.fill")
+                    .font(.callout)
+                    .foregroundStyle(.orange)
             }
-            .textSelection(.enabled)
-            Spacer()
-            let actions = ControlAction.jobActions(for: job, in: self.session.state.queue)
-            if !actions.isEmpty {
-                HStack(spacing: 3) {
-                    ForEach(actions, id: \.self) { action in
-                        Button {
-                            self.session.request(action)
-                        } label: {
-                            Image(systemName: action.systemImageName)
-                                .imageScale(.large)
-                                .frame(width: 24, height: 24)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.borderless)
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 4)
-                                .stroke(.quaternary)
-                        }
-                        .help(action.title)
-                        .accessibilityLabel(action.title)
-                        .disabled(!state.isLive || self.session.inFlight.contains(action))
-                    }
-                }
-                .fixedSize()
-            }
+            ForEach(row.details, id: \.self) { Text($0).font(.callout).foregroundStyle(.secondary) }
+            if let worklog = row.worklog { self.worklogLink(worklog, cwd: row.cwd) }
+            if let session = row.session { Self.sessionLink(session) }
+            if let cwd = row.cwd { self.checkoutLink(cwd, display: row.cwdDisplay ?? cwd) }
         }
-        .padding(.vertical, 2)
+        .textSelection(.enabled)
     }
 
     @ViewBuilder
@@ -184,45 +163,49 @@ struct MonitorView: View {
         let row = Presentation.row(job, capacity: state.status?.capacity, now: now)
         VStack(alignment: .leading, spacing: 5) {
             Text(row.command)
-                .font(.caption.monospaced())
+                .font(.callout.monospaced())
                 .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(7)
+                .background(Color.secondary.opacity(0.08), in: .rect(cornerRadius: 4))
+                .overlay { RoundedRectangle(cornerRadius: 4).stroke(Color.secondary.opacity(0.2)) }
             if row.forced {
                 Text("FORCED")
-                    .font(.caption.bold())
+                    .font(.callout.bold())
                     .foregroundStyle(.orange)
                     .help("Force-started: admitted out of order, bypassing resource checks")
             }
-            Text(row.summary).font(.caption)
+            Text(row.summary).font(.callout)
             if job.hasOutcome, job.outcome.hasDetail {
-                Text(job.outcome.detail).font(.caption)
+                Text(job.outcome.detail).font(.callout)
             }
             if job.hasCancelRequestedAt {
                 let when = Presentation.eventTimeText(job.cancelRequestedAt.date)
-                Text("Cancellation requested \(when)").font(.caption)
-                if job.hasCancelReason { Text("Reason: \(job.cancelReason)").font(.caption) }
+                Text("Cancellation requested \(when)").font(.callout)
+                if job.hasCancelReason { Text("Reason: \(job.cancelReason)").font(.callout) }
                 if job.hasCancelAcknowledgedAt {
                     let when = Presentation.eventTimeText(job.cancelAcknowledgedAt.date)
-                    Text("Cancellation acknowledged \(when)").font(.caption)
+                    Text("Cancellation acknowledged \(when)").font(.callout)
                 }
                 if job.hasOutcome, job.outcome.kind == .signaled {
                     Text("A request does not establish what caused the signal.")
-                        .font(.caption)
+                        .font(.callout)
                         .foregroundStyle(.secondary)
                 }
             }
             if let worklog = row.worklog { self.worklogLink(worklog, cwd: row.cwd) }
             if let session = row.session { Self.sessionLink(session) }
             if let cwd = row.cwd { self.checkoutLink(cwd, display: row.cwdDisplay ?? cwd) }
-            ForEach(row.details, id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary) }
-            if job.attribution.hasPurpose { Text("Purpose: \(job.attribution.purpose)").font(.caption) }
-            if job.attribution.hasBuildTarget { Text("Target: \(job.attribution.buildTarget)").font(.caption) }
+            ForEach(row.details, id: \.self) { Text($0).font(.callout).foregroundStyle(.secondary) }
+            if job.attribution.hasPurpose { Text("Purpose: \(job.attribution.purpose)").font(.callout) }
+            if job.attribution.hasBuildTarget { Text("Target: \(job.attribution.buildTarget)").font(.callout) }
             if job.attribution.hasBuildConfiguration {
-                Text("Configuration: \(job.attribution.buildConfiguration)").font(.caption)
+                Text("Configuration: \(job.attribution.buildConfiguration)").font(.callout)
             }
             self.finishedResources(job)
             ForEach(row.warnings, id: \.self) { warning in
                 Label(warning, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption)
+                    .font(.callout)
                     .foregroundStyle(.orange)
             }
         }
@@ -235,20 +218,20 @@ struct MonitorView: View {
             let resources = job.resources
             if resources.hasCpuTime {
                 let cpu = FinishedHistory.measurement(seconds: resources.cpuTime.seconds, nanos: resources.cpuTime.nanos)
-                Text("Observed CPU \(FinishedHistory.formatElapsed(cpu))").font(.caption)
+                Text("Observed CPU \(FinishedHistory.formatElapsed(cpu))").font(.callout)
             } else {
-                Text("Observed CPU not recorded").font(.caption).foregroundStyle(.secondary)
+                Text("Observed CPU not recorded").font(.callout).foregroundStyle(.secondary)
             }
             if resources.hasPeakCpuPercent {
                 Text("Peak CPU \(resources.peakCpuPercent.formatted(.number.precision(.fractionLength(1))))%")
-                    .font(.caption)
+                    .font(.callout)
             }
             if resources.hasPeakCombinedRssBytes {
                 Text(
                     "Peak observed RSS "
                         + ByteCountFormatter.string(fromByteCount: resources.peakCombinedRssBytes, countStyle: .memory)
                 )
-                .font(.caption)
+                .font(.callout)
             }
             let completeness: String =
                 switch resources.completeness {
@@ -258,13 +241,13 @@ struct MonitorView: View {
                 default: "unspecified"
                 }
             Text("Process-tree measurements: \(completeness) · \(resources.sampleCount) samples")
-                .font(.caption)
+                .font(.callout)
                 .foregroundStyle(.secondary)
             if resources.hasIncompletenessReason {
-                Text(resources.incompletenessReason).font(.caption).foregroundStyle(.secondary)
+                Text(resources.incompletenessReason).font(.callout).foregroundStyle(.secondary)
             }
         } else {
-            Text("Resource measurements not recorded").font(.caption).foregroundStyle(.secondary)
+            Text("Resource measurements not recorded").font(.callout).foregroundStyle(.secondary)
         }
     }
 
@@ -274,9 +257,9 @@ struct MonitorView: View {
         switch self.metadata.issue(worklog, cwd: cwd) {
         case .resolved(let issue):
             if let url = issue.url ?? worklog.url {
-                Link("\(label) \(issue.title)", destination: url).font(.caption)
+                Link("\(label) \(issue.title)", destination: url).font(.callout)
             } else {
-                Text("\(label) \(issue.title)").font(.caption)
+                Text("\(label) \(issue.title)").font(.callout)
             }
         case .loading:
             Self.worklogFallback(worklog, label: label, note: "Loading title…")
@@ -296,17 +279,17 @@ struct MonitorView: View {
             }
             Text(note).foregroundStyle(.secondary)
         }
-        .font(.caption)
+        .font(.callout)
     }
 
     @ViewBuilder
     private static func sessionLink(_ session: AgentSession) -> some View {
         if let url = session.url {
             Link("Copilot session \(session.id.prefix(8))", destination: url)
-                .font(.caption)
+                .font(.callout)
                 .help("Open session \(session.id) in the GitHub Copilot app")
         } else {
-            Text("Agent session \(session.id)").font(.caption).foregroundStyle(.secondary)
+            Text("Agent session \(session.id)").font(.callout).foregroundStyle(.secondary)
         }
     }
 
@@ -318,14 +301,14 @@ struct MonitorView: View {
                 Presentation.homeRelative(directory) + branch,
                 destination: URL(fileURLWithPath: directory, isDirectory: true)
             )
-            .font(.caption)
+            .font(.callout)
             .help("Open the checkout in Finder")
             if directory != cwd {
-                Text("in \(display)").font(.caption).foregroundStyle(.secondary)
+                Text("in \(display)").font(.callout).foregroundStyle(.secondary)
             }
         } else {
             Link(display, destination: URL(fileURLWithPath: cwd, isDirectory: true))
-                .font(.caption)
+                .font(.callout)
                 .help("Open the working directory in Finder")
         }
     }

@@ -1553,7 +1553,8 @@
       "cwd": "~/src/storefront",
       "id": "01JF0000000000000000000114",
       "summary": "Finished · weight 1 · exit 1",
-      "warnings": []
+      "warnings": [],
+      "headline": null
     },
     "finished": {
       "counts": {
@@ -1632,6 +1633,24 @@
           "outcome": "failed"
         }
       ]
-    }
+    },
+    "slots": [
+      "w4 running",
+      "w2 running",
+      "w2 running"
+    ],
+    "slotSummary": "8/8 held · 0 free",
+    "overview": [
+      "Now · capacity 8/8",
+      "Running: 3",
+      "Reserved: 0",
+      "Queued: 4",
+      "Attention: 2 ⚠",
+      "Longest running: 18m 0s",
+      "Oldest wait: 5m 0s",
+      "Queued weight: 19",
+      "Free slots: 0",
+      "Queue head: Needs capacity"
+    ]
   }
 }

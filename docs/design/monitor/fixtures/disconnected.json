@@ -1552,7 +1552,8 @@
       "cwd": "~/src/tuna",
       "id": "01JF0000000000000000000001",
       "summary": "Running · weight 4 · started 16m 0s ago",
-      "warnings": []
+      "warnings": [],
+      "headline": "Running · 16m 0s so far"
     },
     "finished": {
       "counts": {
@@ -1702,6 +1703,24 @@
           "outcome": "success"
         }
       ]
-    }
+    },
+    "slots": [
+      "w4 running",
+      "w2 running",
+      "w2 running"
+    ],
+    "slotSummary": "8/8 held · 0 free",
+    "overview": [
+      "Now · capacity 8/8",
+      "Running: 3",
+      "Reserved: 0",
+      "Queued: 4",
+      "Attention: 2 ⚠",
+      "Longest running: 16m 0s",
+      "Oldest wait: 3m 0s",
+      "Queued weight: 19",
+      "Free slots: 0",
+      "Queue head: Needs capacity"
+    ]
   }
 }

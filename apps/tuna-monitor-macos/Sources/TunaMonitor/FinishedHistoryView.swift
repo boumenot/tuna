@@ -42,13 +42,14 @@ struct FinishedHistoryView<Details: View>: View {
                 Text("jobs · \(history.summary.total) retained")
                 Spacer()
             }
-            .font(.caption)
-            .padding(8)
+            .font(.callout)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
             if let message = self.historyStatus {
                 Label(message, systemImage: "exclamationmark.triangle")
-                    .font(.caption)
+                    .font(.callout)
                     .foregroundStyle(.orange)
-                    .padding(.horizontal, 8)
+                    .padding(.horizontal, 12)
                     .padding(.bottom, 6)
             }
             Divider()
@@ -70,8 +71,9 @@ struct FinishedHistoryView<Details: View>: View {
                                 }
                                 .buttonStyle(.borderless)
                             }
-                            .font(.caption2)
-                            .padding(6)
+                            .font(.callout)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
                             Divider()
                         }
                         self.columnHeader(visible: visible.count, total: history.summary.total)
@@ -85,36 +87,36 @@ struct FinishedHistoryView<Details: View>: View {
                         Divider()
                         ScrollView {
                             VStack(alignment: .leading, spacing: 7) {
-                                Text("Selected job").font(.caption.bold())
+                                Text("Selected job").font(.headline)
                                 if let selected {
-                                    Text(selected.id).font(.caption2).foregroundStyle(.secondary)
+                                    Text(selected.id).font(.callout.monospaced()).foregroundStyle(.secondary)
                                     Label(selected.outcome.title, systemImage: Self.symbol(selected.outcome))
-                                        .font(.caption.bold())
+                                        .font(.headline)
                                         .foregroundStyle(Self.color(selected.outcome))
                                     self.details(selected.job)
                                 } else {
                                     Text(history.entries.isEmpty
                                         ? "Finished job details will appear here."
                                         : "Choose another outcome or clear the worklog filter.")
-                                        .font(.caption)
+                                        .font(.callout)
                                         .foregroundStyle(.secondary)
                                 }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(8)
+                            .padding(12)
                         }
                     }
-                    .frame(width: min(236, max(175, geometry.size.width * 0.32)))
+                    .frame(width: min(290, max(200, geometry.size.width * 0.3)))
                     .frame(maxHeight: .infinity)
                     .background(Color.secondary.opacity(0.06))
                 }
             }
-            .frame(height: 430)
             Divider()
             Text("Elapsed is root-command wall-clock time, not CPU · — means not recorded.")
-                .font(.caption2)
+                .font(.callout)
                 .foregroundStyle(.secondary)
-                .padding(6)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
         }
         .onChange(of: visible.map(\.id), initial: true) { _, _ in
             self.reconcileSelection(visible)
@@ -141,10 +143,10 @@ struct FinishedHistoryView<Details: View>: View {
                 Spacer()
                 Text("Newest → oldest")
             }
-            .font(.caption2)
+            .font(.callout)
             .foregroundStyle(.secondary)
             if history.entries.isEmpty {
-                Text("No retained outcomes").font(.caption).foregroundStyle(.secondary)
+                Text("No retained outcomes").font(.callout).foregroundStyle(.secondary)
             } else {
                 ScrollView(.horizontal) {
                     HStack(spacing: 3) {
@@ -157,13 +159,13 @@ struct FinishedHistoryView<Details: View>: View {
                                 self.select(entry.id)
                             } label: {
                                 Image(systemName: Self.symbol(entry.outcome))
-                                    .font(.caption2.bold())
+                                    .font(.callout.bold())
                                     .foregroundStyle(Self.color(entry.outcome))
-                                    .frame(width: 20, height: 20)
+                                    .frame(width: 22, height: 22)
                                     .background(Self.color(entry.outcome).opacity(0.12), in: .rect(cornerRadius: 3))
                                     .overlay {
                                         RoundedRectangle(cornerRadius: 3)
-                                            .stroke(selected?.id == entry.id ? Color.accentColor : .clear, lineWidth: 2)
+                                            .stroke(selected?.id == entry.id ? Color.blue : .clear, lineWidth: 2)
                                     }
                                     .opacity(visible.contains(where: { $0.id == entry.id }) ? 1 : 0.5)
                             }
@@ -176,7 +178,8 @@ struct FinishedHistoryView<Details: View>: View {
                 .scrollIndicators(.hidden)
             }
         }
-        .padding(7)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
     }
 
     private func tabs(_ history: FinishedHistory) -> some View {
@@ -196,7 +199,8 @@ struct FinishedHistoryView<Details: View>: View {
                     }
                 }
             }
-            .padding(6)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
         }
         .scrollIndicators(.hidden)
         .accessibilityLabel("Filter finished jobs by outcome")
@@ -205,13 +209,13 @@ struct FinishedHistoryView<Details: View>: View {
     private func tab(_ title: String, count: Int, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text("\(title) \(count)")
-                .font(.caption2)
+                .font(.callout)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 4)
-                .background(selected ? Color.accentColor.opacity(0.16) : Color.secondary.opacity(0.06), in: .rect(cornerRadius: 4))
+                .background(selected ? Color.blue.opacity(0.16) : Color.secondary.opacity(0.06), in: .rect(cornerRadius: 4))
                 .overlay {
                     RoundedRectangle(cornerRadius: 4)
-                        .stroke(selected ? Color.accentColor.opacity(0.7) : Color.secondary.opacity(0.25))
+                        .stroke(selected ? Color.blue.opacity(0.7) : Color.secondary.opacity(0.25))
                 }
         }
         .buttonStyle(.plain)
@@ -227,10 +231,10 @@ struct FinishedHistoryView<Details: View>: View {
                         ForEach(FinishedHistory.Outcome.allCases, id: \.self) { outcome in
                             Image(systemName: Self.symbol(outcome))
                                 .foregroundStyle(Self.color(outcome))
-                                .frame(width: 20)
+                                .frame(width: 44)
                                 .help(outcome.title)
                         }
-                        Text("Jobs").frame(width: 40)
+                        Text("Jobs").frame(width: 50)
                     }
                     .foregroundStyle(.secondary)
                     ForEach(history.groups) { group in
@@ -243,42 +247,43 @@ struct FinishedHistoryView<Details: View>: View {
                             ForEach(FinishedHistory.Outcome.allCases, id: \.self) { outcome in
                                 Text("\(group.counts[outcome, default: 0])")
                                     .monospacedDigit()
-                                    .frame(width: 20)
+                                    .frame(width: 44)
                             }
                             Button("\(group.total)") {
                                 self.setWorklog(group.id, history: history)
                             }
-                            .frame(width: 40)
+                            .frame(width: 50)
                             .help("Show jobs for \(group.displayLabel())")
                             .accessibilityLabel("Show \(group.total) jobs for \(group.displayLabel())")
                         }
                         .padding(.vertical, 2)
                     }
                 }
-                .font(.caption2)
+                .font(.callout)
             }
-            .frame(maxHeight: 115)
+            .frame(maxHeight: 150)
         } label: {
             HStack {
                 Text("Worklog outcome matrix")
                 Text("\(history.groups.count) groups · full window").foregroundStyle(.secondary)
             }
-            .font(.caption2)
+            .font(.callout)
         }
-        .padding(7)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
     }
 
     private func columnHeader(visible: Int, total: Int) -> some View {
         HStack(spacing: 4) {
-            Text("Finished").frame(width: 53, alignment: .leading)
-            Text("").frame(width: 18)
+            Text("Finished").frame(width: 64, alignment: .leading)
+            Text("").frame(width: 22)
             Text("Command · \(visible)/\(total)").frame(maxWidth: .infinity, alignment: .leading)
-            Text("Outcome").frame(width: 56, alignment: .leading)
-            Text("Elapsed").frame(width: 85, alignment: .trailing)
+            Text("Outcome").frame(width: 84, alignment: .leading)
+            Text("Elapsed").frame(width: 152, alignment: .trailing)
         }
-        .font(.caption2)
+        .font(.callout)
         .foregroundStyle(.secondary)
-        .padding(.horizontal, 6)
+        .padding(.horizontal, 12)
         .padding(.vertical, 4)
         .background(Color.secondary.opacity(0.06))
     }
@@ -291,11 +296,11 @@ struct FinishedHistoryView<Details: View>: View {
                 if entries.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(history.entries.isEmpty ? "No retained finished jobs" : "No matching jobs")
-                            .font(.caption.bold())
+                            .font(.headline)
                         Text(history.entries.isEmpty
                             ? "Finished jobs will appear here."
                             : "Choose another outcome or clear the worklog filter.")
-                            .font(.caption)
+                            .font(.callout)
                             .foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -334,40 +339,40 @@ struct FinishedHistoryView<Details: View>: View {
                         Text("—")
                     }
                 }
-                .font(.caption2.monospacedDigit())
+                .font(.callout.monospacedDigit())
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-                .frame(width: 53, alignment: .leading)
+                .frame(width: 64, alignment: .leading)
                 ZStack {
                     Rectangle().fill(Color.secondary.opacity(0.25)).frame(width: 1)
                     Image(systemName: Self.symbol(entry.outcome))
-                        .font(.caption2.bold())
+                        .font(.callout.bold())
                         .foregroundStyle(Self.color(entry.outcome))
-                        .frame(width: 18, height: 18)
+                        .frame(width: 20, height: 20)
                         .background(.background, in: .circle)
                         .overlay(Circle().stroke(Color.secondary.opacity(0.3)))
                 }
-                .frame(width: 18)
+                .frame(width: 22)
                 Text(entry.job.command)
-                    .font(.caption.monospaced())
+                    .font(.body.monospaced())
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .help(entry.job.command)
                 Text(entry.outcome.title)
-                    .font(.caption2)
+                    .font(.callout)
                     .foregroundStyle(Self.color(entry.outcome))
                     .lineLimit(1)
-                    .frame(width: 56, alignment: .leading)
+                    .frame(width: 84, alignment: .leading)
                 self.elapsedBar(entry.elapsed, longest: longest, outcome: entry.outcome)
                 Text(FinishedHistory.formatElapsed(entry.elapsed))
-                    .font(.caption2.monospacedDigit())
-                    .frame(width: 45, alignment: .trailing)
+                    .font(.callout.monospacedDigit())
+                    .frame(width: 86, alignment: .trailing)
             }
-            .frame(height: 32)
-            .padding(.horizontal, 6)
+            .frame(height: 30)
+            .padding(.horizontal, 12)
             .contentShape(Rectangle())
-            .background(selected ? Color.accentColor.opacity(0.15) : .clear)
+            .background(selected ? Color.blue.opacity(0.15) : .clear)
         }
         .buttonStyle(.plain)
         .focused(self.$focusedID, equals: entry.id)
@@ -389,42 +394,39 @@ struct FinishedHistoryView<Details: View>: View {
                         .frame(width: longest > 0 ? geometry.size.width * min(elapsed / longest, 1) : 0)
                 }
             }
-            .frame(width: 34, height: 5)
+            .frame(width: 60, height: 5)
             .help("Elapsed relative to the longest measured job in the full window")
         } else {
-            Text("—").font(.caption2).foregroundStyle(.secondary).frame(width: 34)
+            Text("—").font(.callout).foregroundStyle(.secondary).frame(width: 60)
                 .help("Elapsed not recorded")
         }
     }
 
     private func summary(_ summary: FinishedHistory.Summary) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Last \(summary.total) finished jobs").font(.caption.bold())
-            Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 4) {
-                GridRow {
-                    self.summaryCount(.success, summary: summary)
-                    self.summaryCount(.failed, summary: summary)
-                }
-                GridRow {
-                    self.summaryCount(.cancelled, summary: summary)
-                    self.summaryCount(.unknown, summary: summary)
-                }
+            Text("Last \(summary.total) finished jobs").font(.headline)
+            ForEach(FinishedHistory.Outcome.allCases, id: \.self) { outcome in
+                self.summaryCount(outcome, summary: summary)
             }
+            .padding(.bottom, -2)
             Text(
                 "Mean \(FinishedHistory.formatElapsed(summary.mean)) · median \(FinishedHistory.formatElapsed(summary.median))"
             )
             Text("Longest \(FinishedHistory.formatElapsed(summary.longest)) · measured \(summary.measured)/\(summary.total)")
             Text("Root wall-clock elapsed · not CPU")
         }
-        .font(.caption2)
+        .font(.callout)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(8)
+        .padding(12)
     }
 
     private func summaryCount(_ outcome: FinishedHistory.Outcome, summary: FinishedHistory.Summary) -> some View {
-        Label("\(summary.counts[outcome, default: 0]) \(outcome.title)", systemImage: Self.symbol(outcome))
-            .font(.caption2)
-            .foregroundStyle(Self.color(outcome))
+        HStack {
+            Label(outcome.title, systemImage: Self.symbol(outcome)).foregroundStyle(Self.color(outcome))
+            Spacer()
+            Text("\(summary.counts[outcome, default: 0])").monospacedDigit()
+        }
+        .font(.callout)
     }
 
     private func setOutcome(_ outcome: FinishedHistory.Outcome?, history: FinishedHistory) {

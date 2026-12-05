@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Tuna.Monitor;
 
 /// <summary>The Running &amp; queued view's tabs (docs/design/monitor/README.md).</summary>
@@ -33,6 +35,25 @@ public sealed record CompactRow(
 }
 
 public sealed record QueueChip(string Id, string Text, bool Head, bool Attention);
+
+public enum SlotKind
+{
+    Running,
+    Attention,
+    Reserved,
+}
+
+/// <summary>Capacity held by one active job, e.g. <c>w2</c>.</summary>
+public sealed record Slot(string Id, uint Weight, SlotKind Kind)
+{
+    public string Text => $"w{this.Weight}";
+}
+
+public sealed record OverviewItem(string Label, string Value, bool Attention);
+
+/// <summary>The inspector's "Now" panel.</summary>
+/// <param name="Fraction">Held capacity as a fraction of capacity, capped at 1.</param>
+public sealed record Overview(string Title, double? Fraction, IReadOnlyList<OverviewItem> Items);
 
 public sealed record WorklogActivity(FinishedWorklogKey? Worklog, int Running, int Queued, int Finished)
 {
@@ -178,6 +199,72 @@ public static class ActiveWork
             JobState.Finishing => "Finishing",
             _ => Presentation.StateName(job.State),
         };
+    }
+
+    /// <summary>Capacity held by active work, in admission order.</summary>
+    public static IReadOnlyList<Slot> Slots(MonitorState state, DateTimeOffset? now)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        return state.Active
+            .Where(job => job.Weight > 0)
+            .Select(job => new Slot(
+                job.JobId,
+                job.Weight,
+                job.State == JobState.Reserved ? SlotKind.Reserved
+                    : NeedsAttention(job, state, now) ? SlotKind.Attention : SlotKind.Running))
+            .ToArray();
+    }
+
+    /// <summary>e.g. <c>6/6 held · 0 free</c>.</summary>
+    public static string? SlotSummary(MonitorState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.Status?.Capacity is not { } capacity)
+        {
+            return null;
+        }
+        var held = state.Occupied;
+        return held > capacity ? $"{held}/{capacity} held · over capacity" : $"{held}/{capacity} held · {capacity - held} free";
+    }
+
+    public static Overview Overview(MonitorState state, DateTimeOffset? now)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        var capacity = state.Status?.Capacity;
+        var held = state.Occupied;
+        string Longest(IEnumerable<Job> jobs)
+        {
+            var seconds = jobs.Select(job => Row(job, state, now).Seconds).Where(value => value is not null).Max();
+            return seconds is { } value ? Presentation.Duration((long)value) : "—";
+        }
+        var attention = Jobs(state, ActiveTab.Attention, now).Count;
+        OverviewItem[] items =
+        [
+            new("Running", state.RunningCount.ToString(CultureInfo.InvariantCulture), false),
+            new("Reserved", state.Active.Count(job => job.State == JobState.Reserved).ToString(CultureInfo.InvariantCulture), false),
+            new("Queued", state.Queue.Count.ToString(CultureInfo.InvariantCulture), false),
+            new("Attention", attention.ToString(CultureInfo.InvariantCulture), attention > 0),
+            new("Longest running", Longest(state.Active), false),
+            new("Oldest wait", Longest(state.Queue), false),
+            new("Queued weight", state.Queue.Sum(job => (long)job.Weight).ToString(CultureInfo.InvariantCulture), false),
+            new("Free slots", capacity is { } limit ? (limit > held ? limit - held : 0).ToString(CultureInfo.InvariantCulture) : "—", false),
+            new("Queue head", state.Queue.Count > 0 ? Status(state.Queue[0], capacity) : "—", false),
+        ];
+        return new Overview(
+            capacity is { } total ? $"Now · capacity {held}/{total}" : "Now",
+            capacity is { } size && size > 0 ? Math.Min(1, (double)held / size) : null,
+            items);
+    }
+
+    /// <summary>
+    /// The inspector's headline for running or queued work, e.g.
+    /// <c>Running · 24m 47s so far</c> or <c>Queued #1 · 5m 42s so far</c>.
+    /// </summary>
+    public static string Headline(Job job, MonitorState state, DateTimeOffset? now)
+    {
+        var row = Row(job, state, now);
+        var lead = row.Position is { } position ? $"Queued #{position}" : row.Status;
+        return row.SecondsText is { } seconds ? $"{lead} · {seconds} so far" : lead;
     }
 
     /// <summary>Every queued job in admission order, e.g. <c>1·p100</c>, <c>2 ⚠</c>.</summary>

@@ -1,56 +1,58 @@
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Shapes;
 
 namespace Tuna.Monitor;
 
+/// <summary>
+/// The Recently finished page (docs/design/monitor/README.md): window size,
+/// outcome ribbon, outcome tabs, the worklog outcome matrix, the finished
+/// table, the window summary and the selected job.
+/// </summary>
 internal sealed class FinishedHistoryView
 {
+    private const double TimeWidth = 64;
+    private const double MarkerWidth = 22;
+    private const double OutcomeWidth = 84;
+    private const double BarWidth = 60;
+    private const double ElapsedWidth = 86;
+    private static readonly FinishedOutcome[] Outcomes = [FinishedOutcome.Succeeded, FinishedOutcome.Failed, FinishedOutcome.Cancelled, FinishedOutcome.Unknown];
+    private static readonly SolidColorBrush Selection = MainWindow.Tint(MainWindow.Blue, 0.15);
+
     private readonly string home;
-    private readonly ComboBox limit = new() { Width = 88, Margin = new Thickness(0, 0, 10, 0) };
-    private readonly WrapPanel summary = new() { Orientation = Orientation.Horizontal };
-    private readonly WrapPanel ribbon = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 5, 0, 0) };
-    private readonly WrapPanel filters = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 8) };
-    private readonly ComboBox worklogFilter = new() { MinWidth = 160, MaxWidth = 300, Margin = new Thickness(0, 0, 0, 8) };
-    private readonly StackPanel groups = new() { Margin = new Thickness(8, 4, 8, 8) };
-    private readonly TextBlock historyStatus = new() { Foreground = MainWindow.Secondary, Margin = new Thickness(0, 4, 0, 6), TextWrapping = TextWrapping.Wrap };
-    private readonly ListBox jobs = new() { BorderThickness = new Thickness(0), Background = Brushes.Transparent };
-    private readonly TextBlock inspectorTitle = new() { FontSize = 16, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
-    private readonly TextBox inspectorCommand = new()
-    {
-        IsReadOnly = true,
-        TextWrapping = TextWrapping.Wrap,
-        AcceptsReturn = true,
-        MinHeight = 62,
-        FontFamily = MainWindow.Mono,
-        BorderThickness = new Thickness(0),
-        Background = Brushes.Transparent,
-        Padding = new Thickness(0),
-    };
-    private readonly StackPanel inspectorDetails = new() { Margin = new Thickness(0, 8, 0, 0) };
-    private readonly TextBlock inspectorEmpty = new()
-    {
-        Text = "Select a finished job to inspect its outcome, attribution and measurements.",
-        Foreground = MainWindow.Secondary,
-        TextWrapping = TextWrapping.Wrap,
-        Margin = new Thickness(8),
-    };
-    private readonly Dictionary<FinishedHistoryFilter, Button> filterButtons = [];
+    private readonly ComboBox limit = new() { Width = 65, Margin = new Thickness(6, 0, 6, 0) };
+    private readonly TextBlock retained = new() { VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock historyStatus = new() { Foreground = MainWindow.Orange, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(12, 0, 12, 6) };
+    private readonly StackPanel ribbon = new() { Orientation = Orientation.Horizontal };
+    private readonly TextBlock ribbonEmpty = new() { Text = "No retained outcomes", Foreground = MainWindow.Secondary };
+    private readonly StackPanel tabs = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 7, 12, 7) };
+    private readonly Expander matrix = new() { Margin = new Thickness(12, 6, 12, 6) };
+    private readonly DockPanel worklogBar = new() { Margin = new Thickness(12, 5, 12, 5) };
+    private readonly TextBlock worklogLabel = new() { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+    private readonly Border worklogRule;
+    private readonly TextBlock commandHeader = Caption(string.Empty);
+    private readonly StackPanel rows = new();
+    private readonly StackPanel summary = new() { Margin = new Thickness(12) };
+    private readonly StackPanel selected = new();
+    private readonly TextBlock selectedEmpty = new() { Foreground = MainWindow.Secondary, TextWrapping = TextWrapping.Wrap };
+    private readonly Dictionary<string, Button> buttons = new(StringComparer.Ordinal);
     private MonitorState? state;
     private FinishedHistory history = FinishedHistory.Create([]);
-    private FinishedHistoryFilter selectedFilter;
+    private FinishedHistoryFilter filter;
+    private bool filterByWorklog;
+    private FinishedWorklogKey? worklog;
     private string? selectedJobId;
-    private bool updatingWorklogs;
-    private bool updatingItems;
-    private IReadOnlyList<WorklogChoice> worklogChoices = [];
-    private readonly Expander matrix;
-
-    private sealed record WorklogChoice(bool All, FinishedWorklogKey? Key, string Label)
-    {
-        public override string ToString() => this.Label;
-    }
+    private string ribbonKey = "";
+    private string tabsKey = "";
+    private string matrixKey = "";
+    private string rowsKey = "";
+    private string summaryKey = "";
+    private string selectedKey = "";
 
     public FinishedHistoryView(string home)
     {
@@ -58,100 +60,106 @@ internal sealed class FinishedHistoryView
         this.limit.ItemsSource = FinishedHistory.AvailableLimits;
         this.limit.SelectedItem = FinishedHistory.DefaultLimit;
         this.limit.SelectionChanged += (_, _) => this.Refresh();
-        this.worklogFilter.SelectionChanged += (_, _) =>
-        {
-            if (!this.updatingWorklogs)
-            {
-                this.Refresh();
-            }
-        };
-        foreach (var filter in Enum.GetValues<FinishedHistoryFilter>())
-        {
-            var button = new Button
-            {
-                Padding = new Thickness(10, 4, 10, 4),
-                Margin = new Thickness(0, 0, 5, 0),
-                Tag = filter,
-            };
-            button.Click += (_, _) =>
-            {
-                this.selectedFilter = filter;
-                this.Refresh();
-            };
-            this.filterButtons.Add(filter, button);
-            this.filters.Children.Add(button);
-        }
-        this.jobs.SelectionChanged += (_, _) =>
-        {
-            if (this.updatingItems)
-            {
-                return;
-            }
-            this.selectedJobId = this.SelectedEntry()?.Job.JobId;
-            this.ShowInspector();
-        };
-        this.jobs.ItemContainerStyle = new Style(typeof(ListBoxItem));
-        this.jobs.ItemContainerStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(0)));
-        this.jobs.ItemContainerStyle.Setters.Add(new Setter(Control.MarginProperty, new Thickness(0)));
-        this.jobs.ItemContainerStyle.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0)));
-        this.jobs.ItemContainerStyle.Setters.Add(new Setter(Control.FocusVisualStyleProperty, null));
+        AutomationProperties.SetName(this.limit, "Finished job window");
 
-        var top = new StackPanel();
-        var title = new DockPanel();
-        var limitLabel = new TextBlock { Text = "Window", VerticalAlignment = VerticalAlignment.Center, Foreground = MainWindow.Secondary };
-        DockPanel.SetDock(this.limit, Dock.Right);
-        DockPanel.SetDock(limitLabel, Dock.Right);
-        title.Children.Add(this.limit);
-        title.Children.Add(limitLabel);
-        title.Children.Add(new TextBlock { Text = "Recently finished", FontSize = 17, FontWeight = FontWeights.SemiBold });
-        top.Children.Add(title);
-        top.Children.Add(this.historyStatus);
-        top.Children.Add(this.summary);
-        top.Children.Add(this.ribbon);
-        top.Children.Add(this.filters);
-        top.Children.Add(this.worklogFilter);
-        top.Children.Add(this.matrix = new Expander
+        var top = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 8, 12, 8) };
+        top.Children.Add(new TextBlock { Text = "Last", VerticalAlignment = VerticalAlignment.Center });
+        top.Children.Add(this.limit);
+        top.Children.Add(this.retained);
+
+        var ribbonHeader = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
+        var order = Caption("Newest → oldest");
+        DockPanel.SetDock(order, Dock.Right);
+        ribbonHeader.Children.Add(order);
+        ribbonHeader.Children.Add(Caption("Outcome ribbon · full window"));
+        var ribbonPanel = new StackPanel { Margin = new Thickness(12, 7, 12, 7) };
+        ribbonPanel.Children.Add(ribbonHeader);
+        ribbonPanel.Children.Add(new ScrollViewer
         {
-            Header = "Worklog outcomes and elapsed-time matrix",
-            Content = new ScrollViewer
-            {
-                Content = this.groups,
-                MaxHeight = 120,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            },
-            IsExpanded = false,
-            Margin = new Thickness(0, 0, 0, 8),
+            Content = this.ribbon,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
         });
+        ribbonPanel.Children.Add(this.ribbonEmpty);
 
-        var inspector = new StackPanel { Margin = new Thickness(12) };
-        inspector.Children.Add(this.inspectorEmpty);
-        inspector.Children.Add(this.inspectorTitle);
-        inspector.Children.Add(this.inspectorCommand);
-        inspector.Children.Add(this.inspectorDetails);
-        var content = new Grid();
-        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2.2, GridUnitType.Star) });
-        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 240 });
-        var listPanel = new DockPanel();
-        DockPanel.SetDock(this.jobs, Dock.Bottom);
-        listPanel.Children.Add(this.jobs);
+        var allWorklogs = new Button { Content = "All worklogs", Padding = new Thickness(8, 1, 8, 1) };
+        allWorklogs.Click += (_, _) => this.SetWorklog(false, null);
+        DockPanel.SetDock(allWorklogs, Dock.Right);
+        this.worklogBar.Children.Add(allWorklogs);
+        this.worklogBar.Children.Add(this.worklogLabel);
+        this.worklogRule = Ruled(this.worklogBar);
+
+        var header = Columns(
+            Caption("Finished"),
+            new FrameworkElement(),
+            this.commandHeader,
+            Caption("Outcome"),
+            new FrameworkElement(),
+            Caption("Elapsed"));
+        ((TextBlock)header.Children[5]).TextAlignment = TextAlignment.Right;
+
+        var main = new DockPanel();
+        foreach (var section in new FrameworkElement[]
+        {
+            Ruled(ribbonPanel),
+            Ruled(this.tabs),
+            Ruled(this.matrix),
+            this.worklogRule,
+            Ruled(new Border { Background = MainWindow.Panel, Padding = new Thickness(12, 4, 12, 4), Child = header }),
+        })
+        {
+            DockPanel.SetDock(section, Dock.Top);
+            main.Children.Add(section);
+        }
+        var list = new ScrollViewer { Content = this.rows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        list.PreviewKeyDown += this.OnKey;
+        main.Children.Add(list);
+
+        var selectedPanel = new StackPanel { Margin = new Thickness(12) };
+        selectedPanel.Children.Add(new TextBlock { Text = "Selected job", FontWeight = FontWeights.SemiBold, FontSize = 14, Margin = new Thickness(0, 0, 0, 6) });
+        selectedPanel.Children.Add(this.selectedEmpty);
+        selectedPanel.Children.Add(this.selected);
+        var inspector = new DockPanel();
+        var summaryBorder = Ruled(this.summary);
+        DockPanel.SetDock(summaryBorder, Dock.Top);
+        inspector.Children.Add(summaryBorder);
+        inspector.Children.Add(new ScrollViewer { Content = selectedPanel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         var inspectorBorder = new Border
         {
-            BorderBrush = Brushes.Gainsboro,
+            Width = 290,
+            Background = MainWindow.Panel,
+            BorderBrush = MainWindow.Rule,
             BorderThickness = new Thickness(1, 0, 0, 0),
-            Child = new ScrollViewer
+            Child = inspector,
+        };
+
+        var body = new DockPanel();
+        DockPanel.SetDock(inspectorBorder, Dock.Right);
+        body.Children.Add(inspectorBorder);
+        body.Children.Add(main);
+
+        var footer = new Border
+        {
+            BorderBrush = MainWindow.Rule,
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            Child = new TextBlock
             {
-                Content = inspector,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Text = "Elapsed is root-command wall-clock time, not CPU · — means not recorded.",
+                Foreground = MainWindow.Secondary,
+                Margin = new Thickness(12, 6, 12, 6),
             },
         };
-        Grid.SetColumn(inspectorBorder, 1);
-        content.Children.Add(listPanel);
-        content.Children.Add(inspectorBorder);
 
-        var layout = new DockPanel { Margin = new Thickness(12, 8, 12, 10) };
-        DockPanel.SetDock(top, Dock.Top);
-        layout.Children.Add(top);
-        layout.Children.Add(content);
+        var layout = new DockPanel();
+        var topBorder = new StackPanel();
+        topBorder.Children.Add(top);
+        topBorder.Children.Add(this.historyStatus);
+        var topRuled = Ruled(topBorder);
+        DockPanel.SetDock(topRuled, Dock.Top);
+        DockPanel.SetDock(footer, Dock.Bottom);
+        layout.Children.Add(topRuled);
+        layout.Children.Add(footer);
+        layout.Children.Add(body);
         this.Root = layout;
     }
 
@@ -160,7 +168,7 @@ internal sealed class FinishedHistoryView
     /// <summary>Shows a fixture's outcome filter, window, selection and matrix.</summary>
     public void ShowFixture(MonitorFixtureView view)
     {
-        this.selectedFilter = view.Outcome switch
+        this.filter = view.Outcome switch
         {
             null => FinishedHistoryFilter.All,
             FinishedOutcome.Succeeded => FinishedHistoryFilter.Succeeded,
@@ -185,395 +193,645 @@ internal sealed class FinishedHistoryView
         {
             return;
         }
-        var limit = this.limit.SelectedItem is int selected ? selected : FinishedHistory.DefaultLimit;
+        var limit = this.limit.SelectedItem is int chosen ? chosen : FinishedHistory.DefaultLimit;
         this.history = FinishedHistory.Create(state.Recent, limit);
-        this.historyStatus.Text = this.HistoryStatus(state);
+        if (this.filterByWorklog && !this.history.Groups.Any(group => Equals(group.Key, this.worklog)))
+        {
+            this.filterByWorklog = false;
+            this.worklog = null;
+        }
+        var visible = this.history.Filter(this.filter, this.filterByWorklog, this.worklog);
+        var selected = visible.FirstOrDefault(entry => entry.Job.JobId == this.selectedJobId) ?? visible.FirstOrDefault();
+        this.selectedJobId = selected?.Job.JobId;
+
+        this.retained.Text = $"jobs · {this.history.Summary.Total} retained";
+        MainWindow.SetText(this.historyStatus, HistoryStatus(state) is { } status ? $"⚠ {status}" : null);
+        this.ShowRibbon(visible, selected);
+        this.ShowTabs();
+        this.ShowMatrix();
+        this.worklogRule.Visibility = this.filterByWorklog ? Visibility.Visible : Visibility.Collapsed;
+        this.worklogLabel.Text = this.filterByWorklog ? FinishedWorklogKey.DisplayLabel(this.worklog, this.home) : "";
+        this.commandHeader.Text = $"Command · {visible.Count}/{this.history.Summary.Total}";
+        this.ShowRows(visible, selected);
         this.ShowSummary();
-        this.ShowRibbon();
-        this.ShowFilters();
-        this.ShowWorklogFilter();
-        this.ShowGroups();
-        this.ShowJobs();
-        this.ShowInspector();
+        this.ShowSelected(state, selected);
     }
 
-    private void ShowWorklogFilter()
+    private static string? HistoryStatus(MonitorState state) => state.RecentLoad switch
     {
-        var choices = new List<WorklogChoice> { new(true, null, "All worklogs") };
-        choices.AddRange(this.history.Groups.Select(group =>
+        RecentHistoryLoad.Loading => "Loading finished history; shown results are not current.",
+        RecentHistoryLoad.Unavailable => $"Finished history unavailable: {state.RecentLoadError ?? "request failed"}. Shown results are not current; retrying.",
+        _ => state.IsRecentCurrent ? null : "Finished history is catching up or not live; shown results are not current.",
+    };
+
+    private void Select(string id)
+    {
+        this.selectedJobId = id;
+        this.Refresh();
+        if (this.buttons.TryGetValue(id, out var button))
         {
-            return new WorklogChoice(false, group.Key, FinishedWorklogKey.DisplayLabel(group.Key, this.home));
-        }));
-        if (choices.SequenceEqual(this.worklogChoices))
+            button.Focus();
+            button.BringIntoView();
+        }
+    }
+
+    private void SetWorklog(bool enabled, FinishedWorklogKey? worklog)
+    {
+        this.filterByWorklog = enabled;
+        this.worklog = worklog;
+        this.Refresh();
+    }
+
+    private void OnKey(object sender, KeyEventArgs args)
+    {
+        if (args.Key is not (Key.Up or Key.Down) || this.state is null)
         {
             return;
         }
-        var previous = this.worklogFilter.SelectedItem as WorklogChoice;
-        this.updatingWorklogs = true;
-        try
+        var visible = this.history.Filter(this.filter, this.filterByWorklog, this.worklog);
+        if (visible.Count == 0)
         {
-            this.worklogChoices = choices;
-            this.worklogFilter.ItemsSource = choices;
-            this.worklogFilter.SelectedItem = choices.FirstOrDefault(choice => choice == previous) ?? choices[0];
+            return;
         }
-        finally
-        {
-            this.updatingWorklogs = false;
-        }
+        var current = Math.Max(0, visible.ToList().FindIndex(entry => entry.Job.JobId == this.selectedJobId));
+        var next = Math.Clamp(current + (args.Key == Key.Down ? 1 : -1), 0, visible.Count - 1);
+        this.Select(visible[next].Job.JobId);
+        args.Handled = true;
     }
 
-    private string HistoryStatus(MonitorState state)
-    {
-        if (!state.HasSnapshot && state.RecentLoad == RecentHistoryLoad.Loading)
-        {
-            return "Waiting for a fresh broker snapshot before loading finished history.";
-        }
-        if (state.RecentLoad == RecentHistoryLoad.Loading)
-        {
-            return "Loading the broker's finished-history page…";
-        }
-        if (state.RecentLoad == RecentHistoryLoad.Unavailable)
-        {
-            return $"Finished history unavailable: {state.RecentLoadError ?? "request failed"}. The last page is not current.";
-        }
-        if (!state.IsLive)
-        {
-            return $"Showing the last page through event {state.RecentSnapshotSeq}; the broker is not live.";
-        }
-        if (!state.IsRecentCurrent)
-        {
-            return $"Stream at event {state.LastEventSeq}; catching up to history fence {state.RecentSnapshotSeq}.";
-        }
-        return $"{this.history.Summary.Total} jobs in this window · current through broker event {state.LastEventSeq}.";
-    }
+    // Ribbon, tabs and matrix
 
-    private void ShowSummary()
+    private void ShowRibbon(IReadOnlyList<FinishedHistoryEntry> visible, FinishedHistoryEntry? selected)
     {
-        this.summary.Children.Clear();
-        var value = this.history.Summary;
-        var measured = value.MeasuredCount == 0
-            ? "no elapsed measurements"
-            : $"{value.MeasuredCount}/{value.Total} measured · mean {Seconds(value.MeanSeconds)} · median {Seconds(value.MedianSeconds)} · longest {Seconds(value.LongestSeconds)}";
-        var line = new TextBlock
+        var shown = visible.Select(entry => entry.Job.JobId).ToHashSet(StringComparer.Ordinal);
+        var key = $"{selected?.Job.JobId}|{string.Join(",", this.history.Entries.Select(entry => $"{entry.Job.JobId}:{entry.Outcome}:{shown.Contains(entry.Job.JobId)}"))}";
+        if (key == this.ribbonKey)
         {
-            Text = $"Root wall-clock elapsed · {measured}",
-            Foreground = MainWindow.Secondary,
-            Margin = new Thickness(0, 5, 0, 0),
-        };
-        this.summary.Children.Add(new TextBlock { Text = $"{value.Total} jobs", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 5, 12, 0) });
-        this.summary.Children.Add(line);
-    }
-
-    private void ShowRibbon()
-    {
+            return;
+        }
+        this.ribbonKey = key;
         this.ribbon.Children.Clear();
-        if (this.history.Entries.Count == 0)
-        {
-            return;
-        }
-        this.ribbon.Children.Add(new TextBlock { Text = "Newest to oldest: ", Foreground = MainWindow.Secondary });
+        this.ribbonEmpty.Visibility = this.history.Entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         foreach (var entry in this.history.Entries)
         {
-            this.ribbon.Children.Add(new Border
+            var color = OutcomeBrush(entry.Outcome);
+            var cell = MainWindow.FlatButton(new TextBlock
             {
-                Width = 9,
-                Height = 12,
-                Margin = new Thickness(0, 1, 2, 1),
-                Background = OutcomeBrush(entry.Outcome),
-                CornerRadius = new CornerRadius(2),
-                ToolTip = $"{OutcomeName(entry.Outcome)} · {entry.Job.Command}",
+                Text = Glyph(entry.Outcome),
+                FontWeight = FontWeights.Bold,
+                Foreground = color,
+                HorizontalAlignment = HorizontalAlignment.Center,
             });
+            cell.Width = 22;
+            cell.Height = 22;
+            cell.Margin = new Thickness(0, 0, 3, 0);
+            cell.Background = MainWindow.Tint(color, 0.12);
+            cell.BorderBrush = selected?.Job.JobId == entry.Job.JobId ? MainWindow.Blue : Brushes.Transparent;
+            cell.BorderThickness = new Thickness(2);
+            cell.Opacity = shown.Contains(entry.Job.JobId) ? 1 : 0.5;
+            cell.ToolTip = $"{FinishedHistory.Title(entry.Outcome)}: {entry.Job.Command}";
+            AutomationProperties.SetName(cell, $"{FinishedHistory.Title(entry.Outcome)}, {entry.Job.Command}");
+            var id = entry.Job.JobId;
+            var hidden = !shown.Contains(id);
+            cell.Click += (_, _) =>
+            {
+                if (hidden)
+                {
+                    this.filter = FinishedHistoryFilter.All;
+                    this.filterByWorklog = false;
+                    this.worklog = null;
+                }
+                this.Select(id);
+            };
+            this.ribbon.Children.Add(cell);
         }
     }
 
-    private void ShowFilters()
+    private void ShowTabs()
     {
-        var counts = new Dictionary<FinishedHistoryFilter, int>
+        var summary = this.history.Summary;
+        var key = $"{this.filter}|{summary}";
+        if (key == this.tabsKey)
         {
-            [FinishedHistoryFilter.All] = this.history.Summary.Total,
-            [FinishedHistoryFilter.Succeeded] = this.history.Summary.Succeeded,
-            [FinishedHistoryFilter.Failed] = this.history.Summary.Failed,
-            [FinishedHistoryFilter.Cancelled] = this.history.Summary.Cancelled,
-            [FinishedHistoryFilter.Unknown] = this.history.Summary.Unknown,
-        };
-        foreach (var (filter, button) in this.filterButtons)
+            return;
+        }
+        this.tabsKey = key;
+        this.tabs.Children.Clear();
+        foreach (var filter in Enum.GetValues<FinishedHistoryFilter>())
         {
-            button.Content = $"{FinishedHistory.Title(filter)}  {counts[filter]}";
+            var count = filter switch
+            {
+                FinishedHistoryFilter.All => summary.Total,
+                FinishedHistoryFilter.Failed => summary.Failed,
+                FinishedHistoryFilter.Cancelled => summary.Cancelled,
+                FinishedHistoryFilter.Unknown => summary.Unknown,
+                _ => summary.Succeeded,
+            };
+            var chosen = filter == this.filter;
+            var button = MainWindow.FlatButton(new TextBlock { Text = $"{FinishedHistory.Title(filter)} {count}" });
+            button.Background = chosen ? MainWindow.Tint(MainWindow.Blue, 0.16) : MainWindow.Tint(MainWindow.Secondary, 0.06);
+            button.BorderBrush = chosen ? MainWindow.Tint(MainWindow.Blue, 0.7) : MainWindow.Tint(MainWindow.Secondary, 0.25);
+            button.BorderThickness = new Thickness(1);
+            button.Padding = new Thickness(6, 4, 6, 4);
+            button.Margin = new Thickness(0, 0, 4, 0);
             button.ToolTip = filter == FinishedHistoryFilter.Cancelled
                 ? "Includes signals after a cancellation request; the request does not prove what caused the signal."
                 : null;
-            button.Background = filter == this.selectedFilter ? SystemColors.ControlLightBrush : SystemColors.ControlBrush;
-            button.FontWeight = filter == this.selectedFilter ? FontWeights.SemiBold : FontWeights.Normal;
+            AutomationProperties.SetName(button, FinishedHistory.Title(filter));
+            AutomationProperties.SetItemStatus(button, chosen ? "Selected" : "");
+            var target = filter;
+            button.Click += (_, _) =>
+            {
+                this.filter = target;
+                this.Refresh();
+            };
+            this.tabs.Children.Add(button);
         }
     }
 
-    private void ShowGroups()
+    private void ShowMatrix()
     {
-        this.groups.Children.Clear();
+        var key = string.Join(";", this.history.Groups.Select(group => $"{FinishedWorklogKey.DisplayLabel(group.Key, this.home)}|{group.Summary}"));
+        if (key == this.matrixKey)
+        {
+            return;
+        }
+        this.matrixKey = key;
+        var header = new TextBlock();
+        header.Inlines.Add(new Run("Worklog outcome matrix"));
+        header.Inlines.Add(new Run($" {this.history.Groups.Count} groups · full window") { Foreground = MainWindow.Secondary });
+        this.matrix.Header = header;
+
+        var grid = new Grid { Margin = new Thickness(0, 4, 0, 0) };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        foreach (var _ in Outcomes)
+        {
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(44) });
+        }
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(50) });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Add(grid, Caption("Worklog"), 0, 0);
+        for (var index = 0; index < Outcomes.Length; index++)
+        {
+            Add(grid, new TextBlock
+            {
+                Text = Glyph(Outcomes[index]),
+                Foreground = OutcomeBrush(Outcomes[index]),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                ToolTip = FinishedHistory.Title(Outcomes[index]),
+            }, 0, index + 1);
+        }
+        var jobs = Caption("Jobs");
+        jobs.HorizontalAlignment = HorizontalAlignment.Center;
+        Add(grid, jobs, 0, Outcomes.Length + 1);
         foreach (var group in this.history.Groups)
         {
-            var summary = group.Summary;
-            var title = FinishedWorklogKey.DisplayLabel(group.Key, this.home);
-            this.groups.Children.Add(new TextBlock
+            var row = grid.RowDefinitions.Count;
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var label = FinishedWorklogKey.DisplayLabel(group.Key, this.home);
+            Add(grid, new TextBlock { Text = label, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = label, VerticalAlignment = VerticalAlignment.Center }, row, 0);
+            int[] counts = [group.Summary.Succeeded, group.Summary.Failed, group.Summary.Cancelled, group.Summary.Unknown];
+            for (var index = 0; index < counts.Length; index++)
             {
-                Text = $"{title}  ·  {summary.Succeeded} success / {summary.Failed} failed / {summary.Cancelled} cancelled / {summary.Unknown} unknown  ·  {summary.MeasuredCount}/{summary.Total} measured  ·  mean {Seconds(summary.MeanSeconds)} / median {Seconds(summary.MedianSeconds)} / longest {Seconds(summary.LongestSeconds)}",
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                ToolTip = title,
-                Margin = new Thickness(0, 2, 0, 2),
-            });
-        }
-    }
-
-    private void ShowJobs()
-    {
-        var oldId = this.selectedJobId;
-        var choice = this.worklogFilter.SelectedItem as WorklogChoice;
-        var entries = this.history.Filter(this.selectedFilter, choice is { All: false }, choice?.Key);
-        this.updatingItems = true;
-        var existing = this.jobs.Items.OfType<ListBoxItem>()
-            .Where(item => item.Tag is FinishedHistoryEntry)
-            .ToDictionary(item => ((FinishedHistoryEntry)item.Tag).Job.JobId, StringComparer.Ordinal);
-        var index = 0;
-        foreach (var entry in entries)
-        {
-            if (!existing.Remove(entry.Job.JobId, out var item))
-            {
-                item = new ListBoxItem();
-            }
-            item.Tag = entry;
-            item.Content = this.JobRow(entry);
-            var oldIndex = this.jobs.Items.IndexOf(item);
-            if (oldIndex != index)
-            {
-                if (oldIndex >= 0)
+                Add(grid, new TextBlock
                 {
-                    this.jobs.Items.RemoveAt(oldIndex);
-                }
-                this.jobs.Items.Insert(index, item);
+                    Text = counts[index].ToString(CultureInfo.InvariantCulture),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                }, row, index + 1);
             }
-            index++;
+            var button = new Button
+            {
+                Content = group.Count.ToString(CultureInfo.InvariantCulture),
+                MinWidth = 34,
+                Padding = new Thickness(6, 0, 6, 0),
+                Margin = new Thickness(0, 1, 0, 1),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                ToolTip = $"Show jobs for {label}",
+            };
+            AutomationProperties.SetName(button, $"Show {group.Count} jobs for {label}");
+            var worklog = group.Key;
+            button.Click += (_, _) => this.SetWorklog(true, worklog);
+            Add(grid, button, row, Outcomes.Length + 1);
         }
-        foreach (var item in existing.Values)
+        this.matrix.Content = new ScrollViewer { Content = grid, MaxHeight = 150, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+
+        static void Add(Grid grid, FrameworkElement element, int row, int column)
         {
-            this.jobs.Items.Remove(item);
-        }
-        if (oldId is not null)
-        {
-            this.jobs.SelectedItem = this.jobs.Items
-                .OfType<ListBoxItem>()
-                .FirstOrDefault(item => (item.Tag as FinishedHistoryEntry)?.Job.JobId == oldId);
-        }
-        if (this.jobs.SelectedItem is null && entries.Count > 0)
-        {
-            this.jobs.SelectedIndex = 0;
-        }
-        this.updatingItems = false;
-        this.selectedJobId = this.SelectedEntry()?.Job.JobId;
-        if (entries.Count == 0)
-        {
-            this.inspectorEmpty.Text = this.state is { HasSnapshot: false }
-                ? "Waiting for the broker snapshot…"
-                : this.state?.RecentLoad == RecentHistoryLoad.Loading
-                    ? "Loading finished jobs…"
-                    : this.state?.RecentLoad == RecentHistoryLoad.Unavailable
-                        ? "No finished jobs are available because the history request failed."
-                        : this.history.Entries.Count == 0
-                            ? "No finished jobs in this window."
-                            : "No finished jobs match these filters.";
-            this.inspectorEmpty.Visibility = Visibility.Visible;
+            Grid.SetRow(element, row);
+            Grid.SetColumn(element, column);
+            grid.Children.Add(element);
         }
     }
 
-    private Border JobRow(FinishedHistoryEntry entry)
+    // Rows
+
+    private void ShowRows(IReadOnlyList<FinishedHistoryEntry> visible, FinishedHistoryEntry? selected)
     {
-        var row = new Grid { Margin = new Thickness(0, 0, 0, 2), MinHeight = 32 };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(118) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(78) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(128) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(82) });
-        var finished = entry.Job.FinishedAt?.ToDateTimeOffset().ToLocalTime().ToString("g", CultureInfo.CurrentCulture) ?? "time unknown";
-        AddCell(row, finished, 0, MainWindow.Secondary);
-        AddCell(row, OutcomeName(entry.Outcome), 1, OutcomeBrush(entry.Outcome), FontWeights.SemiBold);
-        AddCell(row, entry.Job.Command, 2, Brushes.Black, trimming: true);
-        AddCell(row, entry.Worklog?.Label ?? "—", 3, MainWindow.Secondary, trimming: true);
-        var elapsed = this.ElapsedCell(entry.ElapsedSeconds);
-        Grid.SetColumn(elapsed, 4);
-        row.Children.Add(elapsed);
+        var longest = this.history.Summary.LongestSeconds;
+        var key = $"{selected?.Job.JobId}|{longest}|{string.Join(",", visible.Select(entry => $"{entry.Job.JobId}:{entry.Outcome}:{entry.ElapsedSeconds}"))}";
+        if (key == this.rowsKey)
+        {
+            return;
+        }
+        this.rowsKey = key;
+        var focused = this.rows.IsKeyboardFocusWithin;
+        this.rows.Children.Clear();
+        var ids = visible.Select(entry => entry.Job.JobId).ToHashSet(StringComparer.Ordinal);
+        foreach (var stale in this.buttons.Keys.Where(id => !ids.Contains(id)).ToArray())
+        {
+            this.buttons.Remove(stale);
+        }
+        if (visible.Count == 0)
+        {
+            var empty = new StackPanel { Margin = new Thickness(12) };
+            var none = this.history.Entries.Count == 0;
+            empty.Children.Add(new TextBlock { Text = none ? "No retained finished jobs" : "No matching jobs", FontWeight = FontWeights.SemiBold, FontSize = 14 });
+            empty.Children.Add(new TextBlock
+            {
+                Text = none ? "Finished jobs will appear here." : "Choose another outcome or clear the worklog filter.",
+                Foreground = MainWindow.Secondary,
+            });
+            this.rows.Children.Add(empty);
+            return;
+        }
+        foreach (var entry in visible)
+        {
+            if (!this.buttons.TryGetValue(entry.Job.JobId, out var button))
+            {
+                button = MainWindow.FlatButton(null!);
+                button.Padding = new Thickness(0);
+                var id = entry.Job.JobId;
+                button.Click += (_, _) => this.Select(id);
+                this.buttons.Add(id, button);
+            }
+            var chosen = entry.Job.JobId == selected?.Job.JobId;
+            button.Content = Row(entry, longest, chosen);
+            button.ToolTip = $"{FinishedHistory.Title(entry.Outcome)} · select for details";
+            AutomationProperties.SetName(button, $"{FinishedHistory.Title(entry.Outcome)}, {entry.Job.Command}, elapsed {FinishedHistory.FormatElapsed(entry.ElapsedSeconds)}");
+            AutomationProperties.SetItemStatus(button, chosen ? "Selected" : "");
+            this.rows.Children.Add(button);
+            this.rows.Children.Add(new Rectangle { Height = 1, Fill = MainWindow.Rule });
+        }
+        if (focused && selected is not null && this.buttons.TryGetValue(selected.Job.JobId, out var current))
+        {
+            current.Focus();
+        }
+    }
+
+    private static Border Row(FinishedHistoryEntry entry, double? longest, bool selected)
+    {
+        var color = OutcomeBrush(entry.Outcome);
+        var marker = new Grid();
+        marker.Children.Add(new Rectangle { Width = 1, Fill = MainWindow.Tint(MainWindow.Secondary, 0.25) });
+        marker.Children.Add(new Ellipse { Width = 20, Height = 20, Fill = Brushes.White, Stroke = MainWindow.Tint(MainWindow.Secondary, 0.3) });
+        marker.Children.Add(new TextBlock
+        {
+            Text = Glyph(entry.Outcome),
+            FontWeight = FontWeights.Bold,
+            Foreground = color,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        var grid = Columns(
+            new TextBlock
+            {
+                Text = entry.Job.FinishedAt is { } finished ? Presentation.ShortTime(finished.ToDateTimeOffset()) : "—",
+                Foreground = MainWindow.Secondary,
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+            marker,
+            new TextBlock
+            {
+                Text = entry.Job.Command,
+                FontFamily = MainWindow.Mono,
+                FontSize = 13.5,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                ToolTip = entry.Job.Command,
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+            new TextBlock
+            {
+                Text = FinishedHistory.Title(entry.Outcome),
+                Foreground = color,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+            Bar(entry.ElapsedSeconds, longest, color),
+            new TextBlock
+            {
+                Text = FinishedHistory.FormatElapsed(entry.ElapsedSeconds),
+                TextAlignment = TextAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center,
+            });
         return new Border
         {
-            BorderBrush = Brushes.Gainsboro,
-            BorderThickness = new Thickness(0, 0, 0, 1),
-            Padding = new Thickness(5, 3, 5, 3),
-            Child = row,
-            ToolTip = entry.Job.Command,
+            Height = 30,
+            Background = selected ? Selection : Brushes.Transparent,
+            Padding = new Thickness(12, 0, 12, 0),
+            Child = grid,
         };
     }
 
-    private void ShowInspector()
+    private static FrameworkElement Bar(double? elapsed, double? longest, SolidColorBrush color)
     {
-        var entry = this.SelectedEntry();
-        this.inspectorEmpty.Visibility = entry is null ? Visibility.Visible : Visibility.Collapsed;
-        this.inspectorTitle.Visibility = entry is null ? Visibility.Collapsed : Visibility.Visible;
-        this.inspectorCommand.Visibility = entry is null ? Visibility.Collapsed : Visibility.Visible;
+        if (elapsed is not { } value || longest is not { } max)
+        {
+            return new TextBlock
+            {
+                Text = "—",
+                Foreground = MainWindow.Secondary,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                ToolTip = "Elapsed not recorded",
+            };
+        }
+        var bar = new Grid { Height = 5, ToolTip = "Elapsed relative to the longest measured job in the full window" };
+        bar.Children.Add(new Border { Background = MainWindow.Tint(MainWindow.Secondary, 0.15), CornerRadius = new CornerRadius(2.5) });
+        bar.Children.Add(new Border
+        {
+            Background = MainWindow.Tint(color, 0.7),
+            CornerRadius = new CornerRadius(2.5),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Width = max > 0 ? BarWidth * Math.Min(value / max, 1) : 0,
+        });
+        return bar;
+    }
+
+    private static Grid Columns(params FrameworkElement[] cells)
+    {
+        var grid = new Grid();
+        double[] widths = [TimeWidth, MarkerWidth, double.NaN, OutcomeWidth, BarWidth, ElapsedWidth];
+        for (var column = 0; column < widths.Length; column++)
+        {
+            grid.ColumnDefinitions.Add(new ColumnDefinition
+            {
+                Width = double.IsNaN(widths[column]) ? new GridLength(1, GridUnitType.Star) : new GridLength(widths[column]),
+            });
+            var cell = cells[column];
+            cell.Margin = new Thickness(0, 0, column is 1 or 2 or 3 ? 4 : 0, 0);
+            Grid.SetColumn(cell, column);
+            grid.Children.Add(cell);
+        }
+        return grid;
+    }
+
+    // Inspector
+
+    private void ShowSummary()
+    {
+        var summary = this.history.Summary;
+        var key = summary.ToString();
+        if (key == this.summaryKey)
+        {
+            return;
+        }
+        this.summaryKey = key;
+        this.summary.Children.Clear();
+        this.summary.Children.Add(new TextBlock { Text = $"Last {summary.Total} finished jobs", FontWeight = FontWeights.SemiBold, FontSize = 14, Margin = new Thickness(0, 0, 0, 6) });
+        int[] counts = [summary.Succeeded, summary.Failed, summary.Cancelled, summary.Unknown];
+        for (var index = 0; index < Outcomes.Length; index++)
+        {
+            var line = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
+            var count = new TextBlock { Text = counts[index].ToString(CultureInfo.InvariantCulture) };
+            DockPanel.SetDock(count, Dock.Right);
+            line.Children.Add(count);
+            line.Children.Add(new TextBlock
+            {
+                Text = $"{Glyph(Outcomes[index])}  {FinishedHistory.Title(Outcomes[index])}",
+                Foreground = OutcomeBrush(Outcomes[index]),
+            });
+            this.summary.Children.Add(line);
+        }
+        foreach (var text in new[]
+        {
+            $"Mean {FinishedHistory.FormatElapsed(summary.MeanSeconds)} · median {FinishedHistory.FormatElapsed(summary.MedianSeconds)}",
+            $"Longest {FinishedHistory.FormatElapsed(summary.LongestSeconds)} · measured {summary.MeasuredCount}/{summary.Total}",
+            "Root wall-clock elapsed · not CPU",
+        })
+        {
+            this.summary.Children.Add(new TextBlock { Text = text, Margin = new Thickness(0, 2, 0, 2) });
+        }
+    }
+
+    private void ShowSelected(MonitorState state, FinishedHistoryEntry? entry)
+    {
+        this.selectedEmpty.Visibility = entry is null ? Visibility.Visible : Visibility.Collapsed;
+        this.selected.Visibility = entry is null ? Visibility.Collapsed : Visibility.Visible;
         if (entry is null)
         {
-            this.inspectorDetails.Children.Clear();
-            this.inspectorDetails.Tag = null;
+            this.selectedEmpty.Text = this.history.Entries.Count == 0
+                ? "Finished job details will appear here."
+                : "Choose another outcome or clear the worklog filter.";
+            this.selected.Children.Clear();
+            this.selectedKey = "";
             return;
         }
+        var row = Presentation.Row(entry.Job, state.Status?.Capacity, MainWindow.Clock(), this.home);
+        var key = $"{entry.Job}|{entry.Outcome}|{string.Join(",", row.Details)}|{string.Join(",", row.Warnings)}";
+        if (key == this.selectedKey || this.selected.IsKeyboardFocusWithin)
+        {
+            return;
+        }
+        this.selectedKey = key;
+        this.ShowDetails(entry, row);
+    }
 
+    private void ShowDetails(FinishedHistoryEntry entry, JobRow row)
+    {
         var job = entry.Job;
-        this.inspectorTitle.Text = $"{OutcomeName(entry.Outcome)} · {job.JobId}";
-        this.inspectorTitle.Foreground = OutcomeBrush(entry.Outcome);
-        if (this.inspectorCommand.Text != job.Command)
+        var details = this.selected.Children;
+        details.Clear();
+        details.Add(new TextBlock { Text = job.JobId, FontFamily = MainWindow.Mono, Foreground = MainWindow.Secondary, Margin = new Thickness(0, 0, 0, 4) });
+        details.Add(new TextBlock
         {
-            this.inspectorCommand.Text = job.Command;
-        }
-        if (this.inspectorDetails.IsKeyboardFocusWithin && Equals(this.inspectorDetails.Tag, job.JobId))
-        {
-            return;
-        }
-        this.inspectorDetails.Children.Clear();
-        this.inspectorDetails.Tag = job.JobId;
-        this.inspectorDetails.Children.Add(new TextBlock
-        {
-            Text = job.Outcome is { } outcome ? Presentation.OutcomeText(outcome) : "Outcome unavailable",
+            Text = $"{Glyph(entry.Outcome)}  {FinishedHistory.Title(entry.Outcome)}",
             FontWeight = FontWeights.SemiBold,
-            TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 3, 0, 4),
+            FontSize = 14,
+            Foreground = OutcomeBrush(entry.Outcome),
+            Margin = new Thickness(0, 0, 0, 6),
         });
-        this.AddInspectorValue("Finished", job.FinishedAt?.ToDateTimeOffset().ToLocalTime().ToString("f", CultureInfo.CurrentCulture) ?? "time unknown");
-        this.AddInspectorValue("Root wall-clock elapsed", Seconds(entry.ElapsedSeconds));
-        if (job.Outcome is { HasExitCode: true } exited)
+        details.Add(new TextBox
         {
-            this.AddInspectorValue("Exit code", exited.ExitCode.ToString(CultureInfo.InvariantCulture));
+            Text = row.Command,
+            IsReadOnly = true,
+            TextWrapping = TextWrapping.Wrap,
+            FontFamily = MainWindow.Mono,
+            Background = MainWindow.Tint(MainWindow.Secondary, 0.08),
+            BorderBrush = MainWindow.Rule,
+            Padding = new Thickness(5),
+            Margin = new Thickness(0, 0, 0, 6),
+        });
+        if (row.Forced)
+        {
+            var forced = Line("FORCED");
+            forced.FontWeight = FontWeights.Bold;
+            forced.Foreground = MainWindow.Orange;
+            forced.ToolTip = "Force-started: admitted out of order, bypassing resource checks";
+            details.Add(forced);
         }
-        if (job.Outcome is { HasSignalName: true } signaled)
+        details.Add(Line(row.Summary));
+        if (job.Outcome is { HasDetail: true } detailed)
         {
-            this.AddInspectorValue("Signal", signaled.SignalName);
+            details.Add(Line(detailed.Detail));
         }
         if (job.CancelRequestedAt is { } requested)
         {
-            this.AddInspectorValue("Cancellation requested", requested.ToDateTimeOffset().ToLocalTime().ToString("f", CultureInfo.CurrentCulture));
+            details.Add(Line($"Cancellation requested {Presentation.EventTimeText(requested.ToDateTimeOffset())}"));
+            if (job.HasCancelReason)
+            {
+                details.Add(Line($"Reason: {job.CancelReason}"));
+            }
+            if (job.CancelAcknowledgedAt is { } acknowledged)
+            {
+                details.Add(Line($"Cancellation acknowledged {Presentation.EventTimeText(acknowledged.ToDateTimeOffset())}"));
+            }
             if (job.Outcome?.Kind == OutcomeKind.Signaled)
             {
-                this.AddInspectorValue("Cancellation evidence", "The recorded request does not establish what caused the signal.");
+                details.Add(Secondary("A request does not establish what caused the signal."));
             }
         }
-        if (job.CancelAcknowledgedAt is { } acknowledged)
-        {
-            this.AddInspectorValue("Cancellation acknowledged", acknowledged.ToDateTimeOffset().ToLocalTime().ToString("f", CultureInfo.CurrentCulture));
-        }
-        if (job.CancelReason.Length > 0)
-        {
-            this.AddInspectorValue("Cancel reason", job.CancelReason);
-        }
-        if (job.Outcome is { HasDetail: true } detailed)
-        {
-            this.AddInspectorValue("Outcome detail", detailed.Detail);
-        }
-        var row = Presentation.Row(job, null, MainWindow.Clock(), this.home);
         if (row.Worklog is { } worklog)
         {
-            var link = new TextBlock { Margin = new Thickness(0, 3, 0, 3) };
-            link.Inlines.Add(new Run("Worklog: "));
-            link.Inlines.Add(worklog.Url is { Scheme: "https" } url
+            var line = Line(null);
+            line.Inlines.Add(worklog.Url is { Scheme: "https" } url
                 ? MainWindow.Link(worklog.QualifiedLabel, url, url.AbsoluteUri)
                 : new Run(worklog.QualifiedLabel));
-            this.inspectorDetails.Children.Add(link);
+            details.Add(line);
         }
         if (row.Session is { } agent)
         {
-            var link = new TextBlock { Margin = new Thickness(0, 3, 0, 3) };
-            link.Inlines.Add(agent.Url is { } url
-                ? MainWindow.Link($"Copilot session {agent.Id}", url)
+            var line = Line(null);
+            line.Inlines.Add(agent.Url is { } url
+                ? MainWindow.Link($"Copilot session {agent.Id[..Math.Min(8, agent.Id.Length)]}", url, $"Open session {agent.Id} in the GitHub Copilot app")
                 : new Run($"Agent session {agent.Id}"));
-            this.inspectorDetails.Children.Add(link);
+            details.Add(line);
         }
         if (row.Cwd is { } cwd)
         {
-            var link = new TextBlock { Margin = new Thickness(0, 3, 0, 3) };
-            link.Inlines.Add(new Run("Checkout: "));
-            if (Uri.TryCreate(cwd, UriKind.Absolute, out var directory) && directory.IsFile)
-            {
-                link.Inlines.Add(MainWindow.Link(row.CwdDisplay ?? cwd, directory, "Open the working directory in File Explorer"));
-            }
-            else
-            {
-                link.Inlines.Add(new Run(row.CwdDisplay ?? cwd));
-            }
-            this.inspectorDetails.Children.Add(link);
+            var line = Line(null);
+            line.Inlines.Add(Uri.TryCreate(cwd, UriKind.Absolute, out var directory) && directory.IsFile
+                ? MainWindow.Link(row.CwdDisplay ?? cwd, directory, "Open the working directory in File Explorer")
+                : new Run(row.CwdDisplay ?? cwd));
+            details.Add(line);
         }
         foreach (var detail in row.Details)
         {
-            this.inspectorDetails.Children.Add(new TextBlock { Text = detail, Foreground = MainWindow.Secondary, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 2) });
+            details.Add(Secondary(detail));
         }
+        if (job.Attribution is { } attribution)
+        {
+            if (attribution.HasPurpose)
+            {
+                details.Add(Line($"Purpose: {attribution.Purpose}"));
+            }
+            if (attribution.HasBuildTarget)
+            {
+                details.Add(Line($"Target: {attribution.BuildTarget}"));
+            }
+            if (attribution.HasBuildConfiguration)
+            {
+                details.Add(Line($"Configuration: {attribution.BuildConfiguration}"));
+            }
+        }
+        this.AddResources(job);
         foreach (var warning in row.Warnings)
         {
-            this.inspectorDetails.Children.Add(new TextBlock { Text = warning, Foreground = MainWindow.Orange, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 2) });
+            var line = Line($"⚠ {warning}");
+            line.Foreground = MainWindow.Orange;
+            details.Add(line);
         }
     }
 
-    private void AddInspectorValue(string label, string value) =>
-        this.inspectorDetails.Children.Add(new TextBlock
-        {
-            Text = $"{label}: {value}",
-            TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 2, 0, 2),
-        });
-
-    private FinishedHistoryEntry? SelectedEntry() => (this.jobs.SelectedItem as ListBoxItem)?.Tag as FinishedHistoryEntry;
-
-    private Border ElapsedCell(double? seconds)
+    private void AddResources(Job job)
     {
-        var panel = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        panel.Children.Add(new TextBlock
+        var details = this.selected.Children;
+        if (job.Resources is not { } resources)
         {
-            Text = Seconds(seconds),
-            Foreground = MainWindow.Secondary,
-            FontSize = 11,
-            HorizontalAlignment = HorizontalAlignment.Right,
-        });
-        var longest = this.history.Summary.LongestSeconds ?? 0;
-        panel.Children.Add(new ProgressBar
+            details.Add(Secondary("Resource measurements not recorded"));
+            return;
+        }
+        if (resources.CpuTime is { } cpu)
         {
-            Height = 4,
-            Width = 70,
-            Maximum = 100,
-            Value = seconds is { } elapsed && longest > 0 ? Math.Clamp(elapsed / longest * 100, 0, 100) : 0,
-            Foreground = MainWindow.Green,
-            Background = Brushes.Gainsboro,
-            ToolTip = "Relative root wall-clock elapsed within this history window",
-        });
-        return new Border { Child = panel, Margin = new Thickness(3, 0, 6, 0) };
-    }
-
-    private static void AddCell(Grid row, string text, int column, Brush foreground, FontWeight? weight = null, bool trimming = false)
-    {
-        var block = new TextBlock
+            details.Add(Line($"Observed CPU {FinishedHistory.FormatElapsed(cpu.ToTimeSpan().TotalSeconds)}"));
+        }
+        else
         {
-            Text = text,
-            Foreground = foreground,
-            FontWeight = weight ?? FontWeights.Normal,
-            VerticalAlignment = VerticalAlignment.Center,
-            TextTrimming = trimming ? TextTrimming.CharacterEllipsis : TextTrimming.None,
-            ToolTip = trimming ? text : null,
-            Margin = new Thickness(3, 0, 6, 0),
+            details.Add(Secondary("Observed CPU not recorded"));
+        }
+        if (resources.HasPeakCpuPercent)
+        {
+            details.Add(Line(string.Create(CultureInfo.CurrentCulture, $"Peak CPU {resources.PeakCpuPercent:0.0}%")));
+        }
+        if (resources.HasPeakCombinedRssBytes)
+        {
+            details.Add(Line($"Peak observed RSS {Bytes(resources.PeakCombinedRssBytes)}"));
+        }
+        var completeness = resources.Completeness switch
+        {
+            MeasurementCompleteness.Complete => "complete",
+            MeasurementCompleteness.Partial => "partial",
+            MeasurementCompleteness.Unavailable => "unavailable",
+            _ => "unspecified",
         };
-        Grid.SetColumn(block, column);
-        row.Children.Add(block);
+        details.Add(Secondary($"Process-tree measurements: {completeness} · {resources.SampleCount} samples"));
+        if (resources.HasIncompletenessReason)
+        {
+            details.Add(Secondary(resources.IncompletenessReason));
+        }
     }
 
-    private static string OutcomeName(FinishedOutcome outcome) => FinishedHistory.Title(outcome);
+    private static string Bytes(long bytes)
+    {
+        string[] units = ["bytes", "KB", "MB", "GB", "TB"];
+        var value = (double)bytes;
+        var unit = 0;
+        while (value >= 1024 && unit < units.Length - 1)
+        {
+            value /= 1024;
+            unit++;
+        }
+        return unit == 0
+            ? $"{bytes} bytes"
+            : string.Create(CultureInfo.CurrentCulture, $"{value:0.#} {units[unit]}");
+    }
 
-    private static Brush OutcomeBrush(FinishedOutcome outcome) => outcome switch
+    private static TextBlock Line(string? text) => new()
+    {
+        Text = text ?? string.Empty,
+        TextWrapping = TextWrapping.Wrap,
+        Margin = new Thickness(0, 1, 0, 3),
+    };
+
+    private static TextBlock Secondary(string text)
+    {
+        var line = Line(text);
+        line.Foreground = MainWindow.Secondary;
+        return line;
+    }
+
+    private static TextBlock Caption(string text) => new() { Text = text, Foreground = MainWindow.Secondary, VerticalAlignment = VerticalAlignment.Center };
+
+    private static Border Ruled(FrameworkElement content) => new()
+    {
+        BorderBrush = MainWindow.Rule,
+        BorderThickness = new Thickness(0, 0, 0, 1),
+        Child = content,
+    };
+
+    private static string Glyph(FinishedOutcome outcome) => outcome switch
+    {
+        FinishedOutcome.Succeeded => "✓",
+        FinishedOutcome.Failed => "✕",
+        FinishedOutcome.Cancelled => "–",
+        _ => "?",
+    };
+
+    private static SolidColorBrush OutcomeBrush(FinishedOutcome outcome) => outcome switch
     {
         FinishedOutcome.Succeeded => MainWindow.Green,
         FinishedOutcome.Failed => MainWindow.Red,
         FinishedOutcome.Cancelled => MainWindow.Orange,
         _ => MainWindow.Secondary,
     };
-
-    private static string Seconds(double? seconds) => FinishedHistory.FormatElapsed(seconds);
 }
