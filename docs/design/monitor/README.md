@@ -19,7 +19,8 @@ the [fixtures](fixtures) and both apps in step; see
 both apps' layouts below are in place on both platforms, implementing the
 whole-design mockup shared for #91, which the user approved on 2026-12-05.
 This contract's choices and the paired screenshots still await user
-approval, including a review on a real Windows x64 machine.
+approval. The review on a real Windows x64 machine is tracked separately in
+#136.
 
 ## Structure
 
