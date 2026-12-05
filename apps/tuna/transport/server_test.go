@@ -40,6 +40,7 @@ func (b *fakeBroker) GetHealth(context.Context, *tunapb.GetHealthRequest) (*tuna
 	return &tunapb.Health{
 		Live: true, Ready: false, ServiceVersion: contract.ServiceVersion,
 		ServiceIdentity: contract.ServiceIdentity,
+		ProtocolVersion: contract.ProtocolVersion, MinProtocolVersion: contract.MinProtocolVersion,
 	}, nil
 }
 
@@ -214,7 +215,7 @@ func TestSharedPortGRPCAndREST(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := contract.CheckService(health, contract.ServiceVersion, 0); err != nil {
+	if err := contract.CheckService(health, contract.ProtocolVersion); err != nil {
 		t.Fatal(err)
 	}
 

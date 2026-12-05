@@ -25,6 +25,9 @@ var schemaV4 string
 //go:embed testdata/schema_v5.sql
 var schemaV5 string
 
+//go:embed testdata/schema_v6.sql
+var schemaV6 string
+
 // v1Database creates a database exactly as the version-1 broker did and
 // applies setup to it.
 func v1Database(t *testing.T, setup string) string {

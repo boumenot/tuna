@@ -1,4 +1,4 @@
--- Tuna SQLite schema (schema version 6).
+-- Tuna SQLite schema (schema version 7).
 --
 -- A new database is created at the current version and records every
 -- migration version it includes. Older databases are migrated in place by
@@ -40,15 +40,29 @@ CREATE TABLE schema_migrations (
 -- Single-row broker state.
 CREATE TABLE broker_state (
   id                INTEGER PRIMARY KEY CHECK (id = 1),
-  -- Durable admission mode (QueueMode). A committed pause survives broker
-  -- restarts, recovery and storage failure until an explicit resume.
-  queue_mode        TEXT    NOT NULL DEFAULT 'enabled' CHECK (queue_mode IN ('enabled', 'paused')),
-  paused_at_ns      INTEGER,              -- NULL unless queue_mode = 'paused'
+  -- Durable admission mode (QueueMode). A committed pause or maintenance
+  -- survives broker restarts, recovery and storage failure until it is
+  -- explicitly ended. Maintenance (schema v7) is a full admission barrier
+  -- for broker upgrades; ending it restores mode_before_maintenance.
+  queue_mode        TEXT    NOT NULL DEFAULT 'enabled' CHECK (queue_mode IN ('enabled', 'paused', 'maintenance')),
+  -- Set while paused, and kept through maintenance entered from a pause so
+  -- ending maintenance restores the original pause time.
+  paused_at_ns      INTEGER,
   next_queue_seq    INTEGER NOT NULL DEFAULT 1, -- next back-of-queue sequence
   last_event_seq    INTEGER NOT NULL DEFAULT 0, -- last issued events.seq; never decreases
   event_floor_seq   INTEGER NOT NULL DEFAULT 0, -- resume after a lower seq is refused
+  maintenance_at_ns INTEGER,              -- NULL unless queue_mode = 'maintenance'
+  mode_before_maintenance TEXT,           -- 'enabled' or 'paused' while in maintenance
+  -- Durable broker identity, lowercase canonical UUIDv4; never changes.
+  machine_id        TEXT    NOT NULL CHECK (length(machine_id) = 36),
   CHECK (event_floor_seq BETWEEN 0 AND last_event_seq),
-  CHECK ((queue_mode = 'enabled' AND paused_at_ns IS NULL) OR (queue_mode = 'paused' AND paused_at_ns IS NOT NULL))
+  CHECK ((queue_mode = 'enabled' AND paused_at_ns IS NULL
+            AND maintenance_at_ns IS NULL AND mode_before_maintenance IS NULL)
+      OR (queue_mode = 'paused' AND paused_at_ns IS NOT NULL
+            AND maintenance_at_ns IS NULL AND mode_before_maintenance IS NULL)
+      OR (queue_mode = 'maintenance' AND maintenance_at_ns IS NOT NULL
+            AND ((mode_before_maintenance = 'enabled' AND paused_at_ns IS NULL)
+              OR (mode_before_maintenance = 'paused' AND paused_at_ns IS NOT NULL))))
 ) STRICT;
 
 -- One row per broker process lifetime; used to exclude downtime from grace
@@ -452,7 +466,12 @@ CREATE TABLE events (
 CREATE INDEX events_job ON events (job_id, seq) WHERE job_id IS NOT NULL;
 CREATE INDEX events_at ON events (at_ns);
 
-INSERT INTO broker_state (id) VALUES (1);
+-- machine_id is a random UUIDv4 (version nibble 4, variant 8-b).
+INSERT INTO broker_state (id, machine_id) VALUES (1,
+  lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4'
+  || substr(lower(hex(randomblob(2))), 2) || '-'
+  || substr('89ab', 1 + (random() & 3), 1) || substr(lower(hex(randomblob(2))), 2)
+  || '-' || lower(hex(randomblob(6))));
 -- SQLite's bootstrap clock has millisecond precision. Integer arithmetic
 -- encodes it as nanoseconds without floating-point rounding; normal broker
 -- writes bind Go time.Time.UnixNano() values at their available source precision.
@@ -466,7 +485,8 @@ INSERT INTO schema_migrations (version, applied_at_ns, description)
         UNION ALL SELECT 3, 'client OS version'
         UNION ALL SELECT 4, 'queue priority'
         UNION ALL SELECT 5, 'finished job ordering'
-        UNION ALL SELECT 6, 'durable job containment');
-PRAGMA user_version = 6;
+        UNION ALL SELECT 6, 'durable job containment'
+        UNION ALL SELECT 7, 'maintenance mode and machine id');
+PRAGMA user_version = 7;
 
 COMMIT;

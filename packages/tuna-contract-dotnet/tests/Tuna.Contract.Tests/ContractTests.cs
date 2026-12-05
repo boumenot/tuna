@@ -83,44 +83,37 @@ public sealed class ContractTests
     }
 
     [TestMethod]
-    public void ServiceIdentityAndVersion()
+    public void ServiceIdentityAndProtocol()
     {
         var health = new Health
         {
             Live = true,
             Ready = false,
             ServiceIdentity = "tuna",
-            ServiceVersion = TunaContract.ServiceVersion,
+            ServiceVersion = "any",
+            ProtocolVersion = TunaContract.ProtocolVersion,
+            MinProtocolVersion = TunaContract.ProtocolVersion,
         };
         TunaContract.CheckService(health);
 
         AssertError(ServiceCompatibilityError.IdentityMismatch, () => TunaContract.CheckService(With(health, h => h.ServiceIdentity = "unrelated")));
-        AssertError(ServiceCompatibilityError.IncompatibleVersion, () => TunaContract.CheckService(With(health, h => h.ServiceVersion = "4.0.0")));
-        AssertError(ServiceCompatibilityError.IncompatibleVersion, () => TunaContract.CheckService(health, minimumMinor: 1));
-        AssertError(ServiceCompatibilityError.MissingServiceVersion, () => TunaContract.CheckService(With(health, h => h.ServiceVersion = "")));
+        AssertError(ServiceCompatibilityError.MissingProtocolVersion, () => TunaContract.CheckService(With(health, h => { h.ProtocolVersion = 0; h.MinProtocolVersion = 0; })));
         AssertError(ServiceCompatibilityError.NotLive, () => TunaContract.CheckService(With(health, h => h.Live = false)));
     }
 
     [TestMethod]
-    [DataRow("3.0.0-dev.1", "3.0.0-dev.1", 0u, true)]
-    [DataRow("3.0.0-dev.1", "3.0.0-dev.2", 0u, false)]
-    [DataRow("3.0.0-dev.3", "3.0.0-dev.3", 0u, true)]
-    [DataRow("3.0.0-dev.3", "3.0.0-dev.2", 0u, false)]
-    [DataRow("3.0.0-dev.1", "3.0.0", 0u, false)]
-    [DataRow("3.0.0", "3.0.0-dev.1", 0u, false)]
-    [DataRow("2.1.0", "2.3.5", 2u, true)]
-    [DataRow("2.1.0", "2.1.9", 2u, false)]
-    [DataRow("2.0.0+client", "2.1.0+server", 1u, true)]
-    [DataRow("02.0.0", "2.0.0", 0u, false)]
-    [DataRow("2.0.0-dev.01", "2.0.0-dev.01", 0u, false)]
-    [DataRow("2.0.0", "2.0.0+bad+metadata", 0u, false)]
-    public void VersionCompatibility(string client, string server, uint minimumMinor, bool compatible)
+    [DataRow(1u, 1u, 1u, true)]
+    [DataRow(1u, 1u, 2u, true)]
+    [DataRow(1u, 2u, 2u, false)]
+    [DataRow(3u, 1u, 2u, false)]
+    [DataRow(1u, 2u, 1u, false)]
+    public void ProtocolCompatibility(uint client, uint low, uint high, bool compatible)
     {
-        var health = new Health { Live = true, ServiceIdentity = "tuna", ServiceVersion = server };
+        var health = new Health { Live = true, ServiceIdentity = "tuna", ServiceVersion = "any", MinProtocolVersion = low, ProtocolVersion = high };
         bool accepted;
         try
         {
-            TunaContract.CheckService(health, client, minimumMinor);
+            TunaContract.CheckService(health, client);
             accepted = true;
         }
         catch (ServiceCompatibilityException)

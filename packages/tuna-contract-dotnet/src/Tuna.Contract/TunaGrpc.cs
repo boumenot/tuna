@@ -17,6 +17,8 @@
 //   google.rpc.ErrorInfo detail with domain "tuna" and reason set to
 //   the ErrorReason enum value name (for example "JOB_NOT_WAITING").
 // - The API is unauthenticated. Every RPC trusts the local caller.
+// - Compatibility is decided by Health's protocol range, not by the
+//   service or prerelease version strings.
 #pragma warning disable 0414, 1591, 8981, 0612
 #region Designer generated code
 
@@ -1089,6 +1091,10 @@ namespace Tuna {
     [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
     static readonly grpc::Marshaller<global::Tuna.ResumeQueueRequest> __Marshaller_tuna_ResumeQueueRequest = grpc::Marshallers.Create(__Helper_SerializeMessage, context => __Helper_DeserializeMessage(context, global::Tuna.ResumeQueueRequest.Parser));
     [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+    static readonly grpc::Marshaller<global::Tuna.BeginMaintenanceRequest> __Marshaller_tuna_BeginMaintenanceRequest = grpc::Marshallers.Create(__Helper_SerializeMessage, context => __Helper_DeserializeMessage(context, global::Tuna.BeginMaintenanceRequest.Parser));
+    [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+    static readonly grpc::Marshaller<global::Tuna.EndMaintenanceRequest> __Marshaller_tuna_EndMaintenanceRequest = grpc::Marshallers.Create(__Helper_SerializeMessage, context => __Helper_DeserializeMessage(context, global::Tuna.EndMaintenanceRequest.Parser));
+    [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
     static readonly grpc::Marshaller<global::Tuna.DeleteJobRequest> __Marshaller_tuna_DeleteJobRequest = grpc::Marshallers.Create(__Helper_SerializeMessage, context => __Helper_DeserializeMessage(context, global::Tuna.DeleteJobRequest.Parser));
     [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
     static readonly grpc::Marshaller<global::Tuna.DeleteJobResponse> __Marshaller_tuna_DeleteJobResponse = grpc::Marshallers.Create(__Helper_SerializeMessage, context => __Helper_DeserializeMessage(context, global::Tuna.DeleteJobResponse.Parser));
@@ -1195,6 +1201,22 @@ namespace Tuna {
         __ServiceName,
         "ResumeQueue",
         __Marshaller_tuna_ResumeQueueRequest,
+        __Marshaller_tuna_BrokerStatus);
+
+    [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+    static readonly grpc::Method<global::Tuna.BeginMaintenanceRequest, global::Tuna.BrokerStatus> __Method_BeginMaintenance = new grpc::Method<global::Tuna.BeginMaintenanceRequest, global::Tuna.BrokerStatus>(
+        grpc::MethodType.Unary,
+        __ServiceName,
+        "BeginMaintenance",
+        __Marshaller_tuna_BeginMaintenanceRequest,
+        __Marshaller_tuna_BrokerStatus);
+
+    [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+    static readonly grpc::Method<global::Tuna.EndMaintenanceRequest, global::Tuna.BrokerStatus> __Method_EndMaintenance = new grpc::Method<global::Tuna.EndMaintenanceRequest, global::Tuna.BrokerStatus>(
+        grpc::MethodType.Unary,
+        __ServiceName,
+        "EndMaintenance",
+        __Marshaller_tuna_EndMaintenanceRequest,
         __Marshaller_tuna_BrokerStatus);
 
     [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
@@ -1788,7 +1810,8 @@ namespace Tuna {
       /// weight counts toward occupied capacity, so occupancy may
       /// exceed capacity. Confirmation is a client UI responsibility. It never
       /// bypasses recovery, storage failure or launch-safety checks.
-      /// A confirmed force-start is allowed while normal admissions are paused.
+      /// A confirmed force-start is allowed while normal admissions are paused,
+      /// never during maintenance: FAILED_PRECONDITION / MAINTENANCE.
       /// </summary>
       /// <param name="request">The request to send to the server.</param>
       /// <param name="headers">The initial metadata to send with the call. This parameter is optional.</param>
@@ -1806,7 +1829,8 @@ namespace Tuna {
       /// weight counts toward occupied capacity, so occupancy may
       /// exceed capacity. Confirmation is a client UI responsibility. It never
       /// bypasses recovery, storage failure or launch-safety checks.
-      /// A confirmed force-start is allowed while normal admissions are paused.
+      /// A confirmed force-start is allowed while normal admissions are paused,
+      /// never during maintenance: FAILED_PRECONDITION / MAINTENANCE.
       /// </summary>
       /// <param name="request">The request to send to the server.</param>
       /// <param name="options">The options for the call.</param>
@@ -1822,7 +1846,8 @@ namespace Tuna {
       /// weight counts toward occupied capacity, so occupancy may
       /// exceed capacity. Confirmation is a client UI responsibility. It never
       /// bypasses recovery, storage failure or launch-safety checks.
-      /// A confirmed force-start is allowed while normal admissions are paused.
+      /// A confirmed force-start is allowed while normal admissions are paused,
+      /// never during maintenance: FAILED_PRECONDITION / MAINTENANCE.
       /// </summary>
       /// <param name="request">The request to send to the server.</param>
       /// <param name="headers">The initial metadata to send with the call. This parameter is optional.</param>
@@ -1840,7 +1865,8 @@ namespace Tuna {
       /// weight counts toward occupied capacity, so occupancy may
       /// exceed capacity. Confirmation is a client UI responsibility. It never
       /// bypasses recovery, storage failure or launch-safety checks.
-      /// A confirmed force-start is allowed while normal admissions are paused.
+      /// A confirmed force-start is allowed while normal admissions are paused,
+      /// never during maintenance: FAILED_PRECONDITION / MAINTENANCE.
       /// </summary>
       /// <param name="request">The request to send to the server.</param>
       /// <param name="options">The options for the call.</param>
@@ -1856,6 +1882,8 @@ namespace Tuna {
       /// explicit resume sets ENABLED; it does not revoke reservations. Both are
       /// idempotent. They commit status_changed and queue_changed events.
       /// The monitor does not require confirmation for pause or resume.
+      /// While queue_mode is MAINTENANCE both fail with FAILED_PRECONDITION /
+      /// MAINTENANCE; end maintenance first.
       /// </summary>
       /// <param name="request">The request to send to the server.</param>
       /// <param name="headers">The initial metadata to send with the call. This parameter is optional.</param>
@@ -1873,6 +1901,8 @@ namespace Tuna {
       /// explicit resume sets ENABLED; it does not revoke reservations. Both are
       /// idempotent. They commit status_changed and queue_changed events.
       /// The monitor does not require confirmation for pause or resume.
+      /// While queue_mode is MAINTENANCE both fail with FAILED_PRECONDITION /
+      /// MAINTENANCE; end maintenance first.
       /// </summary>
       /// <param name="request">The request to send to the server.</param>
       /// <param name="options">The options for the call.</param>
@@ -1888,6 +1918,8 @@ namespace Tuna {
       /// explicit resume sets ENABLED; it does not revoke reservations. Both are
       /// idempotent. They commit status_changed and queue_changed events.
       /// The monitor does not require confirmation for pause or resume.
+      /// While queue_mode is MAINTENANCE both fail with FAILED_PRECONDITION /
+      /// MAINTENANCE; end maintenance first.
       /// </summary>
       /// <param name="request">The request to send to the server.</param>
       /// <param name="headers">The initial metadata to send with the call. This parameter is optional.</param>
@@ -1905,6 +1937,8 @@ namespace Tuna {
       /// explicit resume sets ENABLED; it does not revoke reservations. Both are
       /// idempotent. They commit status_changed and queue_changed events.
       /// The monitor does not require confirmation for pause or resume.
+      /// While queue_mode is MAINTENANCE both fail with FAILED_PRECONDITION /
+      /// MAINTENANCE; end maintenance first.
       /// </summary>
       /// <param name="request">The request to send to the server.</param>
       /// <param name="options">The options for the call.</param>
@@ -1933,6 +1967,110 @@ namespace Tuna {
       public virtual grpc::AsyncUnaryCall<global::Tuna.BrokerStatus> ResumeQueueAsync(global::Tuna.ResumeQueueRequest request, grpc::CallOptions options)
       {
         return CallInvoker.AsyncUnaryCall(__Method_ResumeQueue, null, options, request);
+      }
+      /// <summary>
+      /// Maintenance is a durable, full admission barrier for broker upgrades.
+      /// BeginMaintenance sets queue_mode MAINTENANCE, remembering the previous
+      /// mode (ENABLED or PAUSED). It blocks normal, no-wait and forced admission
+      /// and ordinary pause/resume, and survives broker restarts and upgrades;
+      /// existing reservations continue. Waiting runners are told on their job
+      /// streams (BrokerNotice MAINTENANCE) so they keep their queue places
+      /// through a planned broker stop. The broker may be stopped for a swap when
+      /// BrokerStatus.maintenance_quiescent is true (no unreleased reservations).
+      /// EndMaintenance restores the previous mode. Both are idempotent; a change
+      /// commits status_changed and queue_changed events.
+      /// </summary>
+      /// <param name="request">The request to send to the server.</param>
+      /// <param name="headers">The initial metadata to send with the call. This parameter is optional.</param>
+      /// <param name="deadline">An optional deadline for the call. The call will be cancelled if deadline is hit.</param>
+      /// <param name="cancellationToken">An optional token for canceling the call.</param>
+      /// <returns>The response received from the server.</returns>
+      [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+      public virtual global::Tuna.BrokerStatus BeginMaintenance(global::Tuna.BeginMaintenanceRequest request, grpc::Metadata headers = null, global::System.DateTime? deadline = null, global::System.Threading.CancellationToken cancellationToken = default(global::System.Threading.CancellationToken))
+      {
+        return BeginMaintenance(request, new grpc::CallOptions(headers, deadline, cancellationToken));
+      }
+      /// <summary>
+      /// Maintenance is a durable, full admission barrier for broker upgrades.
+      /// BeginMaintenance sets queue_mode MAINTENANCE, remembering the previous
+      /// mode (ENABLED or PAUSED). It blocks normal, no-wait and forced admission
+      /// and ordinary pause/resume, and survives broker restarts and upgrades;
+      /// existing reservations continue. Waiting runners are told on their job
+      /// streams (BrokerNotice MAINTENANCE) so they keep their queue places
+      /// through a planned broker stop. The broker may be stopped for a swap when
+      /// BrokerStatus.maintenance_quiescent is true (no unreleased reservations).
+      /// EndMaintenance restores the previous mode. Both are idempotent; a change
+      /// commits status_changed and queue_changed events.
+      /// </summary>
+      /// <param name="request">The request to send to the server.</param>
+      /// <param name="options">The options for the call.</param>
+      /// <returns>The response received from the server.</returns>
+      [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+      public virtual global::Tuna.BrokerStatus BeginMaintenance(global::Tuna.BeginMaintenanceRequest request, grpc::CallOptions options)
+      {
+        return CallInvoker.BlockingUnaryCall(__Method_BeginMaintenance, null, options, request);
+      }
+      /// <summary>
+      /// Maintenance is a durable, full admission barrier for broker upgrades.
+      /// BeginMaintenance sets queue_mode MAINTENANCE, remembering the previous
+      /// mode (ENABLED or PAUSED). It blocks normal, no-wait and forced admission
+      /// and ordinary pause/resume, and survives broker restarts and upgrades;
+      /// existing reservations continue. Waiting runners are told on their job
+      /// streams (BrokerNotice MAINTENANCE) so they keep their queue places
+      /// through a planned broker stop. The broker may be stopped for a swap when
+      /// BrokerStatus.maintenance_quiescent is true (no unreleased reservations).
+      /// EndMaintenance restores the previous mode. Both are idempotent; a change
+      /// commits status_changed and queue_changed events.
+      /// </summary>
+      /// <param name="request">The request to send to the server.</param>
+      /// <param name="headers">The initial metadata to send with the call. This parameter is optional.</param>
+      /// <param name="deadline">An optional deadline for the call. The call will be cancelled if deadline is hit.</param>
+      /// <param name="cancellationToken">An optional token for canceling the call.</param>
+      /// <returns>The call object.</returns>
+      [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+      public virtual grpc::AsyncUnaryCall<global::Tuna.BrokerStatus> BeginMaintenanceAsync(global::Tuna.BeginMaintenanceRequest request, grpc::Metadata headers = null, global::System.DateTime? deadline = null, global::System.Threading.CancellationToken cancellationToken = default(global::System.Threading.CancellationToken))
+      {
+        return BeginMaintenanceAsync(request, new grpc::CallOptions(headers, deadline, cancellationToken));
+      }
+      /// <summary>
+      /// Maintenance is a durable, full admission barrier for broker upgrades.
+      /// BeginMaintenance sets queue_mode MAINTENANCE, remembering the previous
+      /// mode (ENABLED or PAUSED). It blocks normal, no-wait and forced admission
+      /// and ordinary pause/resume, and survives broker restarts and upgrades;
+      /// existing reservations continue. Waiting runners are told on their job
+      /// streams (BrokerNotice MAINTENANCE) so they keep their queue places
+      /// through a planned broker stop. The broker may be stopped for a swap when
+      /// BrokerStatus.maintenance_quiescent is true (no unreleased reservations).
+      /// EndMaintenance restores the previous mode. Both are idempotent; a change
+      /// commits status_changed and queue_changed events.
+      /// </summary>
+      /// <param name="request">The request to send to the server.</param>
+      /// <param name="options">The options for the call.</param>
+      /// <returns>The call object.</returns>
+      [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+      public virtual grpc::AsyncUnaryCall<global::Tuna.BrokerStatus> BeginMaintenanceAsync(global::Tuna.BeginMaintenanceRequest request, grpc::CallOptions options)
+      {
+        return CallInvoker.AsyncUnaryCall(__Method_BeginMaintenance, null, options, request);
+      }
+      [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+      public virtual global::Tuna.BrokerStatus EndMaintenance(global::Tuna.EndMaintenanceRequest request, grpc::Metadata headers = null, global::System.DateTime? deadline = null, global::System.Threading.CancellationToken cancellationToken = default(global::System.Threading.CancellationToken))
+      {
+        return EndMaintenance(request, new grpc::CallOptions(headers, deadline, cancellationToken));
+      }
+      [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+      public virtual global::Tuna.BrokerStatus EndMaintenance(global::Tuna.EndMaintenanceRequest request, grpc::CallOptions options)
+      {
+        return CallInvoker.BlockingUnaryCall(__Method_EndMaintenance, null, options, request);
+      }
+      [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+      public virtual grpc::AsyncUnaryCall<global::Tuna.BrokerStatus> EndMaintenanceAsync(global::Tuna.EndMaintenanceRequest request, grpc::Metadata headers = null, global::System.DateTime? deadline = null, global::System.Threading.CancellationToken cancellationToken = default(global::System.Threading.CancellationToken))
+      {
+        return EndMaintenanceAsync(request, new grpc::CallOptions(headers, deadline, cancellationToken));
+      }
+      [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+      public virtual grpc::AsyncUnaryCall<global::Tuna.BrokerStatus> EndMaintenanceAsync(global::Tuna.EndMaintenanceRequest request, grpc::CallOptions options)
+      {
+        return CallInvoker.AsyncUnaryCall(__Method_EndMaintenance, null, options, request);
       }
       /// <summary>
       /// Delete one terminal job's history. FAILED_PRECONDITION / JOB_NOT_TERMINAL

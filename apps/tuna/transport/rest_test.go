@@ -85,6 +85,14 @@ func (b *recordingBroker) ResumeQueue(_ context.Context, r *tunapb.ResumeQueueRe
 	b.record("ResumeQueue", r)
 	return &tunapb.BrokerStatus{}, nil
 }
+func (b *recordingBroker) BeginMaintenance(_ context.Context, r *tunapb.BeginMaintenanceRequest) (*tunapb.BrokerStatus, error) {
+	b.record("BeginMaintenance", r)
+	return &tunapb.BrokerStatus{}, nil
+}
+func (b *recordingBroker) EndMaintenance(_ context.Context, r *tunapb.EndMaintenanceRequest) (*tunapb.BrokerStatus, error) {
+	b.record("EndMaintenance", r)
+	return &tunapb.BrokerStatus{}, nil
+}
 func (b *recordingBroker) DeleteJob(_ context.Context, r *tunapb.DeleteJobRequest) (*tunapb.DeleteJobResponse, error) {
 	b.record("DeleteJob", r)
 	return &tunapb.DeleteJobResponse{}, nil
@@ -123,6 +131,8 @@ func TestRESTUnaryMappings(t *testing.T) {
 		{http.MethodPost, "/jobs/job-1/force-start", "{}", "ForceStartJob", &tunapb.ForceStartJobRequest{JobId: "job-1"}},
 		{http.MethodPost, "/queue/pause", "", "PauseQueue", &tunapb.PauseQueueRequest{}},
 		{http.MethodPost, "/queue/resume", "{}", "ResumeQueue", &tunapb.ResumeQueueRequest{}},
+		{http.MethodPost, "/queue/maintenance/begin", "", "BeginMaintenance", &tunapb.BeginMaintenanceRequest{}},
+		{http.MethodPost, "/queue/maintenance/end", "{}", "EndMaintenance", &tunapb.EndMaintenanceRequest{}},
 		{http.MethodDelete, "/jobs/job-1", "", "DeleteJob", &tunapb.DeleteJobRequest{JobId: "job-1"}},
 		{http.MethodDelete, "/history?finishedBefore=1970-01-01T00:00:00.000000042Z", "", "DeleteHistory", &tunapb.DeleteHistoryRequest{FinishedBefore: contract.Timestamp(42)}},
 	}
@@ -159,7 +169,7 @@ func TestRESTJSONGoldenShapes(t *testing.T) {
 			path:   "/health",
 			broker: &recordingBroker{},
 			golden: `{"live":true,"ready":false,"serviceVersion":"","startedAt":"2025-11-26T01:40:00Z",
-				"schemaVersion":"0","serviceIdentity":""}`,
+				"schemaVersion":"0","serviceIdentity":"","protocolVersion":0,"minProtocolVersion":0}`,
 		},
 		{
 			name:   "status defaults and absent optionals",
@@ -168,7 +178,8 @@ func TestRESTJSONGoldenShapes(t *testing.T) {
 			golden: `{"capacity":0,"occupied":0,"paused":false,"recovering":false,"queuedJobs":0,"runningJobs":0,
 				"headBlockedReason":"BLOCKED_REASON_UNSPECIFIED","storageUnavailable":false,
 				"unreconciledReservations":0,"backfillLimit":0,"queueMode":"QUEUE_MODE_UNSPECIFIED",
-				"queueState":"QUEUE_STATE_UNSPECIFIED"}`,
+				"queueState":"QUEUE_STATE_UNSPECIFIED","modeBeforeMaintenance":"QUEUE_MODE_UNSPECIFIED",
+				"unreleasedReservations":0,"maintenanceQuiescent":false,"machineId":""}`,
 		},
 		{
 			name: "timestamp and duration presence",
@@ -262,6 +273,8 @@ func TestRESTStatusLoadAveragesJSONOrder(t *testing.T) {
 				"headBlockedReason": "BLOCKED_REASON_UNSPECIFIED", "freeMemoryBytes": "123456",
 				"storageUnavailable": true, "unreconciledReservations": float64(4), "backfillLimit": float64(5),
 				"queueMode": "QUEUE_MODE_PAUSED", "queueState": "QUEUE_STATE_UNSPECIFIED",
+				"modeBeforeMaintenance": "QUEUE_MODE_UNSPECIFIED", "unreleasedReservations": float64(0),
+				"maintenanceQuiescent": false, "machineId": "",
 			}
 			var wantLoads []string
 			for i, name := range loadNames {

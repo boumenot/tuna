@@ -80,7 +80,8 @@ func controlError(err error) error {
 
 func (c *Control) GetHealth(ctx context.Context, _ *pb.GetHealthRequest) (*pb.Health, error) {
 	h := &pb.Health{Live: true, ServiceVersion: c.opts.ServiceVersion, StartedAt: contract.Timestamp(c.started),
-		SchemaVersion: storage.SchemaVersion, ServiceIdentity: contract.ServiceIdentity}
+		SchemaVersion: storage.SchemaVersion, ServiceIdentity: contract.ServiceIdentity,
+		ProtocolVersion: contract.ProtocolVersion, MinProtocolVersion: contract.MinProtocolVersion}
 	snapshot, err := c.s.Snapshot(ctx)
 	if errors.Is(err, storage.ErrUnavailable) {
 		detail := err.Error()
@@ -181,6 +182,20 @@ func (c *Control) PauseQueue(ctx context.Context, _ *pb.PauseQueueRequest) (*pb.
 
 func (c *Control) ResumeQueue(ctx context.Context, _ *pb.ResumeQueueRequest) (*pb.BrokerStatus, error) {
 	if _, err := c.s.SetQueueMode(ctx, pb.QueueMode_QUEUE_MODE_ENABLED); err != nil {
+		return nil, controlError(err)
+	}
+	return c.GetStatus(ctx, &pb.GetStatusRequest{})
+}
+
+func (c *Control) BeginMaintenance(ctx context.Context, _ *pb.BeginMaintenanceRequest) (*pb.BrokerStatus, error) {
+	if _, err := c.s.BeginMaintenance(ctx); err != nil {
+		return nil, controlError(err)
+	}
+	return c.GetStatus(ctx, &pb.GetStatusRequest{})
+}
+
+func (c *Control) EndMaintenance(ctx context.Context, _ *pb.EndMaintenanceRequest) (*pb.BrokerStatus, error) {
+	if _, err := c.s.EndMaintenance(ctx); err != nil {
 		return nil, controlError(err)
 	}
 	return c.GetStatus(ctx, &pb.GetStatusRequest{})

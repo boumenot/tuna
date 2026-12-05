@@ -71,9 +71,12 @@ badge while live. The bordered tile also has a stop light from the
 broker's explicit queue state: green when idle or running, amber when
 blocked (queued work that cannot be admitted now, even by backfill),
 recovering or in error (durable state unavailable, shown with a banner),
-red when paused, and all dark when the state is unknown, including whenever
-the broker is not live. The status line names the state; `tuna status`
-prints `Mode: <enabled|paused>; state: <state>` and `tuna queue` the state. A Copilot app Project link is deferred to
+red when paused or in maintenance, and all dark when the state is unknown,
+including whenever the broker is not live. In maintenance the status line
+reads "Broker maintenance" and pause/resume are hidden (end maintenance with
+`tuna maintenance end`); both monitors show a mode they do not recognize as
+unknown. The status line names the state; `tuna status`
+prints `Mode: <enabled|paused|maintenance>; state: <state>` and `tuna queue` the state. A Copilot app Project link is deferred to
 [#33](https://github.com/boumenot/heavy-lock/issues/33); jobs carry no
 Project reference yet.
 
@@ -97,8 +100,8 @@ gives for the monitor's current state, the same function the Dock uses;
 tile view and `NSDockTile`, and `dock.matchesExpected` compares them. The
 stop light is `go` (green), `stalled` (amber), `stopped` (red) or
 `unknown` (dark); the ring is `idle`, `running` or `notLive`. Window
-visibility and occlusion come from AppKit. `queue.mode` is `enabled` or
-`paused` only while the monitor is live and the mode is known; otherwise
+visibility and occlusion come from AppKit. `queue.mode` is `enabled`,
+`paused` or `maintenance` only while the monitor is live and the mode is known; otherwise
 it is `unknown`. When not live, `queue.lastKnownMode` contains the mode
 from the retained status if there is one, including `unknown` for an
 unspecified or unrecognized mode. Other absent fields have no value.

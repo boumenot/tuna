@@ -24,11 +24,14 @@ import (
 )
 
 const Usage = "Controls: tuna <status|queue|jobs|job|pause|resume|reorder|priority|cancel|force-start> [options]\n" +
+	"          tuna maintenance <begin|end|status> [options]\n" +
 	"  --port PORT (default 49783), --json, --timeout DURATION (default 5s)\n" +
 	"  job/cancel/force-start: --job UUID; cancel: --reason TEXT\n" +
 	"  reorder: --job UUID and one of --front, --back, --before UUID, --after UUID\n" +
 	"  priority: --job UUID --priority INTEGER\n" +
 	"  jobs: --page-size N, --page-token TOKEN (newest first)\n" +
+	"  maintenance begin: --wait waits until all reservations are released\n" +
+	"    (default --timeout 1h with --wait); exits 75 if the wait times out\n" +
 	"Controls never prompt. Cancel and force-start execute immediately.\n"
 
 // Run recognizes only controls, leaving runner/service dispatch to main.
@@ -39,6 +42,10 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 	command := args[0]
 	switch command {
 	case "status", "queue", "jobs", "job", "pause", "resume", "reorder", "priority", "cancel", "force-start":
+	case "maintenance":
+		if len(args) > 1 && (args[1] == "begin" || args[1] == "end" || args[1] == "status") {
+			command, args = "maintenance "+args[1], args[1:]
+		}
 	default:
 		return 0, false
 	}
@@ -58,6 +65,10 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 	var priority int32
 	var prioritySet bool
 	var pageSize uint
+	var wait bool
+	if command == "maintenance begin" {
+		fs.BoolVar(&wait, "wait", false, "wait until quiescent")
+	}
 	switch command {
 	case "job", "cancel", "force-start", "reorder", "priority":
 		fs.StringVar(&job, "job", "", "job UUID")
@@ -94,6 +105,16 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 		}
 		return fail(64, err)
 	}
+	if command == "maintenance" {
+		return fail(64, fmt.Errorf("use tuna maintenance <begin|end|status>"))
+	}
+	if wait {
+		explicit := false
+		fs.Visit(func(f *flag.Flag) { explicit = explicit || f.Name == "timeout" })
+		if !explicit {
+			*timeout = time.Hour
+		}
+	}
 	if fs.NArg() != 0 || *port < 1 || *port > 65535 || *timeout <= 0 || pageSize > 500 {
 		return fail(64, fmt.Errorf("invalid arguments; use tuna %s --help", command))
 	}
@@ -124,7 +145,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 	client := pb.NewControlServiceClient(conn)
 	health, err := client.GetHealth(ctx, &pb.GetHealthRequest{})
 	if err == nil {
-		err = contract.CheckService(health, clientVersion, 0)
+		err = contract.CheckService(health, contract.ProtocolVersion)
 	}
 	if err != nil {
 		return fail(70, fmt.Errorf("broker unavailable or incompatible: %w", err))
@@ -143,6 +164,28 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 		result, err = client.PauseQueue(ctx, &pb.PauseQueueRequest{})
 	case "resume":
 		result, err = client.ResumeQueue(ctx, &pb.ResumeQueueRequest{})
+	case "maintenance begin":
+		var st *pb.BrokerStatus
+		st, err = client.BeginMaintenance(ctx, &pb.BeginMaintenanceRequest{})
+		for err == nil && wait && !st.MaintenanceQuiescent {
+			if st.QueueMode != pb.QueueMode_QUEUE_MODE_MAINTENANCE {
+				return fail(70, fmt.Errorf("maintenance ended while waiting"))
+			}
+			select {
+			case <-ctx.Done():
+				return fail(75, fmt.Errorf("maintenance began, but %d reservations were still unreleased at the timeout", st.UnreleasedReservations))
+			case <-time.After(250 * time.Millisecond):
+			}
+			st, err = client.GetStatus(ctx, &pb.GetStatusRequest{})
+		}
+		if err != nil && wait && ctx.Err() != nil {
+			return fail(75, fmt.Errorf("maintenance began, but quiescence was not confirmed before the timeout: %w", err))
+		}
+		result = st
+	case "maintenance end":
+		result, err = client.EndMaintenance(ctx, &pb.EndMaintenanceRequest{})
+	case "maintenance status":
+		result, err = client.GetStatus(ctx, &pb.GetStatusRequest{})
 	case "cancel":
 		req := &pb.CancelJobRequest{JobId: job}
 		fs.Visit(func(f *flag.Flag) {
@@ -286,6 +329,17 @@ func printResult(w io.Writer, result proto.Message) error {
 			enumName(value.QueueMode.String(), "QUEUE_MODE_"), enumName(value.QueueState.String(), "QUEUE_STATE_"),
 			value.Capacity, value.Occupied, value.QueuedJobs, value.RunningJobs, value.Recovering, value.StorageUnavailable); err != nil {
 			return err
+		}
+		if value.QueueMode == pb.QueueMode_QUEUE_MODE_MAINTENANCE {
+			since := "unknown"
+			if value.MaintenanceAt.CheckValid() == nil {
+				since = value.MaintenanceAt.AsTime().Local().Format(time.RFC3339)
+			}
+			if _, err := fmt.Fprintf(w, "Maintenance since %s; previous mode: %s; unreleased reservations: %d; quiescent: %t\n",
+				since, enumName(value.ModeBeforeMaintenance.String(), "QUEUE_MODE_"), value.UnreleasedReservations,
+				value.MaintenanceQuiescent); err != nil {
+				return err
+			}
 		}
 		var loads []string
 		for _, field := range []struct {

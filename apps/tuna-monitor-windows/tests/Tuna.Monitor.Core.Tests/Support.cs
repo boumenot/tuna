@@ -32,6 +32,8 @@ internal sealed class FakeBroker : IBrokerClient
     {
         ServiceIdentity = TunaContract.ServiceIdentity,
         ServiceVersion = TunaContract.ServiceVersion,
+        ProtocolVersion = TunaContract.ProtocolVersion,
+        MinProtocolVersion = TunaContract.ProtocolVersion,
         Live = true,
         Ready = true,
     };

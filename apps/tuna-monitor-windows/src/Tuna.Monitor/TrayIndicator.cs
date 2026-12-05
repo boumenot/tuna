@@ -80,9 +80,7 @@ internal sealed class TrayIndicator : IDisposable
         this.queueItem.Enabled = action is not null && state.IsLive && !this.session.InFlight.Contains(action);
     }
 
-    private ControlAction? QueueAction(MonitorState state) => state.Status is null
-        ? null
-        : state.Status.QueueMode == QueueMode.Paused ? ControlAction.Resume : ControlAction.Pause;
+    private ControlAction? QueueAction(MonitorState state) => Presentation.QueueAction(state.Status);
 
     private void ToggleQueue()
     {

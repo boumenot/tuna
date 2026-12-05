@@ -875,3 +875,57 @@ func TestQueueModeChangesEmitStatusAndQueueAndAreIdempotent(t *testing.T) {
 		t.Fatal("unspecified mode accepted")
 	}
 }
+
+func TestMaintenanceBarrierBlocksAllAdmissionAndRestoresMode(t *testing.T) {
+	for _, before := range []pb.QueueMode{pb.QueueMode_QUEUE_MODE_ENABLED, pb.QueueMode_QUEUE_MODE_PAUSED} {
+		t.Run(before.String(), func(t *testing.T) {
+			h := newHarness(t, 4, nil)
+			if _, err := h.s.SetQueueMode(h.ctx, before); err != nil {
+				t.Fatal(err)
+			}
+			_, running, _ := h.queued(1)
+			if before == pb.QueueMode_QUEUE_MODE_PAUSED {
+				if _, _, err := h.s.ForceStart(h.ctx, running); err != nil {
+					t.Fatal(err)
+				}
+			}
+			h.expectState(running, pb.JobState_JOB_STATE_RESERVED)
+			if _, err := h.s.BeginMaintenance(h.ctx); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := h.s.BeginMaintenance(h.ctx); err != nil {
+				t.Fatalf("repeated begin: %v", err)
+			}
+			_, queued, _ := h.queued(1)
+			h.expectState(queued, pb.JobState_JOB_STATE_QUEUED)
+			st := h.snapshot().Status
+			if st.QueueMode != pb.QueueMode_QUEUE_MODE_MAINTENANCE || !st.Paused || st.MaintenanceQuiescent ||
+				st.QueueState != pb.QueueState_QUEUE_STATE_MAINTENANCE || st.HeadBlockedReason != pb.BlockedReason_BLOCKED_REASON_MAINTENANCE ||
+				st.ModeBeforeMaintenance != before || st.UnreleasedReservations != 1 {
+				t.Fatalf("maintenance status: %+v", st)
+			}
+			if _, _, err := h.s.ForceStart(h.ctx, queued); !errors.Is(err, storage.ErrMaintenance) {
+				t.Fatalf("force-start during maintenance: %v", err)
+			}
+			if _, _, _, err := h.s.TrySubmitAndWatch(h.ctx, request(t, 1)); !errors.Is(err, storage.ErrAdmissionBusy) {
+				t.Fatalf("no-wait during maintenance: %v", err)
+			}
+			for _, mode := range []pb.QueueMode{pb.QueueMode_QUEUE_MODE_ENABLED, pb.QueueMode_QUEUE_MODE_PAUSED} {
+				if _, err := h.s.SetQueueMode(h.ctx, mode); !errors.Is(err, storage.ErrMaintenance) {
+					t.Fatalf("set %v during maintenance: %v", mode, err)
+				}
+			}
+			h.restart(4)
+			h.cancel(running)
+			if st := h.snapshot().Status; st.QueueMode != pb.QueueMode_QUEUE_MODE_MAINTENANCE || !st.MaintenanceQuiescent {
+				t.Fatalf("after restart and release: %+v", st)
+			}
+			if _, err := h.s.EndMaintenance(h.ctx); err != nil {
+				t.Fatal(err)
+			}
+			if st := h.snapshot().Status; st.QueueMode != before || st.MaintenanceAt != nil {
+				t.Fatalf("after end: %+v", st)
+			}
+		})
+	}
+}

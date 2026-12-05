@@ -146,7 +146,36 @@ remain queued with a warning.
 
 ## Upgrade and uninstall
 
-Do not upgrade while jobs are queued or running. The isolated crash-recovery
+From a broker that supports maintenance (schema 7 or later), upgrade without
+draining the queue:
+
+```sh
+tuna maintenance begin --wait     # block admission; wait for running jobs
+nix develop -c dart tool/dev.dart install all
+tuna maintenance end              # restore the previous queue mode
+```
+
+`maintenance begin --wait` returns once maintenance is quiescent: no
+reservation remains. Queued runners stay attached and keep their places.
+Quit the monitor first. `install all` asks the installed `tuna` for broker
+status; with quiescent maintenance and the agent loaded it tolerates the
+waiting runners, boots the agent out, replaces the apps, bootstraps the same
+plist and waits for readiness. It re-checks quiescence before stopping the
+broker and refuses if it was lost. Maintenance is durable, so the new broker
+starts in maintenance; the waiting runners reconnect (they wait up to 30
+minutes after a maintenance or shutdown notice) and run after
+`tuna maintenance end`. A running executable that cannot be removed is
+renamed to `.tuna-retired-*` and swept by the next install. Upgrading from
+a broker without maintenance (schema 6) still requires the drained procedure
+below.
+
+The new broker migrates the database on start, after a
+[pre-migration backup](storage.md#pre-migration-backups). If the new broker
+fails to start after a schema change, the installer does not restart the
+old executable against a migrated database; it leaves the new one stopped
+and keeps the install artifacts.
+
+Otherwise do not upgrade while jobs are queued or running. The isolated crash-recovery
 check below does not establish that a live upgrade is safe. Preserve the
 database and all sidecars. After a separately authorized upgrade and a new
 gated build, stop the job with
@@ -207,7 +236,7 @@ state is a separate, deliberate step once no broker is running.
 Earlier builds installed the agent `com.github.boumenot.heavy-lock.tuna`
 running `~/Library/Application Support/heavy-lock/bin/tuna`, with state in
 `~/Library/Application Support/heavy-lock/v2`. The current build changes the
-contract identity (`tuna`, service version `3.0.0-dev.3`), the REST paths
+contract identity (`tuna`, service version 3), the REST paths
 (no `/v1` prefix), the default state and lock directory and the agent label,
 so old and new runners, brokers and monitors refuse each other and must be
 replaced together. History is not migrated; the new broker starts with an
@@ -302,6 +331,14 @@ refuses, without stopping anything, when `TunaMonitor.exe` runs, any other
 brokers, control commands), or a task with its name runs something else.
 Let jobs drain and exit the monitor from its notification-area menu first;
 closing its window only hides it.
+
+To upgrade without draining, run `tuna maintenance begin --wait` first and
+`tuna maintenance end` after `install all`. When broker status reports
+quiescent maintenance and the task is running, `install all` tolerates
+runners waiting in the queue and waits only for the broker processes to
+exit; the waiting runners reconnect to the new broker, which stays in
+maintenance. A running `tuna.exe` that cannot be deleted is renamed to
+`.tuna-retired-*` beside it and removed by a later install.
 
 It then disables the existing task (so its repetition cannot relaunch the old
 executable) and stops it, terminating the supervisor and, through its

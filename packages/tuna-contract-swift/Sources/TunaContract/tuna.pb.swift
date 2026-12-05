@@ -22,6 +22,8 @@
 ///   google.rpc.ErrorInfo detail with domain "tuna" and reason set to
 ///   the ErrorReason enum value name (for example "JOB_NOT_WAITING").
 /// - The API is unauthenticated. Every RPC trusts the local caller.
+/// - Compatibility is decided by Health's protocol range, not by the
+///   service or prerelease version strings.
 
 import SwiftProtobuf
 
@@ -352,6 +354,7 @@ public nonisolated enum Tuna_BlockedReason: SwiftProtobuf.Enum, Swift.CaseIterab
   /// Per job, not head: weight exceeds the current capacity (lowered across a
   /// restart). Skipped by normal admission; force-start or cancel to resolve.
   case weightExceedsCapacity // = 7
+  case maintenance // = 8
   case UNRECOGNIZED(Int)
 
   public init() {
@@ -368,6 +371,7 @@ public nonisolated enum Tuna_BlockedReason: SwiftProtobuf.Enum, Swift.CaseIterab
     case 5: self = .runnerDisconnected
     case 6: self = .storageUnavailable
     case 7: self = .weightExceedsCapacity
+    case 8: self = .maintenance
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
@@ -382,6 +386,7 @@ public nonisolated enum Tuna_BlockedReason: SwiftProtobuf.Enum, Swift.CaseIterab
     case .runnerDisconnected: return 5
     case .storageUnavailable: return 6
     case .weightExceedsCapacity: return 7
+    case .maintenance: return 8
     case .UNRECOGNIZED(let i): return i
     }
   }
@@ -396,13 +401,15 @@ public nonisolated enum Tuna_BlockedReason: SwiftProtobuf.Enum, Swift.CaseIterab
     .runnerDisconnected,
     .storageUnavailable,
     .weightExceedsCapacity,
+    .maintenance,
   ]
 
 }
 
 /// Durable admission mode: the operator's intent for normal admission. It
 /// survives broker restarts, recovery and storage failure; only an explicit
-/// pause or resume changes it.
+/// pause, resume or maintenance begin/end changes it. Clients show values
+/// they do not recognize as unknown.
 public nonisolated enum Tuna_QueueMode: SwiftProtobuf.Enum, Swift.CaseIterable {
   public typealias RawValue = Int
 
@@ -410,6 +417,9 @@ public nonisolated enum Tuna_QueueMode: SwiftProtobuf.Enum, Swift.CaseIterable {
   case unspecified // = 0
   case enabled // = 1
   case paused // = 2
+
+  /// upgrade barrier; see BeginMaintenance
+  case maintenance // = 3
   case UNRECOGNIZED(Int)
 
   public init() {
@@ -421,6 +431,7 @@ public nonisolated enum Tuna_QueueMode: SwiftProtobuf.Enum, Swift.CaseIterable {
     case 0: self = .unspecified
     case 1: self = .enabled
     case 2: self = .paused
+    case 3: self = .maintenance
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
@@ -430,6 +441,7 @@ public nonisolated enum Tuna_QueueMode: SwiftProtobuf.Enum, Swift.CaseIterable {
     case .unspecified: return 0
     case .enabled: return 1
     case .paused: return 2
+    case .maintenance: return 3
     case .UNRECOGNIZED(let i): return i
     }
   }
@@ -439,6 +451,7 @@ public nonisolated enum Tuna_QueueMode: SwiftProtobuf.Enum, Swift.CaseIterable {
     .unspecified,
     .enabled,
     .paused,
+    .maintenance,
   ]
 
 }
@@ -448,6 +461,7 @@ public nonisolated enum Tuna_QueueMode: SwiftProtobuf.Enum, Swift.CaseIterable {
 /// chosen by the first matching rule in this precedence:
 ///   ERROR       durable storage is unavailable; mode and counts are unknown
 ///   RECOVERING  the broker is not ready; queue_mode still reports a pause
+///   MAINTENANCE queue_mode is MAINTENANCE; existing reservations continue
 ///   PAUSED      queue_mode is PAUSED; existing reservations continue
 ///   BLOCKED     queued work exists but no queued job can be admitted now,
 ///               including through bounded backfill; head_blocked_reason
@@ -471,6 +485,7 @@ public nonisolated enum Tuna_QueueState: SwiftProtobuf.Enum, Swift.CaseIterable 
   case paused // = 4
   case recovering // = 5
   case error // = 6
+  case maintenance // = 7
   case UNRECOGNIZED(Int)
 
   public init() {
@@ -486,6 +501,7 @@ public nonisolated enum Tuna_QueueState: SwiftProtobuf.Enum, Swift.CaseIterable 
     case 4: self = .paused
     case 5: self = .recovering
     case 6: self = .error
+    case 7: self = .maintenance
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
@@ -499,6 +515,7 @@ public nonisolated enum Tuna_QueueState: SwiftProtobuf.Enum, Swift.CaseIterable 
     case .paused: return 4
     case .recovering: return 5
     case .error: return 6
+    case .maintenance: return 7
     case .UNRECOGNIZED(let i): return i
     }
   }
@@ -512,6 +529,7 @@ public nonisolated enum Tuna_QueueState: SwiftProtobuf.Enum, Swift.CaseIterable 
     .paused,
     .recovering,
     .error,
+    .maintenance,
   ]
 
 }
@@ -609,6 +627,9 @@ public nonisolated enum Tuna_ErrorReason: SwiftProtobuf.Enum, Swift.CaseIterable
 
   /// DEADLINE_EXCEEDED
   case deadlineExceeded // = 30
+
+  /// FAILED_PRECONDITION; end maintenance first
+  case maintenance // = 31
   case UNRECOGNIZED(Int)
 
   public init() {
@@ -648,6 +669,7 @@ public nonisolated enum Tuna_ErrorReason: SwiftProtobuf.Enum, Swift.CaseIterable
     case 28: self = .internalError
     case 29: self = .requestCancelled
     case 30: self = .deadlineExceeded
+    case 31: self = .maintenance
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
@@ -685,6 +707,7 @@ public nonisolated enum Tuna_ErrorReason: SwiftProtobuf.Enum, Swift.CaseIterable
     case .internalError: return 28
     case .requestCancelled: return 29
     case .deadlineExceeded: return 30
+    case .maintenance: return 31
     case .UNRECOGNIZED(let i): return i
     }
   }
@@ -722,6 +745,49 @@ public nonisolated enum Tuna_ErrorReason: SwiftProtobuf.Enum, Swift.CaseIterable
     .internalError,
     .requestCancelled,
     .deadlineExceeded,
+    .maintenance,
+  ]
+
+}
+
+public nonisolated enum Tuna_BrokerNoticeKind: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+
+  /// sent while queue_mode is MAINTENANCE
+  case maintenance // = 1
+
+  /// the broker is stopping gracefully
+  case shutdown // = 2
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .maintenance
+    case 2: self = .shutdown
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .maintenance: return 1
+    case .shutdown: return 2
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Tuna_BrokerNoticeKind] = [
+    .unspecified,
+    .maintenance,
+    .shutdown,
   ]
 
 }
@@ -1748,6 +1814,15 @@ public nonisolated struct Tuna_JobEvent: Sendable {
     set {event = .heartbeat(newValue)}
   }
 
+  /// after the snapshot; may repeat
+  public var notice: Tuna_BrokerNotice {
+    get {
+      if case .notice(let v)? = event {return v}
+      return Tuna_BrokerNotice()
+    }
+    set {event = .notice(newValue)}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public nonisolated enum OneOf_Event: Equatable, Sendable {
@@ -1759,12 +1834,29 @@ public nonisolated struct Tuna_JobEvent: Sendable {
     /// terminal; the broker closes the stream after it
     case finished(Tuna_Job)
     case heartbeat(Tuna_Heartbeat)
+    /// after the snapshot; may repeat
+    case notice(Tuna_BrokerNotice)
 
   }
 
   public init() {}
 
   fileprivate var _at: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+}
+
+/// A planned broker outage. A waiting runner that received one keeps
+/// reconnecting through a longer planned-outage window if the stream then
+/// drops; an unannounced drop keeps the short window.
+public nonisolated struct Tuna_BrokerNotice: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var kind: Tuna_BrokerNoticeKind = .unspecified
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
 }
 
 public nonisolated struct Tuna_QueuePositionChanged: Sendable {
@@ -2079,6 +2171,15 @@ public nonisolated struct Tuna_Health: Sendable {
   /// "tuna"; not authentication
   public var serviceIdentity: String = String()
 
+  /// Wire protocol range this broker serves. A client is compatible when its
+  /// own protocol lies in [min_protocol_version, protocol_version]; service
+  /// and prerelease versions are informational. Zero (absent) is
+  /// incompatible. A broker keeps the immediately previous protocol during
+  /// upgrades and drops it later by raising the minimum.
+  public var protocolVersion: UInt32 = 0
+
+  public var minProtocolVersion: UInt32 = 0
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -2114,8 +2215,8 @@ public nonisolated struct Tuna_BrokerStatus: @unchecked Sendable {
     set {_uniqueStorage()._occupied = newValue}
   }
 
-  /// Deprecated since API 2.1: use queue_mode. Still set, to queue_mode ==
-  /// QUEUE_MODE_PAUSED, for older clients.
+  /// Deprecated since API 2.1: use queue_mode. Still set for older clients:
+  /// true while queue_mode is PAUSED or MAINTENANCE.
   ///
   /// NOTE: This field was marked as deprecated in the .proto file.
   public var paused: Bool {
@@ -2123,7 +2224,7 @@ public nonisolated struct Tuna_BrokerStatus: @unchecked Sendable {
     set {_uniqueStorage()._paused = newValue}
   }
 
-  /// set while queue_mode is PAUSED
+  /// Set while queue_mode is PAUSED, and during maintenance begun while paused.
   public var pausedAt: SwiftProtobuf.Google_Protobuf_Timestamp {
     get {_storage._pausedAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
     set {_uniqueStorage()._pausedAt = newValue}
@@ -2221,6 +2322,42 @@ public nonisolated struct Tuna_BrokerStatus: @unchecked Sendable {
   public var queueState: Tuna_QueueState {
     get {_storage._queueState}
     set {_uniqueStorage()._queueState = newValue}
+  }
+
+  /// set while MAINTENANCE
+  public var maintenanceAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_storage._maintenanceAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_uniqueStorage()._maintenanceAt = newValue}
+  }
+  /// Returns true if `maintenanceAt` has been explicitly set.
+  public var hasMaintenanceAt: Bool {_storage._maintenanceAt != nil}
+  /// Clears the value of `maintenanceAt`. Subsequent reads from it will return its default value.
+  public mutating func clearMaintenanceAt() {_uniqueStorage()._maintenanceAt = nil}
+
+  /// restored by EndMaintenance
+  public var modeBeforeMaintenance: Tuna_QueueMode {
+    get {_storage._modeBeforeMaintenance}
+    set {_uniqueStorage()._modeBeforeMaintenance = newValue}
+  }
+
+  /// held, including unreconciled
+  public var unreleasedReservations: UInt32 {
+    get {_storage._unreleasedReservations}
+    set {_uniqueStorage()._unreleasedReservations = newValue}
+  }
+
+  /// queue_mode is MAINTENANCE and no reservation is unreleased: no job holds
+  /// capacity and none can be admitted, so the broker may be stopped and
+  /// swapped. Waiting runners keep their places.
+  public var maintenanceQuiescent: Bool {
+    get {_storage._maintenanceQuiescent}
+    set {_uniqueStorage()._maintenanceQuiescent = newValue}
+  }
+
+  /// durable broker identity (UUIDv4)
+  public var machineID: String {
+    get {_storage._machineID}
+    set {_uniqueStorage()._machineID = newValue}
   }
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -2505,6 +2642,26 @@ public nonisolated struct Tuna_ResumeQueueRequest: Sendable {
   public init() {}
 }
 
+public nonisolated struct Tuna_BeginMaintenanceRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Tuna_EndMaintenanceRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 public nonisolated struct Tuna_DeleteJobRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -2731,19 +2888,23 @@ nonisolated extension Tuna_ProcessRole: SwiftProtobuf._ProtoNameProviding {
 }
 
 nonisolated extension Tuna_BlockedReason: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0BLOCKED_REASON_UNSPECIFIED\0\u{1}BLOCKED_REASON_PAUSED\0\u{1}BLOCKED_REASON_INSUFFICIENT_SLOTS\0\u{1}BLOCKED_REASON_RESOURCE_CHECK\0\u{1}BLOCKED_REASON_RECOVERING\0\u{1}BLOCKED_REASON_RUNNER_DISCONNECTED\0\u{1}BLOCKED_REASON_STORAGE_UNAVAILABLE\0\u{1}BLOCKED_REASON_WEIGHT_EXCEEDS_CAPACITY\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0BLOCKED_REASON_UNSPECIFIED\0\u{1}BLOCKED_REASON_PAUSED\0\u{1}BLOCKED_REASON_INSUFFICIENT_SLOTS\0\u{1}BLOCKED_REASON_RESOURCE_CHECK\0\u{1}BLOCKED_REASON_RECOVERING\0\u{1}BLOCKED_REASON_RUNNER_DISCONNECTED\0\u{1}BLOCKED_REASON_STORAGE_UNAVAILABLE\0\u{1}BLOCKED_REASON_WEIGHT_EXCEEDS_CAPACITY\0\u{1}BLOCKED_REASON_MAINTENANCE\0")
 }
 
 nonisolated extension Tuna_QueueMode: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0QUEUE_MODE_UNSPECIFIED\0\u{1}QUEUE_MODE_ENABLED\0\u{1}QUEUE_MODE_PAUSED\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0QUEUE_MODE_UNSPECIFIED\0\u{1}QUEUE_MODE_ENABLED\0\u{1}QUEUE_MODE_PAUSED\0\u{1}QUEUE_MODE_MAINTENANCE\0")
 }
 
 nonisolated extension Tuna_QueueState: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0QUEUE_STATE_UNSPECIFIED\0\u{1}QUEUE_STATE_IDLE\0\u{1}QUEUE_STATE_RUNNING\0\u{1}QUEUE_STATE_BLOCKED\0\u{1}QUEUE_STATE_PAUSED\0\u{1}QUEUE_STATE_RECOVERING\0\u{1}QUEUE_STATE_ERROR\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0QUEUE_STATE_UNSPECIFIED\0\u{1}QUEUE_STATE_IDLE\0\u{1}QUEUE_STATE_RUNNING\0\u{1}QUEUE_STATE_BLOCKED\0\u{1}QUEUE_STATE_PAUSED\0\u{1}QUEUE_STATE_RECOVERING\0\u{1}QUEUE_STATE_ERROR\0\u{1}QUEUE_STATE_MAINTENANCE\0")
 }
 
 nonisolated extension Tuna_ErrorReason: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0ERROR_REASON_UNSPECIFIED\0\u{1}RECOVERING\0\u{1}INVALID_ARGUMENT_FIELD\0\u{1}IDEMPOTENCY_KEY_REUSED\0\u{1}JOB_NOT_FOUND\0\u{1}JOB_NOT_WAITING\0\u{1}JOB_TERMINAL\0\u{1}JOB_NOT_TERMINAL\0\u{1}GRANT_MISMATCH\0\u{1}PROCESSES_UNRECONCILED\0\u{1}WEIGHT_EXCEEDS_CAPACITY\0\u{1}RESERVED_METADATA_KEY\0\u{1}METADATA_TOO_LARGE\0\u{1}EVENTS_EXPIRED\0\u{1}INVALID_PAGE_TOKEN\0\u{1}CLAIM_MISMATCH\0\u{1}GRANT_FENCED\0\u{1}REPORT_CONFLICT\0\u{1}STORAGE_UNAVAILABLE\0\u{1}STORAGE_CORRUPT\0\u{1}RETRY_NOT_ELIGIBLE\0\u{1}IDEMPOTENCY_KEY_DELETED\0\u{1}ADMISSION_BUSY\0\u{1}HTTP_ROUTE_NOT_FOUND\0\u{1}HTTP_METHOD_NOT_ALLOWED\0\u{1}HTTP_UNSUPPORTED_MEDIA_TYPE\0\u{1}HTTP_REQUEST_TOO_LARGE\0\u{1}OPERATION_NOT_IMPLEMENTED\0\u{1}INTERNAL_ERROR\0\u{1}REQUEST_CANCELLED\0\u{1}DEADLINE_EXCEEDED\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0ERROR_REASON_UNSPECIFIED\0\u{1}RECOVERING\0\u{1}INVALID_ARGUMENT_FIELD\0\u{1}IDEMPOTENCY_KEY_REUSED\0\u{1}JOB_NOT_FOUND\0\u{1}JOB_NOT_WAITING\0\u{1}JOB_TERMINAL\0\u{1}JOB_NOT_TERMINAL\0\u{1}GRANT_MISMATCH\0\u{1}PROCESSES_UNRECONCILED\0\u{1}WEIGHT_EXCEEDS_CAPACITY\0\u{1}RESERVED_METADATA_KEY\0\u{1}METADATA_TOO_LARGE\0\u{1}EVENTS_EXPIRED\0\u{1}INVALID_PAGE_TOKEN\0\u{1}CLAIM_MISMATCH\0\u{1}GRANT_FENCED\0\u{1}REPORT_CONFLICT\0\u{1}STORAGE_UNAVAILABLE\0\u{1}STORAGE_CORRUPT\0\u{1}RETRY_NOT_ELIGIBLE\0\u{1}IDEMPOTENCY_KEY_DELETED\0\u{1}ADMISSION_BUSY\0\u{1}HTTP_ROUTE_NOT_FOUND\0\u{1}HTTP_METHOD_NOT_ALLOWED\0\u{1}HTTP_UNSUPPORTED_MEDIA_TYPE\0\u{1}HTTP_REQUEST_TOO_LARGE\0\u{1}OPERATION_NOT_IMPLEMENTED\0\u{1}INTERNAL_ERROR\0\u{1}REQUEST_CANCELLED\0\u{1}DEADLINE_EXCEEDED\0\u{1}MAINTENANCE\0")
+}
+
+nonisolated extension Tuna_BrokerNoticeKind: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0BROKER_NOTICE_KIND_UNSPECIFIED\0\u{1}BROKER_NOTICE_KIND_MAINTENANCE\0\u{1}BROKER_NOTICE_KIND_SHUTDOWN\0")
 }
 
 nonisolated extension Tuna_ClientInfo: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
@@ -3843,7 +4004,7 @@ nonisolated extension Tuna_SealLaunchRequest: SwiftProtobuf.Message, SwiftProtob
 
 nonisolated extension Tuna_JobEvent: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".JobEvent"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}event_seq\0\u{1}at\0\u{2}\u{8}snapshot\0\u{3}queue_position_changed\0\u{1}granted\0\u{3}cancel_requested\0\u{1}finished\0\u{1}heartbeat\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}event_seq\0\u{1}at\0\u{2}\u{8}snapshot\0\u{3}queue_position_changed\0\u{1}granted\0\u{3}cancel_requested\0\u{1}finished\0\u{1}heartbeat\0\u{1}notice\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -3931,6 +4092,19 @@ nonisolated extension Tuna_JobEvent: SwiftProtobuf.Message, SwiftProtobuf._Messa
           self.event = .heartbeat(v)
         }
       }()
+      case 16: try {
+        var v: Tuna_BrokerNotice?
+        var hadOneofValue = false
+        if let current = self.event {
+          hadOneofValue = true
+          if case .notice(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.event = .notice(v)
+        }
+      }()
       default: break
       }
     }
@@ -3972,6 +4146,10 @@ nonisolated extension Tuna_JobEvent: SwiftProtobuf.Message, SwiftProtobuf._Messa
       guard case .heartbeat(let v)? = self.event else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 15)
     }()
+    case .notice?: try {
+      guard case .notice(let v)? = self.event else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 16)
+    }()
     case nil: break
     }
     try unknownFields.traverse(visitor: &visitor)
@@ -3981,6 +4159,36 @@ nonisolated extension Tuna_JobEvent: SwiftProtobuf.Message, SwiftProtobuf._Messa
     if lhs.eventSeq != rhs.eventSeq {return false}
     if lhs._at != rhs._at {return false}
     if lhs.event != rhs.event {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Tuna_BrokerNotice: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".BrokerNotice"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}kind\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularEnumField(value: &self.kind) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.kind != .unspecified {
+      try visitor.visitSingularEnumField(value: self.kind, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Tuna_BrokerNotice, rhs: Tuna_BrokerNotice) -> Bool {
+    if lhs.kind != rhs.kind {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -4428,7 +4636,7 @@ nonisolated extension Tuna_GetHealthRequest: SwiftProtobuf.Message, SwiftProtobu
 
 nonisolated extension Tuna_Health: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Health"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}live\0\u{1}ready\0\u{3}service_version\0\u{3}started_at\0\u{3}schema_version\0\u{3}recovery_detail\0\u{3}storage_detail\0\u{3}service_identity\0\u{b}api_major\0\u{b}api_minor\0\u{c}\u{9}\u{1}\u{c}\u{a}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}live\0\u{1}ready\0\u{3}service_version\0\u{3}started_at\0\u{3}schema_version\0\u{3}recovery_detail\0\u{3}storage_detail\0\u{3}service_identity\0\u{4}\u{3}protocol_version\0\u{3}min_protocol_version\0\u{b}api_major\0\u{b}api_minor\0\u{c}\u{9}\u{1}\u{c}\u{a}\u{1}")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -4444,6 +4652,8 @@ nonisolated extension Tuna_Health: SwiftProtobuf.Message, SwiftProtobuf._Message
       case 6: try { try decoder.decodeSingularStringField(value: &self._recoveryDetail) }()
       case 7: try { try decoder.decodeSingularStringField(value: &self._storageDetail) }()
       case 8: try { try decoder.decodeSingularStringField(value: &self.serviceIdentity) }()
+      case 11: try { try decoder.decodeSingularUInt32Field(value: &self.protocolVersion) }()
+      case 12: try { try decoder.decodeSingularUInt32Field(value: &self.minProtocolVersion) }()
       default: break
       }
     }
@@ -4478,6 +4688,12 @@ nonisolated extension Tuna_Health: SwiftProtobuf.Message, SwiftProtobuf._Message
     if !self.serviceIdentity.isEmpty {
       try visitor.visitSingularStringField(value: self.serviceIdentity, fieldNumber: 8)
     }
+    if self.protocolVersion != 0 {
+      try visitor.visitSingularUInt32Field(value: self.protocolVersion, fieldNumber: 11)
+    }
+    if self.minProtocolVersion != 0 {
+      try visitor.visitSingularUInt32Field(value: self.minProtocolVersion, fieldNumber: 12)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -4490,6 +4706,8 @@ nonisolated extension Tuna_Health: SwiftProtobuf.Message, SwiftProtobuf._Message
     if lhs._recoveryDetail != rhs._recoveryDetail {return false}
     if lhs._storageDetail != rhs._storageDetail {return false}
     if lhs.serviceIdentity != rhs.serviceIdentity {return false}
+    if lhs.protocolVersion != rhs.protocolVersion {return false}
+    if lhs.minProtocolVersion != rhs.minProtocolVersion {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -4516,7 +4734,7 @@ nonisolated extension Tuna_GetStatusRequest: SwiftProtobuf.Message, SwiftProtobu
 
 nonisolated extension Tuna_BrokerStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".BrokerStatus"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}capacity\0\u{1}occupied\0\u{1}paused\0\u{3}paused_at\0\u{1}recovering\0\u{3}queued_jobs\0\u{3}running_jobs\0\u{3}head_blocked_reason\0\u{3}free_memory_bytes\0\u{3}load_average_1m\0\u{3}storage_unavailable\0\u{3}unreconciled_reservations\0\u{3}backfill_limit\0\u{3}queue_mode\0\u{3}queue_state\0\u{3}load_average_5m\0\u{3}load_average_15m\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}capacity\0\u{1}occupied\0\u{1}paused\0\u{3}paused_at\0\u{1}recovering\0\u{3}queued_jobs\0\u{3}running_jobs\0\u{3}head_blocked_reason\0\u{3}free_memory_bytes\0\u{3}load_average_1m\0\u{3}storage_unavailable\0\u{3}unreconciled_reservations\0\u{3}backfill_limit\0\u{3}queue_mode\0\u{3}queue_state\0\u{3}load_average_5m\0\u{3}load_average_15m\0\u{3}maintenance_at\0\u{3}mode_before_maintenance\0\u{3}unreleased_reservations\0\u{3}maintenance_quiescent\0\u{3}machine_id\0")
 
   fileprivate class _StorageClass {
     var _capacity: UInt32 = 0
@@ -4536,6 +4754,11 @@ nonisolated extension Tuna_BrokerStatus: SwiftProtobuf.Message, SwiftProtobuf._M
     var _backfillLimit: UInt32 = 0
     var _queueMode: Tuna_QueueMode = .unspecified
     var _queueState: Tuna_QueueState = .unspecified
+    var _maintenanceAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+    var _modeBeforeMaintenance: Tuna_QueueMode = .unspecified
+    var _unreleasedReservations: UInt32 = 0
+    var _maintenanceQuiescent: Bool = false
+    var _machineID: String = String()
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -4563,6 +4786,11 @@ nonisolated extension Tuna_BrokerStatus: SwiftProtobuf.Message, SwiftProtobuf._M
       _backfillLimit = source._backfillLimit
       _queueMode = source._queueMode
       _queueState = source._queueState
+      _maintenanceAt = source._maintenanceAt
+      _modeBeforeMaintenance = source._modeBeforeMaintenance
+      _unreleasedReservations = source._unreleasedReservations
+      _maintenanceQuiescent = source._maintenanceQuiescent
+      _machineID = source._machineID
     }
   }
 
@@ -4598,6 +4826,11 @@ nonisolated extension Tuna_BrokerStatus: SwiftProtobuf.Message, SwiftProtobuf._M
         case 15: try { try decoder.decodeSingularEnumField(value: &_storage._queueState) }()
         case 16: try { try decoder.decodeSingularDoubleField(value: &_storage._loadAverage5M) }()
         case 17: try { try decoder.decodeSingularDoubleField(value: &_storage._loadAverage15M) }()
+        case 18: try { try decoder.decodeSingularMessageField(value: &_storage._maintenanceAt) }()
+        case 19: try { try decoder.decodeSingularEnumField(value: &_storage._modeBeforeMaintenance) }()
+        case 20: try { try decoder.decodeSingularUInt32Field(value: &_storage._unreleasedReservations) }()
+        case 21: try { try decoder.decodeSingularBoolField(value: &_storage._maintenanceQuiescent) }()
+        case 22: try { try decoder.decodeSingularStringField(value: &_storage._machineID) }()
         default: break
         }
       }
@@ -4661,6 +4894,21 @@ nonisolated extension Tuna_BrokerStatus: SwiftProtobuf.Message, SwiftProtobuf._M
       try { if let v = _storage._loadAverage15M {
         try visitor.visitSingularDoubleField(value: v, fieldNumber: 17)
       } }()
+      try { if let v = _storage._maintenanceAt {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 18)
+      } }()
+      if _storage._modeBeforeMaintenance != .unspecified {
+        try visitor.visitSingularEnumField(value: _storage._modeBeforeMaintenance, fieldNumber: 19)
+      }
+      if _storage._unreleasedReservations != 0 {
+        try visitor.visitSingularUInt32Field(value: _storage._unreleasedReservations, fieldNumber: 20)
+      }
+      if _storage._maintenanceQuiescent != false {
+        try visitor.visitSingularBoolField(value: _storage._maintenanceQuiescent, fieldNumber: 21)
+      }
+      if !_storage._machineID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._machineID, fieldNumber: 22)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -4687,6 +4935,11 @@ nonisolated extension Tuna_BrokerStatus: SwiftProtobuf.Message, SwiftProtobuf._M
         if _storage._backfillLimit != rhs_storage._backfillLimit {return false}
         if _storage._queueMode != rhs_storage._queueMode {return false}
         if _storage._queueState != rhs_storage._queueState {return false}
+        if _storage._maintenanceAt != rhs_storage._maintenanceAt {return false}
+        if _storage._modeBeforeMaintenance != rhs_storage._modeBeforeMaintenance {return false}
+        if _storage._unreleasedReservations != rhs_storage._unreleasedReservations {return false}
+        if _storage._maintenanceQuiescent != rhs_storage._maintenanceQuiescent {return false}
+        if _storage._machineID != rhs_storage._machineID {return false}
         return true
       }
       if !storagesAreEqual {return false}
@@ -5151,6 +5404,44 @@ nonisolated extension Tuna_ResumeQueueRequest: SwiftProtobuf.Message, SwiftProto
   }
 
   public static func ==(lhs: Tuna_ResumeQueueRequest, rhs: Tuna_ResumeQueueRequest) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Tuna_BeginMaintenanceRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".BeginMaintenanceRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Tuna_BeginMaintenanceRequest, rhs: Tuna_BeginMaintenanceRequest) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Tuna_EndMaintenanceRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".EndMaintenanceRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Tuna_EndMaintenanceRequest, rhs: Tuna_EndMaintenanceRequest) -> Bool {
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

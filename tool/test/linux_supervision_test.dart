@@ -122,6 +122,11 @@ List<int> linuxExecutable() {
 }
 
 /// Builds ELF executables and hashes with a deterministic digest.
+const _maintenance =
+    '{"queueMode":"QUEUE_MODE_MAINTENANCE","maintenanceQuiescent":true}';
+const _draining =
+    '{"queueMode":"QUEUE_MODE_MAINTENANCE","maintenanceQuiescent":false}';
+
 class LinuxShell implements Shell {
   final captured = <List<String>>[];
   final environments = <Map<String, String>?>[];
@@ -129,6 +134,31 @@ class LinuxShell implements Shell {
   int mode = 0x1ed;
   int? stagedMode;
   bool realFileModes = false;
+
+  /// The installed broker's `status --json` output, or null when unreachable.
+  String? brokerStatus;
+
+  /// The storage schema reported by `version --json` per executable path.
+  int? Function(String executable) schema = (_) => 7;
+
+  ProcessResult? tuna(String executable, List<String> arguments) {
+    final name = executable.split(RegExp(r'[/\\]')).last;
+    if (!const {'tuna', 'tuna.exe', 'previous'}.contains(name)) return null;
+    if (arguments.first == 'status') {
+      final status = this.brokerStatus;
+      return ProcessResult(0, status == null ? 70 : 0, status ?? '', '');
+    }
+    if (arguments.first == 'version') {
+      final schema = this.schema(executable);
+      return ProcessResult(
+        0,
+        schema == null ? 64 : 0,
+        schema == null ? '' : '{"schema_version":$schema}',
+        '',
+      );
+    }
+    throw StateError('Unexpected tuna command: $arguments');
+  }
 
   @override
   Future<int> fileMode(String path) async {
@@ -145,6 +175,8 @@ class LinuxShell implements Shell {
     String? workingDirectory,
   }) async {
     this.captured.add([executable, ...arguments]);
+    final tuna = this.tuna(executable, arguments);
+    if (tuna != null) return tuna;
     if (executable != '/usr/bin/sha256sum') {
       throw StateError('Unexpected command: $executable');
     }
@@ -708,6 +740,55 @@ void main() {
       expect(services.calls, isEmpty);
       expect(await File(runner).readAsBytes(), linuxExecutable());
     });
+
+    test('swaps a quiescent maintenance broker while runners wait', () async {
+      expect(await dev(['check', 'all']), 0, reason: '$err');
+      expect(await dev(['install', 'all']), 0, reason: '$err');
+      supervised();
+      const waiting = ['--port', '49783', '--', 'make'];
+      services.running = [
+        ...services.running,
+        LinuxProcess(pid: 77, executable: runner, arguments: waiting),
+      ];
+      shell.built = [...linuxExecutable(), 1];
+      expect(await dev(['check', 'all']), 0, reason: '$err');
+      shell.brokerStatus = _draining;
+      expect(await dev(['install', 'all']), 1);
+      expect('$err', contains('PIDs 77'));
+      expect(services.calls, isEmpty);
+
+      shell.brokerStatus = _maintenance;
+      out.clear();
+      expect(await dev(['install', 'all']), 0, reason: '$err');
+      expect(services.calls, ['stop', 'create-log', 'enable', 'start']);
+      expect(services.running.map((p) => p.pid), contains(77));
+      expect(await File(runner).readAsBytes(), shell.built);
+      expect('$out', contains('tuna maintenance end'));
+    });
+
+    test(
+      'a failed start after a schema change keeps the new runner stopped',
+      () async {
+        expect(await dev(['check', 'all']), 0, reason: '$err');
+        expect(await dev(['install', 'all']), 0, reason: '$err');
+        supervised();
+        shell.built = [...linuxExecutable(), 1];
+        expect(await dev(['check', 'all']), 0, reason: '$err');
+        shell.schema = (path) => path.endsWith('previous') ? 6 : 7;
+        services.startFailures = 1;
+        expect(await dev(['install', 'all']), 1);
+        expect('$err', contains('schema 6 to 7'));
+        expect('$err', contains('Recovery artifacts retained'));
+        expect(await File(runner).readAsBytes(), shell.built);
+        expect(services.calls, [
+          'stop',
+          'create-log',
+          'enable',
+          'start',
+          'stop',
+        ]);
+      },
+    );
 
     test('failed first start removes the new runner and unit', () async {
       expect(await dev(['check', 'all']), 0, reason: '$err');

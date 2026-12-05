@@ -12,6 +12,8 @@
 //   google.rpc.ErrorInfo detail with domain "tuna" and reason set to
 //   the ErrorReason enum value name (for example "JOB_NOT_WAITING").
 // - The API is unauthenticated. Every RPC trusts the local caller.
+// - Compatibility is decided by Health's protocol range, not by the
+//   service or prerelease version strings.
 syntax = "proto3";
 
 package tuna;
@@ -240,7 +242,8 @@ service ControlService {
   // weight counts toward occupied capacity, so occupancy may
   // exceed capacity. Confirmation is a client UI responsibility. It never
   // bypasses recovery, storage failure or launch-safety checks.
-  // A confirmed force-start is allowed while normal admissions are paused.
+  // A confirmed force-start is allowed while normal admissions are paused,
+  // never during maintenance: FAILED_PRECONDITION / MAINTENANCE.
   rpc ForceStartJob(ForceStartJobRequest) returns (Job);
 
   // Pause and resume commit durably before acknowledgement. Pause sets
@@ -248,8 +251,23 @@ service ControlService {
   // explicit resume sets ENABLED; it does not revoke reservations. Both are
   // idempotent. They commit status_changed and queue_changed events.
   // The monitor does not require confirmation for pause or resume.
+  // While queue_mode is MAINTENANCE both fail with FAILED_PRECONDITION /
+  // MAINTENANCE; end maintenance first.
   rpc PauseQueue(PauseQueueRequest) returns (BrokerStatus);
   rpc ResumeQueue(ResumeQueueRequest) returns (BrokerStatus);
+
+  // Maintenance is a durable, full admission barrier for broker upgrades.
+  // BeginMaintenance sets queue_mode MAINTENANCE, remembering the previous
+  // mode (ENABLED or PAUSED). It blocks normal, no-wait and forced admission
+  // and ordinary pause/resume, and survives broker restarts and upgrades;
+  // existing reservations continue. Waiting runners are told on their job
+  // streams (BrokerNotice MAINTENANCE) so they keep their queue places
+  // through a planned broker stop. The broker may be stopped for a swap when
+  // BrokerStatus.maintenance_quiescent is true (no unreleased reservations).
+  // EndMaintenance restores the previous mode. Both are idempotent; a change
+  // commits status_changed and queue_changed events.
+  rpc BeginMaintenance(BeginMaintenanceRequest) returns (BrokerStatus);
+  rpc EndMaintenance(EndMaintenanceRequest) returns (BrokerStatus);
 
   // Delete one terminal job's history. FAILED_PRECONDITION / JOB_NOT_TERMINAL
   // or PROCESSES_UNRECONCILED when deletion is unsafe. Deleting a predecessor
@@ -332,15 +350,18 @@ enum BlockedReason {
   // Per job, not head: weight exceeds the current capacity (lowered across a
   // restart). Skipped by normal admission; force-start or cancel to resolve.
   BLOCKED_REASON_WEIGHT_EXCEEDS_CAPACITY = 7;
+  BLOCKED_REASON_MAINTENANCE = 8;
 }
 
 // Durable admission mode: the operator's intent for normal admission. It
 // survives broker restarts, recovery and storage failure; only an explicit
-// pause or resume changes it.
+// pause, resume or maintenance begin/end changes it. Clients show values
+// they do not recognize as unknown.
 enum QueueMode {
   QUEUE_MODE_UNSPECIFIED = 0;      // unknown, e.g. durable state unreadable
   QUEUE_MODE_ENABLED = 1;
   QUEUE_MODE_PAUSED = 2;
+  QUEUE_MODE_MAINTENANCE = 3;      // upgrade barrier; see BeginMaintenance
 }
 
 // Operational queue state derived by the broker from its mode, readiness,
@@ -348,6 +369,7 @@ enum QueueMode {
 // chosen by the first matching rule in this precedence:
 //   ERROR       durable storage is unavailable; mode and counts are unknown
 //   RECOVERING  the broker is not ready; queue_mode still reports a pause
+//   MAINTENANCE queue_mode is MAINTENANCE; existing reservations continue
 //   PAUSED      queue_mode is PAUSED; existing reservations continue
 //   BLOCKED     queued work exists but no queued job can be admitted now,
 //               including through bounded backfill; head_blocked_reason
@@ -368,6 +390,7 @@ enum QueueState {
   QUEUE_STATE_PAUSED = 4;
   QUEUE_STATE_RECOVERING = 5;
   QUEUE_STATE_ERROR = 6;
+  QUEUE_STATE_MAINTENANCE = 7;
 }
 
 enum ErrorReason {
@@ -402,6 +425,7 @@ enum ErrorReason {
   INTERNAL_ERROR = 28;             // INTERNAL; non-contract broker error
   REQUEST_CANCELLED = 29;          // CANCELLED
   DEADLINE_EXCEEDED = 30;          // DEADLINE_EXCEEDED
+  MAINTENANCE = 31;                // FAILED_PRECONDITION; end maintenance first
 }
 
 // ---------------------------------------------------------------- shared
@@ -614,7 +638,21 @@ message JobEvent {
     CancelRequested cancel_requested = 13;
     Job finished = 14;             // terminal; the broker closes the stream after it
     Heartbeat heartbeat = 15;
+    BrokerNotice notice = 16;      // after the snapshot; may repeat
   }
+}
+
+// A planned broker outage. A waiting runner that received one keeps
+// reconnecting through a longer planned-outage window if the stream then
+// drops; an unannounced drop keeps the short window.
+message BrokerNotice {
+  BrokerNoticeKind kind = 1;
+}
+
+enum BrokerNoticeKind {
+  BROKER_NOTICE_KIND_UNSPECIFIED = 0;
+  BROKER_NOTICE_KIND_MAINTENANCE = 1; // sent while queue_mode is MAINTENANCE
+  BROKER_NOTICE_KIND_SHUTDOWN = 2;    // the broker is stopping gracefully
 }
 
 message QueuePositionChanged {
@@ -693,6 +731,13 @@ message Health {
   string service_identity = 8;     // "tuna"; not authentication
   reserved 9, 10;
   reserved "api_major", "api_minor";
+  // Wire protocol range this broker serves. A client is compatible when its
+  // own protocol lies in [min_protocol_version, protocol_version]; service
+  // and prerelease versions are informational. Zero (absent) is
+  // incompatible. A broker keeps the immediately previous protocol during
+  // upgrades and drops it later by raising the minimum.
+  uint32 protocol_version = 11;
+  uint32 min_protocol_version = 12;
 }
 
 message GetStatusRequest {}
@@ -700,10 +745,11 @@ message GetStatusRequest {}
 message BrokerStatus {
   uint32 capacity = 1;
   uint32 occupied = 2;             // may exceed capacity after force-start
-  // Deprecated since API 2.1: use queue_mode. Still set, to queue_mode ==
-  // QUEUE_MODE_PAUSED, for older clients.
+  // Deprecated since API 2.1: use queue_mode. Still set for older clients:
+  // true while queue_mode is PAUSED or MAINTENANCE.
   bool paused = 3 [deprecated = true];
-  google.protobuf.Timestamp paused_at = 4; // set while queue_mode is PAUSED
+  // Set while queue_mode is PAUSED, and during maintenance begun while paused.
+  google.protobuf.Timestamp paused_at = 4;
   bool recovering = 5;
   uint32 queued_jobs = 6;
   uint32 running_jobs = 7;
@@ -721,6 +767,14 @@ message BrokerStatus {
   uint32 backfill_limit = 13;      // per-head bypass limit; 0 disables backfill
   QueueMode queue_mode = 14;       // since API 2.1
   QueueState queue_state = 15;     // since API 2.1
+  google.protobuf.Timestamp maintenance_at = 18; // set while MAINTENANCE
+  QueueMode mode_before_maintenance = 19; // restored by EndMaintenance
+  uint32 unreleased_reservations = 20; // held, including unreconciled
+  // queue_mode is MAINTENANCE and no reservation is unreleased: no job holds
+  // capacity and none can be admitted, so the broker may be stopped and
+  // swapped. Waiting runners keep their places.
+  bool maintenance_quiescent = 21;
+  string machine_id = 22;          // durable broker identity (UUIDv4)
 }
 
 message GetQueueRequest {}
@@ -793,6 +847,8 @@ message ForceStartJobRequest {
 
 message PauseQueueRequest {}
 message ResumeQueueRequest {}
+message BeginMaintenanceRequest {}
+message EndMaintenanceRequest {}
 
 message DeleteJobRequest {
   string job_id = 1;

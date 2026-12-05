@@ -115,184 +115,201 @@ namespace Tuna {
             "ZWFkeV9jbGFpbWVkGAIgASgIInoKEVNlYWxMYXVuY2hSZXF1ZXN0Eg4KBmpv",
             "Yl9pZBgBIAEoCRIQCghncmFudF9pZBgCIAEoCRInCgZydW5uZXIYAyABKAsy",
             "Fy50dW5hLlJ1bm5lckluY2FybmF0aW9uEhoKEm5vX2NvbW1hbmRfc3Bhd25l",
-            "ZBgEIAEoCCLDAgoISm9iRXZlbnQSEQoJZXZlbnRfc2VxGAEgASgDEiYKAmF0",
+            "ZBgEIAEoCCLpAgoISm9iRXZlbnQSEQoJZXZlbnRfc2VxGAEgASgDEiYKAmF0",
             "GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIdCghzbmFwc2hv",
             "dBgKIAEoCzIJLnR1bmEuSm9iSAASPAoWcXVldWVfcG9zaXRpb25fY2hhbmdl",
             "ZBgLIAEoCzIaLnR1bmEuUXVldWVQb3NpdGlvbkNoYW5nZWRIABIeCgdncmFu",
             "dGVkGAwgASgLMgsudHVuYS5HcmFudEgAEjEKEGNhbmNlbF9yZXF1ZXN0ZWQY",
             "DSABKAsyFS50dW5hLkNhbmNlbFJlcXVlc3RlZEgAEh0KCGZpbmlzaGVkGA4g",
             "ASgLMgkudHVuYS5Kb2JIABIkCgloZWFydGJlYXQYDyABKAsyDy50dW5hLkhl",
-            "YXJ0YmVhdEgAQgcKBWV2ZW50InAKFFF1ZXVlUG9zaXRpb25DaGFuZ2VkEhAK",
-            "CHBvc2l0aW9uGAEgASgNEhQKDHF1ZXVlX2xlbmd0aBgCIAEoDRIwChNoZWFk",
-            "X2Jsb2NrZWRfcmVhc29uGAMgASgOMhMudHVuYS5CbG9ja2VkUmVhc29uIkwK",
-            "D0NhbmNlbFJlcXVlc3RlZBIZChF0ZXJtaW5hdGVfcnVubmluZxgBIAEoCBIT",
-            "CgZyZWFzb24YAiABKAlIAIgBAUIJCgdfcmVhc29uIkIKCUhlYXJ0YmVhdBI1",
-            "ChJoZWFydGJlYXRfaW50ZXJ2YWwYASABKAsyGS5nb29nbGUucHJvdG9idWYu",
-            "RHVyYXRpb24iZQoYQWNrbm93bGVkZ2VDYW5jZWxSZXF1ZXN0Eg4KBmpvYl9p",
-            "ZBgBIAEoCRIQCghncmFudF9pZBgCIAEoCRInCgZydW5uZXIYAyABKAsyFy50",
-            "dW5hLlJ1bm5lckluY2FybmF0aW9uInUKGVJlcG9ydENhbmNlbEZhaWxlZFJl",
-            "cXVlc3QSDgoGam9iX2lkGAEgASgJEhAKCGdyYW50X2lkGAIgASgJEicKBnJ1",
-            "bm5lchgDIAEoCzIXLnR1bmEuUnVubmVySW5jYXJuYXRpb24SDQoFZXJyb3IY",
-            "BCABKAkiiQEKFFJlcG9ydFN0YXJ0ZWRSZXF1ZXN0Eg4KBmpvYl9pZBgBIAEo",
-            "CRIQCghncmFudF9pZBgCIAEoCRImCgdwcm9jZXNzGAMgASgLMhUudHVuYS5Q",
-            "cm9jZXNzSWRlbnRpdHkSJwoGcnVubmVyGAQgASgLMhcudHVuYS5SdW5uZXJJ",
-            "bmNhcm5hdGlvbiKIAQoZUmVwb3J0TGF1bmNoRmFpbGVkUmVxdWVzdBIOCgZq",
-            "b2JfaWQYASABKAkSEAoIZ3JhbnRfaWQYAiABKAkSDQoFZXJyb3IYAyABKAkS",
-            "EQoJY2FuY2VsbGVkGAQgASgIEicKBnJ1bm5lchgFIAEoCzIXLnR1bmEuUnVu",
-            "bmVySW5jYXJuYXRpb24iiAIKFVJlcG9ydEZpbmlzaGVkUmVxdWVzdBIOCgZq",
-            "b2JfaWQYASABKAkSEAoIZ3JhbnRfaWQYAiABKAkSHgoHb3V0Y29tZRgDIAEo",
-            "CzINLnR1bmEuT3V0Y29tZRInCgZydW5uZXIYBCABKAsyFy50dW5hLlJ1bm5l",
-            "ckluY2FybmF0aW9uEiYKB3Byb2Nlc3MYBSABKAsyFS50dW5hLlByb2Nlc3NJ",
-            "ZGVudGl0eRIqCgdlbGFwc2VkGAYgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1",
-            "cmF0aW9uEjAKDXJvb3RfY3B1X3RpbWUYByABKAsyGS5nb29nbGUucHJvdG9i",
-            "dWYuRHVyYXRpb24iEgoQR2V0SGVhbHRoUmVxdWVzdCKkAgoGSGVhbHRoEgwK",
-            "BGxpdmUYASABKAgSDQoFcmVhZHkYAiABKAgSFwoPc2VydmljZV92ZXJzaW9u",
-            "GAMgASgJEi4KCnN0YXJ0ZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYu",
-            "VGltZXN0YW1wEhYKDnNjaGVtYV92ZXJzaW9uGAUgASgDEhwKD3JlY292ZXJ5",
-            "X2RldGFpbBgGIAEoCUgAiAEBEhsKDnN0b3JhZ2VfZGV0YWlsGAcgASgJSAGI",
-            "AQESGAoQc2VydmljZV9pZGVudGl0eRgIIAEoCUISChBfcmVjb3ZlcnlfZGV0",
-            "YWlsQhEKD19zdG9yYWdlX2RldGFpbEoECAkQCkoECAoQC1IJYXBpX21ham9y",
-            "UglhcGlfbWlub3IiEgoQR2V0U3RhdHVzUmVxdWVzdCLYBAoMQnJva2VyU3Rh",
-            "dHVzEhAKCGNhcGFjaXR5GAEgASgNEhAKCG9jY3VwaWVkGAIgASgNEhIKBnBh",
-            "dXNlZBgDIAEoCEICGAESLQoJcGF1c2VkX2F0GAQgASgLMhouZ29vZ2xlLnBy",
-            "b3RvYnVmLlRpbWVzdGFtcBISCgpyZWNvdmVyaW5nGAUgASgIEhMKC3F1ZXVl",
-            "ZF9qb2JzGAYgASgNEhQKDHJ1bm5pbmdfam9icxgHIAEoDRIwChNoZWFkX2Js",
-            "b2NrZWRfcmVhc29uGAggASgOMhMudHVuYS5CbG9ja2VkUmVhc29uEh4KEWZy",
-            "ZWVfbWVtb3J5X2J5dGVzGAkgASgDSACIAQESHAoPbG9hZF9hdmVyYWdlXzFt",
-            "GAogASgBSAGIAQESHAoPbG9hZF9hdmVyYWdlXzVtGBAgASgBSAKIAQESHQoQ",
-            "bG9hZF9hdmVyYWdlXzE1bRgRIAEoAUgDiAEBEhsKE3N0b3JhZ2VfdW5hdmFp",
-            "bGFibGUYCyABKAgSIQoZdW5yZWNvbmNpbGVkX3Jlc2VydmF0aW9ucxgMIAEo",
-            "DRIWCg5iYWNrZmlsbF9saW1pdBgNIAEoDRIjCgpxdWV1ZV9tb2RlGA4gASgO",
-            "Mg8udHVuYS5RdWV1ZU1vZGUSJQoLcXVldWVfc3RhdGUYDyABKA4yEC50dW5h",
-            "LlF1ZXVlU3RhdGVCFAoSX2ZyZWVfbWVtb3J5X2J5dGVzQhIKEF9sb2FkX2F2",
-            "ZXJhZ2VfMW1CEgoQX2xvYWRfYXZlcmFnZV81bUITChFfbG9hZF9hdmVyYWdl",
-            "XzE1bSIRCg9HZXRRdWV1ZVJlcXVlc3QieQoFUXVldWUSFwoEam9icxgBIAMo",
-            "CzIJLnR1bmEuSm9iEjAKE2hlYWRfYmxvY2tlZF9yZWFzb24YAiABKA4yEy50",
-            "dW5hLkJsb2NrZWRSZWFzb24SJQoLcXVldWVfc3RhdGUYAyABKA4yEC50dW5h",
-            "LlF1ZXVlU3RhdGUirQIKD0xpc3RKb2JzUmVxdWVzdBIeCgZzdGF0ZXMYASAD",
-            "KA4yDi50dW5hLkpvYlN0YXRlEhcKCnJlcG9zaXRvcnkYAiABKAlIAIgBARIY",
-            "CgtjbGllbnRfbmFtZRgDIAEoCUgBiAEBEjAKDHF1ZXVlZF9hZnRlchgEIAEo",
-            "CzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMQoNcXVldWVkX2JlZm9y",
-            "ZRgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEQoJcGFnZV9z",
-            "aXplGAYgASgNEhIKCnBhZ2VfdG9rZW4YByABKAkSHAoUb3JkZXJfYnlfZmlu",
-            "aXNoZWRfYXQYCCABKAhCDQoLX3JlcG9zaXRvcnlCDgoMX2NsaWVudF9uYW1l",
-            "IlcKEExpc3RKb2JzUmVzcG9uc2USFwoEam9icxgBIAMoCzIJLnR1bmEuSm9i",
-            "EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCRIRCglldmVudF9zZXEYAyABKAMi",
-            "HwoNR2V0Sm9iUmVxdWVzdBIOCgZqb2JfaWQYASABKAkiLwoUR2V0U3VibWlz",
-            "c2lvblJlcXVlc3QSFwoPaWRlbXBvdGVuY3lfa2V5GAEgASgJIkIKEENhbmNl",
-            "bEpvYlJlcXVlc3QSDgoGam9iX2lkGAEgASgJEhMKBnJlYXNvbhgCIAEoCUgA",
-            "iAEBQgkKB19yZWFzb24iggEKDk1vdmVKb2JSZXF1ZXN0Eg4KBmpvYl9pZBgB",
-            "IAEoCRISCgh0b19mcm9udBgCIAEoCEgAEhEKB3RvX2JhY2sYAyABKAhIABIX",
-            "Cg1iZWZvcmVfam9iX2lkGAQgASgJSAASFgoMYWZ0ZXJfam9iX2lkGAUgASgJ",
-            "SABCCAoGdGFyZ2V0IksKFVNldEpvYlByaW9yaXR5UmVxdWVzdBIOCgZqb2Jf",
-            "aWQYASABKAkSFQoIcHJpb3JpdHkYAiABKAVIAIgBAUILCglfcHJpb3JpdHki",
-            "JgoURm9yY2VTdGFydEpvYlJlcXVlc3QSDgoGam9iX2lkGAEgASgJIhMKEVBh",
-            "dXNlUXVldWVSZXF1ZXN0IhQKElJlc3VtZVF1ZXVlUmVxdWVzdCIiChBEZWxl",
-            "dGVKb2JSZXF1ZXN0Eg4KBmpvYl9pZBgBIAEoCSITChFEZWxldGVKb2JSZXNw",
-            "b25zZSJLChREZWxldGVIaXN0b3J5UmVxdWVzdBIzCg9maW5pc2hlZF9iZWZv",
-            "cmUYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIjkKFURlbGV0",
-            "ZUhpc3RvcnlSZXNwb25zZRIPCgdkZWxldGVkGAEgASgNEg8KB3NraXBwZWQY",
-            "AiABKA0iLQoSV2F0Y2hFdmVudHNSZXF1ZXN0EhcKD2FmdGVyX2V2ZW50X3Nl",
-            "cRgBIAEoAyKuAgoLQnJva2VyRXZlbnQSEQoJZXZlbnRfc2VxGAEgASgDEiYK",
-            "AmF0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIoCghzbmFw",
-            "c2hvdBgKIAEoCzIULnR1bmEuQnJva2VyU25hcHNob3RIABIgCgtqb2JfY2hh",
-            "bmdlZBgLIAEoCzIJLnR1bmEuSm9iSAASJAoNcXVldWVfY2hhbmdlZBgMIAEo",
-            "CzILLnR1bmEuUXVldWVIABIsCg5zdGF0dXNfY2hhbmdlZBgNIAEoCzISLnR1",
-            "bmEuQnJva2VyU3RhdHVzSAASFQoLam9iX2RlbGV0ZWQYDiABKAlIABIkCglo",
-            "ZWFydGJlYXQYDyABKAsyDy50dW5hLkhlYXJ0YmVhdEgAQgcKBWV2ZW50InAK",
-            "DkJyb2tlclNuYXBzaG90EiIKBnN0YXR1cxgBIAEoCzISLnR1bmEuQnJva2Vy",
-            "U3RhdHVzEhoKBXF1ZXVlGAIgASgLMgsudHVuYS5RdWV1ZRIeCgthY3RpdmVf",
-            "am9icxgDIAMoCzIJLnR1bmEuSm9iKpsBCghKb2JTdGF0ZRIZChVKT0JfU1RB",
-            "VEVfVU5TUEVDSUZJRUQQABIUChBKT0JfU1RBVEVfUVVFVUVEEAESFgoSSk9C",
-            "X1NUQVRFX1JFU0VSVkVEEAISFQoRSk9CX1NUQVRFX1JVTk5JTkcQAxIXChNK",
-            "T0JfU1RBVEVfRklOSVNISU5HEAQSFgoSSk9CX1NUQVRFX0ZJTklTSEVEEAUq",
-            "6QEKC091dGNvbWVLaW5kEhwKGE9VVENPTUVfS0lORF9VTlNQRUNJRklFRBAA",
-            "EhcKE09VVENPTUVfS0lORF9FWElURUQQARIZChVPVVRDT01FX0tJTkRfU0lH",
-            "TkFMRUQQAhInCiNPVVRDT01FX0tJTkRfQ0FOQ0VMTEVEX0JFRk9SRV9TVEFS",
-            "VBADEiUKIU9VVENPTUVfS0lORF9SRU1PVkVEX0RJU0NPTk5FQ1RFRBAEEh4K",
-            "Gk9VVENPTUVfS0lORF9MQVVOQ0hfRkFJTEVEEAUSGAoUT1VUQ09NRV9LSU5E",
-            "X1VOS05PV04QBip7CghDbGllbnRPUxIZChVDTElFTlRfT1NfVU5TUEVDSUZJ",
-            "RUQQABITCg9DTElFTlRfT1NfTUFDT1MQARITCg9DTElFTlRfT1NfTElOVVgQ",
-            "AhIVChFDTElFTlRfT1NfV0lORE9XUxADEhMKD0NMSUVOVF9PU19PVEhFUhAE",
-            "KpYBChJDbGllbnRBcmNoaXRlY3R1cmUSIwofQ0xJRU5UX0FSQ0hJVEVDVFVS",
-            "RV9VTlNQRUNJRklFRBAAEh0KGUNMSUVOVF9BUkNISVRFQ1RVUkVfQVJNNjQQ",
-            "ARIdChlDTElFTlRfQVJDSElURUNUVVJFX0FNRDY0EAISHQoZQ0xJRU5UX0FS",
-            "Q0hJVEVDVFVSRV9PVEhFUhADKroBChdNZWFzdXJlbWVudENvbXBsZXRlbmVz",
-            "cxIoCiRNRUFTVVJFTUVOVF9DT01QTEVURU5FU1NfVU5TUEVDSUZJRUQQABIl",
-            "CiFNRUFTVVJFTUVOVF9DT01QTEVURU5FU1NfQ09NUExFVEUQARIkCiBNRUFT",
-            "VVJFTUVOVF9DT01QTEVURU5FU1NfUEFSVElBTBACEigKJE1FQVNVUkVNRU5U",
-            "X0NPTVBMRVRFTkVTU19VTkFWQUlMQUJMRRADKnsKC1Byb2Nlc3NSb2xlEhwK",
-            "GFBST0NFU1NfUk9MRV9VTlNQRUNJRklFRBAAEhcKE1BST0NFU1NfUk9MRV9S",
-            "VU5ORVIQARIYChRQUk9DRVNTX1JPTEVfQ09NTUFORBACEhsKF1BST0NFU1Nf",
-            "Uk9MRV9ERVNDRU5EQU5UEAMqrwIKDUJsb2NrZWRSZWFzb24SHgoaQkxPQ0tF",
-            "RF9SRUFTT05fVU5TUEVDSUZJRUQQABIZChVCTE9DS0VEX1JFQVNPTl9QQVVT",
-            "RUQQARIlCiFCTE9DS0VEX1JFQVNPTl9JTlNVRkZJQ0lFTlRfU0xPVFMQAhIh",
-            "Ch1CTE9DS0VEX1JFQVNPTl9SRVNPVVJDRV9DSEVDSxADEh0KGUJMT0NLRURf",
-            "UkVBU09OX1JFQ09WRVJJTkcQBBImCiJCTE9DS0VEX1JFQVNPTl9SVU5ORVJf",
-            "RElTQ09OTkVDVEVEEAUSJgoiQkxPQ0tFRF9SRUFTT05fU1RPUkFHRV9VTkFW",
-            "QUlMQUJMRRAGEioKJkJMT0NLRURfUkVBU09OX1dFSUdIVF9FWENFRURTX0NB",
-            "UEFDSVRZEAcqVgoJUXVldWVNb2RlEhoKFlFVRVVFX01PREVfVU5TUEVDSUZJ",
-            "RUQQABIWChJRVUVVRV9NT0RFX0VOQUJMRUQQARIVChFRVUVVRV9NT0RFX1BB",
-            "VVNFRBACKrwBCgpRdWV1ZVN0YXRlEhsKF1FVRVVFX1NUQVRFX1VOU1BFQ0lG",
-            "SUVEEAASFAoQUVVFVUVfU1RBVEVfSURMRRABEhcKE1FVRVVFX1NUQVRFX1JV",
-            "Tk5JTkcQAhIXChNRVUVVRV9TVEFURV9CTE9DS0VEEAMSFgoSUVVFVUVfU1RB",
-            "VEVfUEFVU0VEEAQSGgoWUVVFVUVfU1RBVEVfUkVDT1ZFUklORxAFEhUKEVFV",
-            "RVVFX1NUQVRFX0VSUk9SEAYq9gUKC0Vycm9yUmVhc29uEhwKGEVSUk9SX1JF",
-            "QVNPTl9VTlNQRUNJRklFRBAAEg4KClJFQ09WRVJJTkcQARIaChZJTlZBTElE",
-            "X0FSR1VNRU5UX0ZJRUxEEAISGgoWSURFTVBPVEVOQ1lfS0VZX1JFVVNFRBAD",
-            "EhEKDUpPQl9OT1RfRk9VTkQQBBITCg9KT0JfTk9UX1dBSVRJTkcQBRIQCgxK",
-            "T0JfVEVSTUlOQUwQBhIUChBKT0JfTk9UX1RFUk1JTkFMEAcSEgoOR1JBTlRf",
-            "TUlTTUFUQ0gQCBIaChZQUk9DRVNTRVNfVU5SRUNPTkNJTEVEEAkSGwoXV0VJ",
-            "R0hUX0VYQ0VFRFNfQ0FQQUNJVFkQChIZChVSRVNFUlZFRF9NRVRBREFUQV9L",
-            "RVkQCxIWChJNRVRBREFUQV9UT09fTEFSR0UQDBISCg5FVkVOVFNfRVhQSVJF",
-            "RBANEhYKEklOVkFMSURfUEFHRV9UT0tFThAOEhIKDkNMQUlNX01JU01BVENI",
-            "EA8SEAoMR1JBTlRfRkVOQ0VEEBASEwoPUkVQT1JUX0NPTkZMSUNUEBESFwoT",
-            "U1RPUkFHRV9VTkFWQUlMQUJMRRASEhMKD1NUT1JBR0VfQ09SUlVQVBATEhYK",
-            "ElJFVFJZX05PVF9FTElHSUJMRRAUEhsKF0lERU1QT1RFTkNZX0tFWV9ERUxF",
-            "VEVEEBUSEgoOQURNSVNTSU9OX0JVU1kQFhIYChRIVFRQX1JPVVRFX05PVF9G",
-            "T1VORBAXEhsKF0hUVFBfTUVUSE9EX05PVF9BTExPV0VEEBgSHwobSFRUUF9V",
-            "TlNVUFBPUlRFRF9NRURJQV9UWVBFEBkSGgoWSFRUUF9SRVFVRVNUX1RPT19M",
-            "QVJHRRAaEh0KGU9QRVJBVElPTl9OT1RfSU1QTEVNRU5URUQQGxISCg5JTlRF",
-            "Uk5BTF9FUlJPUhAcEhUKEVJFUVVFU1RfQ0FOQ0VMTEVEEB0SFQoRREVBRExJ",
-            "TkVfRVhDRUVERUQQHjKdBQoNUnVubmVyU2VydmljZRI8CglTdWJtaXRKb2IS",
-            "Fi50dW5hLlN1Ym1pdEpvYlJlcXVlc3QaFy50dW5hLlN1Ym1pdEpvYlJlc3Bv",
-            "bnNlEj0KEVRyeVN1Ym1pdEFuZFdhdGNoEhYudHVuYS5TdWJtaXRKb2JSZXF1",
-            "ZXN0Gg4udHVuYS5Kb2JFdmVudDABEjMKCFdhdGNoSm9iEhUudHVuYS5XYXRj",
-            "aEpvYlJlcXVlc3QaDi50dW5hLkpvYkV2ZW50MAESLgoJUmVqb2luSm9iEhYu",
-            "dHVuYS5SZWpvaW5Kb2JSZXF1ZXN0GgkudHVuYS5Kb2ISQgoLQ2xhaW1MYXVu",
-            "Y2gSGC50dW5hLkNsYWltTGF1bmNoUmVxdWVzdBoZLnR1bmEuQ2xhaW1MYXVu",
-            "Y2hSZXNwb25zZRIwCgpTZWFsTGF1bmNoEhcudHVuYS5TZWFsTGF1bmNoUmVx",
-            "dWVzdBoJLnR1bmEuSm9iEjYKDVJlcG9ydFN0YXJ0ZWQSGi50dW5hLlJlcG9y",
-            "dFN0YXJ0ZWRSZXF1ZXN0GgkudHVuYS5Kb2ISQAoSUmVwb3J0TGF1bmNoRmFp",
-            "bGVkEh8udHVuYS5SZXBvcnRMYXVuY2hGYWlsZWRSZXF1ZXN0GgkudHVuYS5K",
-            "b2ISPgoRQWNrbm93bGVkZ2VDYW5jZWwSHi50dW5hLkFja25vd2xlZGdlQ2Fu",
-            "Y2VsUmVxdWVzdBoJLnR1bmEuSm9iEkAKElJlcG9ydENhbmNlbEZhaWxlZBIf",
-            "LnR1bmEuUmVwb3J0Q2FuY2VsRmFpbGVkUmVxdWVzdBoJLnR1bmEuSm9iEjgK",
-            "DlJlcG9ydEZpbmlzaGVkEhsudHVuYS5SZXBvcnRGaW5pc2hlZFJlcXVlc3Qa",
-            "CS50dW5hLkpvYjLXBgoOQ29udHJvbFNlcnZpY2USMQoJR2V0SGVhbHRoEhYu",
-            "dHVuYS5HZXRIZWFsdGhSZXF1ZXN0GgwudHVuYS5IZWFsdGgSNwoJR2V0U3Rh",
-            "dHVzEhYudHVuYS5HZXRTdGF0dXNSZXF1ZXN0GhIudHVuYS5Ccm9rZXJTdGF0",
-            "dXMSLgoIR2V0UXVldWUSFS50dW5hLkdldFF1ZXVlUmVxdWVzdBoLLnR1bmEu",
-            "UXVldWUSOQoITGlzdEpvYnMSFS50dW5hLkxpc3RKb2JzUmVxdWVzdBoWLnR1",
-            "bmEuTGlzdEpvYnNSZXNwb25zZRIoCgZHZXRKb2ISEy50dW5hLkdldEpvYlJl",
-            "cXVlc3QaCS50dW5hLkpvYhI2Cg1HZXRTdWJtaXNzaW9uEhoudHVuYS5HZXRT",
-            "dWJtaXNzaW9uUmVxdWVzdBoJLnR1bmEuSm9iEi4KCUNhbmNlbEpvYhIWLnR1",
-            "bmEuQ2FuY2VsSm9iUmVxdWVzdBoJLnR1bmEuSm9iEiwKB01vdmVKb2ISFC50",
-            "dW5hLk1vdmVKb2JSZXF1ZXN0GgsudHVuYS5RdWV1ZRI4Cg5TZXRKb2JQcmlv",
-            "cml0eRIbLnR1bmEuU2V0Sm9iUHJpb3JpdHlSZXF1ZXN0GgkudHVuYS5Kb2IS",
-            "NgoNRm9yY2VTdGFydEpvYhIaLnR1bmEuRm9yY2VTdGFydEpvYlJlcXVlc3Qa",
-            "CS50dW5hLkpvYhI5CgpQYXVzZVF1ZXVlEhcudHVuYS5QYXVzZVF1ZXVlUmVx",
-            "dWVzdBoSLnR1bmEuQnJva2VyU3RhdHVzEjsKC1Jlc3VtZVF1ZXVlEhgudHVu",
-            "YS5SZXN1bWVRdWV1ZVJlcXVlc3QaEi50dW5hLkJyb2tlclN0YXR1cxI8CglE",
-            "ZWxldGVKb2ISFi50dW5hLkRlbGV0ZUpvYlJlcXVlc3QaFy50dW5hLkRlbGV0",
-            "ZUpvYlJlc3BvbnNlEkgKDURlbGV0ZUhpc3RvcnkSGi50dW5hLkRlbGV0ZUhp",
-            "c3RvcnlSZXF1ZXN0GhsudHVuYS5EZWxldGVIaXN0b3J5UmVzcG9uc2USPAoL",
-            "V2F0Y2hFdmVudHMSGC50dW5hLldhdGNoRXZlbnRzUmVxdWVzdBoRLnR1bmEu",
-            "QnJva2VyRXZlbnQwAUI2WjRnaXRodWIuY29tL2JvdW1lbm90L3R1bmEvYXBw",
-            "cy90dW5hL2dlbi90dW5hcGI7dHVuYXBiYgZwcm90bzM="));
+            "YXJ0YmVhdEgAEiQKBm5vdGljZRgQIAEoCzISLnR1bmEuQnJva2VyTm90aWNl",
+            "SABCBwoFZXZlbnQiNAoMQnJva2VyTm90aWNlEiQKBGtpbmQYASABKA4yFi50",
+            "dW5hLkJyb2tlck5vdGljZUtpbmQicAoUUXVldWVQb3NpdGlvbkNoYW5nZWQS",
+            "EAoIcG9zaXRpb24YASABKA0SFAoMcXVldWVfbGVuZ3RoGAIgASgNEjAKE2hl",
+            "YWRfYmxvY2tlZF9yZWFzb24YAyABKA4yEy50dW5hLkJsb2NrZWRSZWFzb24i",
+            "TAoPQ2FuY2VsUmVxdWVzdGVkEhkKEXRlcm1pbmF0ZV9ydW5uaW5nGAEgASgI",
+            "EhMKBnJlYXNvbhgCIAEoCUgAiAEBQgkKB19yZWFzb24iQgoJSGVhcnRiZWF0",
+            "EjUKEmhlYXJ0YmVhdF9pbnRlcnZhbBgBIAEoCzIZLmdvb2dsZS5wcm90b2J1",
+            "Zi5EdXJhdGlvbiJlChhBY2tub3dsZWRnZUNhbmNlbFJlcXVlc3QSDgoGam9i",
+            "X2lkGAEgASgJEhAKCGdyYW50X2lkGAIgASgJEicKBnJ1bm5lchgDIAEoCzIX",
+            "LnR1bmEuUnVubmVySW5jYXJuYXRpb24idQoZUmVwb3J0Q2FuY2VsRmFpbGVk",
+            "UmVxdWVzdBIOCgZqb2JfaWQYASABKAkSEAoIZ3JhbnRfaWQYAiABKAkSJwoG",
+            "cnVubmVyGAMgASgLMhcudHVuYS5SdW5uZXJJbmNhcm5hdGlvbhINCgVlcnJv",
+            "chgEIAEoCSKJAQoUUmVwb3J0U3RhcnRlZFJlcXVlc3QSDgoGam9iX2lkGAEg",
+            "ASgJEhAKCGdyYW50X2lkGAIgASgJEiYKB3Byb2Nlc3MYAyABKAsyFS50dW5h",
+            "LlByb2Nlc3NJZGVudGl0eRInCgZydW5uZXIYBCABKAsyFy50dW5hLlJ1bm5l",
+            "ckluY2FybmF0aW9uIogBChlSZXBvcnRMYXVuY2hGYWlsZWRSZXF1ZXN0Eg4K",
+            "BmpvYl9pZBgBIAEoCRIQCghncmFudF9pZBgCIAEoCRINCgVlcnJvchgDIAEo",
+            "CRIRCgljYW5jZWxsZWQYBCABKAgSJwoGcnVubmVyGAUgASgLMhcudHVuYS5S",
+            "dW5uZXJJbmNhcm5hdGlvbiKIAgoVUmVwb3J0RmluaXNoZWRSZXF1ZXN0Eg4K",
+            "BmpvYl9pZBgBIAEoCRIQCghncmFudF9pZBgCIAEoCRIeCgdvdXRjb21lGAMg",
+            "ASgLMg0udHVuYS5PdXRjb21lEicKBnJ1bm5lchgEIAEoCzIXLnR1bmEuUnVu",
+            "bmVySW5jYXJuYXRpb24SJgoHcHJvY2VzcxgFIAEoCzIVLnR1bmEuUHJvY2Vz",
+            "c0lkZW50aXR5EioKB2VsYXBzZWQYBiABKAsyGS5nb29nbGUucHJvdG9idWYu",
+            "RHVyYXRpb24SMAoNcm9vdF9jcHVfdGltZRgHIAEoCzIZLmdvb2dsZS5wcm90",
+            "b2J1Zi5EdXJhdGlvbiISChBHZXRIZWFsdGhSZXF1ZXN0ItwCCgZIZWFsdGgS",
+            "DAoEbGl2ZRgBIAEoCBINCgVyZWFkeRgCIAEoCBIXCg9zZXJ2aWNlX3ZlcnNp",
+            "b24YAyABKAkSLgoKc3RhcnRlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1",
+            "Zi5UaW1lc3RhbXASFgoOc2NoZW1hX3ZlcnNpb24YBSABKAMSHAoPcmVjb3Zl",
+            "cnlfZGV0YWlsGAYgASgJSACIAQESGwoOc3RvcmFnZV9kZXRhaWwYByABKAlI",
+            "AYgBARIYChBzZXJ2aWNlX2lkZW50aXR5GAggASgJEhgKEHByb3RvY29sX3Zl",
+            "cnNpb24YCyABKA0SHAoUbWluX3Byb3RvY29sX3ZlcnNpb24YDCABKA1CEgoQ",
+            "X3JlY292ZXJ5X2RldGFpbEIRCg9fc3RvcmFnZV9kZXRhaWxKBAgJEApKBAgK",
+            "EAtSCWFwaV9tYWpvclIJYXBpX21pbm9yIhIKEEdldFN0YXR1c1JlcXVlc3Qi",
+            "kgYKDEJyb2tlclN0YXR1cxIQCghjYXBhY2l0eRgBIAEoDRIQCghvY2N1cGll",
+            "ZBgCIAEoDRISCgZwYXVzZWQYAyABKAhCAhgBEi0KCXBhdXNlZF9hdBgEIAEo",
+            "CzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEgoKcmVjb3ZlcmluZxgF",
+            "IAEoCBITCgtxdWV1ZWRfam9icxgGIAEoDRIUCgxydW5uaW5nX2pvYnMYByAB",
+            "KA0SMAoTaGVhZF9ibG9ja2VkX3JlYXNvbhgIIAEoDjITLnR1bmEuQmxvY2tl",
+            "ZFJlYXNvbhIeChFmcmVlX21lbW9yeV9ieXRlcxgJIAEoA0gAiAEBEhwKD2xv",
+            "YWRfYXZlcmFnZV8xbRgKIAEoAUgBiAEBEhwKD2xvYWRfYXZlcmFnZV81bRgQ",
+            "IAEoAUgCiAEBEh0KEGxvYWRfYXZlcmFnZV8xNW0YESABKAFIA4gBARIbChNz",
+            "dG9yYWdlX3VuYXZhaWxhYmxlGAsgASgIEiEKGXVucmVjb25jaWxlZF9yZXNl",
+            "cnZhdGlvbnMYDCABKA0SFgoOYmFja2ZpbGxfbGltaXQYDSABKA0SIwoKcXVl",
+            "dWVfbW9kZRgOIAEoDjIPLnR1bmEuUXVldWVNb2RlEiUKC3F1ZXVlX3N0YXRl",
+            "GA8gASgOMhAudHVuYS5RdWV1ZVN0YXRlEjIKDm1haW50ZW5hbmNlX2F0GBIg",
+            "ASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIwChdtb2RlX2JlZm9y",
+            "ZV9tYWludGVuYW5jZRgTIAEoDjIPLnR1bmEuUXVldWVNb2RlEh8KF3VucmVs",
+            "ZWFzZWRfcmVzZXJ2YXRpb25zGBQgASgNEh0KFW1haW50ZW5hbmNlX3F1aWVz",
+            "Y2VudBgVIAEoCBISCgptYWNoaW5lX2lkGBYgASgJQhQKEl9mcmVlX21lbW9y",
+            "eV9ieXRlc0ISChBfbG9hZF9hdmVyYWdlXzFtQhIKEF9sb2FkX2F2ZXJhZ2Vf",
+            "NW1CEwoRX2xvYWRfYXZlcmFnZV8xNW0iEQoPR2V0UXVldWVSZXF1ZXN0InkK",
+            "BVF1ZXVlEhcKBGpvYnMYASADKAsyCS50dW5hLkpvYhIwChNoZWFkX2Jsb2Nr",
+            "ZWRfcmVhc29uGAIgASgOMhMudHVuYS5CbG9ja2VkUmVhc29uEiUKC3F1ZXVl",
+            "X3N0YXRlGAMgASgOMhAudHVuYS5RdWV1ZVN0YXRlIq0CCg9MaXN0Sm9ic1Jl",
+            "cXVlc3QSHgoGc3RhdGVzGAEgAygOMg4udHVuYS5Kb2JTdGF0ZRIXCgpyZXBv",
+            "c2l0b3J5GAIgASgJSACIAQESGAoLY2xpZW50X25hbWUYAyABKAlIAYgBARIw",
+            "CgxxdWV1ZWRfYWZ0ZXIYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0",
+            "YW1wEjEKDXF1ZXVlZF9iZWZvcmUYBSABKAsyGi5nb29nbGUucHJvdG9idWYu",
+            "VGltZXN0YW1wEhEKCXBhZ2Vfc2l6ZRgGIAEoDRISCgpwYWdlX3Rva2VuGAcg",
+            "ASgJEhwKFG9yZGVyX2J5X2ZpbmlzaGVkX2F0GAggASgIQg0KC19yZXBvc2l0",
+            "b3J5Qg4KDF9jbGllbnRfbmFtZSJXChBMaXN0Sm9ic1Jlc3BvbnNlEhcKBGpv",
+            "YnMYASADKAsyCS50dW5hLkpvYhIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkS",
+            "EQoJZXZlbnRfc2VxGAMgASgDIh8KDUdldEpvYlJlcXVlc3QSDgoGam9iX2lk",
+            "GAEgASgJIi8KFEdldFN1Ym1pc3Npb25SZXF1ZXN0EhcKD2lkZW1wb3RlbmN5",
+            "X2tleRgBIAEoCSJCChBDYW5jZWxKb2JSZXF1ZXN0Eg4KBmpvYl9pZBgBIAEo",
+            "CRITCgZyZWFzb24YAiABKAlIAIgBAUIJCgdfcmVhc29uIoIBCg5Nb3ZlSm9i",
+            "UmVxdWVzdBIOCgZqb2JfaWQYASABKAkSEgoIdG9fZnJvbnQYAiABKAhIABIR",
+            "Cgd0b19iYWNrGAMgASgISAASFwoNYmVmb3JlX2pvYl9pZBgEIAEoCUgAEhYK",
+            "DGFmdGVyX2pvYl9pZBgFIAEoCUgAQggKBnRhcmdldCJLChVTZXRKb2JQcmlv",
+            "cml0eVJlcXVlc3QSDgoGam9iX2lkGAEgASgJEhUKCHByaW9yaXR5GAIgASgF",
+            "SACIAQFCCwoJX3ByaW9yaXR5IiYKFEZvcmNlU3RhcnRKb2JSZXF1ZXN0Eg4K",
+            "BmpvYl9pZBgBIAEoCSITChFQYXVzZVF1ZXVlUmVxdWVzdCIUChJSZXN1bWVR",
+            "dWV1ZVJlcXVlc3QiGQoXQmVnaW5NYWludGVuYW5jZVJlcXVlc3QiFwoVRW5k",
+            "TWFpbnRlbmFuY2VSZXF1ZXN0IiIKEERlbGV0ZUpvYlJlcXVlc3QSDgoGam9i",
+            "X2lkGAEgASgJIhMKEURlbGV0ZUpvYlJlc3BvbnNlIksKFERlbGV0ZUhpc3Rv",
+            "cnlSZXF1ZXN0EjMKD2ZpbmlzaGVkX2JlZm9yZRgBIAEoCzIaLmdvb2dsZS5w",
+            "cm90b2J1Zi5UaW1lc3RhbXAiOQoVRGVsZXRlSGlzdG9yeVJlc3BvbnNlEg8K",
+            "B2RlbGV0ZWQYASABKA0SDwoHc2tpcHBlZBgCIAEoDSItChJXYXRjaEV2ZW50",
+            "c1JlcXVlc3QSFwoPYWZ0ZXJfZXZlbnRfc2VxGAEgASgDIq4CCgtCcm9rZXJF",
+            "dmVudBIRCglldmVudF9zZXEYASABKAMSJgoCYXQYAiABKAsyGi5nb29nbGUu",
+            "cHJvdG9idWYuVGltZXN0YW1wEigKCHNuYXBzaG90GAogASgLMhQudHVuYS5C",
+            "cm9rZXJTbmFwc2hvdEgAEiAKC2pvYl9jaGFuZ2VkGAsgASgLMgkudHVuYS5K",
+            "b2JIABIkCg1xdWV1ZV9jaGFuZ2VkGAwgASgLMgsudHVuYS5RdWV1ZUgAEiwK",
+            "DnN0YXR1c19jaGFuZ2VkGA0gASgLMhIudHVuYS5Ccm9rZXJTdGF0dXNIABIV",
+            "Cgtqb2JfZGVsZXRlZBgOIAEoCUgAEiQKCWhlYXJ0YmVhdBgPIAEoCzIPLnR1",
+            "bmEuSGVhcnRiZWF0SABCBwoFZXZlbnQicAoOQnJva2VyU25hcHNob3QSIgoG",
+            "c3RhdHVzGAEgASgLMhIudHVuYS5Ccm9rZXJTdGF0dXMSGgoFcXVldWUYAiAB",
+            "KAsyCy50dW5hLlF1ZXVlEh4KC2FjdGl2ZV9qb2JzGAMgAygLMgkudHVuYS5K",
+            "b2IqmwEKCEpvYlN0YXRlEhkKFUpPQl9TVEFURV9VTlNQRUNJRklFRBAAEhQK",
+            "EEpPQl9TVEFURV9RVUVVRUQQARIWChJKT0JfU1RBVEVfUkVTRVJWRUQQAhIV",
+            "ChFKT0JfU1RBVEVfUlVOTklORxADEhcKE0pPQl9TVEFURV9GSU5JU0hJTkcQ",
+            "BBIWChJKT0JfU1RBVEVfRklOSVNIRUQQBSrpAQoLT3V0Y29tZUtpbmQSHAoY",
+            "T1VUQ09NRV9LSU5EX1VOU1BFQ0lGSUVEEAASFwoTT1VUQ09NRV9LSU5EX0VY",
+            "SVRFRBABEhkKFU9VVENPTUVfS0lORF9TSUdOQUxFRBACEicKI09VVENPTUVf",
+            "S0lORF9DQU5DRUxMRURfQkVGT1JFX1NUQVJUEAMSJQohT1VUQ09NRV9LSU5E",
+            "X1JFTU9WRURfRElTQ09OTkVDVEVEEAQSHgoaT1VUQ09NRV9LSU5EX0xBVU5D",
+            "SF9GQUlMRUQQBRIYChRPVVRDT01FX0tJTkRfVU5LTk9XThAGKnsKCENsaWVu",
+            "dE9TEhkKFUNMSUVOVF9PU19VTlNQRUNJRklFRBAAEhMKD0NMSUVOVF9PU19N",
+            "QUNPUxABEhMKD0NMSUVOVF9PU19MSU5VWBACEhUKEUNMSUVOVF9PU19XSU5E",
+            "T1dTEAMSEwoPQ0xJRU5UX09TX09USEVSEAQqlgEKEkNsaWVudEFyY2hpdGVj",
+            "dHVyZRIjCh9DTElFTlRfQVJDSElURUNUVVJFX1VOU1BFQ0lGSUVEEAASHQoZ",
+            "Q0xJRU5UX0FSQ0hJVEVDVFVSRV9BUk02NBABEh0KGUNMSUVOVF9BUkNISVRF",
+            "Q1RVUkVfQU1ENjQQAhIdChlDTElFTlRfQVJDSElURUNUVVJFX09USEVSEAMq",
+            "ugEKF01lYXN1cmVtZW50Q29tcGxldGVuZXNzEigKJE1FQVNVUkVNRU5UX0NP",
+            "TVBMRVRFTkVTU19VTlNQRUNJRklFRBAAEiUKIU1FQVNVUkVNRU5UX0NPTVBM",
+            "RVRFTkVTU19DT01QTEVURRABEiQKIE1FQVNVUkVNRU5UX0NPTVBMRVRFTkVT",
+            "U19QQVJUSUFMEAISKAokTUVBU1VSRU1FTlRfQ09NUExFVEVORVNTX1VOQVZB",
+            "SUxBQkxFEAMqewoLUHJvY2Vzc1JvbGUSHAoYUFJPQ0VTU19ST0xFX1VOU1BF",
+            "Q0lGSUVEEAASFwoTUFJPQ0VTU19ST0xFX1JVTk5FUhABEhgKFFBST0NFU1Nf",
+            "Uk9MRV9DT01NQU5EEAISGwoXUFJPQ0VTU19ST0xFX0RFU0NFTkRBTlQQAyrP",
+            "AgoNQmxvY2tlZFJlYXNvbhIeChpCTE9DS0VEX1JFQVNPTl9VTlNQRUNJRklF",
+            "RBAAEhkKFUJMT0NLRURfUkVBU09OX1BBVVNFRBABEiUKIUJMT0NLRURfUkVB",
+            "U09OX0lOU1VGRklDSUVOVF9TTE9UUxACEiEKHUJMT0NLRURfUkVBU09OX1JF",
+            "U09VUkNFX0NIRUNLEAMSHQoZQkxPQ0tFRF9SRUFTT05fUkVDT1ZFUklORxAE",
+            "EiYKIkJMT0NLRURfUkVBU09OX1JVTk5FUl9ESVNDT05ORUNURUQQBRImCiJC",
+            "TE9DS0VEX1JFQVNPTl9TVE9SQUdFX1VOQVZBSUxBQkxFEAYSKgomQkxPQ0tF",
+            "RF9SRUFTT05fV0VJR0hUX0VYQ0VFRFNfQ0FQQUNJVFkQBxIeChpCTE9DS0VE",
+            "X1JFQVNPTl9NQUlOVEVOQU5DRRAIKnIKCVF1ZXVlTW9kZRIaChZRVUVVRV9N",
+            "T0RFX1VOU1BFQ0lGSUVEEAASFgoSUVVFVUVfTU9ERV9FTkFCTEVEEAESFQoR",
+            "UVVFVUVfTU9ERV9QQVVTRUQQAhIaChZRVUVVRV9NT0RFX01BSU5URU5BTkNF",
+            "EAMq2QEKClF1ZXVlU3RhdGUSGwoXUVVFVUVfU1RBVEVfVU5TUEVDSUZJRUQQ",
+            "ABIUChBRVUVVRV9TVEFURV9JRExFEAESFwoTUVVFVUVfU1RBVEVfUlVOTklO",
+            "RxACEhcKE1FVRVVFX1NUQVRFX0JMT0NLRUQQAxIWChJRVUVVRV9TVEFURV9Q",
+            "QVVTRUQQBBIaChZRVUVVRV9TVEFURV9SRUNPVkVSSU5HEAUSFQoRUVVFVUVf",
+            "U1RBVEVfRVJST1IQBhIbChdRVUVVRV9TVEFURV9NQUlOVEVOQU5DRRAHKocG",
+            "CgtFcnJvclJlYXNvbhIcChhFUlJPUl9SRUFTT05fVU5TUEVDSUZJRUQQABIO",
+            "CgpSRUNPVkVSSU5HEAESGgoWSU5WQUxJRF9BUkdVTUVOVF9GSUVMRBACEhoK",
+            "FklERU1QT1RFTkNZX0tFWV9SRVVTRUQQAxIRCg1KT0JfTk9UX0ZPVU5EEAQS",
+            "EwoPSk9CX05PVF9XQUlUSU5HEAUSEAoMSk9CX1RFUk1JTkFMEAYSFAoQSk9C",
+            "X05PVF9URVJNSU5BTBAHEhIKDkdSQU5UX01JU01BVENIEAgSGgoWUFJPQ0VT",
+            "U0VTX1VOUkVDT05DSUxFRBAJEhsKF1dFSUdIVF9FWENFRURTX0NBUEFDSVRZ",
+            "EAoSGQoVUkVTRVJWRURfTUVUQURBVEFfS0VZEAsSFgoSTUVUQURBVEFfVE9P",
+            "X0xBUkdFEAwSEgoORVZFTlRTX0VYUElSRUQQDRIWChJJTlZBTElEX1BBR0Vf",
+            "VE9LRU4QDhISCg5DTEFJTV9NSVNNQVRDSBAPEhAKDEdSQU5UX0ZFTkNFRBAQ",
+            "EhMKD1JFUE9SVF9DT05GTElDVBAREhcKE1NUT1JBR0VfVU5BVkFJTEFCTEUQ",
+            "EhITCg9TVE9SQUdFX0NPUlJVUFQQExIWChJSRVRSWV9OT1RfRUxJR0lCTEUQ",
+            "FBIbChdJREVNUE9URU5DWV9LRVlfREVMRVRFRBAVEhIKDkFETUlTU0lPTl9C",
+            "VVNZEBYSGAoUSFRUUF9ST1VURV9OT1RfRk9VTkQQFxIbChdIVFRQX01FVEhP",
+            "RF9OT1RfQUxMT1dFRBAYEh8KG0hUVFBfVU5TVVBQT1JURURfTUVESUFfVFlQ",
+            "RRAZEhoKFkhUVFBfUkVRVUVTVF9UT09fTEFSR0UQGhIdChlPUEVSQVRJT05f",
+            "Tk9UX0lNUExFTUVOVEVEEBsSEgoOSU5URVJOQUxfRVJST1IQHBIVChFSRVFV",
+            "RVNUX0NBTkNFTExFRBAdEhUKEURFQURMSU5FX0VYQ0VFREVEEB4SDwoLTUFJ",
+            "TlRFTkFOQ0UQHyp7ChBCcm9rZXJOb3RpY2VLaW5kEiIKHkJST0tFUl9OT1RJ",
+            "Q0VfS0lORF9VTlNQRUNJRklFRBAAEiIKHkJST0tFUl9OT1RJQ0VfS0lORF9N",
+            "QUlOVEVOQU5DRRABEh8KG0JST0tFUl9OT1RJQ0VfS0lORF9TSFVURE9XThAC",
+            "Mp0FCg1SdW5uZXJTZXJ2aWNlEjwKCVN1Ym1pdEpvYhIWLnR1bmEuU3VibWl0",
+            "Sm9iUmVxdWVzdBoXLnR1bmEuU3VibWl0Sm9iUmVzcG9uc2USPQoRVHJ5U3Vi",
+            "bWl0QW5kV2F0Y2gSFi50dW5hLlN1Ym1pdEpvYlJlcXVlc3QaDi50dW5hLkpv",
+            "YkV2ZW50MAESMwoIV2F0Y2hKb2ISFS50dW5hLldhdGNoSm9iUmVxdWVzdBoO",
+            "LnR1bmEuSm9iRXZlbnQwARIuCglSZWpvaW5Kb2ISFi50dW5hLlJlam9pbkpv",
+            "YlJlcXVlc3QaCS50dW5hLkpvYhJCCgtDbGFpbUxhdW5jaBIYLnR1bmEuQ2xh",
+            "aW1MYXVuY2hSZXF1ZXN0GhkudHVuYS5DbGFpbUxhdW5jaFJlc3BvbnNlEjAK",
+            "ClNlYWxMYXVuY2gSFy50dW5hLlNlYWxMYXVuY2hSZXF1ZXN0GgkudHVuYS5K",
+            "b2ISNgoNUmVwb3J0U3RhcnRlZBIaLnR1bmEuUmVwb3J0U3RhcnRlZFJlcXVl",
+            "c3QaCS50dW5hLkpvYhJAChJSZXBvcnRMYXVuY2hGYWlsZWQSHy50dW5hLlJl",
+            "cG9ydExhdW5jaEZhaWxlZFJlcXVlc3QaCS50dW5hLkpvYhI+ChFBY2tub3ds",
+            "ZWRnZUNhbmNlbBIeLnR1bmEuQWNrbm93bGVkZ2VDYW5jZWxSZXF1ZXN0Ggku",
+            "dHVuYS5Kb2ISQAoSUmVwb3J0Q2FuY2VsRmFpbGVkEh8udHVuYS5SZXBvcnRD",
+            "YW5jZWxGYWlsZWRSZXF1ZXN0GgkudHVuYS5Kb2ISOAoOUmVwb3J0RmluaXNo",
+            "ZWQSGy50dW5hLlJlcG9ydEZpbmlzaGVkUmVxdWVzdBoJLnR1bmEuSm9iMuEH",
+            "Cg5Db250cm9sU2VydmljZRIxCglHZXRIZWFsdGgSFi50dW5hLkdldEhlYWx0",
+            "aFJlcXVlc3QaDC50dW5hLkhlYWx0aBI3CglHZXRTdGF0dXMSFi50dW5hLkdl",
+            "dFN0YXR1c1JlcXVlc3QaEi50dW5hLkJyb2tlclN0YXR1cxIuCghHZXRRdWV1",
+            "ZRIVLnR1bmEuR2V0UXVldWVSZXF1ZXN0GgsudHVuYS5RdWV1ZRI5CghMaXN0",
+            "Sm9icxIVLnR1bmEuTGlzdEpvYnNSZXF1ZXN0GhYudHVuYS5MaXN0Sm9ic1Jl",
+            "c3BvbnNlEigKBkdldEpvYhITLnR1bmEuR2V0Sm9iUmVxdWVzdBoJLnR1bmEu",
+            "Sm9iEjYKDUdldFN1Ym1pc3Npb24SGi50dW5hLkdldFN1Ym1pc3Npb25SZXF1",
+            "ZXN0GgkudHVuYS5Kb2ISLgoJQ2FuY2VsSm9iEhYudHVuYS5DYW5jZWxKb2JS",
+            "ZXF1ZXN0GgkudHVuYS5Kb2ISLAoHTW92ZUpvYhIULnR1bmEuTW92ZUpvYlJl",
+            "cXVlc3QaCy50dW5hLlF1ZXVlEjgKDlNldEpvYlByaW9yaXR5EhsudHVuYS5T",
+            "ZXRKb2JQcmlvcml0eVJlcXVlc3QaCS50dW5hLkpvYhI2Cg1Gb3JjZVN0YXJ0",
+            "Sm9iEhoudHVuYS5Gb3JjZVN0YXJ0Sm9iUmVxdWVzdBoJLnR1bmEuSm9iEjkK",
+            "ClBhdXNlUXVldWUSFy50dW5hLlBhdXNlUXVldWVSZXF1ZXN0GhIudHVuYS5C",
+            "cm9rZXJTdGF0dXMSOwoLUmVzdW1lUXVldWUSGC50dW5hLlJlc3VtZVF1ZXVl",
+            "UmVxdWVzdBoSLnR1bmEuQnJva2VyU3RhdHVzEkUKEEJlZ2luTWFpbnRlbmFu",
+            "Y2USHS50dW5hLkJlZ2luTWFpbnRlbmFuY2VSZXF1ZXN0GhIudHVuYS5Ccm9r",
+            "ZXJTdGF0dXMSQQoORW5kTWFpbnRlbmFuY2USGy50dW5hLkVuZE1haW50ZW5h",
+            "bmNlUmVxdWVzdBoSLnR1bmEuQnJva2VyU3RhdHVzEjwKCURlbGV0ZUpvYhIW",
+            "LnR1bmEuRGVsZXRlSm9iUmVxdWVzdBoXLnR1bmEuRGVsZXRlSm9iUmVzcG9u",
+            "c2USSAoNRGVsZXRlSGlzdG9yeRIaLnR1bmEuRGVsZXRlSGlzdG9yeVJlcXVl",
+            "c3QaGy50dW5hLkRlbGV0ZUhpc3RvcnlSZXNwb25zZRI8CgtXYXRjaEV2ZW50",
+            "cxIYLnR1bmEuV2F0Y2hFdmVudHNSZXF1ZXN0GhEudHVuYS5Ccm9rZXJFdmVu",
+            "dDABQjZaNGdpdGh1Yi5jb20vYm91bWVub3QvdHVuYS9hcHBzL3R1bmEvZ2Vu",
+            "L3R1bmFwYjt0dW5hcGJiBnByb3RvMw=="));
       descriptor = pbr::FileDescriptor.FromGeneratedCode(descriptorData,
           new pbr::FileDescriptor[] { global::Google.Protobuf.WellKnownTypes.DurationReflection.Descriptor, global::Google.Protobuf.WellKnownTypes.TimestampReflection.Descriptor, },
-          new pbr::GeneratedClrTypeInfo(new[] {typeof(global::Tuna.JobState), typeof(global::Tuna.OutcomeKind), typeof(global::Tuna.ClientOS), typeof(global::Tuna.ClientArchitecture), typeof(global::Tuna.MeasurementCompleteness), typeof(global::Tuna.ProcessRole), typeof(global::Tuna.BlockedReason), typeof(global::Tuna.QueueMode), typeof(global::Tuna.QueueState), typeof(global::Tuna.ErrorReason), }, null, new pbr::GeneratedClrTypeInfo[] {
+          new pbr::GeneratedClrTypeInfo(new[] {typeof(global::Tuna.JobState), typeof(global::Tuna.OutcomeKind), typeof(global::Tuna.ClientOS), typeof(global::Tuna.ClientArchitecture), typeof(global::Tuna.MeasurementCompleteness), typeof(global::Tuna.ProcessRole), typeof(global::Tuna.BlockedReason), typeof(global::Tuna.QueueMode), typeof(global::Tuna.QueueState), typeof(global::Tuna.ErrorReason), typeof(global::Tuna.BrokerNoticeKind), }, null, new pbr::GeneratedClrTypeInfo[] {
             new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.ClientInfo), global::Tuna.ClientInfo.Parser, new[]{ "Name", "Version", "Os", "Architecture", "OsVersion" }, new[]{ "Name", "Version", "OsVersion" }, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.Attribution), global::Tuna.Attribution.Parser, new[]{ "Repository", "Branch", "Worklog", "AgentSession", "Purpose", "CommitSha", "BuildTarget", "BuildConfiguration", "Extra" }, new[]{ "Repository", "Branch", "Worklog", "AgentSession", "Purpose", "CommitSha", "BuildTarget", "BuildConfiguration" }, null, null, new pbr::GeneratedClrTypeInfo[] { null, }),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.ProcessIdentity), global::Tuna.ProcessIdentity.Parser, new[]{ "Pid", "StartTime" }, null, null, null, null),
@@ -309,7 +326,8 @@ namespace Tuna {
             new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.ClaimLaunchRequest), global::Tuna.ClaimLaunchRequest.Parser, new[]{ "JobId", "GrantId", "Runner" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.ClaimLaunchResponse), global::Tuna.ClaimLaunchResponse.Parser, new[]{ "Grant", "AlreadyClaimed" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.SealLaunchRequest), global::Tuna.SealLaunchRequest.Parser, new[]{ "JobId", "GrantId", "Runner", "NoCommandSpawned" }, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.JobEvent), global::Tuna.JobEvent.Parser, new[]{ "EventSeq", "At", "Snapshot", "QueuePositionChanged", "Granted", "CancelRequested", "Finished", "Heartbeat" }, new[]{ "Event" }, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.JobEvent), global::Tuna.JobEvent.Parser, new[]{ "EventSeq", "At", "Snapshot", "QueuePositionChanged", "Granted", "CancelRequested", "Finished", "Heartbeat", "Notice" }, new[]{ "Event" }, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.BrokerNotice), global::Tuna.BrokerNotice.Parser, new[]{ "Kind" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.QueuePositionChanged), global::Tuna.QueuePositionChanged.Parser, new[]{ "Position", "QueueLength", "HeadBlockedReason" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.CancelRequested), global::Tuna.CancelRequested.Parser, new[]{ "TerminateRunning", "Reason" }, new[]{ "Reason" }, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.Heartbeat), global::Tuna.Heartbeat.Parser, new[]{ "HeartbeatInterval" }, null, null, null, null),
@@ -319,9 +337,9 @@ namespace Tuna {
             new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.ReportLaunchFailedRequest), global::Tuna.ReportLaunchFailedRequest.Parser, new[]{ "JobId", "GrantId", "Error", "Cancelled", "Runner" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.ReportFinishedRequest), global::Tuna.ReportFinishedRequest.Parser, new[]{ "JobId", "GrantId", "Outcome", "Runner", "Process", "Elapsed", "RootCpuTime" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.GetHealthRequest), global::Tuna.GetHealthRequest.Parser, null, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.Health), global::Tuna.Health.Parser, new[]{ "Live", "Ready", "ServiceVersion", "StartedAt", "SchemaVersion", "RecoveryDetail", "StorageDetail", "ServiceIdentity" }, new[]{ "RecoveryDetail", "StorageDetail" }, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.Health), global::Tuna.Health.Parser, new[]{ "Live", "Ready", "ServiceVersion", "StartedAt", "SchemaVersion", "RecoveryDetail", "StorageDetail", "ServiceIdentity", "ProtocolVersion", "MinProtocolVersion" }, new[]{ "RecoveryDetail", "StorageDetail" }, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.GetStatusRequest), global::Tuna.GetStatusRequest.Parser, null, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.BrokerStatus), global::Tuna.BrokerStatus.Parser, new[]{ "Capacity", "Occupied", "Paused", "PausedAt", "Recovering", "QueuedJobs", "RunningJobs", "HeadBlockedReason", "FreeMemoryBytes", "LoadAverage1M", "LoadAverage5M", "LoadAverage15M", "StorageUnavailable", "UnreconciledReservations", "BackfillLimit", "QueueMode", "QueueState" }, new[]{ "FreeMemoryBytes", "LoadAverage1M", "LoadAverage5M", "LoadAverage15M" }, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.BrokerStatus), global::Tuna.BrokerStatus.Parser, new[]{ "Capacity", "Occupied", "Paused", "PausedAt", "Recovering", "QueuedJobs", "RunningJobs", "HeadBlockedReason", "FreeMemoryBytes", "LoadAverage1M", "LoadAverage5M", "LoadAverage15M", "StorageUnavailable", "UnreconciledReservations", "BackfillLimit", "QueueMode", "QueueState", "MaintenanceAt", "ModeBeforeMaintenance", "UnreleasedReservations", "MaintenanceQuiescent", "MachineId" }, new[]{ "FreeMemoryBytes", "LoadAverage1M", "LoadAverage5M", "LoadAverage15M" }, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.GetQueueRequest), global::Tuna.GetQueueRequest.Parser, null, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.Queue), global::Tuna.Queue.Parser, new[]{ "Jobs", "HeadBlockedReason", "QueueState" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.ListJobsRequest), global::Tuna.ListJobsRequest.Parser, new[]{ "States", "Repository", "ClientName", "QueuedAfter", "QueuedBefore", "PageSize", "PageToken", "OrderByFinishedAt" }, new[]{ "Repository", "ClientName" }, null, null, null),
@@ -334,6 +352,8 @@ namespace Tuna {
             new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.ForceStartJobRequest), global::Tuna.ForceStartJobRequest.Parser, new[]{ "JobId" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.PauseQueueRequest), global::Tuna.PauseQueueRequest.Parser, null, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.ResumeQueueRequest), global::Tuna.ResumeQueueRequest.Parser, null, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.BeginMaintenanceRequest), global::Tuna.BeginMaintenanceRequest.Parser, null, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.EndMaintenanceRequest), global::Tuna.EndMaintenanceRequest.Parser, null, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.DeleteJobRequest), global::Tuna.DeleteJobRequest.Parser, new[]{ "JobId" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.DeleteJobResponse), global::Tuna.DeleteJobResponse.Parser, null, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.DeleteHistoryRequest), global::Tuna.DeleteHistoryRequest.Parser, new[]{ "FinishedBefore" }, null, null, null, null),
@@ -450,12 +470,14 @@ namespace Tuna {
     /// restart). Skipped by normal admission; force-start or cancel to resolve.
     /// </summary>
     [pbr::OriginalName("BLOCKED_REASON_WEIGHT_EXCEEDS_CAPACITY")] WeightExceedsCapacity = 7,
+    [pbr::OriginalName("BLOCKED_REASON_MAINTENANCE")] Maintenance = 8,
   }
 
   /// <summary>
   /// Durable admission mode: the operator's intent for normal admission. It
   /// survives broker restarts, recovery and storage failure; only an explicit
-  /// pause or resume changes it.
+  /// pause, resume or maintenance begin/end changes it. Clients show values
+  /// they do not recognize as unknown.
   /// </summary>
   public enum QueueMode {
     /// <summary>
@@ -464,6 +486,10 @@ namespace Tuna {
     [pbr::OriginalName("QUEUE_MODE_UNSPECIFIED")] Unspecified = 0,
     [pbr::OriginalName("QUEUE_MODE_ENABLED")] Enabled = 1,
     [pbr::OriginalName("QUEUE_MODE_PAUSED")] Paused = 2,
+    /// <summary>
+    /// upgrade barrier; see BeginMaintenance
+    /// </summary>
+    [pbr::OriginalName("QUEUE_MODE_MAINTENANCE")] Maintenance = 3,
   }
 
   /// <summary>
@@ -472,6 +498,7 @@ namespace Tuna {
   /// chosen by the first matching rule in this precedence:
   ///   ERROR       durable storage is unavailable; mode and counts are unknown
   ///   RECOVERING  the broker is not ready; queue_mode still reports a pause
+  ///   MAINTENANCE queue_mode is MAINTENANCE; existing reservations continue
   ///   PAUSED      queue_mode is PAUSED; existing reservations continue
   ///   BLOCKED     queued work exists but no queued job can be admitted now,
   ///               including through bounded backfill; head_blocked_reason
@@ -496,6 +523,7 @@ namespace Tuna {
     [pbr::OriginalName("QUEUE_STATE_PAUSED")] Paused = 4,
     [pbr::OriginalName("QUEUE_STATE_RECOVERING")] Recovering = 5,
     [pbr::OriginalName("QUEUE_STATE_ERROR")] Error = 6,
+    [pbr::OriginalName("QUEUE_STATE_MAINTENANCE")] Maintenance = 7,
   }
 
   public enum ErrorReason {
@@ -620,6 +648,22 @@ namespace Tuna {
     /// DEADLINE_EXCEEDED
     /// </summary>
     [pbr::OriginalName("DEADLINE_EXCEEDED")] DeadlineExceeded = 30,
+    /// <summary>
+    /// FAILED_PRECONDITION; end maintenance first
+    /// </summary>
+    [pbr::OriginalName("MAINTENANCE")] Maintenance = 31,
+  }
+
+  public enum BrokerNoticeKind {
+    [pbr::OriginalName("BROKER_NOTICE_KIND_UNSPECIFIED")] Unspecified = 0,
+    /// <summary>
+    /// sent while queue_mode is MAINTENANCE
+    /// </summary>
+    [pbr::OriginalName("BROKER_NOTICE_KIND_MAINTENANCE")] Maintenance = 1,
+    /// <summary>
+    /// the broker is stopping gracefully
+    /// </summary>
+    [pbr::OriginalName("BROKER_NOTICE_KIND_SHUTDOWN")] Shutdown = 2,
   }
 
   #endregion
@@ -7567,6 +7611,9 @@ namespace Tuna {
         case EventOneofCase.Heartbeat:
           Heartbeat = other.Heartbeat.Clone();
           break;
+        case EventOneofCase.Notice:
+          Notice = other.Notice.Clone();
+          break;
       }
 
       _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
@@ -7685,6 +7732,21 @@ namespace Tuna {
       }
     }
 
+    /// <summary>Field number for the "notice" field.</summary>
+    public const int NoticeFieldNumber = 16;
+    /// <summary>
+    /// after the snapshot; may repeat
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::Tuna.BrokerNotice Notice {
+      get { return eventCase_ == EventOneofCase.Notice ? (global::Tuna.BrokerNotice) event_ : null; }
+      set {
+        event_ = value;
+        eventCase_ = value == null ? EventOneofCase.None : EventOneofCase.Notice;
+      }
+    }
+
     private object event_;
     /// <summary>Enum of possible cases for the "event" oneof.</summary>
     public enum EventOneofCase {
@@ -7695,6 +7757,7 @@ namespace Tuna {
       CancelRequested = 13,
       Finished = 14,
       Heartbeat = 15,
+      Notice = 16,
     }
     private EventOneofCase eventCase_ = EventOneofCase.None;
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -7733,6 +7796,7 @@ namespace Tuna {
       if (!object.Equals(CancelRequested, other.CancelRequested)) return false;
       if (!object.Equals(Finished, other.Finished)) return false;
       if (!object.Equals(Heartbeat, other.Heartbeat)) return false;
+      if (!object.Equals(Notice, other.Notice)) return false;
       if (EventCase != other.EventCase) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
@@ -7749,6 +7813,7 @@ namespace Tuna {
       if (eventCase_ == EventOneofCase.CancelRequested) hash ^= CancelRequested.GetHashCode();
       if (eventCase_ == EventOneofCase.Finished) hash ^= Finished.GetHashCode();
       if (eventCase_ == EventOneofCase.Heartbeat) hash ^= Heartbeat.GetHashCode();
+      if (eventCase_ == EventOneofCase.Notice) hash ^= Notice.GetHashCode();
       hash ^= (int) eventCase_;
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
@@ -7800,6 +7865,10 @@ namespace Tuna {
         output.WriteRawTag(122);
         output.WriteMessage(Heartbeat);
       }
+      if (eventCase_ == EventOneofCase.Notice) {
+        output.WriteRawTag(130, 1);
+        output.WriteMessage(Notice);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -7842,6 +7911,10 @@ namespace Tuna {
         output.WriteRawTag(122);
         output.WriteMessage(Heartbeat);
       }
+      if (eventCase_ == EventOneofCase.Notice) {
+        output.WriteRawTag(130, 1);
+        output.WriteMessage(Notice);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -7875,6 +7948,9 @@ namespace Tuna {
       }
       if (eventCase_ == EventOneofCase.Heartbeat) {
         size += 1 + pb::CodedOutputStream.ComputeMessageSize(Heartbeat);
+      }
+      if (eventCase_ == EventOneofCase.Notice) {
+        size += 2 + pb::CodedOutputStream.ComputeMessageSize(Notice);
       }
       if (_unknownFields != null) {
         size += _unknownFields.CalculateSize();
@@ -7933,6 +8009,12 @@ namespace Tuna {
             Heartbeat = new global::Tuna.Heartbeat();
           }
           Heartbeat.MergeFrom(other.Heartbeat);
+          break;
+        case EventOneofCase.Notice:
+          if (Notice == null) {
+            Notice = new global::Tuna.BrokerNotice();
+          }
+          Notice.MergeFrom(other.Notice);
           break;
       }
 
@@ -8020,6 +8102,15 @@ namespace Tuna {
             Heartbeat = subBuilder;
             break;
           }
+          case 130: {
+            global::Tuna.BrokerNotice subBuilder = new global::Tuna.BrokerNotice();
+            if (eventCase_ == EventOneofCase.Notice) {
+              subBuilder.MergeFrom(Notice);
+            }
+            input.ReadMessage(subBuilder);
+            Notice = subBuilder;
+            break;
+          }
         }
       }
     #endif
@@ -8104,6 +8195,218 @@ namespace Tuna {
             Heartbeat = subBuilder;
             break;
           }
+          case 130: {
+            global::Tuna.BrokerNotice subBuilder = new global::Tuna.BrokerNotice();
+            if (eventCase_ == EventOneofCase.Notice) {
+              subBuilder.MergeFrom(Notice);
+            }
+            input.ReadMessage(subBuilder);
+            Notice = subBuilder;
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
+  /// <summary>
+  /// A planned broker outage. A waiting runner that received one keeps
+  /// reconnecting through a longer planned-outage window if the stream then
+  /// drops; an unannounced drop keeps the short window.
+  /// </summary>
+  [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
+  public sealed partial class BrokerNotice : pb::IMessage<BrokerNotice>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<BrokerNotice> _parser = new pb::MessageParser<BrokerNotice>(() => new BrokerNotice());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<BrokerNotice> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[17]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public BrokerNotice() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public BrokerNotice(BrokerNotice other) : this() {
+      kind_ = other.kind_;
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public BrokerNotice Clone() {
+      return new BrokerNotice(this);
+    }
+
+    /// <summary>Field number for the "kind" field.</summary>
+    public const int KindFieldNumber = 1;
+    private global::Tuna.BrokerNoticeKind kind_ = global::Tuna.BrokerNoticeKind.Unspecified;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::Tuna.BrokerNoticeKind Kind {
+      get { return kind_; }
+      set {
+        kind_ = value;
+      }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as BrokerNotice);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(BrokerNotice other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if (Kind != other.Kind) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (Kind != global::Tuna.BrokerNoticeKind.Unspecified) hash ^= Kind.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (Kind != global::Tuna.BrokerNoticeKind.Unspecified) {
+        output.WriteRawTag(8);
+        output.WriteEnum((int) Kind);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (Kind != global::Tuna.BrokerNoticeKind.Unspecified) {
+        output.WriteRawTag(8);
+        output.WriteEnum((int) Kind);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (Kind != global::Tuna.BrokerNoticeKind.Unspecified) {
+        size += 1 + pb::CodedOutputStream.ComputeEnumSize((int) Kind);
+      }
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(BrokerNotice other) {
+      if (other == null) {
+        return;
+      }
+      if (other.Kind != global::Tuna.BrokerNoticeKind.Unspecified) {
+        Kind = other.Kind;
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 8: {
+            Kind = (global::Tuna.BrokerNoticeKind) input.ReadEnum();
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 8: {
+            Kind = (global::Tuna.BrokerNoticeKind) input.ReadEnum();
+            break;
+          }
         }
       }
     }
@@ -8126,7 +8429,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[17]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[18]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -8398,7 +8701,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[18]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[19]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -8651,7 +8954,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[19]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[20]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -8858,7 +9161,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[20]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[21]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -9139,7 +9442,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[21]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[22]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -9460,7 +9763,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[22]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[23]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -9793,7 +10096,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[23]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[24]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -10155,7 +10458,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[24]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[25]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -10632,7 +10935,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[25]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[26]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -10793,7 +11096,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[26]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[27]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -10821,6 +11124,8 @@ namespace Tuna {
       recoveryDetail_ = other.recoveryDetail_;
       storageDetail_ = other.storageDetail_;
       serviceIdentity_ = other.serviceIdentity_;
+      protocolVersion_ = other.protocolVersion_;
+      minProtocolVersion_ = other.minProtocolVersion_;
       _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
     }
 
@@ -10967,6 +11272,37 @@ namespace Tuna {
       }
     }
 
+    /// <summary>Field number for the "protocol_version" field.</summary>
+    public const int ProtocolVersionFieldNumber = 11;
+    private uint protocolVersion_;
+    /// <summary>
+    /// Wire protocol range this broker serves. A client is compatible when its
+    /// own protocol lies in [min_protocol_version, protocol_version]; service
+    /// and prerelease versions are informational. Zero (absent) is
+    /// incompatible. A broker keeps the immediately previous protocol during
+    /// upgrades and drops it later by raising the minimum.
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint ProtocolVersion {
+      get { return protocolVersion_; }
+      set {
+        protocolVersion_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "min_protocol_version" field.</summary>
+    public const int MinProtocolVersionFieldNumber = 12;
+    private uint minProtocolVersion_;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint MinProtocolVersion {
+      get { return minProtocolVersion_; }
+      set {
+        minProtocolVersion_ = value;
+      }
+    }
+
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public override bool Equals(object other) {
@@ -10990,6 +11326,8 @@ namespace Tuna {
       if (RecoveryDetail != other.RecoveryDetail) return false;
       if (StorageDetail != other.StorageDetail) return false;
       if (ServiceIdentity != other.ServiceIdentity) return false;
+      if (ProtocolVersion != other.ProtocolVersion) return false;
+      if (MinProtocolVersion != other.MinProtocolVersion) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
 
@@ -11005,6 +11343,8 @@ namespace Tuna {
       if (HasRecoveryDetail) hash ^= RecoveryDetail.GetHashCode();
       if (HasStorageDetail) hash ^= StorageDetail.GetHashCode();
       if (ServiceIdentity.Length != 0) hash ^= ServiceIdentity.GetHashCode();
+      if (ProtocolVersion != 0) hash ^= ProtocolVersion.GetHashCode();
+      if (MinProtocolVersion != 0) hash ^= MinProtocolVersion.GetHashCode();
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
       }
@@ -11055,6 +11395,14 @@ namespace Tuna {
         output.WriteRawTag(66);
         output.WriteString(ServiceIdentity);
       }
+      if (ProtocolVersion != 0) {
+        output.WriteRawTag(88);
+        output.WriteUInt32(ProtocolVersion);
+      }
+      if (MinProtocolVersion != 0) {
+        output.WriteRawTag(96);
+        output.WriteUInt32(MinProtocolVersion);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -11097,6 +11445,14 @@ namespace Tuna {
         output.WriteRawTag(66);
         output.WriteString(ServiceIdentity);
       }
+      if (ProtocolVersion != 0) {
+        output.WriteRawTag(88);
+        output.WriteUInt32(ProtocolVersion);
+      }
+      if (MinProtocolVersion != 0) {
+        output.WriteRawTag(96);
+        output.WriteUInt32(MinProtocolVersion);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -11130,6 +11486,12 @@ namespace Tuna {
       }
       if (ServiceIdentity.Length != 0) {
         size += 1 + pb::CodedOutputStream.ComputeStringSize(ServiceIdentity);
+      }
+      if (ProtocolVersion != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(ProtocolVersion);
+      }
+      if (MinProtocolVersion != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(MinProtocolVersion);
       }
       if (_unknownFields != null) {
         size += _unknownFields.CalculateSize();
@@ -11169,6 +11531,12 @@ namespace Tuna {
       }
       if (other.ServiceIdentity.Length != 0) {
         ServiceIdentity = other.ServiceIdentity;
+      }
+      if (other.ProtocolVersion != 0) {
+        ProtocolVersion = other.ProtocolVersion;
+      }
+      if (other.MinProtocolVersion != 0) {
+        MinProtocolVersion = other.MinProtocolVersion;
       }
       _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
     }
@@ -11222,6 +11590,14 @@ namespace Tuna {
           }
           case 66: {
             ServiceIdentity = input.ReadString();
+            break;
+          }
+          case 88: {
+            ProtocolVersion = input.ReadUInt32();
+            break;
+          }
+          case 96: {
+            MinProtocolVersion = input.ReadUInt32();
             break;
           }
         }
@@ -11278,6 +11654,14 @@ namespace Tuna {
             ServiceIdentity = input.ReadString();
             break;
           }
+          case 88: {
+            ProtocolVersion = input.ReadUInt32();
+            break;
+          }
+          case 96: {
+            MinProtocolVersion = input.ReadUInt32();
+            break;
+          }
         }
       }
     }
@@ -11300,7 +11684,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[27]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[28]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -11462,7 +11846,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[28]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[29]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -11500,6 +11884,11 @@ namespace Tuna {
       backfillLimit_ = other.backfillLimit_;
       queueMode_ = other.queueMode_;
       queueState_ = other.queueState_;
+      maintenanceAt_ = other.maintenanceAt_ != null ? other.maintenanceAt_.Clone() : null;
+      modeBeforeMaintenance_ = other.modeBeforeMaintenance_;
+      unreleasedReservations_ = other.unreleasedReservations_;
+      maintenanceQuiescent_ = other.maintenanceQuiescent_;
+      machineId_ = other.machineId_;
       _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
     }
 
@@ -11540,8 +11929,8 @@ namespace Tuna {
     public const int PausedFieldNumber = 3;
     private bool paused_;
     /// <summary>
-    /// Deprecated since API 2.1: use queue_mode. Still set, to queue_mode ==
-    /// QUEUE_MODE_PAUSED, for older clients.
+    /// Deprecated since API 2.1: use queue_mode. Still set for older clients:
+    /// true while queue_mode is PAUSED or MAINTENANCE.
     /// </summary>
     [global::System.ObsoleteAttribute]
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -11557,7 +11946,7 @@ namespace Tuna {
     public const int PausedAtFieldNumber = 4;
     private global::Google.Protobuf.WellKnownTypes.Timestamp pausedAt_;
     /// <summary>
-    /// set while queue_mode is PAUSED
+    /// Set while queue_mode is PAUSED, and during maintenance begun while paused.
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -11807,6 +12196,83 @@ namespace Tuna {
       }
     }
 
+    /// <summary>Field number for the "maintenance_at" field.</summary>
+    public const int MaintenanceAtFieldNumber = 18;
+    private global::Google.Protobuf.WellKnownTypes.Timestamp maintenanceAt_;
+    /// <summary>
+    /// set while MAINTENANCE
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::Google.Protobuf.WellKnownTypes.Timestamp MaintenanceAt {
+      get { return maintenanceAt_; }
+      set {
+        maintenanceAt_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "mode_before_maintenance" field.</summary>
+    public const int ModeBeforeMaintenanceFieldNumber = 19;
+    private global::Tuna.QueueMode modeBeforeMaintenance_ = global::Tuna.QueueMode.Unspecified;
+    /// <summary>
+    /// restored by EndMaintenance
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::Tuna.QueueMode ModeBeforeMaintenance {
+      get { return modeBeforeMaintenance_; }
+      set {
+        modeBeforeMaintenance_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "unreleased_reservations" field.</summary>
+    public const int UnreleasedReservationsFieldNumber = 20;
+    private uint unreleasedReservations_;
+    /// <summary>
+    /// held, including unreconciled
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint UnreleasedReservations {
+      get { return unreleasedReservations_; }
+      set {
+        unreleasedReservations_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "maintenance_quiescent" field.</summary>
+    public const int MaintenanceQuiescentFieldNumber = 21;
+    private bool maintenanceQuiescent_;
+    /// <summary>
+    /// queue_mode is MAINTENANCE and no reservation is unreleased: no job holds
+    /// capacity and none can be admitted, so the broker may be stopped and
+    /// swapped. Waiting runners keep their places.
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool MaintenanceQuiescent {
+      get { return maintenanceQuiescent_; }
+      set {
+        maintenanceQuiescent_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "machine_id" field.</summary>
+    public const int MachineIdFieldNumber = 22;
+    private string machineId_ = "";
+    /// <summary>
+    /// durable broker identity (UUIDv4)
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public string MachineId {
+      get { return machineId_; }
+      set {
+        machineId_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public override bool Equals(object other) {
@@ -11839,6 +12305,11 @@ namespace Tuna {
       if (BackfillLimit != other.BackfillLimit) return false;
       if (QueueMode != other.QueueMode) return false;
       if (QueueState != other.QueueState) return false;
+      if (!object.Equals(MaintenanceAt, other.MaintenanceAt)) return false;
+      if (ModeBeforeMaintenance != other.ModeBeforeMaintenance) return false;
+      if (UnreleasedReservations != other.UnreleasedReservations) return false;
+      if (MaintenanceQuiescent != other.MaintenanceQuiescent) return false;
+      if (MachineId != other.MachineId) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
 
@@ -11863,6 +12334,11 @@ namespace Tuna {
       if (BackfillLimit != 0) hash ^= BackfillLimit.GetHashCode();
       if (QueueMode != global::Tuna.QueueMode.Unspecified) hash ^= QueueMode.GetHashCode();
       if (QueueState != global::Tuna.QueueState.Unspecified) hash ^= QueueState.GetHashCode();
+      if (maintenanceAt_ != null) hash ^= MaintenanceAt.GetHashCode();
+      if (ModeBeforeMaintenance != global::Tuna.QueueMode.Unspecified) hash ^= ModeBeforeMaintenance.GetHashCode();
+      if (UnreleasedReservations != 0) hash ^= UnreleasedReservations.GetHashCode();
+      if (MaintenanceQuiescent != false) hash ^= MaintenanceQuiescent.GetHashCode();
+      if (MachineId.Length != 0) hash ^= MachineId.GetHashCode();
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
       }
@@ -11949,6 +12425,26 @@ namespace Tuna {
         output.WriteRawTag(137, 1);
         output.WriteDouble(LoadAverage15M);
       }
+      if (maintenanceAt_ != null) {
+        output.WriteRawTag(146, 1);
+        output.WriteMessage(MaintenanceAt);
+      }
+      if (ModeBeforeMaintenance != global::Tuna.QueueMode.Unspecified) {
+        output.WriteRawTag(152, 1);
+        output.WriteEnum((int) ModeBeforeMaintenance);
+      }
+      if (UnreleasedReservations != 0) {
+        output.WriteRawTag(160, 1);
+        output.WriteUInt32(UnreleasedReservations);
+      }
+      if (MaintenanceQuiescent != false) {
+        output.WriteRawTag(168, 1);
+        output.WriteBool(MaintenanceQuiescent);
+      }
+      if (MachineId.Length != 0) {
+        output.WriteRawTag(178, 1);
+        output.WriteString(MachineId);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -12027,6 +12523,26 @@ namespace Tuna {
         output.WriteRawTag(137, 1);
         output.WriteDouble(LoadAverage15M);
       }
+      if (maintenanceAt_ != null) {
+        output.WriteRawTag(146, 1);
+        output.WriteMessage(MaintenanceAt);
+      }
+      if (ModeBeforeMaintenance != global::Tuna.QueueMode.Unspecified) {
+        output.WriteRawTag(152, 1);
+        output.WriteEnum((int) ModeBeforeMaintenance);
+      }
+      if (UnreleasedReservations != 0) {
+        output.WriteRawTag(160, 1);
+        output.WriteUInt32(UnreleasedReservations);
+      }
+      if (MaintenanceQuiescent != false) {
+        output.WriteRawTag(168, 1);
+        output.WriteBool(MaintenanceQuiescent);
+      }
+      if (MachineId.Length != 0) {
+        output.WriteRawTag(178, 1);
+        output.WriteString(MachineId);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -12087,6 +12603,21 @@ namespace Tuna {
       }
       if (QueueState != global::Tuna.QueueState.Unspecified) {
         size += 1 + pb::CodedOutputStream.ComputeEnumSize((int) QueueState);
+      }
+      if (maintenanceAt_ != null) {
+        size += 2 + pb::CodedOutputStream.ComputeMessageSize(MaintenanceAt);
+      }
+      if (ModeBeforeMaintenance != global::Tuna.QueueMode.Unspecified) {
+        size += 2 + pb::CodedOutputStream.ComputeEnumSize((int) ModeBeforeMaintenance);
+      }
+      if (UnreleasedReservations != 0) {
+        size += 2 + pb::CodedOutputStream.ComputeUInt32Size(UnreleasedReservations);
+      }
+      if (MaintenanceQuiescent != false) {
+        size += 2 + 1;
+      }
+      if (MachineId.Length != 0) {
+        size += 2 + pb::CodedOutputStream.ComputeStringSize(MachineId);
       }
       if (_unknownFields != null) {
         size += _unknownFields.CalculateSize();
@@ -12153,6 +12684,24 @@ namespace Tuna {
       }
       if (other.QueueState != global::Tuna.QueueState.Unspecified) {
         QueueState = other.QueueState;
+      }
+      if (other.maintenanceAt_ != null) {
+        if (maintenanceAt_ == null) {
+          MaintenanceAt = new global::Google.Protobuf.WellKnownTypes.Timestamp();
+        }
+        MaintenanceAt.MergeFrom(other.MaintenanceAt);
+      }
+      if (other.ModeBeforeMaintenance != global::Tuna.QueueMode.Unspecified) {
+        ModeBeforeMaintenance = other.ModeBeforeMaintenance;
+      }
+      if (other.UnreleasedReservations != 0) {
+        UnreleasedReservations = other.UnreleasedReservations;
+      }
+      if (other.MaintenanceQuiescent != false) {
+        MaintenanceQuiescent = other.MaintenanceQuiescent;
+      }
+      if (other.MachineId.Length != 0) {
+        MachineId = other.MachineId;
       }
       _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
     }
@@ -12242,6 +12791,29 @@ namespace Tuna {
           }
           case 137: {
             LoadAverage15M = input.ReadDouble();
+            break;
+          }
+          case 146: {
+            if (maintenanceAt_ == null) {
+              MaintenanceAt = new global::Google.Protobuf.WellKnownTypes.Timestamp();
+            }
+            input.ReadMessage(MaintenanceAt);
+            break;
+          }
+          case 152: {
+            ModeBeforeMaintenance = (global::Tuna.QueueMode) input.ReadEnum();
+            break;
+          }
+          case 160: {
+            UnreleasedReservations = input.ReadUInt32();
+            break;
+          }
+          case 168: {
+            MaintenanceQuiescent = input.ReadBool();
+            break;
+          }
+          case 178: {
+            MachineId = input.ReadString();
             break;
           }
         }
@@ -12334,6 +12906,29 @@ namespace Tuna {
             LoadAverage15M = input.ReadDouble();
             break;
           }
+          case 146: {
+            if (maintenanceAt_ == null) {
+              MaintenanceAt = new global::Google.Protobuf.WellKnownTypes.Timestamp();
+            }
+            input.ReadMessage(MaintenanceAt);
+            break;
+          }
+          case 152: {
+            ModeBeforeMaintenance = (global::Tuna.QueueMode) input.ReadEnum();
+            break;
+          }
+          case 160: {
+            UnreleasedReservations = input.ReadUInt32();
+            break;
+          }
+          case 168: {
+            MaintenanceQuiescent = input.ReadBool();
+            break;
+          }
+          case 178: {
+            MachineId = input.ReadString();
+            break;
+          }
         }
       }
     }
@@ -12356,7 +12951,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[29]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[30]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -12522,7 +13117,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[30]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[31]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -12789,7 +13384,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[31]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[32]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -13299,7 +13894,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[32]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[33]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -13573,7 +14168,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[33]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[34]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -13771,7 +14366,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[34]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[35]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -13969,7 +14564,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[35]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[36]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -14218,7 +14813,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[36]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[37]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -14660,7 +15255,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[37]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[38]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -14911,7 +15506,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[38]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[39]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -15109,7 +15704,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[39]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[40]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -15270,7 +15865,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[40]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[41]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -15417,6 +16012,328 @@ namespace Tuna {
   }
 
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
+  public sealed partial class BeginMaintenanceRequest : pb::IMessage<BeginMaintenanceRequest>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<BeginMaintenanceRequest> _parser = new pb::MessageParser<BeginMaintenanceRequest>(() => new BeginMaintenanceRequest());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<BeginMaintenanceRequest> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[42]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public BeginMaintenanceRequest() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public BeginMaintenanceRequest(BeginMaintenanceRequest other) : this() {
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public BeginMaintenanceRequest Clone() {
+      return new BeginMaintenanceRequest(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as BeginMaintenanceRequest);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(BeginMaintenanceRequest other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(BeginMaintenanceRequest other) {
+      if (other == null) {
+        return;
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+        }
+      }
+    }
+    #endif
+
+  }
+
+  [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
+  public sealed partial class EndMaintenanceRequest : pb::IMessage<EndMaintenanceRequest>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<EndMaintenanceRequest> _parser = new pb::MessageParser<EndMaintenanceRequest>(() => new EndMaintenanceRequest());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<EndMaintenanceRequest> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[43]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public EndMaintenanceRequest() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public EndMaintenanceRequest(EndMaintenanceRequest other) : this() {
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public EndMaintenanceRequest Clone() {
+      return new EndMaintenanceRequest(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as EndMaintenanceRequest);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(EndMaintenanceRequest other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(EndMaintenanceRequest other) {
+      if (other == null) {
+        return;
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+        }
+      }
+    }
+    #endif
+
+  }
+
+  [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class DeleteJobRequest : pb::IMessage<DeleteJobRequest>
   #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
       , pb::IBufferMessage
@@ -15431,7 +16348,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[41]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[44]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -15629,7 +16546,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[42]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[45]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -15790,7 +16707,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[43]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[46]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -15997,7 +16914,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[44]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[47]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -16232,7 +17149,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[45]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[48]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -16439,7 +17356,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[46]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[49]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -17036,7 +17953,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[47]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[50]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]

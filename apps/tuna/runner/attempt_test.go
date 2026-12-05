@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"strings"
@@ -705,5 +706,100 @@ func TestSpawnDoesNotBlockCancellationWhileSealReportStalls(t *testing.T) {
 		a.exited <- state
 	case <-time.After(2 * time.Second):
 		t.Fatal("command did not exit after cancellation")
+	}
+}
+
+// droppingBroker serves one stream that ends after its events, then is
+// unreachable.
+type droppingBroker struct {
+	pb.RunnerServiceClient
+	pb.ControlServiceClient
+	mu      sync.Mutex
+	first   []*pb.JobEvent
+	watches int
+	health  *pb.Health
+}
+
+type finiteJobStream struct {
+	grpc.ServerStreamingClient[pb.JobEvent]
+	events []*pb.JobEvent
+}
+
+func (s *finiteJobStream) Recv() (*pb.JobEvent, error) {
+	if len(s.events) == 0 {
+		return nil, io.EOF
+	}
+	event := s.events[0]
+	s.events = s.events[1:]
+	return event, nil
+}
+
+func (b *droppingBroker) WatchJob(context.Context, *pb.WatchJobRequest, ...grpc.CallOption) (grpc.ServerStreamingClient[pb.JobEvent], error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.watches++
+	if b.watches == 1 {
+		return &finiteJobStream{events: b.first}, nil
+	}
+	return nil, status.Error(codes.Unavailable, "connection refused")
+}
+
+func (b *droppingBroker) GetHealth(context.Context, *pb.GetHealthRequest, ...grpc.CallOption) (*pb.Health, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.watches > 0 {
+		return nil, status.Error(codes.Unavailable, "connection refused")
+	}
+	return b.health, nil
+}
+
+func TestQueuedJobWaitsLongerOnlyAfterMaintenanceNotice(t *testing.T) {
+	position := uint32(0)
+	queued := &pb.JobEvent{Event: &pb.JobEvent_Snapshot{Snapshot: &pb.Job{JobId: "job",
+		State: pb.JobState_JOB_STATE_QUEUED, QueuePosition: &position}}}
+	health := &pb.Health{ServiceIdentity: contract.ServiceIdentity, Live: true, Ready: true,
+		ProtocolVersion: contract.ProtocolVersion, MinProtocolVersion: contract.ProtocolVersion}
+	run := func(events ...*pb.JobEvent) (result, time.Duration) {
+		broker := &droppingBroker{first: events, health: health}
+		a := &attempt{
+			r: &runner{client: broker, control: broker, inc: &pb.RunnerIncarnation{}, logf: func(string, ...any) {},
+				interrupt: context.Background(),
+				o:         Options{ReconnectWindow: 200 * time.Millisecond, MaintenanceReconnectWindow: 1500 * time.Millisecond}},
+			jobID: "job", exited: make(chan childExit, 1), heartbeat: defaultHeartbeat,
+		}
+		start := time.Now()
+		res := a.loop(context.Background())
+		return res, time.Since(start)
+	}
+	got, short := run(queued)
+	if got.code != ExitUnavailable || short > time.Second {
+		t.Fatalf("without a notice: %+v after %v", got, short)
+	}
+	for _, kind := range []pb.BrokerNoticeKind{pb.BrokerNoticeKind_BROKER_NOTICE_KIND_MAINTENANCE, pb.BrokerNoticeKind_BROKER_NOTICE_KIND_SHUTDOWN} {
+		got, long := run(queued, &pb.JobEvent{Event: &pb.JobEvent_Notice{Notice: &pb.BrokerNotice{Kind: kind}}})
+		if got.code != ExitUnavailable || long < 1500*time.Millisecond {
+			t.Fatalf("after %v notice: %+v after %v", kind, got, long)
+		}
+	}
+}
+
+func TestReconnectRefusesIncompatibleBroker(t *testing.T) {
+	incompatible := &pb.Health{ServiceIdentity: contract.ServiceIdentity, Live: true, Ready: true,
+		ProtocolVersion: contract.ProtocolVersion + 2, MinProtocolVersion: contract.ProtocolVersion + 1}
+	broker := &droppingBroker{health: incompatible}
+	a := &attempt{
+		r: &runner{client: broker, control: broker, inc: &pb.RunnerIncarnation{}, logf: func(string, ...any) {},
+			interrupt: context.Background(), o: Options{ReconnectWindow: time.Minute}},
+		jobID: "job", exited: make(chan childExit, 1), heartbeat: defaultHeartbeat,
+	}
+	done := make(chan result, 1)
+	go func() { done <- a.loop(context.Background()) }()
+	select {
+	case got := <-done:
+		if got.code != ExitSoftware {
+			t.Fatalf("incompatible broker: %+v", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("runner kept retrying an incompatible broker")
 	}
 }

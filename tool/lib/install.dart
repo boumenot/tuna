@@ -250,7 +250,8 @@ Future<void> _validateWindowsExecutable(String path) async {
 Future<void> _requireStopped(
   DevContext context, [
   String advice =
-      'Drain all queued/running jobs, then separately stop the broker agent '
+      'Drain all queued/running jobs (or run tuna maintenance begin --wait '
+      'to upgrade while they wait), then separately stop the broker agent '
       'and quit the monitor; keep both stopped until installation finishes. '
       'No process or service was changed.',
 ]) async {
@@ -285,6 +286,238 @@ Future<void> _requireStopped(
     if (result.exitCode != 1) {
       throw FileSystemException(
         'Cannot determine whether $name is running: ${result.stderr}',
+      );
+    }
+  }
+}
+
+/// Requires no broker or monitor to run while tolerating runners (and control
+/// commands) waiting for a quiescent maintenance broker to be replaced.
+Future<void> _requireBrokerStopped(DevContext context) async {
+  if (context.os == 'windows') {
+    final running = (await context.windowsServices.processes())
+        .where(_windowsBrokerProcess)
+        .toList();
+    if (running.isNotEmpty) {
+      throw FileSystemException(
+        'A tuna.exe broker is running (PIDs '
+        '${running.map((p) => p.pid).join(', ')}) after the supervised broker '
+        'stopped. Stop it before retrying.',
+      );
+    }
+    await _requireWindowsMonitorStopped(context);
+    return;
+  }
+  if (context.os == 'linux') {
+    final running = (await context.linuxServices.processes())
+        .where(_linuxBrokerProcess)
+        .toList();
+    if (running.isNotEmpty) {
+      throw FileSystemException(
+        'A tuna broker is running (PIDs '
+        '${running.map((p) => p.pid).join(', ')}) outside or after the '
+        'supervised broker. Stop it before retrying.',
+      );
+    }
+    return;
+  }
+  final broker = await context.shell.capture('/usr/bin/pgrep', [
+    '-f',
+    r'(^|/)tuna (service|supervise)( |$)',
+  ]);
+  if (broker.exitCode == 0) {
+    throw const FileSystemException(
+      'A tuna broker is running after the LaunchAgent stopped. Stop it '
+      'before retrying.',
+    );
+  }
+  if (broker.exitCode != 1) {
+    throw FileSystemException(
+      'Cannot determine whether a tuna broker is running: ${broker.stderr}',
+    );
+  }
+  await _requireMacMonitorStopped(context);
+}
+
+Future<void> _requireMacMonitorStopped(DevContext context) async {
+  final result = await context.shell.capture('/usr/bin/pgrep', [
+    '-x',
+    'TunaMonitor',
+  ]);
+  if (result.exitCode == 0) {
+    throw const FileSystemException(
+      'TunaMonitor is running. Quit the monitor and keep it closed until '
+      'installation finishes. No process or service was changed.',
+    );
+  }
+  if (result.exitCode != 1) {
+    throw FileSystemException(
+      'Cannot determine whether TunaMonitor is running: ${result.stderr}',
+    );
+  }
+}
+
+/// The port of the supervised broker that a live swap replaces.
+const _brokerPort = 49783;
+
+/// Interval between broker status polls during a macOS live swap.
+const _brokerPollInterval = Duration(milliseconds: 250);
+const _brokerPolls = 120;
+
+Future<ProcessResult?> _brokerStatus(
+  DevContext context,
+  String executable,
+) async {
+  if (await FileSystemEntity.type(executable, followLinks: false) !=
+      FileSystemEntityType.file) {
+    return null;
+  }
+  try {
+    return await context.shell.capture(executable, [
+      'status',
+      '--json',
+      '--port',
+      '$_brokerPort',
+    ]);
+  } on ProcessException {
+    return null;
+  }
+}
+
+/// Whether the installed broker is in maintenance with every reservation
+/// released, so it can be replaced while runners wait. Quiescence comes from
+/// the broker's own status, never from process names.
+Future<bool> _quiescentMaintenance(
+  DevContext context,
+  String executable,
+) async {
+  final result = await _brokerStatus(context, executable);
+  if (result == null || result.exitCode != 0) return false;
+  try {
+    final status = jsonDecode(result.stdout as String);
+    return status is Map &&
+        status['queueMode'] == 'QUEUE_MODE_MAINTENANCE' &&
+        status['maintenanceQuiescent'] == true;
+  } on FormatException {
+    return false;
+  }
+}
+
+/// The storage schema an executable migrates to, or null when it cannot say
+/// (including executables predating `tuna version`).
+Future<int?> _schemaVersion(DevContext context, String executable) async {
+  try {
+    final result = await context.shell.capture(executable, [
+      'version',
+      '--json',
+    ]);
+    if (result.exitCode != 0) return null;
+    final version = jsonDecode(result.stdout as String);
+    final schema = version is Map ? version['schema_version'] : null;
+    return schema is int ? schema : null;
+  } on ProcessException {
+    return null;
+  } on FormatException {
+    return null;
+  }
+}
+
+/// The loaded broker LaunchAgent that a macOS live swap boots out and back in.
+class _MacAgent {
+  _MacAgent._(this.context, this.domain, this.plist);
+
+  final DevContext context;
+  final String domain;
+  final String plist;
+  bool stopped = false;
+
+  String get service => '${this.domain}/$_agentLabel';
+
+  static Future<_MacAgent> inspect(DevContext context, String home) async {
+    final uid = await context.shell.capture('/usr/bin/id', ['-u']);
+    final id = (uid.stdout as String).trim();
+    if (uid.exitCode != 0 || !RegExp(r'^[0-9]+$').hasMatch(id)) {
+      throw FileSystemException('Cannot determine the user ID: ${uid.stderr}');
+    }
+    final plist = '$home/Library/LaunchAgents/$_agentLabel.plist';
+    final loaded = await context.shell.capture('/bin/launchctl', [
+      'print',
+      'gui/$id/$_agentLabel',
+    ]);
+    if (loaded.exitCode != 0 || !await File(plist).exists()) {
+      throw FileSystemException(
+        'Upgrading a broker in maintenance requires it to run under the '
+        'loaded LaunchAgent $_agentLabel ($plist); stop the manual broker '
+        'after jobs drain instead. No process or service was changed.',
+      );
+    }
+    return _MacAgent._(context, 'gui/$id', plist);
+  }
+
+  /// Boots the agent out and waits until the broker stops answering.
+  Future<void> stop(String executable) async {
+    this.stopped = true;
+    final result = await this.context.shell.capture('/bin/launchctl', [
+      'bootout',
+      this.service,
+    ]);
+    if (result.exitCode != 0) {
+      throw FileSystemException(
+        'launchctl bootout ${this.service} failed: ${result.stderr}',
+      );
+    }
+    for (var poll = 0; poll < _brokerPolls; poll++) {
+      final status = await _brokerStatus(this.context, executable);
+      if (status == null || status.exitCode != 0) return;
+      await Future<void>.delayed(_brokerPollInterval);
+    }
+    throw FileSystemException(
+      'The broker still answers on port $_brokerPort after booting out '
+      '${this.service}',
+    );
+  }
+
+  /// Bootstraps the agent and waits for the broker to answer.
+  Future<void> start(String executable) async {
+    this.stopped = false;
+    final result = await this.context.shell.capture('/bin/launchctl', [
+      'bootstrap',
+      this.domain,
+      this.plist,
+    ]);
+    if (result.exitCode != 0) {
+      throw FileSystemException(
+        'launchctl bootstrap ${this.domain} ${this.plist} failed: '
+        '${result.stderr}',
+      );
+    }
+    for (var poll = 0; poll < _brokerPolls; poll++) {
+      final status = await _brokerStatus(this.context, executable);
+      if (status != null && status.exitCode == 0) {
+        this.context.out.writeln(
+          'Broker ready on 127.0.0.1:$_brokerPort under $_agentLabel.',
+        );
+        return;
+      }
+      await Future<void>.delayed(_brokerPollInterval);
+    }
+    throw FileSystemException(
+      'The broker did not answer on port $_brokerPort within '
+      '${_brokerPolls * _brokerPollInterval.inMilliseconds ~/ 1000}s of '
+      'bootstrapping $_agentLabel',
+    );
+  }
+
+  /// Restarts the previous broker after a failed swap.
+  Future<void> restoreRunning(String executable) async {
+    if (!this.stopped) return;
+    try {
+      await this.start(executable);
+      this.context.err.writeln('Restarted the previous broker LaunchAgent.');
+    } on FileSystemException catch (error) {
+      this.context.err.writeln(
+        'Cannot restart $_agentLabel: ${error.message}. Bootstrap it after '
+        'inspection.',
       );
     }
   }
@@ -358,6 +591,8 @@ Future<int> _install(DevContext context, String target) async {
   RandomAccessFile? lock;
   _WindowsSupervision? supervision;
   LinuxSupervision? linuxSupervision;
+  _MacAgent? macAgent;
+  var live = false;
   var safeToClean = true;
   var result = 1;
   try {
@@ -372,7 +607,19 @@ Future<int> _install(DevContext context, String target) async {
     if (await _checksums(context, context.buildRoot) != expected) {
       throw const FormatException('Artifacts changed after check all');
     }
-    if (!windows && !linux) await _requireStopped(context);
+    final installed = windows ? '${bin.path}/tuna.exe' : '${bin.path}/tuna';
+    live = await _quiescentMaintenance(context, installed);
+    if (live) {
+      context.out.writeln(
+        'The broker is in quiescent maintenance; replacing it while queued '
+        'runners wait.',
+      );
+    }
+    if (!windows && !linux) {
+      live
+          ? await _requireMacMonitorStopped(context)
+          : await _requireStopped(context);
+    }
     await bin.create(recursive: true);
     lock = await File('${bin.path}/.tuna-install.lock')
         .open(mode: FileMode.append);
@@ -383,6 +630,7 @@ Future<int> _install(DevContext context, String target) async {
         context,
         '${bin.path}/tuna.exe',
         '$location/Tuna/service.log',
+        live: live,
       );
       await _requireWindowsMonitorStopped(context);
     }
@@ -395,7 +643,11 @@ Future<int> _install(DevContext context, String target) async {
         home: location,
         executable: '${bin.path}/tuna',
         log: '$location/$_linuxServiceLog',
+        live: live,
       );
+    }
+    if (live && !windows && !linux) {
+      macAgent = await _MacAgent.inspect(context, location);
     }
     final items = windows
         ? [
@@ -436,9 +688,18 @@ Future<int> _install(DevContext context, String target) async {
         expected) {
       throw const FormatException('Staged artifacts do not match check all');
     }
+    Future<void> requireStopped() =>
+        live ? _requireBrokerStopped(context) : _requireStopped(context);
+    if (live && !await _quiescentMaintenance(context, replacements[0].target)) {
+      throw const FileSystemException(
+        'The broker left quiescent maintenance during installation; nothing '
+        'was changed. Retry after tuna maintenance begin --wait.',
+      );
+    }
     await supervision?.stop();
     await linuxSupervision?.stop();
-    await _requireStopped(context);
+    await macAgent?.stop(replacements[0].target);
+    await requireStopped();
     safeToClean = false;
     var linuxActivationStarted = false;
     var replacementCompleted = false;
@@ -457,7 +718,7 @@ Future<int> _install(DevContext context, String target) async {
         if (linuxActivationStarted) {
           try {
             await linuxSupervision!.stopActivation();
-            await _requireStopped(context);
+            await requireStopped();
             await linuxSupervision.restoreActivation();
           } on FileSystemException catch (error) {
             restored = false;
@@ -468,6 +729,25 @@ Future<int> _install(DevContext context, String target) async {
             restored = false;
             context.err.writeln(
               'Cannot roll back Linux supervision: ${error.message}',
+            );
+          }
+        }
+        if (restored && linuxActivationStarted && replacements[0].saved) {
+          // The new broker may have migrated storage before failing; never
+          // restart an executable that cannot open the migrated schema.
+          final previous = await _schemaVersion(
+            context,
+            replacements[0].backup,
+          );
+          final current = await _schemaVersion(context, replacements[0].target);
+          if (previous == null || current == null || previous != current) {
+            restored = false;
+            context.err.writeln(
+              'The new broker may have migrated storage (schema '
+              '${previous ?? 'unknown'} to ${current ?? 'unknown'}), so the '
+              'previous executable was not restored or restarted. Fix the '
+              'failure and rerun install, or restore the pre-migration '
+              'backup described in docs/storage.md.',
             );
           }
         }
@@ -505,6 +785,11 @@ Future<int> _install(DevContext context, String target) async {
       await supervision.activate();
     } else if (linuxSupervision != null) {
       context.out.writeln('Installed ${bin.path}/tuna.');
+    } else if (macAgent != null) {
+      context.out.writeln(
+        'Installed Tuna and Tuna Monitor; restarting $_agentLabel.',
+      );
+      await macAgent.start(replacements[0].target);
     } else {
       context.out.writeln(
         'Installed Tuna and Tuna Monitor. No services, processes, data or login '
@@ -512,6 +797,12 @@ Future<int> _install(DevContext context, String target) async {
         'verify readiness on the configured port, then open '
         '$location/Applications/${TunaMonitorApp.bundleName}. '
         'Existing agents pointing elsewhere require explicit reconfiguration.',
+      );
+    }
+    if (live) {
+      context.out.writeln(
+        'The broker restarted in maintenance and waiting runners reconnect '
+        'to it. Run tuna maintenance end to resume admission.',
       );
     }
     final libraries = [
@@ -542,6 +833,7 @@ Future<int> _install(DevContext context, String target) async {
     // Only an unchanged or fully restored previous executable is restarted.
     if (safeToClean) await supervision?.restoreRunning();
     if (safeToClean) await linuxSupervision?.restoreRunning();
+    if (safeToClean) await macAgent?.restoreRunning(replacements[0].target);
     if (safeToClean) {
       for (final replacement in replacements) {
         try {
@@ -588,6 +880,18 @@ Future<void> _copyDirectory(String source, String target) async {
   }
 }
 
+/// Deletes a retired executable, leaving it for a later sweep when it is
+/// still in use.
+Future<void> _discard(String path) async {
+  try {
+    await Directory(path).exists()
+        ? await Directory(path).delete(recursive: true)
+        : await File(path).delete();
+  } on FileSystemException {
+    // Still running (Windows); a later install sweeps it.
+  }
+}
+
 String _baseName(String path) =>
     path.split(Platform.isWindows ? RegExp(r'[/\\]') : RegExp(r'/')).last;
 
@@ -619,7 +923,9 @@ class _Replacement {
     final parent = Directory(File(this.target).parent.path);
     await parent.create(recursive: true);
     await for (final entry in parent.list(followLinks: false)) {
-      if (_baseName(entry.path).startsWith('.tuna-install-')) {
+      if (_baseName(entry.path).startsWith('.tuna-retired-')) {
+        await _discard(entry.path);
+      } else if (_baseName(entry.path).startsWith('.tuna-install-')) {
         throw FileSystemException(
           'Recovery artifacts found at ${entry.path}; keep apps stopped and '
           'inspect/restore the previous pair before retrying.',
@@ -663,8 +969,20 @@ class _Replacement {
     }
   }
 
+  /// Removes staging. A replaced executable may still be running (waiting
+  /// runners after a live swap; Windows cannot delete it), so it is retired
+  /// outside staging and removed best-effort, now or by a later install.
   Future<void> clean() async {
     final staging = this.staging;
-    if (staging != null) await staging.delete(recursive: true);
+    if (staging == null) return;
+    if (this.saved) {
+      final retired =
+          '${File(this.target).parent.path}/.tuna-retired-'
+          '${DateTime.now().microsecondsSinceEpoch}-${_baseName(this.target)}';
+      await this._rename(this.backup, retired);
+      this.saved = false;
+      await _discard(retired);
+    }
+    await staging.delete(recursive: true);
   }
 }

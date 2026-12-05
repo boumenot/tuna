@@ -193,6 +193,9 @@ func Run(ctx context.Context, o Options) (err error) {
 
 	select {
 	case <-ctx.Done():
+		// Queued runners that see the notice keep their jobs through a
+		// restart within their long reconnect window.
+		b.Runner.Shutdown(2 * time.Second)
 		return nil
 	case err := <-serveErr:
 		if err == nil {

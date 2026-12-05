@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"regexp"
+	"sync"
 	"time"
 
 	"github.com/boumenot/tuna/apps/tuna/contract"
@@ -46,6 +47,10 @@ type Runner struct {
 	hub       *Hub
 	heartbeat time.Duration
 	resources FinishResources
+
+	mu       sync.Mutex
+	shutdown chan struct{} // closed when the broker announces shutdown
+	streams  int           // job streams that have not yet ended
 }
 
 func NewRunner(s *scheduler.Scheduler, hub *Hub, o RunnerOptions) (*Runner, error) {
@@ -55,7 +60,41 @@ func NewRunner(s *scheduler.Scheduler, hub *Hub, o RunnerOptions) (*Runner, erro
 	if o.HeartbeatInterval <= 0 {
 		o.HeartbeatInterval = DefaultHeartbeatInterval
 	}
-	return &Runner{sched: s, hub: hub, heartbeat: o.HeartbeatInterval, resources: o.Resources}, nil
+	return &Runner{sched: s, hub: hub, heartbeat: o.HeartbeatInterval, resources: o.Resources,
+		shutdown: make(chan struct{})}, nil
+}
+
+// Shutdown announces a graceful broker shutdown on every job stream, which
+// then ends so queued runners know to wait for the broker to return. It
+// waits up to timeout for the streams to end; later streams end at once.
+func (b *Runner) Shutdown(timeout time.Duration) {
+	b.mu.Lock()
+	select {
+	case <-b.shutdown:
+	default:
+		close(b.shutdown)
+	}
+	b.mu.Unlock()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		b.mu.Lock()
+		streams := b.streams
+		b.mu.Unlock()
+		if streams == 0 {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func (b *Runner) track(delta int) {
+	b.mu.Lock()
+	b.streams += delta
+	b.mu.Unlock()
+}
+
+func notice(kind pb.BrokerNoticeKind) *pb.JobEvent {
+	return &pb.JobEvent{Event: &pb.JobEvent_Notice{Notice: &pb.BrokerNotice{Kind: kind}}}
 }
 
 func validRunner(r *pb.RunnerIncarnation) error {
@@ -201,8 +240,12 @@ func (b *Runner) watchError(err error) error {
 
 // serve sends the snapshot and then per-job transitions derived from live
 // committed events newer than the snapshot. It never releases capacity: a
-// closed stream only disconnects its registration.
+// closed stream only disconnects its registration. It announces
+// maintenance after the snapshot and whenever maintenance begins, and ends
+// the stream after announcing a broker shutdown.
 func (b *Runner) serve(ctx context.Context, stream grpc.ServerStreamingServer[pb.JobEvent], sub *Subscription, reg *scheduler.Registration, job *pb.Job) error {
+	b.track(1)
+	defer b.track(-1)
 	seq := b.sched.EventSeq()
 	if reg != nil {
 		seq = reg.Seq
@@ -220,12 +263,20 @@ func (b *Runner) serve(ctx context.Context, stream grpc.ServerStreamingServer[pb
 		return send(&pb.JobEvent{Event: &pb.JobEvent_Finished{Finished: job}})
 	}
 	t := newTracker(job)
+	if maintenance, err := b.sched.Maintenance(ctx); err == nil && maintenance {
+		t.maintenance = true
+		if err := send(notice(pb.BrokerNoticeKind_BROKER_NOTICE_KIND_MAINTENANCE)); err != nil {
+			return err
+		}
+	}
 	ticker := time.NewTicker(b.heartbeat)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
+		case <-b.shutdown:
+			return send(notice(pb.BrokerNoticeKind_BROKER_NOTICE_KIND_SHUTDOWN))
 		case <-sub.Overflowed():
 			return contract.Error(codes.OutOfRange, pb.ErrorReason_EVENTS_EXPIRED,
 				"runner stream fell behind; watch the job again for a fresh snapshot", nil)
@@ -262,6 +313,7 @@ func (b *Runner) serve(ctx context.Context, stream grpc.ServerStreamingServer[pb
 // transition is sent once; the snapshot already carries the state it shows.
 type tracker struct {
 	granted, cancelled bool
+	maintenance        bool // a maintenance notice has been sent
 	position           *pb.QueuePositionChanged
 }
 
@@ -275,6 +327,14 @@ func newTracker(j *pb.Job) *tracker {
 
 func (t *tracker) apply(e *pb.BrokerEvent, id string) ([]*pb.JobEvent, bool) {
 	var out []*pb.JobEvent
+	if s := e.GetStatusChanged(); s != nil {
+		maintenance := s.QueueMode == pb.QueueMode_QUEUE_MODE_MAINTENANCE
+		if maintenance && !t.maintenance {
+			out = append(out, notice(pb.BrokerNoticeKind_BROKER_NOTICE_KIND_MAINTENANCE))
+		}
+		t.maintenance = maintenance
+		return out, false
+	}
 	if q := e.GetQueueChanged(); q != nil {
 		for i, j := range q.Jobs {
 			if j.JobId != id {

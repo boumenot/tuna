@@ -324,3 +324,78 @@ func TestBrokerRestartPreservesLiveRunnerAndReservation(t *testing.T) {
 		t.Fatalf("restart launched command more than once: %q, %v", contents, err)
 	}
 }
+
+// TestMaintenanceSwapKeepsQueuedRunner drives #89's pause-and-swap upgrade
+// against real broker and runner processes: maintenance blocks forced
+// admission, becomes quiescent when the running job ends, survives a broker
+// restart, and a queued runner reconnects and runs after maintenance ends.
+func TestMaintenanceSwapKeepsQueuedRunner(t *testing.T) {
+	t.Setenv("TUNA_TEST_LOCK_DIR", filepath.Join(t.TempDir(), "singleton"))
+	port, dir := freePort(t), filepath.Join(t.TempDir(), "state")
+	service := startService(t, port, dir, "--capacity", "2")
+	ps := fmt.Sprint(port)
+	running := startRunner(t, append([]string{"--port", ps, "--"}, testWork("sleep")...)...)
+	runningID := running.jobID(t)
+	waitJobState(t, ps, runningID, "JOB_STATE_RUNNING")
+	queued := startRunner(t, append([]string{"--port", ps, "--"}, testWork("sleep")...)...)
+	queuedID := queued.jobID(t)
+	waitJobState(t, ps, queuedID, "JOB_STATE_QUEUED")
+
+	status := func() *pb.BrokerStatus {
+		t.Helper()
+		code, out, errOut := tuna(t, "maintenance", "status", "--port", ps, "--json")
+		var s pb.BrokerStatus
+		if code != 0 || protojson.Unmarshal([]byte(out), &s) != nil {
+			t.Fatalf("maintenance status = %d %q %q", code, out, errOut)
+		}
+		return &s
+	}
+	if code, out, errOut := tuna(t, "maintenance", "begin", "--port", ps); code != 0 {
+		t.Fatalf("maintenance begin = %d %q %q", code, out, errOut)
+	}
+	if s := status(); s.QueueMode != pb.QueueMode_QUEUE_MODE_MAINTENANCE || s.MaintenanceQuiescent {
+		t.Fatalf("maintenance with a running job = %v", s)
+	}
+	if code, out, errOut := tuna(t, "force-start", "--port", ps, "--job", queuedID); code == 0 ||
+		!strings.Contains(errOut, "maintenance") {
+		t.Fatalf("force-start in maintenance = %d %q %q", code, out, errOut)
+	}
+	if code, out, errOut := tuna(t, "resume", "--port", ps); code == 0 {
+		t.Fatalf("resume in maintenance = %d %q %q", code, out, errOut)
+	}
+	if code, out, errOut := tuna(t, "cancel", "--port", ps, "--job", runningID); code != 0 {
+		t.Fatalf("cancel running = %d %q %q", code, out, errOut)
+	}
+	if code := running.exitCode(t); code != 137 {
+		t.Fatalf("cancelled runner = %d; stderr=%s", code, running.stderr.String())
+	}
+	if code, out, errOut := tuna(t, "maintenance", "begin", "--wait", "--timeout", "20s", "--port", ps); code != 0 {
+		t.Fatalf("maintenance begin --wait = %d %q %q", code, out, errOut)
+	}
+	if s := status(); !s.MaintenanceQuiescent {
+		t.Fatalf("maintenance never became quiescent: %v", s)
+	}
+
+	service.stop(t)
+	startService(t, port, dir, "--capacity", "2")
+	if s := status(); s.QueueMode != pb.QueueMode_QUEUE_MODE_MAINTENANCE || !s.MaintenanceQuiescent {
+		t.Fatalf("maintenance after restart = %v", s)
+	}
+	waitJobState(t, ps, queuedID, "JOB_STATE_QUEUED")
+	if code, out, errOut := tuna(t, "maintenance", "end", "--port", ps); code != 0 {
+		t.Fatalf("maintenance end = %d %q %q", code, out, errOut)
+	}
+	waitJobState(t, ps, queuedID, "JOB_STATE_RUNNING")
+	if s := status(); s.QueueMode != pb.QueueMode_QUEUE_MODE_ENABLED {
+		t.Fatalf("maintenance end did not restore the enabled queue: %v", s)
+	}
+	if code, out, errOut := tuna(t, "cancel", "--port", ps, "--job", queuedID); code != 0 {
+		t.Fatalf("cancel resumed job = %d %q %q", code, out, errOut)
+	}
+	if code := queued.exitCode(t); code != 137 {
+		t.Fatalf("resumed runner = %d; stderr=%s", code, queued.stderr.String())
+	}
+	if !strings.Contains(queued.stderr.String(), "maintenance") {
+		t.Fatalf("queued runner did not report maintenance; stderr=%s", queued.stderr.String())
+	}
+}

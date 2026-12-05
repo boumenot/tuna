@@ -71,7 +71,7 @@ struct MonitorView: View {
                     .foregroundStyle(Self.color(banner.tone, live: state.isLive))
                 Text(banner.title).font(.headline)
                 Spacer()
-                if let status = state.status {
+                if let status = state.status, status.queueMode != .maintenance {
                     let action: ControlAction = status.queueMode == .paused ? .resume : .pause
                     Button(action.title) { self.session.request(action) }
                         .disabled(!state.isLive || self.session.inFlight.contains(action))

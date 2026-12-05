@@ -21,12 +21,18 @@ import (
 
 type compatibilityServer struct {
 	pb.UnimplementedControlServiceServer
-	version string
-	status  *pb.BrokerStatus
+	version  string
+	protocol uint32
+	status   *pb.BrokerStatus
 }
 
 func (s compatibilityServer) GetHealth(context.Context, *pb.GetHealthRequest) (*pb.Health, error) {
-	return &pb.Health{Live: true, ServiceIdentity: contract.ServiceIdentity, ServiceVersion: s.version}, nil
+	protocol := s.protocol
+	if protocol == 0 {
+		protocol = contract.ProtocolVersion
+	}
+	return &pb.Health{Live: true, ServiceIdentity: contract.ServiceIdentity, ServiceVersion: s.version,
+		ProtocolVersion: protocol, MinProtocolVersion: protocol}, nil
 }
 
 func (s compatibilityServer) GetStatus(context.Context, *pb.GetStatusRequest) (*pb.BrokerStatus, error) {
@@ -38,11 +44,12 @@ func (s compatibilityServer) GetStatus(context.Context, *pb.GetStatusRequest) (*
 
 func TestControlRequiresCompatibleBroker(t *testing.T) {
 	for _, tt := range []struct {
-		version string
-		want    int
+		version  string
+		protocol uint32
+		want     int
 	}{
-		{"2.1.0", 70},
-		{"3.0.0", 0},
+		{"older protocol", contract.ProtocolVersion + 1, 70},
+		{"other service version", contract.ProtocolVersion, 0},
 	} {
 		t.Run(tt.version, func(t *testing.T) {
 			listener, err := net.Listen("tcp4", "127.0.0.1:0")
@@ -50,7 +57,7 @@ func TestControlRequiresCompatibleBroker(t *testing.T) {
 				t.Fatal(err)
 			}
 			server := grpc.NewServer()
-			pb.RegisterControlServiceServer(server, compatibilityServer{version: tt.version})
+			pb.RegisterControlServiceServer(server, compatibilityServer{version: "9.9.9", protocol: tt.protocol})
 			go server.Serve(listener)
 			t.Cleanup(server.Stop)
 
@@ -199,5 +206,81 @@ func TestHumanJobShowsRecordedAttribution(t *testing.T) {
 	}
 	if strings.Contains(out.String(), "Commit") {
 		t.Errorf("unrecorded commit shown:\n%s", out.String())
+	}
+}
+
+type maintenanceServer struct {
+	compatibilityServer
+	begin, end int
+	polls      int
+	quiesceAt  int
+}
+
+func (s *maintenanceServer) status() *pb.BrokerStatus {
+	return &pb.BrokerStatus{QueueMode: pb.QueueMode_QUEUE_MODE_MAINTENANCE, Paused: true,
+		UnreleasedReservations: 1, MaintenanceQuiescent: s.quiesceAt >= 0 && s.polls >= s.quiesceAt}
+}
+
+func (s *maintenanceServer) BeginMaintenance(context.Context, *pb.BeginMaintenanceRequest) (*pb.BrokerStatus, error) {
+	s.begin++
+	return s.status(), nil
+}
+
+func (s *maintenanceServer) EndMaintenance(context.Context, *pb.EndMaintenanceRequest) (*pb.BrokerStatus, error) {
+	s.end++
+	return &pb.BrokerStatus{QueueMode: pb.QueueMode_QUEUE_MODE_ENABLED}, nil
+}
+
+func (s *maintenanceServer) GetStatus(context.Context, *pb.GetStatusRequest) (*pb.BrokerStatus, error) {
+	s.polls++
+	return s.status(), nil
+}
+
+func serveMaintenance(t *testing.T, server *maintenanceServer) string {
+	t.Helper()
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := grpc.NewServer()
+	pb.RegisterControlServiceServer(g, server)
+	go g.Serve(listener)
+	t.Cleanup(g.Stop)
+	return strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)
+}
+
+func TestMaintenanceCommands(t *testing.T) {
+	run := func(server *maintenanceServer, args ...string) (int, string, string) {
+		var stdout, stderr bytes.Buffer
+		code, handled := Run(context.Background(), append(args, "--port", serveMaintenance(t, server)), &stdout, &stderr, "3.0.0")
+		if !handled {
+			t.Fatalf("%v was not handled", args)
+		}
+		return code, stdout.String(), stderr.String()
+	}
+	server := &maintenanceServer{quiesceAt: 2}
+	if code, out, errOut := run(server, "maintenance", "begin", "--wait"); code != 0 || server.begin != 1 || server.polls != 2 ||
+		!strings.Contains(out, "Mode: maintenance") || !strings.Contains(out, "quiescent: true") {
+		t.Fatalf("begin --wait = %d, begin %d polls %d; %q %q", code, server.begin, server.polls, out, errOut)
+	}
+	server = &maintenanceServer{quiesceAt: -1}
+	if code, _, errOut := run(server, "maintenance", "begin", "--wait", "--timeout", "600ms"); code != 75 {
+		t.Fatalf("begin --wait timeout = %d; %q", code, errOut)
+	}
+	server = &maintenanceServer{quiesceAt: -1}
+	if code, out, _ := run(server, "maintenance", "begin"); code != 0 || server.polls != 0 || !strings.Contains(out, "quiescent: false") {
+		t.Fatalf("begin = %d polls %d; %q", code, server.polls, out)
+	}
+	if code, out, _ := run(server, "maintenance", "end"); code != 0 || server.end != 1 || !strings.Contains(out, "Mode: enabled") {
+		t.Fatalf("end = %d; %q", code, out)
+	}
+	if code, out, _ := run(server, "maintenance", "status", "--json"); code != 0 || !strings.Contains(out, `"maintenanceQuiescent"`) {
+		t.Fatalf("status = %d; %q", code, out)
+	}
+	for _, args := range [][]string{{"maintenance"}, {"maintenance", "begin", "--wait", "extra"}, {"maintenance", "end", "--wait"}} {
+		var stdout, stderr bytes.Buffer
+		if code, handled := Run(context.Background(), args, &stdout, &stderr, "3.0.0"); !handled || code != 64 {
+			t.Errorf("%v = %d handled %v", args, code, handled)
+		}
 	}
 }

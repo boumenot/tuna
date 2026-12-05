@@ -27,6 +27,7 @@ func ContractError(err error) error {
 		{ErrWeightExceedsCapacity, codes.FailedPrecondition, pb.ErrorReason_WEIGHT_EXCEEDS_CAPACITY},
 		{ErrGrantFenced, codes.FailedPrecondition, pb.ErrorReason_GRANT_FENCED},
 		{ErrNotWaiting, codes.FailedPrecondition, pb.ErrorReason_JOB_NOT_WAITING},
+		{storage.ErrMaintenance, codes.FailedPrecondition, pb.ErrorReason_MAINTENANCE},
 		{storage.ErrAdmissionBusy, codes.FailedPrecondition, pb.ErrorReason_ADMISSION_BUSY},
 		{storage.ErrKeyReused, codes.AlreadyExists, pb.ErrorReason_IDEMPOTENCY_KEY_REUSED},
 		{storage.ErrKeyDeleted, codes.FailedPrecondition, pb.ErrorReason_IDEMPOTENCY_KEY_DELETED},

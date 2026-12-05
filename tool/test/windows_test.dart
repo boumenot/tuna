@@ -4,12 +4,42 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:tuna_tool/dev.dart';
 
+const _maintenance =
+    '{"queueMode":"QUEUE_MODE_MAINTENANCE","maintenanceQuiescent":true}';
+const _draining =
+    '{"queueMode":"QUEUE_MODE_MAINTENANCE","maintenanceQuiescent":false}';
+
 class WindowsShell implements Shell {
   final calls = <List<String>>[];
   final captured = <List<String>>[];
   final environments = <Map<String, String>?>[];
   bool invalidExecutable = false;
   bool useNativeHash = false;
+
+  /// The installed broker's `status --json` output, or null when unreachable.
+  String? brokerStatus;
+
+  /// The storage schema reported by `version --json` per executable path.
+  int? Function(String executable) schema = (_) => 7;
+
+  ProcessResult? tuna(String executable, List<String> arguments) {
+    final name = executable.split(RegExp(r'[/\\]')).last;
+    if (!const {'tuna', 'tuna.exe', 'previous'}.contains(name)) return null;
+    if (arguments.first == 'status') {
+      final status = this.brokerStatus;
+      return ProcessResult(0, status == null ? 70 : 0, status ?? '', '');
+    }
+    if (arguments.first == 'version') {
+      final schema = this.schema(executable);
+      return ProcessResult(
+        0,
+        schema == null ? 64 : 0,
+        schema == null ? '' : '{"schema_version":$schema}',
+        '',
+      );
+    }
+    throw StateError('Unexpected tuna command: $arguments');
+  }
 
   @override
   Future<int> fileMode(String path) async => (await File(path).stat()).mode;
@@ -21,6 +51,8 @@ class WindowsShell implements Shell {
     String? workingDirectory,
   }) async {
     this.captured.add([executable, ...arguments]);
+    final tuna = this.tuna(executable, arguments);
+    if (tuna != null) return tuna;
     if (executable == 'certutil.exe') {
       if (this.useNativeHash) {
         return const ProcessShell().capture(
@@ -160,6 +192,9 @@ class FakeServices implements WindowsServices {
   List<WindowsProcess> monitors = [];
   bool ready = true;
   bool stopKills = true;
+
+  /// Runner PIDs that outlive stopping the supervised broker.
+  Set<int> survivors = {};
   bool inspectionFails = false;
   bool monitorInspectionFails = false;
   bool unregisterFails = false;
@@ -269,7 +304,12 @@ class FakeServices implements WindowsServices {
     this.installedAtStop = await installed.exists()
         ? await installed.readAsBytes()
         : null;
-    if (this.stopKills) this.running = [];
+    if (this.stopKills) {
+      this.running = [
+        for (final process in this.running)
+          if (this.survivors.contains(process.pid)) process,
+      ];
+    }
   }
 
   @override
@@ -764,6 +804,46 @@ void main() {
     expect(await installed.readAsBytes(), await built.readAsBytes());
     expect('$out', isNot(contains('to the user PATH')));
   });
+
+  test(
+    'Windows swaps a quiescent maintenance broker while runners wait',
+    () async {
+      expect(await dev(['check', 'all']), 0, reason: '$err');
+      expect(await dev(['install', 'all']), 0, reason: '$err');
+      final installed = File(services.exe);
+      final built = File('$root/build/tuna/tuna.exe');
+      await built.writeAsBytes([...await built.readAsBytes(), 7]);
+      expect(await dev(['check', 'all']), 0, reason: '$err');
+      final bin = installed.parent.path;
+      await File('$bin/.tuna-retired-1-tuna.exe').writeAsString('retired');
+      services.running = [
+        ...services.running,
+        WindowsProcess(
+          pid: 120,
+          parent: 5,
+          path: services.exe,
+          commandLine: '"${services.exe}" --port 49783 -- make',
+        ),
+      ];
+      services.survivors = {120};
+      services.events.clear();
+      shell.brokerStatus = _draining;
+      expect(await dev(['install', 'all']), 1);
+      expect('$err', contains('PIDs 120'));
+      expect(services.events, isEmpty);
+
+      shell.brokerStatus = _maintenance;
+      out.clear();
+      expect(await dev(['install', 'all']), 0, reason: '$err');
+      expect(services.events, ['disable', 'stop', 'path+', 'enable', 'start']);
+      expect(await installed.readAsBytes(), await built.readAsBytes());
+      expect('$out', contains('tuna maintenance end'));
+      expect(
+        Directory(bin).listSync().map((entry) => entry.path),
+        everyElement(isNot(matches(r'\.tuna-(install|retired)-'))),
+      );
+    },
+  );
 
   test('Windows restarts the previous broker when it does not stop', () async {
     expect(await dev(['check', 'all']), 0, reason: '$err');

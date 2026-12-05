@@ -235,6 +235,7 @@ public struct MonitorDiagnostics: Encodable, Equatable, Sendable {
             switch status.queueMode {
             case .enabled: "enabled"
             case .paused: "paused"
+            case .maintenance: "maintenance"
             default: "unknown"
             }
         }

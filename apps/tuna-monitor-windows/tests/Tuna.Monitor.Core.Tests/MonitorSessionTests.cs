@@ -248,15 +248,16 @@ public sealed class MonitorSessionTests
     }
 
     [TestMethod]
-    public async Task BrokerWithDifferentMajorIsIncompatible()
+    public async Task BrokerWithoutClientProtocolIsIncompatible()
     {
         var health = FakeBroker.LiveHealth();
-        health.ServiceVersion = "2.0.0";
+        health.MinProtocolVersion = TunaContract.ProtocolVersion + 1;
+        health.ProtocolVersion = TunaContract.ProtocolVersion + 1;
         var broker = new FakeBroker(health);
         var session = this.Track(new MonitorSession(broker, TimeSpan.FromMilliseconds(20)));
         session.Start();
         Assert.IsTrue(await Eventually(() => session.State.Connection ==
-            Connection.Incompatible("the broker's API version is not supported by this monitor")));
+            Connection.Incompatible("the broker's protocol version is not supported by this monitor")));
         Assert.IsEmpty(broker.Watches);
     }
 

@@ -34,7 +34,9 @@ sandboxing directives are refused.
 
 ## Upgrade and rollback
 
-Drain work and run `tuna-install install` from the new directory. It replaces the runner atomically and restores the previous one if
+Drain work and run `tuna-install install` from the new directory, or run
+`tuna maintenance begin --wait` first and `tuna maintenance end` afterwards
+to keep queued runners waiting through the swap. It replaces the runner atomically and restores the previous one if
 replacement fails. Broker data and logs are kept. To roll back, do the same
 from an older directory; an older broker refuses a database written by a
 newer schema.

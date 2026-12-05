@@ -10,7 +10,7 @@ import (
 
 // SchemaVersion is the version schema.sql creates and every opened database
 // is migrated to.
-const SchemaVersion = 6
+const SchemaVersion = 7
 
 // A migration upgrades a database from version-1 to version inside the
 // caller's transaction. expected holds the current schema's object
@@ -29,7 +29,15 @@ var migrations = []migration{
 	{version: 4, description: "queue priority", apply: migrateQueuePriority},
 	{version: 5, description: "finished job ordering", apply: migrateFinishedOrder},
 	{version: 6, description: "durable job containment", apply: migrateContainmentRef},
+	{version: 7, description: "maintenance mode and machine id", apply: migrateMaintenance},
 }
+
+// newMachineID is a SQL expression for a random lowercase UUIDv4, matching
+// the bootstrap insert in schema.sql.
+const newMachineID = `lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4'
+  || substr(lower(hex(randomblob(2))), 2) || '-'
+  || substr('89ab', 1 + (random() & 3), 1) || substr(lower(hex(randomblob(2))), 2)
+  || '-' || lower(hex(randomblob(6)))`
 
 // migrate upgrades an older database in one immediate transaction and
 // commits only if the result matches the current schema exactly, so a
@@ -106,11 +114,12 @@ func rebuildTable(ctx context.Context, conn *sql.Conn, expected map[string]strin
 }
 
 // migrateQueueMode replaces the paused boolean with queue_mode, preserving a
-// committed pause and its timestamp.
+// committed pause and its timestamp. It rebuilds broker_state with the
+// current definition, so it also assigns the schema-v7 machine ID.
 func migrateQueueMode(ctx context.Context, conn *sql.Conn, expected map[string]string) error {
 	return rebuildTable(ctx, conn, expected, "broker_state",
-		"id, queue_mode, paused_at_ns, next_queue_seq, last_event_seq, event_floor_seq",
-		"id, CASE paused WHEN 1 THEN 'paused' ELSE 'enabled' END, paused_at_ns, next_queue_seq, last_event_seq, event_floor_seq")
+		"id, queue_mode, paused_at_ns, next_queue_seq, last_event_seq, event_floor_seq, machine_id",
+		"id, CASE paused WHEN 1 THEN 'paused' ELSE 'enabled' END, paused_at_ns, next_queue_seq, last_event_seq, event_floor_seq, "+newMachineID)
 }
 
 // migrateClientOSVersion adds the nullable client OS version; existing jobs
@@ -143,4 +152,21 @@ func migrateFinishedOrder(ctx context.Context, conn *sql.Conn, expected map[stri
 func migrateContainmentRef(ctx context.Context, conn *sql.Conn, _ map[string]string) error {
 	_, err := conn.ExecContext(ctx, "ALTER TABLE reservations ADD COLUMN containment_ref TEXT CHECK (length(containment_ref) BETWEEN 1 AND 4096)")
 	return err
+}
+
+// migrateMaintenance allows the maintenance queue mode and adds a durable
+// machine ID, preserving the queue mode, pause time and sequences. A table
+// already rebuilt to the current definition in this migration (from v1) is
+// left unchanged.
+func migrateMaintenance(ctx context.Context, conn *sql.Conn, expected map[string]string) error {
+	var current string
+	if err := conn.QueryRowContext(ctx, "SELECT sql FROM sqlite_schema WHERE type='table' AND name='broker_state'").Scan(&current); err != nil {
+		return err
+	}
+	if current == expected["broker_state"] {
+		return nil
+	}
+	return rebuildTable(ctx, conn, expected, "broker_state",
+		"id, queue_mode, paused_at_ns, next_queue_seq, last_event_seq, event_floor_seq, machine_id",
+		"id, queue_mode, paused_at_ns, next_queue_seq, last_event_seq, event_floor_seq, "+newMachineID)
 }

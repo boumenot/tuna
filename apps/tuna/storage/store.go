@@ -36,6 +36,7 @@ var (
 	ErrUnreconciled     = errors.New("processes or launch allowance unreconciled")
 	ErrEventsExpired    = errors.New("events expired")
 	ErrUnavailable      = errors.New("storage unavailable; explicit close and reopen required")
+	ErrMaintenance      = errors.New("queue is in maintenance; end maintenance first")
 )
 
 type Store struct {
@@ -84,13 +85,13 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
 	s := &Store{db: db}
-	if err := s.initialize(ctx); err != nil {
+	if err := s.initialize(ctx, path); err != nil {
 		return nil, errors.Join(fmt.Errorf("initialize storage: %w", err), db.Close())
 	}
 	return s, nil
 }
 
-func (s *Store) initialize(ctx context.Context) (err error) {
+func (s *Store) initialize(ctx context.Context, path string) (err error) {
 	conn, err := s.db.Conn(ctx)
 	if err != nil {
 		return err
@@ -120,6 +121,9 @@ func (s *Store) initialize(ctx context.Context) (err error) {
 			return err
 		}
 	case version >= 1 && version < SchemaVersion:
+		if _, err := backupBeforeMigration(ctx, conn, path, version, time.Now()); err != nil {
+			return fmt.Errorf("pre-migration backup: %w", err)
+		}
 		if err := migrate(ctx, conn, expected); err != nil {
 			return err
 		}
@@ -160,7 +164,9 @@ func (s *Store) initialize(ctx context.Context) (err error) {
 			SELECT idempotency_key FROM deleted_idempotency_keys UNION ALL
 			SELECT idempotency_key FROM no_wait_rejections)
 			GROUP BY idempotency_key HAVING count(*)>1)
-		OR (SELECT count(*) FROM broker_state)!=1`).Scan(&inconsistent)
+		OR (SELECT count(*) FROM broker_state)!=1
+		OR NOT (SELECT machine_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-4[0-9a-f][0-9a-f][0-9a-f]-[89ab][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'
+			FROM broker_state WHERE id=1)`).Scan(&inconsistent)
 	if err != nil {
 		return err
 	}

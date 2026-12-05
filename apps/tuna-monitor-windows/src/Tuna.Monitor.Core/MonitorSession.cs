@@ -502,8 +502,8 @@ public sealed class MonitorSession : IDisposable
     private static string Describe(Exception error) => (error as ServiceCompatibilityException)?.Error switch
     {
         ServiceCompatibilityError.IdentityMismatch => "the service on this port is not a Tuna broker",
-        ServiceCompatibilityError.IncompatibleVersion => "the broker's API version is not supported by this monitor",
-        ServiceCompatibilityError.MissingServiceVersion => "the broker did not report its version",
+        ServiceCompatibilityError.IncompatibleVersion => "the broker's protocol version is not supported by this monitor",
+        ServiceCompatibilityError.MissingProtocolVersion => "the broker did not report its protocol version",
         ServiceCompatibilityError.NotLive => "the broker reports that it is not live",
         _ => BrokerFailure.From(error).ToString(),
     };

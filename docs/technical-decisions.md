@@ -26,6 +26,11 @@ The queue-priority addition advances the prerelease to `3.0.0-dev.2` so an
 older broker cannot silently ignore a new runner's requested priority.
 The completion-ordered query and its event fence advance it to
 `3.0.0-dev.3`; a dev.2 broker, runner or monitor cannot be mixed with dev.3.
+From `3.0.0-dev.4` (#89), compatibility is decided by Health's protocol
+range rather than the version string: a broker serves protocols
+`min_protocol_version` through `protocol_version`, keeping only the
+immediately previous protocol during upgrades and raising the minimum later
+to drop it. The service version is informational.
 
 ## Queue admission priority
 
