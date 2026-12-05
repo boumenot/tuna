@@ -17,10 +17,9 @@ the [fixtures](fixtures) and both apps in step; see
 
 **Status:** the contract, fixtures, Core rules, screenshot rendering and
 both apps' layouts below are in place on both platforms, implementing the
-proposed whole-design mockup shared for #91. The mockup has not been
-approved yet; the layouts were converged before that approval. The mockup,
-this contract and the paired screenshots await user approval, including a
-review on a real Windows x64 machine.
+whole-design mockup shared for #91, which the user approved on 2026-12-05.
+This contract's choices and the paired screenshots still await user
+approval, including a review on a real Windows x64 machine.
 
 ## Structure
 
