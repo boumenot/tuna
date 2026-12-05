@@ -108,7 +108,8 @@ which can produce final counts. The harness currently classifies every such
 request as a safety stop and exits nonzero, even when it was intentional;
 record the actual reason. Ordinary SIGTERM cancellation may not produce final
 counts. A generous but finite approved deadline leaves time for an earlier
-cooperative stop while retaining the resource guards and backstop.
+cooperative stop while retaining the resource guards and backstop. The
+harness does not support extending a running deadline or its backstops.
 
 ## Results: TLC 2.19 (v1.7.4) `Safety`, 2026-12-04
 
