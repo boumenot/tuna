@@ -66,17 +66,24 @@ enum FixtureRenderer {
             host.layoutSubtreeIfNeeded()
             RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         }
-        // A fixed 2× scale keeps the PNG size independent of the displays.
-        guard
-            let bitmap = NSBitmapImageRep(
-                bitmapDataPlanes: nil, pixelsWide: fixture.width * Self.scale, pixelsHigh: fixture.height * Self.scale,
-                bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
-                bytesPerRow: 0, bitsPerPixel: 0)
-        else {
-            fail("cannot allocate a \(fixture.width)×\(fixture.height) bitmap")
+        let content = Self.bitmap(fixture, size, alpha: true)
+        host.cacheDisplay(in: host.bounds, to: content)
+        // The hosting view leaves the window background transparent; draw
+        // over the opaque native background so the PNG reads on any viewer.
+        let bitmap = Self.bitmap(fixture, size, alpha: false)
+        guard let context = NSGraphicsContext(bitmapImageRep: bitmap) else {
+            fail("cannot draw into a \(fixture.width)×\(fixture.height) bitmap")
         }
-        bitmap.size = size
-        host.cacheDisplay(in: host.bounds, to: bitmap)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        NSAppearance(named: .aqua)!.performAsCurrentDrawingAppearance {
+            NSColor.windowBackgroundColor.setFill()
+            NSRect(origin: .zero, size: size).fill()
+        }
+        content.draw(in: NSRect(origin: .zero, size: size), from: .zero, operation: .sourceOver, fraction: 1,
+            respectFlipped: false, hints: nil)
+        context.flushGraphics()
+        NSGraphicsContext.restoreGraphicsState()
         guard let png = bitmap.representation(using: .png, properties: [:]) else {
             fail("cannot encode \(request.output)")
         }
@@ -86,6 +93,20 @@ enum FixtureRenderer {
             fail("cannot write \(request.output): \(error)")
         }
         exit(0)
+    }
+
+    /// A fixed 2× scale keeps the PNG size independent of the displays.
+    private static func bitmap(_ fixture: MonitorFixture, _ size: NSSize, alpha: Bool) -> NSBitmapImageRep {
+        guard
+            let bitmap = NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: fixture.width * Self.scale, pixelsHigh: fixture.height * Self.scale,
+                bitsPerSample: 8, samplesPerPixel: alpha ? 4 : 3, hasAlpha: alpha, isPlanar: false,
+                colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 32)
+        else {
+            fail("cannot allocate a \(fixture.width)×\(fixture.height) bitmap")
+        }
+        bitmap.size = size
+        return bitmap
     }
 
     nonisolated static func fail(_ message: String) -> Never {

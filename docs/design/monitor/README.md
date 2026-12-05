@@ -152,7 +152,9 @@ for every fixture there, and the two platforms' files must be identical.
 
 Each monitor renders a fixture to a PNG without a broker, a diagnostics port
 or a visible window, at 1080×760 points and a fixed 2× scale (2160×1520
-pixels), with the fixture's clock and home directory, UTC and `en-US`:
+pixels), opaque on the native light window background (no alpha channel, so
+it reads on any viewer), with the fixture's clock and home directory, UTC
+and `en-US`:
 
 ```sh
 # macOS (after swift build in apps/tuna-monitor-macos)

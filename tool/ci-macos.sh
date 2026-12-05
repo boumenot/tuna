@@ -99,6 +99,9 @@ for fixture in docs/design/monitor/fixtures/*.json; do
   "build/tuna-monitor-macos/Tuna Monitor.app/Contents/MacOS/TunaMonitor" \
     --render-fixture "$fixture" --output "$screens/$name.png"
   [[ -s $screens/$name.png ]] || { echo "No screenshot for $name." >&2; exit 1; }
+  # Opaque, so the screenshot reads on any viewer background.
+  sips -g hasAlpha "$screens/$name.png" | grep -q 'hasAlpha: no' ||
+    { echo "Screenshot for $name has an alpha channel." >&2; exit 1; }
 done
 # Release assets from exactly the artifacts check all validated.
 gate dart tool/dev.dart package release
