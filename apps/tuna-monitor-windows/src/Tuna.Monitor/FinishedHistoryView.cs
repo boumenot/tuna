@@ -17,7 +17,7 @@ namespace Tuna.Monitor;
 internal sealed class FinishedHistoryView
 {
     private const double TimeWidth = 64;
-    private const double MarkerWidth = 22;
+    private const double MarkerWidth = 28;
     private const double OutcomeWidth = 84;
     private const double BarWidth = 60;
     private const double ElapsedWidth = 86;
@@ -47,12 +47,12 @@ internal sealed class FinishedHistoryView
     private bool filterByWorklog;
     private FinishedWorklogKey? worklog;
     private string? selectedJobId;
-    private string ribbonKey = "";
-    private string tabsKey = "";
-    private string matrixKey = "";
-    private string rowsKey = "";
-    private string summaryKey = "";
-    private string selectedKey = "";
+    private string? ribbonKey;
+    private string? tabsKey;
+    private string? matrixKey;
+    private string? rowsKey;
+    private string? summaryKey;
+    private string? selectedKey;
 
     public FinishedHistoryView(string home)
     {
@@ -400,15 +400,14 @@ internal sealed class FinishedHistoryView
                     VerticalAlignment = VerticalAlignment.Center,
                 }, row, index + 1);
             }
-            var button = new Button
-            {
-                Content = group.Count.ToString(CultureInfo.InvariantCulture),
-                MinWidth = 34,
-                Padding = new Thickness(6, 0, 6, 0),
-                Margin = new Thickness(0, 1, 0, 1),
-                HorizontalAlignment = HorizontalAlignment.Center,
-                ToolTip = $"Show jobs for {label}",
-            };
+            var button = MainWindow.FlatButton(group.Count.ToString(CultureInfo.InvariantCulture));
+            button.Background = MainWindow.Track;
+            button.HorizontalContentAlignment = HorizontalAlignment.Center;
+            button.MinWidth = 34;
+            button.Padding = new Thickness(6, 1, 6, 1);
+            button.Margin = new Thickness(0, 1, 0, 1);
+            button.HorizontalAlignment = HorizontalAlignment.Center;
+            button.ToolTip = $"Show jobs for {label}";
             AutomationProperties.SetName(button, $"Show {group.Count} jobs for {label}");
             var worklog = group.Key;
             button.Click += (_, _) => this.SetWorklog(true, worklog);
@@ -624,7 +623,7 @@ internal sealed class FinishedHistoryView
                 ? "Finished job details will appear here."
                 : "Choose another outcome or clear the worklog filter.";
             this.selected.Children.Clear();
-            this.selectedKey = "";
+            this.selectedKey = null;
             return;
         }
         var row = Presentation.Row(entry.Job, state.Status?.Capacity, MainWindow.Clock(), this.home);
@@ -765,7 +764,7 @@ internal sealed class FinishedHistoryView
         }
         if (resources.HasPeakCombinedRssBytes)
         {
-            details.Add(Line($"Peak observed RSS {Bytes(resources.PeakCombinedRssBytes)}"));
+            details.Add(Line($"Peak observed RSS {Presentation.Bytes(resources.PeakCombinedRssBytes)}"));
         }
         var completeness = resources.Completeness switch
         {
@@ -779,21 +778,6 @@ internal sealed class FinishedHistoryView
         {
             details.Add(Secondary(resources.IncompletenessReason));
         }
-    }
-
-    private static string Bytes(long bytes)
-    {
-        string[] units = ["bytes", "KB", "MB", "GB", "TB"];
-        var value = (double)bytes;
-        var unit = 0;
-        while (value >= 1024 && unit < units.Length - 1)
-        {
-            value /= 1024;
-            unit++;
-        }
-        return unit == 0
-            ? $"{bytes} bytes"
-            : string.Create(CultureInfo.CurrentCulture, $"{value:0.#} {units[unit]}");
     }
 
     private static TextBlock Line(string? text) => new()

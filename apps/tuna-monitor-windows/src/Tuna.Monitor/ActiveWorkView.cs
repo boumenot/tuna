@@ -16,7 +16,7 @@ namespace Tuna.Monitor;
 internal sealed class ActiveWorkView
 {
     private const double TimeWidth = 64;
-    private const double MarkerWidth = 22;
+    private const double MarkerWidth = 28;
     private const double StatusWidth = 190;
     private const double BarWidth = 60;
     private const double SecondsWidth = 92;
@@ -57,13 +57,13 @@ internal sealed class ActiveWorkView
     private readonly StackPanel details = new();
     private readonly Dictionary<string, Button> rows = new(StringComparer.Ordinal);
     private IReadOnlyList<ControlAction> shownActions = [];
-    private string slotsKey = "";
-    private string chipsKey = "";
-    private string tabsKey = "";
-    private string matrixKey = "";
-    private string tablesKey = "";
-    private string overviewKey = "";
-    private string detailsKey = "";
+    private string? slotsKey;
+    private string? chipsKey;
+    private string? tabsKey;
+    private string? matrixKey;
+    private string? tablesKey;
+    private string? overviewKey;
+    private string? detailsKey;
     private MonitorState? state;
     private IReadOnlySet<ControlAction> inFlight = new HashSet<ControlAction>();
     private ActiveTab tab = ActiveTab.Active;
@@ -504,7 +504,7 @@ internal sealed class ActiveWorkView
 
     private Border RowContent(CompactRow row, double longest, bool selected)
     {
-        var command = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var command = new DockPanel { LastChildFill = true, VerticalAlignment = VerticalAlignment.Center };
         if (row.Forced)
         {
             command.Children.Add(Badge("FORCED", MainWindow.Orange, 0.18, "Force-started: admitted out of order, bypassing resource checks"));
@@ -675,7 +675,7 @@ internal sealed class ActiveWorkView
         if (job is null)
         {
             this.details.Children.Clear();
-            this.detailsKey = "";
+            this.detailsKey = null;
             this.actions.Children.Clear();
             this.shownActions = [];
             return;
