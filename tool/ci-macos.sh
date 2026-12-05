@@ -90,6 +90,16 @@ gate dart test tool/test
 gate python3 tool/test/model_command_test.py
 gate python3 tool/test/host_toolchain_test.py
 gate dart tool/dev.dart check all
+# Paired fixture screenshots for human review (docs/design/monitor); the
+# workflow uploads them with the Windows job's.
+screens="$RUNNER_TEMP/monitor-fixtures/macos"
+mkdir -p "$screens"
+for fixture in docs/design/monitor/fixtures/*.json; do
+  name="$(basename "$fixture" .json)"
+  "build/tuna-monitor-macos/Tuna Monitor.app/Contents/MacOS/TunaMonitor" \
+    --render-fixture "$fixture" --output "$screens/$name.png"
+  [[ -s $screens/$name.png ]] || { echo "No screenshot for $name." >&2; exit 1; }
+done
 # Release assets from exactly the artifacts check all validated.
 gate dart tool/dev.dart package release
 gate nix build .#tuna --no-link --print-build-logs

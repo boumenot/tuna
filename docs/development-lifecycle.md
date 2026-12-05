@@ -147,6 +147,15 @@ against a temporary broker). Adding `--diagnostics-port N` lets
 connection, status and Dock state; that is not evidence of rendered
 pixels, so it does not replace a required visual check.
 
+Monitor UI changes follow the shared
+[monitor UI contract](design/monitor/README.md#changing-the-monitor-ui):
+update the contract and its fixtures first, keep both platforms' Core
+fixture tests passing with identical observed output, change both apps
+together (or record why a change is platform-specific or a deliberate native
+difference), and review the paired `monitor-fixtures-macos` and
+`monitor-fixtures-windows` CI screenshots against the contract. That review
+is human; CI does not compare pixels.
+
 Check CLI exit propagation, admission/no-wait, nesting, cancellation and the
 shared default port when changing runner behavior. Use temporary brokers
 only for isolated tests. Record the platforms actually exercised. No fixed coverage percentage or named-model

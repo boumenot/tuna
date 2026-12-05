@@ -1,0 +1,96 @@
+{
+  "description": "Recently finished with no finished jobs yet.",
+  "now": "2026-12-04T14:30:00Z",
+  "window": {
+    "width": 1080,
+    "height": 760
+  },
+  "port": 49783,
+  "home": "/Users/dev",
+  "health": {
+    "live": true,
+    "ready": true,
+    "serviceVersion": "2.4.0",
+    "startedAt": "2026-12-03T12:30:00Z",
+    "schemaVersion": "9",
+    "serviceIdentity": "tuna",
+    "protocolVersion": 3,
+    "minProtocolVersion": 3
+  },
+  "events": [
+    {
+      "eventSeq": "40",
+      "at": "2026-12-04T14:30:00Z",
+      "snapshot": {
+        "status": {
+          "capacity": 8,
+          "occupied": 0,
+          "queuedJobs": 0,
+          "runningJobs": 0,
+          "headBlockedReason": "BLOCKED_REASON_UNSPECIFIED",
+          "freeMemoryBytes": "25232932864",
+          "loadAverage1m": 3.42,
+          "loadAverage5m": 2.87,
+          "loadAverage15m": 2.15,
+          "backfillLimit": 3,
+          "queueMode": "QUEUE_MODE_ENABLED",
+          "queueState": "QUEUE_STATE_IDLE",
+          "machineId": "6f1d2c3b-4a5e-4f60-8a71-92b3c4d5e6f7"
+        },
+        "queue": {
+          "jobs": [],
+          "headBlockedReason": "BLOCKED_REASON_UNSPECIFIED",
+          "queueState": "QUEUE_STATE_IDLE"
+        },
+        "activeJobs": []
+      }
+    }
+  ],
+  "recent": {
+    "eventSeq": "40",
+    "jobs": []
+  },
+  "view": {
+    "page": "finished"
+  },
+  "expect": {
+    "banner": {
+      "detail": null,
+      "title": "Live · broker 2.4.0",
+      "tone": "normal"
+    },
+    "statusLine": "Capacity 0/8 · 0 running · 0 queued · queue idle · 23.5 GB free · load 1m 3.42 / 5m 2.87 / 15m 2.15",
+    "indicator": {
+      "badge": null,
+      "label": "—",
+      "light": "go",
+      "otherRunning": 0,
+      "style": "idle"
+    },
+    "tabs": {
+      "active": 0,
+      "attention": 0,
+      "queued": 0,
+      "running": 0
+    },
+    "rows": [],
+    "queueChips": [],
+    "activity": [],
+    "selected": null,
+    "finished": {
+      "counts": {
+        "cancelled": 0,
+        "failed": 0,
+        "success": 0,
+        "unknown": 0
+      },
+      "groups": [],
+      "longest": "—",
+      "mean": "—",
+      "measured": 0,
+      "median": "—",
+      "total": 0,
+      "visible": []
+    }
+  }
+}

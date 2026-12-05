@@ -53,3 +53,6 @@ Pagination is keyset-based but is not a cross-page snapshot.
 The separately approved [Running and Queued reference](../running-queued/README.md)
 extends the same visual language to active jobs; it is not part of #77's
 production implementation scope.
+
+Both monitors implement this reference through the shared
+[monitor UI contract](../README.md), which records later decisions.

@@ -124,7 +124,7 @@ public enum Presentation {
         parts.append("\(state.queuedCount) queued")
         parts.append("queue \(Self.queueStateName(state.currentQueueState).lowercased())")
         if status.hasFreeMemoryBytes {
-            parts.append("\(ByteCountFormatter.string(fromByteCount: status.freeMemoryBytes, countStyle: .memory)) free")
+            parts.append("\(Self.bytes(status.freeMemoryBytes)) free")
         }
         let loads = [
             status.hasLoadAverage1M ? String(format: "1m %.2f", status.loadAverage1M) : nil,
@@ -178,7 +178,7 @@ public enum Presentation {
     }
 
     /// `path` with the home directory replaced by `~`.
-    public static func homeRelative(_ path: String, home: String = NSHomeDirectory()) -> String {
+    public static func homeRelative(_ path: String, home: String = Presentation.displayHome) -> String {
         let home = home.hasSuffix("/") ? String(home.dropLast()) : home
         guard !home.isEmpty else { return path }
         if path == home { return "~" }
@@ -186,16 +186,18 @@ public enum Presentation {
         return path
     }
 
+    /// `now` is the observation time (see `observationTime`); without one,
+    /// ages are omitted rather than invented.
     public static func row(
-        _ job: Tuna_Job, capacity: UInt32?, now: Date, home: String = NSHomeDirectory()
+        _ job: Tuna_Job, capacity: UInt32?, now: Date?, home: String = Presentation.displayHome
     ) -> JobRow {
         var summary = [Self.stateName(job.state)]
         if job.state == .queued, job.hasQueuePosition { summary[0] += " #\(job.queuePosition + 1)" }
         summary.append("weight \(job.weight)")
         if job.state == .queued { summary.append("priority \(job.priority)") }
         if job.attempt > 1 { summary.append("attempt \(job.attempt)") }
-        if let since = Self.since(job), job.state != .finished {
-            summary.append(Self.age(of: since, now: now))
+        if let now, let (label, since) = Self.eventTime(job), job.state != .finished {
+            summary.append("\(label.lowercased()) \(Self.age(of: since, now: now)) ago")
         }
         if job.state == .finished, job.hasOutcome { summary.append(Self.outcomeText(job.outcome)) }
 
@@ -211,7 +213,7 @@ public enum Presentation {
         if !attribution.isEmpty { details.append(attribution.joined(separator: " · ")) }
         if let client = Self.clientText(job) { details.append(client) }
         if let (label, date) = Self.eventTime(job) {
-            details.append("\(label) \(DateFormatter.localizedString(from: date, dateStyle: .short, timeStyle: .medium))")
+            details.append("\(label) \(Self.eventTimeText(date))")
         }
         if job.state == .finished, job.hasResources, job.resources.hasElapsed {
             details.append("Ran \(Self.duration(seconds: job.resources.elapsed.seconds))")
@@ -347,18 +349,62 @@ public enum Presentation {
         Self.duration(seconds: max(0, milliseconds) / 1000)
     }
 
-    private static func duration(seconds: Int64) -> String {
+    public static func duration(seconds: Int64) -> String {
         let seconds = max(0, seconds)
         if seconds < 60 { return "\(seconds)s" }
         if seconds < 3600 { return "\(seconds / 60)m \(seconds % 60)s" }
         return "\(seconds / 3600)h \(seconds % 3600 / 60)m"
     }
 
-    private static func since(_ job: Tuna_Job) -> Date? {
-        Self.eventTime(job)?.1
+    /// The time at which ages are measured: now while live, otherwise the
+    /// last update, so last-known ages stay frozen; nil before any update.
+    public static func observationTime(_ state: MonitorState, now: Date) -> Date? {
+        state.isLive ? now : state.lastUpdate
     }
 
-    private static func eventTime(_ job: Tuna_Job) -> (String, Date)? {
+    /// A memory size in binary units with an invariant decimal point, e.g. `12.3 GB`.
+    public static func bytes(_ bytes: Int64) -> String {
+        let units = ["bytes", "KB", "MB", "GB", "TB"]
+        var value = Double(max(0, bytes))
+        var unit = 0
+        while value >= 1024, unit < units.count - 1 {
+            value /= 1024
+            unit += 1
+        }
+        if unit == 0 { return "\(Int(value)) \(units[unit])" }
+        var text = String(format: "%.1f", locale: Self.invariant, value)
+        if text.hasSuffix(".0") { text.removeLast(2) }
+        return "\(text) \(units[unit])"
+    }
+
+    /// The zone and locale times are shown in and the home directory paths
+    /// are shown relative to. Tests and fixture renders pin them; the app
+    /// uses the user's.
+    nonisolated(unsafe) public static var displayTimeZone = TimeZone.current
+    nonisolated(unsafe) public static var displayLocale = Locale.current
+    nonisolated(unsafe) public static var displayHome = NSHomeDirectory()
+
+    /// A short local time, e.g. `2:05 PM`.
+    public static func shortTime(_ date: Date) -> String {
+        Self.format(date, date: .none, time: .short)
+    }
+
+    public static func eventTimeText(_ date: Date) -> String {
+        Self.format(date, date: .short, time: .medium)
+    }
+
+    private static func format(_ date: Date, date dateStyle: DateFormatter.Style, time: DateFormatter.Style) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Self.displayLocale
+        formatter.timeZone = Self.displayTimeZone
+        formatter.dateStyle = dateStyle
+        formatter.timeStyle = time
+        return formatter.string(from: date)
+    }
+
+    static let invariant = Locale(identifier: "en_US_POSIX")
+
+    static func eventTime(_ job: Tuna_Job) -> (String, Date)? {
         switch job.state {
         case .queued where job.hasQueuedAt: return ("Queued", job.queuedAt.date)
         case .running where job.hasStartedAt: return ("Started", job.startedAt.date)

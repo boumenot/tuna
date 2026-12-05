@@ -169,6 +169,15 @@ internal sealed class ActiveWorkView
 
     public DockPanel Root { get; }
 
+    /// <summary>Shows a fixture's tab, selection and worklog activity.</summary>
+    public void ShowFixture(MonitorFixtureView view)
+    {
+        this.showQueue = view.Tab == ActiveTab.Queued;
+        this.showAttention = view.Tab == ActiveTab.Attention;
+        this.selectedJobId = view.SelectedJobId;
+        this.worklogExpander.IsExpanded = view.WorklogExpanded;
+    }
+
     public void Update(MonitorState state, IReadOnlySet<ControlAction> inFlight)
     {
         this.state = state;
@@ -205,7 +214,7 @@ internal sealed class ActiveWorkView
 
     private IReadOnlyList<Job> AttentionJobs(MonitorState state) =>
         state.Active.Concat(state.Queue)
-            .Where(job => Presentation.Row(job, state.Status?.Capacity, Presentation.ObservationTime(state, DateTimeOffset.Now), this.home).Warnings.Count > 0)
+            .Where(job => Presentation.Row(job, state.Status?.Capacity, Presentation.ObservationTime(state, MainWindow.Clock()), this.home).Warnings.Count > 0)
             .ToArray();
 
     private void ShowAdmission(MonitorState state)
@@ -368,7 +377,7 @@ internal sealed class ActiveWorkView
     {
         var oldId = this.selectedJobId;
         var source = this.showAttention ? this.AttentionJobs(state) : this.showQueue ? state.Queue : state.Active;
-        var observedAt = Presentation.ObservationTime(state, DateTimeOffset.Now);
+        var observedAt = Presentation.ObservationTime(state, MainWindow.Clock());
         var maxAge = source
             .Select(job => Presentation.RuntimeOrWaitSeconds(job, observedAt))
             .Where(age => age is not null)
@@ -509,7 +518,7 @@ internal sealed class ActiveWorkView
             return;
         }
 
-        var row = Presentation.Row(job, state.Status?.Capacity, Presentation.ObservationTime(state, DateTimeOffset.Now), this.home);
+        var row = Presentation.Row(job, state.Status?.Capacity, Presentation.ObservationTime(state, MainWindow.Clock()), this.home);
         this.inspectorTitle.Text = $"{Presentation.StateName(job.State)}{(job.Forced ? " · force-started" : "")} · {job.JobId}";
         this.inspectorTitle.Foreground = job.State == JobState.Queued ? MainWindow.Secondary : MainWindow.Green;
         if (this.inspectorCommand.Text != job.Command)

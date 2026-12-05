@@ -17,7 +17,7 @@ public sealed class MonitorSession : IDisposable
     private readonly TimeSpan reconnectDelay;
     private readonly TimeSpan minimumHeartbeatTimeout;
     private readonly Stopwatch clock = Stopwatch.StartNew();
-    private readonly MonitorState state = new();
+    private readonly MonitorState state;
     private readonly HashSet<ControlAction> inFlight = [];
     private CancellationTokenSource? cancellation;
     private Task? task;
@@ -28,11 +28,28 @@ public sealed class MonitorSession : IDisposable
     private TimeSpan? timedOut;
 
     public MonitorSession(IBrokerClient client, TimeSpan? reconnectDelay = null, TimeSpan? minimumHeartbeatTimeout = null)
+        : this(client, new MonitorState(), reconnectDelay, minimumHeartbeatTimeout)
+    {
+    }
+
+    private MonitorSession(IBrokerClient client, MonitorState state, TimeSpan? reconnectDelay, TimeSpan? minimumHeartbeatTimeout)
     {
         ArgumentNullException.ThrowIfNull(client);
         this.client = client;
+        this.state = state;
         this.reconnectDelay = reconnectDelay ?? TimeSpan.FromSeconds(2);
         this.minimumHeartbeatTimeout = minimumHeartbeatTimeout ?? TimeSpan.FromSeconds(15);
+    }
+
+    /// <summary>
+    /// A session that shows <paramref name="state"/> without contacting a
+    /// broker, for fixture renders; it is never started, so its state does
+    /// not change.
+    /// </summary>
+    public static MonitorSession Showing(MonitorState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        return new MonitorSession(new UnavailableBrokerClient("fixture render"), state.Clone(), null, null);
     }
 
     public event EventHandler? Changed;

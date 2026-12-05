@@ -9,6 +9,9 @@ public struct FinishedHistory: Sendable {
         case cancelled
         case unknown
 
+        /// The outcome tabs' order after All.
+        public static let tabOrder: [Outcome] = [.failed, .cancelled, .unknown, .success]
+
         public var title: String {
             switch self {
             case .success: "Success"
@@ -19,24 +22,68 @@ public struct FinishedHistory: Sendable {
         }
     }
 
+    /// A worklog grouping identity. When the repository is unknown, the
+    /// job's working directory keeps unrelated repositories apart.
     public enum Worklog: Hashable, Sendable {
         case issue(repository: String?, number: Int, cwd: String?)
-        case recorded(repository: String?, value: String)
+        case recorded(repository: String?, value: String, cwd: String?)
         case unattributed
 
+        public init(_ job: Tuna_Job) {
+            if let reference = WorklogReference(job) {
+                self = .issue(
+                    repository: reference.repository, number: reference.number,
+                    cwd: reference.repository == nil && job.hasCwd ? job.cwd : nil)
+                return
+            }
+            let recorded = job.attribution.worklog.trimmingCharacters(in: CharacterSet(charactersIn: " \t"))
+            guard job.attribution.hasWorklog, !recorded.isEmpty else {
+                self = .unattributed
+                return
+            }
+            let repository = job.attribution.hasRepository ? job.attribution.repository : nil
+            self = .recorded(
+                repository: repository, value: recorded, cwd: repository == nil && job.hasCwd ? job.cwd : nil)
+        }
+
+        /// The label without the working directory.
         public var label: String {
             switch self {
-            case .issue(let repository, let number, let cwd):
+            case .issue(let repository, let number, _):
                 if let repository { return "\(repository)#\(number)" }
-                if let cwd { return "#\(number) · \(Presentation.homeRelative(cwd))" }
-                return "#\(number) · repository unspecified"
-            case .recorded(let repository, let value):
-                return [repository, value].compactMap { $0 }.joined(separator: " · ")
+                return "#\(number) · repository unknown"
+            case .recorded(let repository, let value, _):
+                if let repository { return "\(repository) · \(value)" }
+                return "\(value) · repository unknown"
             case .unattributed:
                 return "No worklog"
             }
         }
+
+        public var cwd: String? {
+            switch self {
+            case .issue(_, _, let cwd), .recorded(_, _, let cwd): cwd
+            case .unattributed: nil
+            }
+        }
+
+        /// The label with the working directory that distinguishes it, if any.
+        public func displayLabel(home: String = Presentation.displayHome) -> String {
+            guard let cwd = self.cwd else { return self.label }
+            return "\(self.label) · \(Presentation.homeRelative(cwd, home: home))"
+        }
+
+        /// Larger groups first, then by label.
+        static func ordered(_ left: (key: Worklog, count: Int), _ right: (key: Worklog, count: Int)) -> Bool {
+            if left.count != right.count { return left.count > right.count }
+            let (a, b) = (left.key.label.uppercased(), right.key.label.uppercased())
+            if a != b { return a < b }
+            return (left.key.cwd ?? "") < (right.key.cwd ?? "")
+        }
     }
+
+    public static let defaultLimit = 20
+    public static let availableLimits = [10, 20, 25, 50]
 
     public struct Entry: Identifiable, Sendable {
         public let job: Tuna_Job
@@ -61,6 +108,7 @@ public struct FinishedHistory: Sendable {
         public let total: Int
         public let counts: [Outcome: Int]
         public var label: String { self.id.label }
+        public func displayLabel(home: String = Presentation.displayHome) -> String { self.id.displayLabel(home: home) }
     }
 
     public let entries: [Entry]
@@ -68,9 +116,9 @@ public struct FinishedHistory: Sendable {
     public let groups: [Group]
 
     /// `jobs` must be newest first by completion time and job ID.
-    public init(jobs: [Tuna_Job], limit: Int) {
-        let entries = jobs.prefix(max(0, limit)).map {
-            Entry(job: $0, outcome: Self.classify($0), elapsed: Self.elapsed($0), worklog: Self.worklog($0))
+    public init(jobs: [Tuna_Job], limit: Int = Self.defaultLimit) {
+        let entries = jobs.filter { $0.state == .finished }.prefix(max(0, limit)).map {
+            Entry(job: $0, outcome: Self.classify($0), elapsed: Self.elapsed($0), worklog: Worklog($0))
         }
         self.entries = entries
         let elapsed = entries.compactMap(\.elapsed).sorted()
@@ -89,10 +137,13 @@ public struct FinishedHistory: Sendable {
             if grouped[entry.worklog] == nil { keys.append(entry.worklog) }
             grouped[entry.worklog, default: []].append(entry)
         }
-        self.groups = keys.map { key in
-            let entries = grouped[key, default: []]
-            return Group(id: key, total: entries.count, counts: Self.counts(entries))
-        }
+        self.groups = keys
+            .map { (key: $0, count: grouped[$0, default: []].count) }
+            .sorted(by: Worklog.ordered)
+            .map { item in
+                let entries = grouped[item.key, default: []]
+                return Group(id: item.key, total: entries.count, counts: Self.counts(entries))
+            }
     }
 
     public func visible(outcome: Outcome?, worklog: Worklog?) -> [Entry] {
@@ -136,20 +187,6 @@ public struct FinishedHistory: Sendable {
         guard job.hasResources, job.resources.hasElapsed else { return nil }
         let duration = job.resources.elapsed
         return Self.measurement(seconds: duration.seconds, nanos: duration.nanos)
-    }
-
-    private static func worklog(_ job: Tuna_Job) -> Worklog {
-        if let reference = WorklogReference(job) {
-            return .issue(
-                repository: reference.repository, number: reference.number,
-                cwd: reference.repository == nil && job.hasCwd ? job.cwd : nil)
-        }
-        if job.attribution.hasWorklog, !job.attribution.worklog.isEmpty {
-            return .recorded(
-                repository: job.attribution.hasRepository ? job.attribution.repository : nil,
-                value: job.attribution.worklog)
-        }
-        return .unattributed
     }
 
     private static func counts(_ entries: [Entry]) -> [Outcome: Int] {

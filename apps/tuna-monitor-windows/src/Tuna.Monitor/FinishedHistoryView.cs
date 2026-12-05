@@ -45,6 +45,7 @@ internal sealed class FinishedHistoryView
     private bool updatingWorklogs;
     private bool updatingItems;
     private IReadOnlyList<WorklogChoice> worklogChoices = [];
+    private readonly Expander matrix;
 
     private sealed record WorklogChoice(bool All, FinishedWorklogKey? Key, string Label)
     {
@@ -109,7 +110,7 @@ internal sealed class FinishedHistoryView
         top.Children.Add(this.ribbon);
         top.Children.Add(this.filters);
         top.Children.Add(this.worklogFilter);
-        top.Children.Add(new Expander
+        top.Children.Add(this.matrix = new Expander
         {
             Header = "Worklog outcomes and elapsed-time matrix",
             Content = new ScrollViewer
@@ -156,6 +157,22 @@ internal sealed class FinishedHistoryView
 
     public DockPanel Root { get; }
 
+    /// <summary>Shows a fixture's outcome filter, window, selection and matrix.</summary>
+    public void ShowFixture(MonitorFixtureView view)
+    {
+        this.selectedFilter = view.Outcome switch
+        {
+            null => FinishedHistoryFilter.All,
+            FinishedOutcome.Succeeded => FinishedHistoryFilter.Succeeded,
+            FinishedOutcome.Failed => FinishedHistoryFilter.Failed,
+            FinishedOutcome.Cancelled => FinishedHistoryFilter.Cancelled,
+            _ => FinishedHistoryFilter.Unknown,
+        };
+        this.limit.SelectedItem = view.FinishedLimit;
+        this.selectedJobId = view.SelectedJobId;
+        this.matrix.IsExpanded = view.WorklogExpanded;
+    }
+
     public void Update(MonitorState state)
     {
         this.state = state;
@@ -185,12 +202,7 @@ internal sealed class FinishedHistoryView
         var choices = new List<WorklogChoice> { new(true, null, "All worklogs") };
         choices.AddRange(this.history.Groups.Select(group =>
         {
-            var label = group.Key?.Label ?? "No worklog";
-            if (group.Key?.Cwd is { Length: > 0 } cwd)
-            {
-                label += $" · {Presentation.HomeRelative(cwd, this.home)}";
-            }
-            return new WorklogChoice(false, group.Key, label);
+            return new WorklogChoice(false, group.Key, FinishedWorklogKey.DisplayLabel(group.Key, this.home));
         }));
         if (choices.SequenceEqual(this.worklogChoices))
         {
@@ -286,7 +298,7 @@ internal sealed class FinishedHistoryView
         };
         foreach (var (filter, button) in this.filterButtons)
         {
-            button.Content = $"{FilterName(filter)}  {counts[filter]}";
+            button.Content = $"{FinishedHistory.Title(filter)}  {counts[filter]}";
             button.ToolTip = filter == FinishedHistoryFilter.Cancelled
                 ? "Includes signals after a cancellation request; the request does not prove what caused the signal."
                 : null;
@@ -301,14 +313,10 @@ internal sealed class FinishedHistoryView
         foreach (var group in this.history.Groups)
         {
             var summary = group.Summary;
-            var title = group.Key?.Label ?? "No worklog";
-            if (group.Key?.Cwd is { Length: > 0 } cwd)
-            {
-                title += $" · {Presentation.HomeRelative(cwd, this.home)}";
-            }
+            var title = FinishedWorklogKey.DisplayLabel(group.Key, this.home);
             this.groups.Children.Add(new TextBlock
             {
-                Text = $"{title}  ·  {summary.Succeeded} succeeded / {summary.Failed} failed / {summary.Cancelled} cancelled / {summary.Unknown} unknown  ·  {summary.MeasuredCount}/{summary.Total} measured  ·  mean {Seconds(summary.MeanSeconds)} / median {Seconds(summary.MedianSeconds)} / longest {Seconds(summary.LongestSeconds)}",
+                Text = $"{title}  ·  {summary.Succeeded} success / {summary.Failed} failed / {summary.Cancelled} cancelled / {summary.Unknown} unknown  ·  {summary.MeasuredCount}/{summary.Total} measured  ·  mean {Seconds(summary.MeanSeconds)} / median {Seconds(summary.MedianSeconds)} / longest {Seconds(summary.LongestSeconds)}",
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 ToolTip = title,
                 Margin = new Thickness(0, 2, 0, 2),
@@ -465,7 +473,7 @@ internal sealed class FinishedHistoryView
         {
             this.AddInspectorValue("Outcome detail", detailed.Detail);
         }
-        var row = Presentation.Row(job, null, DateTimeOffset.Now, this.home);
+        var row = Presentation.Row(job, null, MainWindow.Clock(), this.home);
         if (row.Worklog is { } worklog)
         {
             var link = new TextBlock { Margin = new Thickness(0, 3, 0, 3) };
@@ -557,22 +565,7 @@ internal sealed class FinishedHistoryView
         row.Children.Add(block);
     }
 
-    private static string FilterName(FinishedHistoryFilter filter) => filter switch
-    {
-        FinishedHistoryFilter.All => "All",
-        FinishedHistoryFilter.Succeeded => "Succeeded",
-        FinishedHistoryFilter.Failed => "Failed",
-        FinishedHistoryFilter.Cancelled => "Cancelled",
-        _ => "Unknown",
-    };
-
-    private static string OutcomeName(FinishedOutcome outcome) => outcome switch
-    {
-        FinishedOutcome.Succeeded => "✓ Success",
-        FinishedOutcome.Failed => "Failed",
-        FinishedOutcome.Cancelled => "Cancelled",
-        _ => "Unknown",
-    };
+    private static string OutcomeName(FinishedOutcome outcome) => FinishedHistory.Title(outcome);
 
     private static Brush OutcomeBrush(FinishedOutcome outcome) => outcome switch
     {
@@ -582,6 +575,5 @@ internal sealed class FinishedHistoryView
         _ => MainWindow.Secondary,
     };
 
-    private static string Seconds(double? seconds) =>
-        seconds is { } value ? Presentation.Duration((long)Math.Round(value, MidpointRounding.AwayFromZero)) : "—";
+    private static string Seconds(double? seconds) => FinishedHistory.FormatElapsed(seconds);
 }

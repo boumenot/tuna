@@ -1,6 +1,9 @@
 # Monitor apps
 
-The optional monitor apps show broker status and queued work. This page
+The optional monitor apps show broker status and queued work. Both follow
+the shared [monitor UI contract](design/monitor/README.md), whose fixtures
+each app can render to a screenshot without a broker
+(`--render-fixture <fixture.json> --output <image.png>`). This page
 preserves the platform-specific details; the
 [supervision guide](supervision.md) explains how to install and start the
 broker.

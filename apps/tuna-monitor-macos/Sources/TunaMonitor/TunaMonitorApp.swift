@@ -9,9 +9,13 @@ struct TunaMonitorApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var session: MonitorSession
     @State private var diagnostics: DiagnosticsHost
+    @State private var metadata = JobMetadata()
     private let port: Int
 
     init() {
+        if let request = FixtureRenderer.Request(arguments: CommandLine.arguments) {
+            FixtureRenderer.run(request)
+        }
         MonitorPreferences.registerDefaults()
         let port = Self.port(arguments: CommandLine.arguments, environment: ProcessInfo.processInfo.environment)
         self.port = port
@@ -19,7 +23,7 @@ struct TunaMonitorApp: App {
         do {
             client = try GRPCBrokerClient(port: port)
         } catch {
-            client = UnavailableClient(message: String(describing: error))
+            client = UnavailableBrokerClient(message: String(describing: error))
         }
         let session = MonitorSession(client: client)
         self._session = State(initialValue: session)
@@ -33,7 +37,8 @@ struct TunaMonitorApp: App {
 
     var body: some Scene {
         Window("Tuna Monitor", id: "main") {
-            MonitorView(session: self.session, port: self.port, diagnostics: self.diagnostics.status)
+            MonitorView(
+                session: self.session, port: self.port, diagnostics: self.diagnostics.status, metadata: self.metadata)
                 .frame(minWidth: 560, minHeight: 420)
                 .task { self.session.start() }
         }
@@ -51,27 +56,6 @@ struct TunaMonitorApp: App {
             return port
         }
         return GRPCBrokerClient.defaultPort
-    }
-}
-
-/// Reports a client that could not be created instead of crashing.
-private struct UnavailableClient: BrokerClient {
-    var message: String
-
-    func health() async throws -> Tuna_Health {
-        throw BrokerFailure(code: "error", message: self.message)
-    }
-
-    func events(after afterEventSeq: Int64) -> AsyncThrowingStream<Tuna_BrokerEvent, any Error> {
-        AsyncThrowingStream { $0.finish(throwing: BrokerFailure(code: "error", message: self.message)) }
-    }
-
-    func recentFinishedJobs(limit: UInt32) async throws -> Tuna_ListJobsResponse {
-        throw BrokerFailure(code: "error", message: self.message)
-    }
-
-    func perform(_ action: ControlAction) async throws {
-        throw BrokerFailure(code: "error", message: self.message)
     }
 }
 

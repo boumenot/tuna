@@ -6,28 +6,31 @@ struct MonitorView: View {
     let session: MonitorSession
     let port: Int
     let diagnostics: DiagnosticsHost.Status
-    @State private var metadata = JobMetadata()
+    let metadata: JobMetadata
+    /// Set for fixture renders: a fixed clock and the view to show.
+    var fixture: MonitorFixture?
     @State private var dockTile = DockTileView(frame: NSRect(x: 0, y: 0, width: 128, height: 128))
 
     var body: some View {
         let state = self.session.state
         VStack(alignment: .leading, spacing: 0) {
             TimelineView(.periodic(from: .now, by: 1)) { context in
-                self.header(state, now: context.date)
+                self.header(state, now: self.fixture?.now ?? context.date)
             }
             Divider()
             TimelineView(.periodic(from: .now, by: 1)) { context in
+                let now = self.fixture?.now ?? context.date
                 List {
-                    self.section("Running", jobs: state.active, state: state, now: context.date, empty: "No running jobs")
-                    self.section("Queued", jobs: state.queue, state: state, now: context.date, empty: "Queue is empty")
+                    self.section("Running", jobs: state.active, state: state, now: now, empty: "No running jobs")
+                    self.section("Queued", jobs: state.queue, state: state, now: now, empty: "Queue is empty")
                     Section("Recently finished") {
-                        FinishedHistoryView(state: state) { job in
-                            self.finishedDetails(job, state: state, now: context.date)
+                        FinishedHistoryView(state: state, initial: self.fixture?.view) { job in
+                            self.finishedDetails(job, state: state, now: now)
                         }
                         .listRowInsets(EdgeInsets())
                     }
                 }
-                .opacity(state.isLive ? 1 : 0.55)
+                .opacity(state.isLive ? 1 : 0.6)
             }
             if let error = state.controlError {
                 Divider()
@@ -58,7 +61,7 @@ struct MonitorView: View {
             )
         )
         .onChange(of: Presentation.dockTile(state), initial: true) { _, tile in
-            self.dockTile.show(tile)
+            if self.fixture == nil { self.dockTile.show(tile) }
         }
     }
 
@@ -194,13 +197,11 @@ struct MonitorView: View {
                 Text(job.outcome.detail).font(.caption)
             }
             if job.hasCancelRequestedAt {
-                let when = DateFormatter.localizedString(
-                    from: job.cancelRequestedAt.date, dateStyle: .short, timeStyle: .medium)
+                let when = Presentation.eventTimeText(job.cancelRequestedAt.date)
                 Text("Cancellation requested \(when)").font(.caption)
                 if job.hasCancelReason { Text("Reason: \(job.cancelReason)").font(.caption) }
                 if job.hasCancelAcknowledgedAt {
-                    let when = DateFormatter.localizedString(
-                        from: job.cancelAcknowledgedAt.date, dateStyle: .short, timeStyle: .medium)
+                    let when = Presentation.eventTimeText(job.cancelAcknowledgedAt.date)
                     Text("Cancellation acknowledged \(when)").font(.caption)
                 }
                 if job.hasOutcome, job.outcome.kind == .signaled {

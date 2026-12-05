@@ -142,23 +142,30 @@ public final class JobMetadata {
     @ObservationIgnored private var issues: [IssueKey: Lookup<IssueMetadata>] = [:]
     @ObservationIgnored private var checkouts: [String: Lookup<Checkout>] = [:]
     private var revision = 0
-    @ObservationIgnored private let runner: MetadataRunner
+    @ObservationIgnored private let runner: MetadataRunner?
 
     public init(runner: @escaping MetadataRunner = JobMetadata.run) {
         self.runner = runner
     }
 
+    private init(offline: Void) {
+        self.runner = nil
+    }
+
+    /// Runs nothing and reports every lookup unavailable at once, so fixture
+    /// renders are deterministic and do not depend on `gh` or the checkout.
+    public static func offline() -> JobMetadata { JobMetadata(offline: ()) }
+
     public func issue(_ worklog: WorklogReference, cwd: String?) -> Lookup<IssueMetadata> {
         _ = self.revision
         // Without an explicit repository, gh resolves the repository from
         // the job's checkout; with neither, there is nothing to look up.
-        guard worklog.repository != nil || cwd != nil else { return .unavailable }
+        guard let runner = self.runner, worklog.repository != nil || cwd != nil else { return .unavailable }
         let key = IssueKey(cwd: worklog.repository == nil ? cwd : nil, worklog: worklog)
         if let value = self.issues[key] { return value }
         self.issues[key] = .loading
         var arguments = ["issue", "view", String(worklog.number), "--json", "title,url"]
         if let repository = worklog.repository { arguments += ["--repo", repository] }
-        let runner = self.runner
         Task {
             let output = await runner("gh", arguments, key.cwd)
             let decoded = output.flatMap { try? JSONDecoder().decode(IssueMetadata.self, from: Data($0.utf8)) }
@@ -170,9 +177,9 @@ public final class JobMetadata {
 
     public func checkout(_ cwd: String) -> Lookup<Checkout> {
         _ = self.revision
+        guard let runner = self.runner else { return .unavailable }
         if let value = self.checkouts[cwd] { return value }
         self.checkouts[cwd] = .loading
-        let runner = self.runner
         Task {
             let output = await runner("git", ["-C", cwd, "rev-parse", "--show-toplevel", "--abbrev-ref", "HEAD"], nil)
             self.checkouts[cwd] = Checkout.parse(output).map { .resolved($0) } ?? .unavailable

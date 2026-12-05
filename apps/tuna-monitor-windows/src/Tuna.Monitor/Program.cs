@@ -7,6 +7,10 @@ internal static class Program
     [STAThread]
     public static int Main(string[] arguments)
     {
+        if (FixtureRenderer.Request(arguments) is var (fixture, output))
+        {
+            return FixtureRenderer.Run(fixture, output);
+        }
         int port = MonitorOptions.Port(arguments, Environment.GetEnvironmentVariable);
         using var client = new GrpcBrokerClient(port);
         using var session = new MonitorSession(client);

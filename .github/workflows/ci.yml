@@ -43,6 +43,12 @@ jobs:
           key: swiftpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/Package.resolved') }}
       - name: Nix dev shell and brokered gates
         run: nix develop .#ci -c tool/ci-macos.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: monitor-fixtures-macos
+          path: ${{ runner.temp }}/monitor-fixtures/macos
+          if-no-files-found: warn
 
   windows:
     name: Windows x64
@@ -66,6 +72,12 @@ jobs:
           architecture: x64
       - name: Pinned toolchain and brokered gates
         run: .\tool\ci-windows.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: monitor-fixtures-windows
+          path: ${{ runner.temp }}/monitor-fixtures/windows
+          if-no-files-found: warn
 
   # Native Linux runner, broker and containment gates (#101, #103). Release
   # packaging and native install/session acceptance remain #96.

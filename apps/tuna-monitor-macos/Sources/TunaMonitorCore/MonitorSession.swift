@@ -41,6 +41,14 @@ public final class MonitorSession {
         self.minimumHeartbeatTimeout = minimumHeartbeatTimeout
     }
 
+    /// Shows `state` without contacting a broker, for fixture renders; it is
+    /// never started, so `state` does not change.
+    public convenience init(showing state: MonitorState) {
+        self.init(
+            client: UnavailableBrokerClient(message: "fixture render"), confirmationPreferences: ConfirmationPreferences())
+        self.state = state
+    }
+
     public func start() {
         guard self.task == nil else { return }
         self.task = Task { [weak self] in await self?.run() }

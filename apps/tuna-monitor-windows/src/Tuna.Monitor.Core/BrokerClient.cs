@@ -23,6 +23,31 @@ public interface IBrokerClient
 
 public sealed record FinishedHistoryPage(long EventSeq, IReadOnlyList<Job> Jobs);
 
+/// <summary>A client for a monitor that must not contact a broker; every call fails.</summary>
+public sealed class UnavailableBrokerClient(string message) : IBrokerClient
+{
+    public Task<Health> HealthAsync(CancellationToken cancellationToken) =>
+        Task.FromException<Health>(this.Failure());
+
+    public async IAsyncEnumerable<BrokerEvent> EventsAsync(
+        long afterEventSeq, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        await Task.Yield();
+        throw this.Failure();
+#pragma warning disable CS0162 // An iterator needs a yield to be one.
+        yield break;
+#pragma warning restore CS0162
+    }
+
+    public Task<FinishedHistoryPage> RecentFinishedJobsAsync(uint limit, CancellationToken cancellationToken) =>
+        Task.FromException<FinishedHistoryPage>(this.Failure());
+
+    public Task PerformAsync(ControlAction action, CancellationToken cancellationToken) =>
+        Task.FromException(this.Failure());
+
+    private BrokerFailure Failure() => new("error", null, message);
+}
+
 /// <summary>A broker or transport failure reduced to what the monitor presents.</summary>
 public sealed class BrokerFailure : Exception
 {

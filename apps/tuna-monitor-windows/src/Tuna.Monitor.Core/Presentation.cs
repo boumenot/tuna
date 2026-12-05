@@ -56,6 +56,14 @@ public sealed record Indicator(TileStyle Style, string Label, int OtherRunning, 
 /// <summary>Text the monitor shows, kept separate from WPF so it can be tested.</summary>
 public static class Presentation
 {
+    /// <summary>
+    /// The zone and culture times are shown in. Tests and fixture renders pin
+    /// them; the app uses the user's.
+    /// </summary>
+    public static TimeZoneInfo DisplayTimeZone { get; set; } = TimeZoneInfo.Local;
+
+    public static CultureInfo DisplayCulture { get; set; } = CultureInfo.CurrentCulture;
+
     public static Banner Banner(MonitorState state, int port, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -298,8 +306,7 @@ public static class Presentation
         }
         if (EventTime(job) is { } time)
         {
-            var local = time.Time.ToLocalTime();
-            details.Add($"{time.Label} {local.ToString("d", CultureInfo.CurrentCulture)} {local.ToString("T", CultureInfo.CurrentCulture)}");
+            details.Add($"{time.Label} {EventTimeText(time.Time)}");
         }
         if (job.State == JobState.Finished && job.Resources?.Elapsed is { } elapsed)
         {
@@ -473,6 +480,20 @@ public static class Presentation
         }
     }
 
+    /// <summary>A short local time, e.g. <c>2:05 PM</c>.</summary>
+    public static string ShortTime(DateTimeOffset time) =>
+        TimeZoneInfo.ConvertTime(time, DisplayTimeZone).ToString("t", DisplayCulture);
+
+    internal static string EventTimeText(DateTimeOffset time)
+    {
+        var local = TimeZoneInfo.ConvertTime(time, DisplayTimeZone);
+        return $"{local.ToString("d", DisplayCulture)} {local.ToString("T", DisplayCulture)}";
+    }
+
+    /// <summary>
+    /// The time at which ages are measured: now while live, otherwise the
+    /// last update, so last-known ages stay frozen; null before any update.
+    /// </summary>
     public static DateTimeOffset? ObservationTime(MonitorState state, DateTimeOffset now) =>
         state.IsLive ? now : state.LastUpdate;
 

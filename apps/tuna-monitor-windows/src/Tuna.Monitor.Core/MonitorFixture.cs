@@ -1,0 +1,200 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Google.Protobuf;
+
+namespace Tuna.Monitor;
+
+public enum MonitorPage
+{
+    Active,
+    Finished,
+}
+
+/// <summary>What a fixture shows: the page, tab, selection and history options.</summary>
+public sealed record MonitorFixtureView(
+    MonitorPage Page,
+    ActiveTab Tab,
+    string? SelectedJobId,
+    int FinishedLimit,
+    FinishedOutcome? Outcome,
+    bool WorklogExpanded);
+
+/// <summary>
+/// A named, broker-independent monitor scenario from
+/// <c>docs/design/monitor/fixtures</c>, shared with the macOS monitor.
+/// Loading one replays its events through <see cref="MonitorState.Apply"/>
+/// and <see cref="MonitorState.SetRecent"/>, so fixtures exercise the same
+/// paths as a live broker.
+/// </summary>
+public sealed class MonitorFixture
+{
+    public const int FixedWidth = 1080;
+    public const int FixedHeight = 760;
+
+    private static readonly JsonParser Parser = new(JsonParser.Settings.Default);
+
+    private MonitorFixture(string name, JsonObject root)
+    {
+        this.Name = name;
+        this.Description = root["description"]?.GetValue<string>() ?? "";
+        this.Now = Date(root["now"], "now", name);
+        var window = root["window"] as JsonObject;
+        this.Width = window?["width"]?.GetValue<int>() ?? FixedWidth;
+        this.Height = window?["height"]?.GetValue<int>() ?? FixedHeight;
+        this.Port = root["port"]?.GetValue<int>() ?? 49783;
+        this.Home = root["home"]?.GetValue<string>() ?? "/home/user";
+
+        var state = new MonitorState();
+        var applied = root["lastUpdate"] is { } lastUpdate ? Date(lastUpdate, "lastUpdate", name) : this.Now;
+        var events = root["events"] as JsonArray ?? [];
+        for (var index = 0; index < events.Count; index++)
+        {
+            var brokerEvent = Message<BrokerEvent>(events[index], $"events[{index}]", name);
+            if (state.Apply(brokerEvent, applied) != ApplyResult.Applied)
+            {
+                throw Invalid(name, $"events[{index}] was not applied");
+            }
+        }
+        if (root["health"] is { } health)
+        {
+            state.Health = Message<Health>(health, "health", name);
+        }
+        if (root["recent"] is JsonObject recent)
+        {
+            var jobs = (recent["jobs"] as JsonArray ?? [])
+                .Select((job, index) => Message<Job>(job, $"recent.jobs[{index}]", name))
+                .ToArray();
+            var seq = recent["eventSeq"] is { } seqNode ? ParseInt64(seqNode) : state.LastEventSeq;
+            if (!state.SetRecent(new FinishedHistoryPage(seq, jobs)))
+            {
+                throw Invalid(name, "recent.eventSeq is older than the events");
+            }
+        }
+        var connection = root["connection"] as JsonObject;
+        var message = connection?["message"]?.GetValue<string>() ?? "";
+        state.Connection = (connection?["kind"]?.GetValue<string>() ?? "live") switch
+        {
+            "live" => Connection.Live,
+            "connecting" => Connection.Connecting,
+            "unavailable" => Connection.Unavailable(message),
+            "incompatible" => Connection.Incompatible(message),
+            "brokerError" => Connection.BrokerError(message),
+            var other => throw Invalid(name, $"unknown connection kind {other}"),
+        };
+        state.Notice = root["notice"]?.GetValue<string>();
+        state.ControlError = root["controlError"]?.GetValue<string>();
+        this.State = state;
+
+        var view = root["view"] as JsonObject;
+        var page = (view?["page"]?.GetValue<string>() ?? "active") switch
+        {
+            "active" => MonitorPage.Active,
+            "finished" => MonitorPage.Finished,
+            var other => throw Invalid(name, $"unknown view page {other}"),
+        };
+        var tab = (view?["tab"]?.GetValue<string>() ?? "active") switch
+        {
+            "active" => ActiveTab.Active,
+            "running" => ActiveTab.Running,
+            "queued" => ActiveTab.Queued,
+            "attention" => ActiveTab.Attention,
+            var other => throw Invalid(name, $"unknown view tab {other}"),
+        };
+        FinishedOutcome? outcome = view?["outcome"]?.GetValue<string>() switch
+        {
+            null => null,
+            "success" => FinishedOutcome.Succeeded,
+            "failed" => FinishedOutcome.Failed,
+            "cancelled" => FinishedOutcome.Cancelled,
+            "unknown" => FinishedOutcome.Unknown,
+            var other => throw Invalid(name, $"unknown outcome {other}"),
+        };
+        var limit = view?["finishedLimit"]?.GetValue<int>() ?? FinishedHistory.DefaultLimit;
+        if (!FinishedHistory.AvailableLimits.Contains(limit))
+        {
+            throw Invalid(name, $"finishedLimit {limit} is not an available window");
+        }
+        this.View = new MonitorFixtureView(
+            page,
+            tab,
+            view?["selectedJobId"]?.GetValue<string>(),
+            limit,
+            outcome,
+            view?["worklogExpanded"]?.GetValue<bool>() ?? false);
+        this.Expect = root["expect"] as JsonObject ?? [];
+    }
+
+    public string Name { get; }
+
+    public string Description { get; }
+
+    public DateTimeOffset Now { get; }
+
+    public int Width { get; }
+
+    public int Height { get; }
+
+    public int Port { get; }
+
+    public string Home { get; }
+
+    public MonitorState State { get; }
+
+    public MonitorFixtureView View { get; }
+
+    /// <summary>The fixture's expectations, for tests.</summary>
+    public JsonObject Expect { get; }
+
+    /// <summary>The observation time for ages: <see cref="Now"/> while live, otherwise frozen.</summary>
+    public DateTimeOffset? ObservedAt => Presentation.ObservationTime(this.State, this.Now);
+
+    public static MonitorFixture Load(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        return Parse(File.ReadAllText(path), Path.GetFileNameWithoutExtension(path));
+    }
+
+    public static MonitorFixture Parse(string json, string name)
+    {
+        ArgumentNullException.ThrowIfNull(json);
+        ArgumentNullException.ThrowIfNull(name);
+        JsonNode? root;
+        try
+        {
+            root = JsonNode.Parse(json);
+        }
+        catch (JsonException error)
+        {
+            throw Invalid(name, error.Message);
+        }
+        return root is JsonObject value ? new MonitorFixture(name, value) : throw Invalid(name, "the fixture is not a JSON object");
+    }
+
+    // Protobuf JSON writes int64 as a string; accept either form.
+    private static long ParseInt64(JsonNode value) =>
+        value.GetValueKind() == JsonValueKind.String
+            ? long.Parse(value.GetValue<string>(), CultureInfo.InvariantCulture)
+            : value.GetValue<long>();
+
+    private static DateTimeOffset Date(JsonNode? value, string field, string name) =>
+        value?.GetValueKind() == JsonValueKind.String
+        && DateTimeOffset.TryParse(value.GetValue<string>(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date)
+            ? date.ToUniversalTime()
+            : throw Invalid(name, $"{field} must be an ISO 8601 UTC time");
+
+    private static T Message<T>(JsonNode? value, string field, string name)
+        where T : IMessage<T>, new()
+    {
+        try
+        {
+            return Parser.Parse<T>(value?.ToJsonString() ?? "null");
+        }
+        catch (Exception error) when (error is InvalidProtocolBufferException or InvalidJsonException or FormatException)
+        {
+            throw Invalid(name, $"{field}: {error.Message}");
+        }
+    }
+
+    private static InvalidDataException Invalid(string name, string message) => new($"{name}: {message}");
+}
