@@ -55,6 +55,12 @@ const (
 	// unreachable broker while no command is running. A running command is
 	// never abandoned for broker loss.
 	DefaultReconnectWindow = 2 * time.Minute
+	// DefaultMaintenanceReconnectWindow bounds how long a queued job that
+	// saw the broker announce maintenance or shutdown waits for the broker
+	// to return, covering an upgrade's binary swap and restart. Backoff stays
+	// capped at maxBackoff, so the runner re-registers well within the
+	// broker's queued-disconnect grace once it is back.
+	DefaultMaintenanceReconnectWindow = 30 * time.Minute
 	// signalledFinishGrace bounds a finish report's delivery once the
 	// runner is signalled, so a service manager stopping the session (with
 	// the broker already gone) is not held for the reconnect window. An
@@ -106,6 +112,9 @@ type Options struct {
 	Signals <-chan os.Signal
 
 	ReconnectWindow time.Duration
+	// MaintenanceReconnectWindow applies instead of ReconnectWindow to a
+	// queued job after the broker announced maintenance or shutdown.
+	MaintenanceReconnectWindow time.Duration
 	// Git reads the job checkout's attribution; nil runs git with Env.
 	Git attribution.Git
 }
@@ -117,6 +126,9 @@ func Run(ctx context.Context, o Options) int {
 	}
 	if o.ReconnectWindow <= 0 {
 		o.ReconnectWindow = DefaultReconnectWindow
+	}
+	if o.MaintenanceReconnectWindow <= 0 {
+		o.MaintenanceReconnectWindow = DefaultMaintenanceReconnectWindow
 	}
 	if o.Weight == 0 {
 		o.Weight = HeavyWeight
@@ -169,7 +181,7 @@ func Run(ctx context.Context, o Options) int {
 	health, err := pb.NewControlServiceClient(conn).GetHealth(hctx, &pb.GetHealthRequest{})
 	cancel()
 	if err == nil {
-		err = contract.CheckService(health, o.Version, 0)
+		err = contract.CheckService(health, contract.ProtocolVersion)
 	}
 	if err == nil && !health.Ready {
 		err = errors.New("broker is recovering and not accepting submissions")
@@ -187,6 +199,7 @@ func Run(ctx context.Context, o Options) int {
 	r := &runner{
 		o:       o,
 		client:  pb.NewRunnerServiceClient(conn),
+		control: pb.NewControlServiceClient(conn),
 		inc:     &pb.RunnerIncarnation{IncarnationId: newUUID(), Process: self},
 		logf:    logf,
 		command: command,
@@ -206,8 +219,11 @@ func Run(ctx context.Context, o Options) int {
 }
 
 type runner struct {
-	o       Options
-	client  pb.RunnerServiceClient
+	o      Options
+	client pb.RunnerServiceClient
+	// control re-checks broker health and compatibility on every stream
+	// reconnect; nil skips the check.
+	control pb.ControlServiceClient
 	inc     *pb.RunnerIncarnation
 	logf    func(string, ...any)
 	command string
@@ -510,3 +526,29 @@ func architecture() pb.ClientArchitecture {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// checkBroker re-checks health and compatibility before a stream reconnect,
+// so a runner never registers with a replaced, incompatible broker. A
+// broker that is unreachable or not ready yet is a transient failure.
+func (r *runner) checkBroker(ctx context.Context) error {
+	if r.control == nil {
+		return nil
+	}
+	hctx, cancel := context.WithTimeout(ctx, healthTimeout)
+	defer cancel()
+	health, err := r.control.GetHealth(hctx, &pb.GetHealthRequest{})
+	if err != nil {
+		return err
+	}
+	if err := contract.CheckService(health, contract.ProtocolVersion); err != nil {
+		if errors.Is(err, contract.ErrIncompatible) {
+			// Permanent: the broker that answered cannot serve this runner.
+			return status.Error(codes.FailedPrecondition, err.Error())
+		}
+		return status.Error(codes.Unavailable, err.Error())
+	}
+	if !health.Ready {
+		return status.Error(codes.Unavailable, "broker is recovering")
+	}
+	return nil
+}

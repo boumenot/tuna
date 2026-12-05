@@ -165,9 +165,7 @@ internal sealed class MainWindow : Window
         SetText(this.statusLine, Presentation.StatusLine(state));
         SetText(this.notice, state.Notice);
 
-        this.queueAction = state.Status is null
-            ? null
-            : state.Status.QueueMode == QueueMode.Paused ? ControlAction.Resume : ControlAction.Pause;
+        this.queueAction = Presentation.QueueAction(state.Status);
         this.queueButton.Visibility = this.queueAction is null ? Visibility.Collapsed : Visibility.Visible;
         if (this.queueAction is not null)
         {

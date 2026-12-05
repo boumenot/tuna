@@ -179,7 +179,19 @@ tuna resume
 tuna reorder --job JOB_UUID --front         # or --back/--before UUID/--after UUID
 tuna cancel --job JOB_UUID --reason 'stop'
 tuna force-start --job JOB_UUID
+tuna maintenance begin [--wait]             # upgrade barrier; --wait until quiescent
+tuna maintenance status
+tuna maintenance end                        # restore the mode before maintenance
+tuna version [--json]                       # this executable; no broker needed
 ```
+
+Maintenance is a durable upgrade barrier: it blocks normal, no-wait and
+forced admission and `tuna resume`, survives broker restarts, and lets
+running jobs finish. It is quiescent once no reservation remains;
+`begin --wait` waits for that (default `--timeout 1h`, exit 75 if it
+expires). Queued runners keep their places and print that the broker is in
+maintenance. `end` restores the previous mode, so a paused queue stays
+paused. See [supervision](supervision.md#upgrade-and-uninstall).
 
 Controls default to port 49783 and a total five-second RPC deadline
 (`--timeout 10s` overrides it); runners still require an explicit port.
@@ -198,7 +210,8 @@ remain the monitor's responsibility.
 
 Unary REST routes are `/health`, `/status`, `/queue`, `/jobs`,
 `/jobs/{job_id}` and `/submissions/{idempotency_key}` for inspection;
-POST `/queue/pause`, `/queue/resume`,
+POST `/queue/pause`, `/queue/resume`, `/queue/maintenance/begin`,
+`/queue/maintenance/end`,
 `/jobs/{job_id}/move`, `/priority`, `/cancel` and `/force-start` invoke controls;
 priority accepts `{"priority": N}`.
 DELETE `/jobs/{job_id}` and `/history?finishedBefore=...`
@@ -239,10 +252,12 @@ heartbeats means the feed is no longer current. See the
 for framing, errors, timeouts and resynchronization. Runner-lifecycle calls
 remain gRPC-only.
 
-Health reports a SemVer service version. Stable clients require the same
-major and the minimum minor they need; prerelease clients and brokers require
-an exact version match. This unreleased contract uses `3.0.0-dev.3`, so
-update the broker, runner and monitor together.
+Health reports the broker's protocol range (`min_protocol_version` to
+`protocol_version`); a runner, control command or monitor works with any
+broker whose range includes its protocol, and refuses others clearly. The
+service version is informational. A broker serves the immediately previous
+protocol during upgrades, so runners queued before an upgrade keep working;
+each runner reconnect re-checks health.
 
 gRPC `WatchEvents` starts from an atomic snapshot/cursor at sequence 0;
 reconnects resume after the last processed sequence. The service maintains

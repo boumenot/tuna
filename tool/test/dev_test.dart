@@ -5,6 +5,11 @@ import 'package:test/test.dart';
 
 /// Records commands; `go build` creates its output so the orchestrator's
 /// staging and replacement can be observed.
+const _maintenance =
+    '{"queueMode":"QUEUE_MODE_MAINTENANCE","maintenanceQuiescent":true}';
+const _draining =
+    '{"queueMode":"QUEUE_MODE_MAINTENANCE","maintenanceQuiescent":false}';
+
 class FakeShell implements Shell {
   final calls = <List<String>>[];
   final environments = <Map<String, String>?>[];
@@ -18,6 +23,31 @@ class FakeShell implements Shell {
   int? probeExitCode;
   int launchctlExitCode = 113;
   int? modeOverride;
+
+  /// The installed broker's `status --json` output, or null when unreachable.
+  String? brokerStatus;
+
+  /// The storage schema reported by `version --json` per executable path.
+  int? Function(String executable) schema = (_) => 7;
+
+  ProcessResult? tuna(String executable, List<String> arguments) {
+    final name = executable.split(RegExp(r'[/\\]')).last;
+    if (!const {'tuna', 'tuna.exe', 'previous'}.contains(name)) return null;
+    if (arguments.first == 'status') {
+      final status = this.brokerStatus;
+      return ProcessResult(0, status == null ? 70 : 0, status ?? '', '');
+    }
+    if (arguments.first == 'version') {
+      final schema = this.schema(executable);
+      return ProcessResult(
+        0,
+        schema == null ? 64 : 0,
+        schema == null ? '' : '{"schema_version":$schema}',
+        '',
+      );
+    }
+    throw StateError('Unexpected tuna command: $arguments');
+  }
 
   @override
   Future<int> fileMode(String path) async =>
@@ -33,6 +63,8 @@ class FakeShell implements Shell {
     final call = [executable.split('/').last, ...arguments];
     this.captured.add(call);
     this.onCapture?.call(call);
+    final tuna = this.tuna(executable, arguments);
+    if (tuna != null) return tuna;
     if (call.first == 'pgrep') {
       return ProcessResult(
         0,
@@ -400,6 +432,11 @@ void main() {
             'ReleasePublicationStagingPublished',
             'ReleasePublicationPublishedReached',
             'ReleasePublicationReplacedReached',
+            'MaintenanceUpgradeSafe',
+            'MaintenanceUpgradeSameSchema',
+            'MaintenanceUpgradeForceStart',
+            'MaintenanceUpgradeRollbackRestart',
+            'MaintenanceUpgradeSwapReached',
           ]),
         );
 
@@ -587,6 +624,60 @@ void main() {
         expect(
           '$out',
           contains('No services, processes, data or login settings changed'),
+        );
+      },
+    );
+
+    test('a quiescent maintenance broker is swapped while runners wait', () async {
+      await checkedApps();
+      expect(await dev(['install', 'all']), 0);
+      await File(installedTuna()).writeAsString('old runner');
+      final plist = File(
+        '${temporary.path}/home/Library/LaunchAgents/com.github.boumenot.tuna.plist',
+      );
+      await plist.create(recursive: true);
+      final bin = '${temporary.path}/home/.local/bin';
+      await File('$bin/.tuna-retired-1-tuna').writeAsString('retired');
+      shell.running.add('tuna');
+      shell.launchctlExitCode = 0;
+      shell.brokerStatus = _maintenance;
+      shell.onCapture = (call) {
+        if (call.first != 'launchctl') return;
+        if (call[1] == 'bootout') shell.brokerStatus = null;
+        if (call[1] == 'bootstrap') shell.brokerStatus = _maintenance;
+      };
+      out.clear();
+      expect(await dev(['install', 'all']), 0, reason: '$err');
+      expect(await File(installedTuna()).readAsString(), 'tuna');
+      expect(
+        shell.captured
+            .where((call) => call.first == 'launchctl')
+            .map((call) => call[1]),
+        ['print', 'bootout', 'bootstrap'],
+      );
+      expect('$out', contains('Broker ready on 127.0.0.1:49783'));
+      expect('$out', contains('tuna maintenance end'));
+      expect(
+        Directory(bin).listSync().map((entry) => entry.path),
+        everyElement(isNot(matches(r'\.tuna-(install|retired)-'))),
+      );
+    });
+
+    test(
+      'runners block installation unless maintenance is quiescent',
+      () async {
+        await checkedApps();
+        expect(await dev(['install', 'all']), 0);
+        await File(installedTuna()).writeAsString('old runner');
+        shell.running.add('tuna');
+        shell.launchctlExitCode = 0;
+        shell.brokerStatus = _draining;
+        expect(await dev(['install', 'all']), 1);
+        expect('$err', contains('tuna maintenance begin --wait'));
+        expect(await File(installedTuna()).readAsString(), 'old runner');
+        expect(
+          shell.captured.where((call) => call.first == 'launchctl'),
+          isEmpty,
         );
       },
     );

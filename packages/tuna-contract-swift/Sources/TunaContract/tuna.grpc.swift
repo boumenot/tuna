@@ -12,6 +12,8 @@
 ///   google.rpc.ErrorInfo detail with domain "tuna" and reason set to
 ///   the ErrorReason enum value name (for example "JOB_NOT_WAITING").
 /// - The API is unauthenticated. Every RPC trusts the local caller.
+/// - Compatibility is decided by Health's protocol range, not by the
+///   service or prerelease version strings.
 
 // DO NOT EDIT.
 // swift-format-ignore-file
@@ -2095,6 +2097,32 @@ public enum Tuna_ControlService: Sendable {
                 type: .unary
             )
         }
+        /// Namespace for "BeginMaintenance" metadata.
+        public enum BeginMaintenance: Sendable {
+            /// Request type for "BeginMaintenance".
+            public typealias Input = Tuna_BeginMaintenanceRequest
+            /// Response type for "BeginMaintenance".
+            public typealias Output = Tuna_BrokerStatus
+            /// Descriptor for "BeginMaintenance".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "tuna.ControlService"),
+                method: "BeginMaintenance",
+                type: .unary
+            )
+        }
+        /// Namespace for "EndMaintenance" metadata.
+        public enum EndMaintenance: Sendable {
+            /// Request type for "EndMaintenance".
+            public typealias Input = Tuna_EndMaintenanceRequest
+            /// Response type for "EndMaintenance".
+            public typealias Output = Tuna_BrokerStatus
+            /// Descriptor for "EndMaintenance".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "tuna.ControlService"),
+                method: "EndMaintenance",
+                type: .unary
+            )
+        }
         /// Namespace for "DeleteJob" metadata.
         public enum DeleteJob: Sendable {
             /// Request type for "DeleteJob".
@@ -2148,6 +2176,8 @@ public enum Tuna_ControlService: Sendable {
             ForceStartJob.descriptor,
             PauseQueue.descriptor,
             ResumeQueue.descriptor,
+            BeginMaintenance.descriptor,
+            EndMaintenance.descriptor,
             DeleteJob.descriptor,
             DeleteHistory.descriptor,
             WatchEvents.descriptor
@@ -2430,7 +2460,8 @@ extension Tuna_ControlService {
         /// > weight counts toward occupied capacity, so occupancy may
         /// > exceed capacity. Confirmation is a client UI responsibility. It never
         /// > bypasses recovery, storage failure or launch-safety checks.
-        /// > A confirmed force-start is allowed while normal admissions are paused.
+        /// > A confirmed force-start is allowed while normal admissions are paused,
+        /// > never during maintenance: FAILED_PRECONDITION / MAINTENANCE.
         ///
         /// - Parameters:
         ///   - request: A request containing a single `Tuna_ForceStartJobRequest` message.
@@ -2458,6 +2489,8 @@ extension Tuna_ControlService {
         /// > explicit resume sets ENABLED; it does not revoke reservations. Both are
         /// > idempotent. They commit status_changed and queue_changed events.
         /// > The monitor does not require confirmation for pause or resume.
+        /// > While queue_mode is MAINTENANCE both fail with FAILED_PRECONDITION /
+        /// > MAINTENANCE; end maintenance first.
         ///
         /// - Parameters:
         ///   - request: A request containing a single `Tuna_PauseQueueRequest` message.
@@ -2490,6 +2523,57 @@ extension Tuna_ControlService {
         func resumeQueue<Result>(
             request: GRPCCore.ClientRequest<Tuna_ResumeQueueRequest>,
             serializer: some GRPCCore.MessageSerializer<Tuna_ResumeQueueRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Tuna_BrokerStatus>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Tuna_BrokerStatus>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "BeginMaintenance" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Maintenance is a durable, full admission barrier for broker upgrades.
+        /// > BeginMaintenance sets queue_mode MAINTENANCE, remembering the previous
+        /// > mode (ENABLED or PAUSED). It blocks normal, no-wait and forced admission
+        /// > and ordinary pause/resume, and survives broker restarts and upgrades;
+        /// > existing reservations continue. Waiting runners are told on their job
+        /// > streams (BrokerNotice MAINTENANCE) so they keep their queue places
+        /// > through a planned broker stop. The broker may be stopped for a swap when
+        /// > BrokerStatus.maintenance_quiescent is true (no unreleased reservations).
+        /// > EndMaintenance restores the previous mode. Both are idempotent; a change
+        /// > commits status_changed and queue_changed events.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Tuna_BeginMaintenanceRequest` message.
+        ///   - serializer: A serializer for `Tuna_BeginMaintenanceRequest` messages.
+        ///   - deserializer: A deserializer for `Tuna_BrokerStatus` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func beginMaintenance<Result>(
+            request: GRPCCore.ClientRequest<Tuna_BeginMaintenanceRequest>,
+            serializer: some GRPCCore.MessageSerializer<Tuna_BeginMaintenanceRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Tuna_BrokerStatus>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Tuna_BrokerStatus>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "EndMaintenance" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Tuna_EndMaintenanceRequest` message.
+        ///   - serializer: A serializer for `Tuna_EndMaintenanceRequest` messages.
+        ///   - deserializer: A deserializer for `Tuna_BrokerStatus` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func endMaintenance<Result>(
+            request: GRPCCore.ClientRequest<Tuna_EndMaintenanceRequest>,
+            serializer: some GRPCCore.MessageSerializer<Tuna_EndMaintenanceRequest>,
             deserializer: some GRPCCore.MessageDeserializer<Tuna_BrokerStatus>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Tuna_BrokerStatus>) async throws -> Result
@@ -2949,7 +3033,8 @@ extension Tuna_ControlService {
         /// > weight counts toward occupied capacity, so occupancy may
         /// > exceed capacity. Confirmation is a client UI responsibility. It never
         /// > bypasses recovery, storage failure or launch-safety checks.
-        /// > A confirmed force-start is allowed while normal admissions are paused.
+        /// > A confirmed force-start is allowed while normal admissions are paused,
+        /// > never during maintenance: FAILED_PRECONDITION / MAINTENANCE.
         ///
         /// - Parameters:
         ///   - request: A request containing a single `Tuna_ForceStartJobRequest` message.
@@ -2988,6 +3073,8 @@ extension Tuna_ControlService {
         /// > explicit resume sets ENABLED; it does not revoke reservations. Both are
         /// > idempotent. They commit status_changed and queue_changed events.
         /// > The monitor does not require confirmation for pause or resume.
+        /// > While queue_mode is MAINTENANCE both fail with FAILED_PRECONDITION /
+        /// > MAINTENANCE; end maintenance first.
         ///
         /// - Parameters:
         ///   - request: A request containing a single `Tuna_PauseQueueRequest` message.
@@ -3040,6 +3127,79 @@ extension Tuna_ControlService {
             try await self.client.unary(
                 request: request,
                 descriptor: Tuna_ControlService.Method.ResumeQueue.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "BeginMaintenance" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Maintenance is a durable, full admission barrier for broker upgrades.
+        /// > BeginMaintenance sets queue_mode MAINTENANCE, remembering the previous
+        /// > mode (ENABLED or PAUSED). It blocks normal, no-wait and forced admission
+        /// > and ordinary pause/resume, and survives broker restarts and upgrades;
+        /// > existing reservations continue. Waiting runners are told on their job
+        /// > streams (BrokerNotice MAINTENANCE) so they keep their queue places
+        /// > through a planned broker stop. The broker may be stopped for a swap when
+        /// > BrokerStatus.maintenance_quiescent is true (no unreleased reservations).
+        /// > EndMaintenance restores the previous mode. Both are idempotent; a change
+        /// > commits status_changed and queue_changed events.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Tuna_BeginMaintenanceRequest` message.
+        ///   - serializer: A serializer for `Tuna_BeginMaintenanceRequest` messages.
+        ///   - deserializer: A deserializer for `Tuna_BrokerStatus` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func beginMaintenance<Result>(
+            request: GRPCCore.ClientRequest<Tuna_BeginMaintenanceRequest>,
+            serializer: some GRPCCore.MessageSerializer<Tuna_BeginMaintenanceRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Tuna_BrokerStatus>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Tuna_BrokerStatus>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Tuna_ControlService.Method.BeginMaintenance.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "EndMaintenance" method.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Tuna_EndMaintenanceRequest` message.
+        ///   - serializer: A serializer for `Tuna_EndMaintenanceRequest` messages.
+        ///   - deserializer: A deserializer for `Tuna_BrokerStatus` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func endMaintenance<Result>(
+            request: GRPCCore.ClientRequest<Tuna_EndMaintenanceRequest>,
+            serializer: some GRPCCore.MessageSerializer<Tuna_EndMaintenanceRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Tuna_BrokerStatus>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Tuna_BrokerStatus>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Tuna_ControlService.Method.EndMaintenance.descriptor,
                 serializer: serializer,
                 deserializer: deserializer,
                 options: options,
@@ -3467,7 +3627,8 @@ extension Tuna_ControlService.ClientProtocol {
     /// > weight counts toward occupied capacity, so occupancy may
     /// > exceed capacity. Confirmation is a client UI responsibility. It never
     /// > bypasses recovery, storage failure or launch-safety checks.
-    /// > A confirmed force-start is allowed while normal admissions are paused.
+    /// > A confirmed force-start is allowed while normal admissions are paused,
+    /// > never during maintenance: FAILED_PRECONDITION / MAINTENANCE.
     ///
     /// - Parameters:
     ///   - request: A request containing a single `Tuna_ForceStartJobRequest` message.
@@ -3501,6 +3662,8 @@ extension Tuna_ControlService.ClientProtocol {
     /// > explicit resume sets ENABLED; it does not revoke reservations. Both are
     /// > idempotent. They commit status_changed and queue_changed events.
     /// > The monitor does not require confirmation for pause or resume.
+    /// > While queue_mode is MAINTENANCE both fail with FAILED_PRECONDITION /
+    /// > MAINTENANCE; end maintenance first.
     ///
     /// - Parameters:
     ///   - request: A request containing a single `Tuna_PauseQueueRequest` message.
@@ -3544,6 +3707,69 @@ extension Tuna_ControlService.ClientProtocol {
         try await self.resumeQueue(
             request: request,
             serializer: GRPCProtobuf.ProtobufSerializer<Tuna_ResumeQueueRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Tuna_BrokerStatus>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "BeginMaintenance" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Maintenance is a durable, full admission barrier for broker upgrades.
+    /// > BeginMaintenance sets queue_mode MAINTENANCE, remembering the previous
+    /// > mode (ENABLED or PAUSED). It blocks normal, no-wait and forced admission
+    /// > and ordinary pause/resume, and survives broker restarts and upgrades;
+    /// > existing reservations continue. Waiting runners are told on their job
+    /// > streams (BrokerNotice MAINTENANCE) so they keep their queue places
+    /// > through a planned broker stop. The broker may be stopped for a swap when
+    /// > BrokerStatus.maintenance_quiescent is true (no unreleased reservations).
+    /// > EndMaintenance restores the previous mode. Both are idempotent; a change
+    /// > commits status_changed and queue_changed events.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Tuna_BeginMaintenanceRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func beginMaintenance<Result>(
+        request: GRPCCore.ClientRequest<Tuna_BeginMaintenanceRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Tuna_BrokerStatus>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.beginMaintenance(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Tuna_BeginMaintenanceRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Tuna_BrokerStatus>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "EndMaintenance" method.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Tuna_EndMaintenanceRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func endMaintenance<Result>(
+        request: GRPCCore.ClientRequest<Tuna_EndMaintenanceRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Tuna_BrokerStatus>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.endMaintenance(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Tuna_EndMaintenanceRequest>(),
             deserializer: GRPCProtobuf.ProtobufDeserializer<Tuna_BrokerStatus>(),
             options: options,
             onResponse: handleResponse
@@ -3990,7 +4216,8 @@ extension Tuna_ControlService.ClientProtocol {
     /// > weight counts toward occupied capacity, so occupancy may
     /// > exceed capacity. Confirmation is a client UI responsibility. It never
     /// > bypasses recovery, storage failure or launch-safety checks.
-    /// > A confirmed force-start is allowed while normal admissions are paused.
+    /// > A confirmed force-start is allowed while normal admissions are paused,
+    /// > never during maintenance: FAILED_PRECONDITION / MAINTENANCE.
     ///
     /// - Parameters:
     ///   - message: request message to send.
@@ -4028,6 +4255,8 @@ extension Tuna_ControlService.ClientProtocol {
     /// > explicit resume sets ENABLED; it does not revoke reservations. Both are
     /// > idempotent. They commit status_changed and queue_changed events.
     /// > The monitor does not require confirmation for pause or resume.
+    /// > While queue_mode is MAINTENANCE both fail with FAILED_PRECONDITION /
+    /// > MAINTENANCE; end maintenance first.
     ///
     /// - Parameters:
     ///   - message: request message to send.
@@ -4079,6 +4308,77 @@ extension Tuna_ControlService.ClientProtocol {
             metadata: metadata
         )
         return try await self.resumeQueue(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "BeginMaintenance" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Maintenance is a durable, full admission barrier for broker upgrades.
+    /// > BeginMaintenance sets queue_mode MAINTENANCE, remembering the previous
+    /// > mode (ENABLED or PAUSED). It blocks normal, no-wait and forced admission
+    /// > and ordinary pause/resume, and survives broker restarts and upgrades;
+    /// > existing reservations continue. Waiting runners are told on their job
+    /// > streams (BrokerNotice MAINTENANCE) so they keep their queue places
+    /// > through a planned broker stop. The broker may be stopped for a swap when
+    /// > BrokerStatus.maintenance_quiescent is true (no unreleased reservations).
+    /// > EndMaintenance restores the previous mode. Both are idempotent; a change
+    /// > commits status_changed and queue_changed events.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func beginMaintenance<Result>(
+        _ message: Tuna_BeginMaintenanceRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Tuna_BrokerStatus>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Tuna_BeginMaintenanceRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.beginMaintenance(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "EndMaintenance" method.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func endMaintenance<Result>(
+        _ message: Tuna_EndMaintenanceRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Tuna_BrokerStatus>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Tuna_EndMaintenanceRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.endMaintenance(
             request: request,
             options: options,
             onResponse: handleResponse

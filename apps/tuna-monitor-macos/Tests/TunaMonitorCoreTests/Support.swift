@@ -30,6 +30,8 @@ final class FakeBroker: BrokerClient {
         var health = Tuna_Health()
         health.serviceIdentity = TunaContract.errorDomain
         health.serviceVersion = TunaContract.serviceVersion
+        health.protocolVersion = TunaContract.protocolVersion
+        health.minProtocolVersion = TunaContract.protocolVersion
         health.live = true
         health.ready = true
         return health

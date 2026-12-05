@@ -29,6 +29,7 @@ type State struct {
 	BackfillLimit uint32
 	Ready         bool
 	Paused        bool // queue mode is PAUSED
+	Maintenance   bool // queue mode is MAINTENANCE: nothing is admitted
 	// Occupied includes forced and unreconciled reservations and may exceed
 	// Capacity.
 	Occupied uint32
@@ -69,6 +70,9 @@ func Decide(s State) Decision {
 	switch {
 	case !s.Ready:
 		d.HeadBlocked = pb.BlockedReason_BLOCKED_REASON_RECOVERING
+		return d
+	case s.Maintenance:
+		d.HeadBlocked = pb.BlockedReason_BLOCKED_REASON_MAINTENANCE
 		return d
 	case s.Paused:
 		d.HeadBlocked = pb.BlockedReason_BLOCKED_REASON_PAUSED
@@ -124,12 +128,14 @@ func Decide(s State) Decision {
 
 // QueueState derives the operational queue state from s and its decision d,
 // with the contract's precedence after ERROR, which the broker reports only
-// when durable state cannot be read: RECOVERING, PAUSED, BLOCKED, RUNNING,
-// IDLE. A blocked head is not BLOCKED while backfill admits a follower.
+// when durable state cannot be read: RECOVERING, MAINTENANCE, PAUSED,
+// BLOCKED, RUNNING, IDLE. A blocked head is not BLOCKED while backfill admits a follower.
 func QueueState(s State, d Decision) pb.QueueState {
 	switch {
 	case !s.Ready:
 		return pb.QueueState_QUEUE_STATE_RECOVERING
+	case s.Maintenance:
+		return pb.QueueState_QUEUE_STATE_MAINTENANCE
 	case s.Paused:
 		return pb.QueueState_QUEUE_STATE_PAUSED
 	case len(s.Queue) > 0 && d.Admit == "":

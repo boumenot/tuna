@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -21,6 +22,7 @@ import (
 	"github.com/boumenot/tuna/apps/tuna/runner"
 	"github.com/boumenot/tuna/apps/tuna/scheduler"
 	"github.com/boumenot/tuna/apps/tuna/service"
+	"github.com/boumenot/tuna/apps/tuna/storage"
 	"github.com/boumenot/tuna/apps/tuna/supervisor"
 	"github.com/boumenot/tuna/apps/tuna/transport"
 )
@@ -47,6 +49,7 @@ const (
 	usage = "Usage: tuna --port <port> [runner options] -- <command> [arguments...]\n" +
 		"       tuna service [options]\n" +
 		"       tuna supervise --log PATH [service options]\n" +
+		"       tuna version [--json]\n" +
 		"       tuna <control> [options]\n\n" +
 		"Runner options:\n" +
 		"  --port <port>          broker port on 127.0.0.1 (required)\n" +
@@ -133,6 +136,9 @@ func dispatch(args []string, stdout, stderr io.Writer, l launcher) int {
 	}
 	if len(args) > 0 && args[0] == "supervise" {
 		return dispatchSupervise(args[1:], stdout, stderr, l)
+	}
+	if len(args) > 0 && args[0] == "version" {
+		return dispatchVersion(args[1:], stdout, stderr)
 	}
 	if code, handled := l.control(args, stdout, stderr); handled {
 		return code
@@ -331,4 +337,32 @@ func parsePort(value string) (int, error) {
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+// dispatchVersion reports this build's versions without contacting a broker;
+// the installer reads schema_version to decide whether rolling back to a
+// previous executable is safe after a new broker may have migrated storage.
+func dispatchVersion(args []string, stdout, stderr io.Writer) int {
+	asJSON := false
+	switch {
+	case len(args) == 1 && args[0] == "--json":
+		asJSON = true
+	case len(args) != 0:
+		return usageError(stderr, "usage: tuna version [--json]")
+	}
+	if !asJSON {
+		return writeResult(stdout, fmt.Sprintf("tuna %s (protocol %d, minimum %d; schema %d)\n",
+			version, contract.ProtocolVersion, contract.MinProtocolVersion, storage.SchemaVersion), 0)
+	}
+	data, err := json.Marshal(map[string]any{
+		"service_identity":     contract.ServiceIdentity,
+		"service_version":      version,
+		"protocol_version":     contract.ProtocolVersion,
+		"min_protocol_version": contract.MinProtocolVersion,
+		"schema_version":       storage.SchemaVersion,
+	})
+	if err != nil {
+		return writeResult(stderr, "tuna: "+err.Error()+"\n", softwareExitCode)
+	}
+	return writeResult(stdout, string(data)+"\n", 0)
 }

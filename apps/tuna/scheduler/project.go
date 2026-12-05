@@ -165,3 +165,16 @@ func (s *Scheduler) Job(ctx context.Context, id string) (*pb.Job, error) {
 	})
 	return job, err
 }
+
+// Maintenance reports whether the durable queue mode is MAINTENANCE.
+func (s *Scheduler) Maintenance(ctx context.Context) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var maintenance bool
+	err := s.store.View(ctx, func(r *storage.Reader) error {
+		status, err := r.Status()
+		maintenance = err == nil && status.QueueMode == pb.QueueMode_QUEUE_MODE_MAINTENANCE
+		return err
+	})
+	return maintenance, err
+}

@@ -286,8 +286,8 @@ public final class MonitorSession {
     private static func describe(_ error: any Error) -> String {
         switch error as? TunaContract.ServiceCompatibilityError {
         case .identityMismatch: "the service on this port is not a Tuna broker"
-        case .incompatibleVersion: "the broker's API version is not supported by this monitor"
-        case .missingServiceVersion: "the broker did not report its version"
+        case .incompatibleVersion: "the broker's protocol version is not supported by this monitor"
+        case .missingProtocolVersion: "the broker did not report its protocol version"
         case .notLive: "the broker reports that it is not live"
         case nil: BrokerFailure.from(error).description
         }

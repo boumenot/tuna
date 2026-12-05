@@ -322,6 +322,16 @@ String? _firstArgument(String commandLine) {
   return match?.group(1);
 }
 
+/// Whether a tuna.exe process is (or may be) a broker or supervisor rather
+/// than a runner or a control command.
+bool _windowsBrokerProcess(WindowsProcess process) =>
+    process.commandLine == null ||
+    const {
+      'service',
+      'supervise',
+      null,
+    }.contains(_firstArgument(process.commandLine!));
+
 bool _samePath(String? a, String b) =>
     a != null && _windowsPath(a).toLowerCase() == _windowsPath(b).toLowerCase();
 
@@ -329,7 +339,9 @@ bool _samePath(String? a, String b) =>
 /// change. Only `tuna supervise` started from the installed executable and the
 /// `tuna service` children it started are ours to stop; anything else (runners
 /// with running or queued jobs, manual brokers, control commands, other
-/// executables) makes installation refuse without changing anything.
+/// executables) makes installation refuse without changing anything. A
+/// [live] swap of a quiescent maintenance broker tolerates waiting runners,
+/// which reconnect to the replacement broker.
 class _WindowsSupervision {
   _WindowsSupervision._(
     this.context,
@@ -338,6 +350,7 @@ class _WindowsSupervision {
     this.log,
     this.task,
     this.supervised,
+    this.live,
   );
 
   final DevContext context;
@@ -346,6 +359,7 @@ class _WindowsSupervision {
   final String log;
   final WindowsTask? task;
   final bool supervised;
+  final bool live;
   bool stopped = false;
 
   WindowsServices get services => this.context.windowsServices;
@@ -353,8 +367,9 @@ class _WindowsSupervision {
   static Future<_WindowsSupervision> inspect(
     DevContext context,
     String executable,
-    String log,
-  ) async {
+    String log, {
+    bool live = false,
+  }) async {
     final services = context.windowsServices;
     final name = '$windowsTaskPrefix-${await services.accountSid()}';
     final task = await services.task(name);
@@ -384,14 +399,23 @@ class _WindowsSupervision {
                 _samePath(process.path, executable) &&
                 process.commandLine != null &&
                 _firstArgument(process.commandLine!) == 'service'))
-          process,
+          if (!live || _windowsBrokerProcess(process)) process,
     ];
     if (others.isNotEmpty) {
       throw FileSystemException(
         'tuna.exe is running outside the supervised broker (PIDs '
         '${others.map((p) => p.pid).join(', ')}): runners hold queued or '
-        'running jobs, or another broker/command is active. Let jobs drain '
-        'and stop other brokers first. No process or service was changed.',
+        'running jobs, or another broker/command is active. Run tuna '
+        'maintenance begin --wait to upgrade without draining, or let jobs '
+        'drain, and stop other brokers first. No process or service was '
+        'changed.',
+      );
+    }
+    if (live && supervisors.isEmpty) {
+      throw FileSystemException(
+        'Upgrading a broker in maintenance requires it to run under logon '
+        'task $name; stop the manual broker after jobs drain instead. No '
+        'process or service was changed.',
       );
     }
     return _WindowsSupervision._(
@@ -401,6 +425,7 @@ class _WindowsSupervision {
       log,
       task,
       supervisors.isNotEmpty,
+      live,
     );
   }
 
@@ -413,7 +438,8 @@ class _WindowsSupervision {
     if (!this.supervised) return;
     await this.services.stopTask(this.name);
     for (var poll = 0; poll < _stopPolls; poll++) {
-      if ((await this.services.processes()).isEmpty) return;
+      final running = await this.services.processes();
+      if (!running.any((p) => !this.live || _windowsBrokerProcess(p))) return;
       await this.services.pause(_pollInterval);
     }
     throw FileSystemException(

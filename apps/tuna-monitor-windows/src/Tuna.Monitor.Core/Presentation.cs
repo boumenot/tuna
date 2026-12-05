@@ -179,6 +179,18 @@ public static class Presentation
         return new Indicator(TileStyle.Running, label, running.Count - 1, badge, light);
     }
 
+    /// <summary>
+    /// The Pause/Resume control for <paramref name="status"/>, or null when
+    /// none applies: unknown status, or maintenance, which only
+    /// <c>tuna maintenance end</c> leaves.
+    /// </summary>
+    public static ControlAction? QueueAction(BrokerStatus? status) => status?.QueueMode switch
+    {
+        null or QueueMode.Maintenance => null,
+        QueueMode.Paused => ControlAction.Resume,
+        _ => ControlAction.Pause,
+    };
+
     public static QueueLight QueueLightOf(MonitorState state)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -186,7 +198,7 @@ public static class Presentation
         {
             QueueState.Idle or QueueState.Running => QueueLight.Go,
             QueueState.Blocked or QueueState.Recovering or QueueState.Error => QueueLight.Stalled,
-            QueueState.Paused => QueueLight.Stopped,
+            QueueState.Paused or QueueState.Maintenance => QueueLight.Stopped,
             _ => QueueLight.Unknown,
         };
     }
@@ -197,6 +209,7 @@ public static class Presentation
         QueueState.Running => "Running",
         QueueState.Blocked => "Blocked",
         QueueState.Paused => "Paused",
+        QueueState.Maintenance => "Maintenance",
         QueueState.Recovering => "Recovering",
         QueueState.Error => "Error",
         _ => "Unknown",
@@ -439,6 +452,8 @@ public static class Presentation
         {
             case BlockedReason.Paused:
                 return "Paused";
+            case BlockedReason.Maintenance:
+                return "Broker maintenance";
             case BlockedReason.InsufficientSlots:
                 return "Waiting for capacity";
             case BlockedReason.ResourceCheck:

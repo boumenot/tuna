@@ -707,8 +707,9 @@ func (s *Scheduler) Schedule(ctx context.Context) ([]*pb.BrokerEvent, error) {
 
 // ForceStart reserves a registered queued job out of order, bypassing pause,
 // capacity (including oversized weights) and sharing checks. It never
-// bypasses readiness, counts its full weight as occupied and is not a
-// backfill bypass.
+// bypasses readiness or maintenance (storage refuses the reservation
+// atomically with ErrMaintenance), counts its full weight as occupied and
+// is not a backfill bypass.
 func (s *Scheduler) ForceStart(ctx context.Context, id string) (*pb.Job, []*pb.BrokerEvent, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -747,6 +748,7 @@ func (s *Scheduler) ForceStart(ctx context.Context, id string) (*pb.Job, []*pb.B
 
 // SetQueueMode persistently pauses or resumes normal admission. Running and
 // already reserved work is unaffected; force-start remains available.
+// It is refused with storage.ErrMaintenance during maintenance.
 func (s *Scheduler) SetQueueMode(ctx context.Context, mode pb.QueueMode) ([]*pb.BrokerEvent, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -758,6 +760,40 @@ func (s *Scheduler) SetQueueMode(ctx context.Context, mode pb.QueueMode) ([]*pb.
 		return tx.SetQueueMode(mode)
 	})
 	if err != nil || mode == pb.QueueMode_QUEUE_MODE_PAUSED {
+		return events, err
+	}
+	more, err := s.admitLocked(ctx)
+	return append(events, more...), err
+}
+
+// BeginMaintenance durably enters maintenance mode, a full admission
+// barrier that remembers the previous mode. Already reserved and running
+// work is unaffected. It is idempotent.
+func (s *Scheduler) BeginMaintenance(ctx context.Context) ([]*pb.BrokerEvent, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.usable(false); err != nil {
+		return nil, err
+	}
+	return s.write(ctx, func(tx *storage.Tx) error {
+		tx.ProjectEvent = s.project(s.ready)
+		return tx.BeginMaintenance()
+	})
+}
+
+// EndMaintenance restores the mode from before maintenance and resumes
+// normal admission unless that mode was paused. It is idempotent.
+func (s *Scheduler) EndMaintenance(ctx context.Context) ([]*pb.BrokerEvent, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.usable(false); err != nil {
+		return nil, err
+	}
+	events, err := s.write(ctx, func(tx *storage.Tx) error {
+		tx.ProjectEvent = s.project(s.ready)
+		return tx.EndMaintenance()
+	})
+	if err != nil {
 		return events, err
 	}
 	more, err := s.admitLocked(ctx)
@@ -884,7 +920,9 @@ func (s *Scheduler) state(r *storage.Reader, ready bool, sharing func() Sharing)
 
 func (s *Scheduler) stateOf(status *pb.BrokerStatus, queue *pb.Queue, ready bool, sharing func() Sharing) State {
 	state := State{Capacity: s.cfg.Capacity, BackfillLimit: s.cfg.BackfillLimit, Ready: ready,
-		Paused: status.QueueMode == pb.QueueMode_QUEUE_MODE_PAUSED, Occupied: status.Occupied, Sharing: sharing}
+		Paused:      status.QueueMode == pb.QueueMode_QUEUE_MODE_PAUSED,
+		Maintenance: status.QueueMode == pb.QueueMode_QUEUE_MODE_MAINTENANCE,
+		Occupied:    status.Occupied, Sharing: sharing}
 	for _, j := range queue.Jobs {
 		state.Queue = append(state.Queue, Entry{JobID: j.JobId, Weight: j.Weight, Priority: j.Priority,
 			Connected: j.RunnerConnected && s.streams[j.JobId] != nil, BypassCount: j.BackfillBypassCount})

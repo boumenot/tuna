@@ -97,6 +97,11 @@ recovering, report the problem rather than running heavy work unlocked. The
 runner reports an unavailable broker with exit code 69; a command may itself
 return 69 or 75, so inspect the diagnostics.
 
+If the runner reports that the broker is in maintenance, the job stays
+queued while the broker is upgraded and runs afterwards; keep waiting. Do
+not run `tuna maintenance end`, `resume` or `force-start` to get past it
+unless the user asks.
+
 ## Safety
 
 - Never use another gate or a repository-local runner unless it delegates to

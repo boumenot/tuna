@@ -700,6 +700,38 @@ cd docs/model && nix develop ../.. -c env JAVA_TOOL_OPTIONS=-Xmx256m \
   ReleasePublicationReplacedReached --logs ../../build/tuna-model
 ```
 
+`MaintenanceUpgrade.tla` checks pause-and-swap broker upgrades (#89). A
+durable `maintenance` queue mode blocks normal, no-wait and forced admission
+and ordinary resume; the installer reads quiescence (maintenance with no
+running reservation) from broker status, stops the broker, swaps the
+executables and starts the new broker, which migrates storage. A graceful
+stop announces shutdown to some connected runners; queued runners that saw a
+maintenance or shutdown announcement keep the long reconnect window, others
+only the short one. Activation can fail before or after the migration
+commits; the rollback guard compares the executables' schema versions and
+keeps the new executable stopped when they differ.
+
+| Configuration | Mutation | Result |
+|---|---|---|
+| `MaintenanceUpgradeSafe` | none | passes: 3,795 generated / 1,274 distinct states, depth 15 |
+| `MaintenanceUpgradeSameSchema` | `SchemaChange = FALSE` | passes: 6,171 / 1,850, depth 16; rollback restores the previous executable |
+| `MaintenanceUpgradeForceStart` | `ForceInMaintenance = TRUE` | `QuiescentSwap` (77 distinct): a forced start after the quiescence check runs while the broker is replaced |
+| `MaintenanceUpgradeRollbackRestart` | `RollbackGuard = FALSE` | `NoOldOnNewSchema` (211): activation migrates, fails, and the restored old broker opens the new schema |
+| `MaintenanceUpgradeSwapReached` | none | witness `NeverWaitingRunnerResumes` reached (216): an announced runner reconnects to the new broker |
+
+Timing is abstract: the long window is assumed to outlast the swap, and the
+operator is assumed not to end maintenance between the installer's
+quiescence check and activation (the installer re-probes before stopping).
+Backup creation, protocol negotiation and the first drain-only upgrade off
+v6 are covered by tests, not the model. Run with:
+
+```bash
+cd docs/model && nix develop ../.. -c python3 check.py MaintenanceUpgradeSafe \
+  MaintenanceUpgradeSameSchema MaintenanceUpgradeForceStart \
+  MaintenanceUpgradeRollbackRestart MaintenanceUpgradeSwapReached \
+  --logs ../../build/tuna-model
+```
+
 ## Invariants and profiles
 
 The positive profiles check relevant subsets of:

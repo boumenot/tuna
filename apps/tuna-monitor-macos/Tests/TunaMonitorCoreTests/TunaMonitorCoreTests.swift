@@ -651,9 +651,10 @@ import Testing
         #expect(!session.state.isLive)
     }
 
-    @Test func brokerWithDifferentMajorIsIncompatible() async {
+    @Test func brokerWithoutClientProtocolIsIncompatible() async {
         var health = FakeBroker.liveHealth()
-        health.serviceVersion = "2.0.0"
+        health.minProtocolVersion = TunaContract.protocolVersion + 1
+        health.protocolVersion = TunaContract.protocolVersion + 1
         let broker = FakeBroker(health: health)
         let session = MonitorSession(client: broker, reconnectDelay: .milliseconds(20))
         session.start()
@@ -966,7 +967,8 @@ private func attributed(
         state.status = Tuna_BrokerStatus()
         let cases: [(Tuna_QueueState, Presentation.QueueLight)] = [
             (.idle, .go), (.running, .go), (.blocked, .stalled), (.paused, .stopped),
-            (.recovering, .stalled), (.error, .stalled), (.unspecified, .unknown),
+            (.recovering, .stalled), (.error, .stalled), (.unspecified, .unknown), (.maintenance, .stopped),
+            (.UNRECOGNIZED(99), .unknown),
         ]
         for (queueState, light) in cases {
             state.queueState = queueState

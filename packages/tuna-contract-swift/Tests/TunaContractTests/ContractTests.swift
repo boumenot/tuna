@@ -71,12 +71,14 @@ private func hex(_ data: Data) -> String {
     #expect(TunaContract.errorDomain == "tuna")
 }
 
-@Test func serviceIdentityAndVersion() throws {
+@Test func serviceIdentityAndProtocol() throws {
     var health = Tuna_Health()
     health.live = true
     health.ready = false
     health.serviceIdentity = "tuna"
-    health.serviceVersion = TunaContract.serviceVersion
+    health.serviceVersion = "any"
+    health.protocolVersion = TunaContract.protocolVersion
+    health.minProtocolVersion = TunaContract.protocolVersion
     try TunaContract.checkService(health)
 
     var wrong = health
@@ -85,16 +87,9 @@ private func hex(_ data: Data) -> String {
         try TunaContract.checkService(wrong)
     }
     wrong = health
-    wrong.serviceVersion = "4.0.0"
-    #expect(throws: TunaContract.ServiceCompatibilityError.incompatibleVersion) {
-        try TunaContract.checkService(wrong)
-    }
-    #expect(throws: TunaContract.ServiceCompatibilityError.incompatibleVersion) {
-        try TunaContract.checkService(health, minimumMinor: 1)
-    }
-    wrong = health
-    wrong.serviceVersion = ""
-    #expect(throws: TunaContract.ServiceCompatibilityError.missingServiceVersion) {
+    wrong.protocolVersion = 0
+    wrong.minProtocolVersion = 0
+    #expect(throws: TunaContract.ServiceCompatibilityError.missingProtocolVersion) {
         try TunaContract.checkService(wrong)
     }
     wrong = health
@@ -103,22 +98,16 @@ private func hex(_ data: Data) -> String {
         try TunaContract.checkService(wrong)
     }
 
-    for (client, server, minimumMinor, compatible) in [
-        ("3.0.0-dev.1", "3.0.0-dev.1", 0, true),
-        ("3.0.0-dev.1", "3.0.0-dev.2", 0, false),
-        ("3.0.0-dev.2", "3.0.0-dev.3", 0, false),
-        ("3.0.0-dev.3", "3.0.0-dev.3", 0, true),
-        ("3.0.0-dev.1", "3.0.0", 0, false),
-        ("3.0.0", "3.0.0-dev.1", 0, false),
-        ("2.1.0", "2.3.5", 2, true),
-        ("2.1.0", "2.1.9", 2, false),
-        ("2.0.0+client", "2.1.0+server", 1, true),
-        ("02.0.0", "2.0.0", 0, false),
-        ("2.0.0-dev.01", "2.0.0-dev.01", 0, false),
-        ("2.0.0", "2.0.0+bad+metadata", 0, false),
-    ] as [(String, String, UInt32, Bool)] {
-        health.serviceVersion = server
-        let result = Result { try TunaContract.checkService(health, clientVersion: client, minimumMinor: minimumMinor) }
+    for (client, low, high, compatible) in [
+        (1, 1, 1, true),
+        (1, 1, 2, true),
+        (1, 2, 2, false),
+        (3, 1, 2, false),
+        (1, 2, 1, false),
+    ] as [(UInt32, UInt32, UInt32, Bool)] {
+        health.minProtocolVersion = low
+        health.protocolVersion = high
+        let result = Result { try TunaContract.checkService(health, clientProtocol: client) }
         #expect(((try? result.get()) != nil) == compatible)
     }
 }

@@ -171,6 +171,20 @@ func newRESTHandler(broker Broker) http.Handler {
 		}
 		return broker.ResumeQueue(r.Context(), request)
 	}}})
+	register("/queue/maintenance/begin", map[string]endpoint{http.MethodPost: {call: func(r *http.Request) (proto.Message, error) {
+		request := &tunapb.BeginMaintenanceRequest{}
+		if err := decodeBody(r, request); err != nil {
+			return nil, err
+		}
+		return broker.BeginMaintenance(r.Context(), request)
+	}}})
+	register("/queue/maintenance/end", map[string]endpoint{http.MethodPost: {call: func(r *http.Request) (proto.Message, error) {
+		request := &tunapb.EndMaintenanceRequest{}
+		if err := decodeBody(r, request); err != nil {
+			return nil, err
+		}
+		return broker.EndMaintenance(r.Context(), request)
+	}}})
 	register("/history", map[string]endpoint{http.MethodDelete: {allowQuery: true, call: func(r *http.Request) (proto.Message, error) {
 		query, err := parseQuery(r, map[string]bool{"finishedBefore": false})
 		if err != nil {

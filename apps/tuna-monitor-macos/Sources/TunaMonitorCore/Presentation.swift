@@ -46,7 +46,7 @@ public enum Presentation {
         /// Blocked (queued work cannot be admitted now), recovering or in
         /// error.
         case stalled
-        /// The queue is paused.
+        /// The queue is paused or held for broker maintenance.
         case stopped
         /// The broker is not live, so its queue state is unknown.
         case unknown
@@ -159,7 +159,7 @@ public enum Presentation {
         switch state.currentQueueState {
         case .idle, .running: .go
         case .blocked, .recovering, .error: .stalled
-        case .paused: .stopped
+        case .paused, .maintenance: .stopped
         default: .unknown
         }
     }
@@ -170,6 +170,7 @@ public enum Presentation {
         case .running: "Running"
         case .blocked: "Blocked"
         case .paused: "Paused"
+        case .maintenance: "Maintenance"
         case .recovering: "Recovering"
         case .error: "Error"
         default: "Unknown"
@@ -322,6 +323,7 @@ public enum Presentation {
     ) -> String? {
         switch reason {
         case .paused: return "Paused"
+        case .maintenance: return "Broker maintenance"
         case .insufficientSlots: return "Waiting for capacity"
         case .resourceCheck: return "Waiting for memory/load checks"
         case .recovering: return "Broker recovering"

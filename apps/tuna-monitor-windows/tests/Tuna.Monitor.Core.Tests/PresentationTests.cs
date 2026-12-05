@@ -416,6 +416,16 @@ public sealed class IndicatorAndLinkTests
     }
 
     [TestMethod]
+    public void QueueActionHidesPauseAndResumeDuringMaintenance()
+    {
+        Assert.IsNull(Presentation.QueueAction(null));
+        Assert.AreEqual(ControlAction.Pause, Presentation.QueueAction(new BrokerStatus { QueueMode = QueueMode.Enabled }));
+        Assert.AreEqual(ControlAction.Resume, Presentation.QueueAction(new BrokerStatus { QueueMode = QueueMode.Paused }));
+        Assert.IsNull(Presentation.QueueAction(new BrokerStatus { QueueMode = QueueMode.Maintenance }));
+        Assert.AreEqual(ControlAction.Pause, Presentation.QueueAction(new BrokerStatus { QueueMode = (QueueMode)99 }));
+    }
+
+    [TestMethod]
     public void StopLightFollowsExplicitQueueState()
     {
         var state = new MonitorState { Connection = Connection.Live, Status = new BrokerStatus() };
@@ -424,6 +434,7 @@ public sealed class IndicatorAndLinkTests
             (QueueState.Idle, QueueLight.Go), (QueueState.Running, QueueLight.Go), (QueueState.Blocked, QueueLight.Stalled),
             (QueueState.Paused, QueueLight.Stopped), (QueueState.Recovering, QueueLight.Stalled),
             (QueueState.Error, QueueLight.Stalled), (QueueState.Unspecified, QueueLight.Unknown),
+            (QueueState.Maintenance, QueueLight.Stopped), ((QueueState)99, QueueLight.Unknown),
         ];
         foreach (var (queueState, light) in cases)
         {

@@ -55,7 +55,9 @@ func (tx *Tx) StopService(id int64) error {
 
 // SetQueueMode durably sets the admission mode. Setting the current mode is
 // a no-op; a change commits status and queue snapshots, whose projected
-// queue state and head reason depend on it.
+// queue state and head reason depend on it. Maintenance is entered and left
+// only through BeginMaintenance and EndMaintenance; while it is active this
+// fails with ErrMaintenance.
 func (tx *Tx) SetQueueMode(mode pb.QueueMode) error {
 	var value string
 	var at any
@@ -68,12 +70,52 @@ func (tx *Tx) SetQueueMode(mode pb.QueueMode) error {
 		return fmt.Errorf("invalid queue mode %v", mode)
 	}
 	s, err := tx.Status()
-	if err != nil || s.QueueMode == mode {
+	if err != nil {
 		return err
+	}
+	if s.QueueMode == pb.QueueMode_QUEUE_MODE_MAINTENANCE {
+		return ErrMaintenance
+	}
+	if s.QueueMode == mode {
+		return nil
 	}
 	if err := tx.exec("UPDATE broker_state SET queue_mode=?,paused_at_ns=? WHERE id=1", value, at); err != nil {
 		return err
 	}
+	return tx.queueModeChanged()
+}
+
+// BeginMaintenance durably enters maintenance, remembering the current mode
+// (and a pause's time) for EndMaintenance. It is a no-op in maintenance.
+func (tx *Tx) BeginMaintenance() error {
+	return tx.changeMaintenance(true, `UPDATE broker_state
+		SET mode_before_maintenance=queue_mode,queue_mode='maintenance',maintenance_at_ns=?
+		WHERE id=1`, tx.at)
+}
+
+// EndMaintenance restores the mode from before maintenance. It is a no-op
+// outside maintenance.
+func (tx *Tx) EndMaintenance() error {
+	return tx.changeMaintenance(false, `UPDATE broker_state
+		SET queue_mode=mode_before_maintenance,mode_before_maintenance=NULL,maintenance_at_ns=NULL
+		WHERE id=1`)
+}
+
+func (tx *Tx) changeMaintenance(begin bool, statement string, args ...any) error {
+	s, err := tx.Status()
+	if err != nil {
+		return err
+	}
+	if (s.QueueMode == pb.QueueMode_QUEUE_MODE_MAINTENANCE) == begin {
+		return nil
+	}
+	if err := tx.exec(statement, args...); err != nil {
+		return err
+	}
+	return tx.queueModeChanged()
+}
+
+func (tx *Tx) queueModeChanged() error {
 	if err := tx.statusChanged(); err != nil {
 		return err
 	}
@@ -300,6 +342,14 @@ func (tx *Tx) Reserve(id string, run int64, admission Admission) error {
 func (tx *Tx) reserve(id string, runner *pb.RunnerIncarnation, run int64, admission Admission) error {
 	if admission.Forced && admission.BackfillHead != "" || admission.FreeMemoryBytes != nil && *admission.FreeMemoryBytes < 0 {
 		return errors.New("invalid admission")
+	}
+	// Maintenance is a full admission barrier, including forced starts.
+	var mode string
+	if err := tx.scan("SELECT queue_mode FROM broker_state WHERE id=1", nil, &mode); err != nil {
+		return err
+	}
+	if mode == "maintenance" {
+		return ErrMaintenance
 	}
 	grant, err := newID()
 	if err != nil {

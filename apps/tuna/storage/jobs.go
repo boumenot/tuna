@@ -438,25 +438,43 @@ func (r *Reader) Queue() (*pb.Queue, error) {
 func (r *Reader) Status() (*pb.BrokerStatus, error) {
 	s := &pb.BrokerStatus{}
 	var mode string
-	var pausedAt *int64
-	err := r.scan(`SELECT queue_mode,paused_at_ns,
+	var before *string
+	var pausedAt, maintenanceAt *int64
+	err := r.scan(`SELECT queue_mode,paused_at_ns,maintenance_at_ns,mode_before_maintenance,machine_id,
 		(SELECT coalesce(sum(weight),0) FROM reservations WHERE released_at_ns IS NULL),
+		(SELECT count(*) FROM reservations WHERE released_at_ns IS NULL),
 		(SELECT count(*) FROM queue_entries),
 		(SELECT count(*) FROM jobs WHERE state IN ('running','finishing')) FROM broker_state WHERE id=1`,
-		nil, &mode, &pausedAt, &s.Occupied, &s.QueuedJobs, &s.RunningJobs)
+		nil, &mode, &pausedAt, &maintenanceAt, &before, &s.MachineId,
+		&s.Occupied, &s.UnreleasedReservations, &s.QueuedJobs, &s.RunningJobs)
 	if err != nil {
 		return s, err
 	}
 	s.PausedAt = optionalTimestamp(pausedAt)
-	switch mode {
-	case "enabled":
-		s.QueueMode = pb.QueueMode_QUEUE_MODE_ENABLED
-	case "paused":
-		s.QueueMode = pb.QueueMode_QUEUE_MODE_PAUSED
-	default:
-		return s, fmt.Errorf("invalid queue mode %q", mode)
+	s.MaintenanceAt = optionalTimestamp(maintenanceAt)
+	if s.QueueMode, err = queueMode(mode); err != nil {
+		return s, err
 	}
+	if before != nil {
+		if s.ModeBeforeMaintenance, err = queueMode(*before); err != nil {
+			return s, err
+		}
+	}
+	maintenance := s.QueueMode == pb.QueueMode_QUEUE_MODE_MAINTENANCE
+	s.MaintenanceQuiescent = maintenance && s.UnreleasedReservations == 0
 	// Deprecated, but still set for older clients.
-	s.Paused = s.QueueMode == pb.QueueMode_QUEUE_MODE_PAUSED
+	s.Paused = s.QueueMode == pb.QueueMode_QUEUE_MODE_PAUSED || maintenance
 	return s, nil
+}
+
+func queueMode(value string) (pb.QueueMode, error) {
+	switch value {
+	case "enabled":
+		return pb.QueueMode_QUEUE_MODE_ENABLED, nil
+	case "paused":
+		return pb.QueueMode_QUEUE_MODE_PAUSED, nil
+	case "maintenance":
+		return pb.QueueMode_QUEUE_MODE_MAINTENANCE, nil
+	}
+	return pb.QueueMode_QUEUE_MODE_UNSPECIFIED, fmt.Errorf("invalid queue mode %q", value)
 }

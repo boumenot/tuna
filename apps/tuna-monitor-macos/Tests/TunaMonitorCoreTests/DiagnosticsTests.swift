@@ -75,7 +75,7 @@ import Testing
 
         var brokerStatus = status()
         let cases: [(Tuna_QueueMode, String)] = [
-            (.enabled, "enabled"), (.paused, "paused"), (.unspecified, "unknown"), (.UNRECOGNIZED(123), "unknown"),
+            (.enabled, "enabled"), (.paused, "paused"), (.maintenance, "maintenance"), (.unspecified, "unknown"), (.UNRECOGNIZED(123), "unknown"),
         ]
         for (mode, expected) in cases {
             brokerStatus.queueMode = mode
@@ -98,7 +98,7 @@ import Testing
             #expect(noStatus.lastKnownMode == nil)
 
             let cases: [(Tuna_QueueMode, String)] = [
-                (.enabled, "enabled"), (.paused, "paused"), (.unspecified, "unknown"),
+                (.enabled, "enabled"), (.paused, "paused"), (.maintenance, "maintenance"), (.unspecified, "unknown"),
                 (.UNRECOGNIZED(123), "unknown"),
             ]
             for (mode, expected) in cases {

@@ -162,6 +162,11 @@ CASES = {
     "ReleasePublicationStagingPublished": "NoPartialPublication",
     "ReleasePublicationPublishedReached": "NeverPublished",
     "ReleasePublicationReplacedReached": "NeverReplaced",
+    "MaintenanceUpgradeSafe": None,
+    "MaintenanceUpgradeSameSchema": None,
+    "MaintenanceUpgradeForceStart": "QuiescentSwap",
+    "MaintenanceUpgradeRollbackRestart": "NoOldOnNewSchema",
+    "MaintenanceUpgradeSwapReached": "NeverWaitingRunnerResumes",
 }
 
 
@@ -238,6 +243,7 @@ def main():
                         else "LinuxProcess.tla" if case.startswith("Linux")
                         else "StorageInitialization.tla" if case.startswith("StorageInitialization")
                         else "ReleasePublication.tla" if case.startswith("ReleasePublication")
+                        else "MaintenanceUpgrade.tla" if case.startswith("MaintenanceUpgrade")
                         else "BrokerRunner.tla"
                     ),
                 ])

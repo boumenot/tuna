@@ -50,13 +50,15 @@ type attempt struct {
 	cancelSeen bool
 	running    bool
 	noWatch    bool
-	cmd        *exec.Cmd
-	proc       *pb.ProcessIdentity
-	exited     chan childExit
-	reports    chan reportResult
-	pending    int
-	claims     chan claimResult
-	stopClaim  context.CancelFunc
+	// announced records a maintenance or shutdown notice from the broker.
+	announced bool
+	cmd       *exec.Cmd
+	proc      *pb.ProcessIdentity
+	exited    chan childExit
+	reports   chan reportResult
+	pending   int
+	claims    chan claimResult
+	stopClaim context.CancelFunc
 	// leaf is the job's platform containment, created before the claim so
 	// the broker records it before any spawn; leafErr fails the spawn.
 	leaf    *jobLeaf
@@ -119,8 +121,10 @@ func (a *attempt) submitFailed(err error) result {
 func (a *attempt) open(ctx context.Context) (<-chan streamMsg, context.CancelFunc) {
 	sctx, cancel := context.WithCancel(ctx)
 	var stream grpc.ServerStreamingClient[pb.JobEvent]
-	var err error
-	if a.jobID == "" {
+	err := a.r.checkBroker(sctx)
+	if err != nil {
+		// Reported below as the stream's failure.
+	} else if a.jobID == "" {
 		// A no-wait submission is retransmitted with the same key; a
 		// duplicate returns the committed job or the committed busy result.
 		stream, err = a.r.client.TrySubmitAndWatch(sctx, a.req)
@@ -248,11 +252,21 @@ func (a *attempt) loop(ctx context.Context) result {
 				a.r.logf("release of job %s was not confirmed; not retrying", a.jobID)
 				return result{code: a.code, jobID: a.jobID}
 			}
-			if !a.running && !failingSince.IsZero() && time.Since(failingSince) > a.r.o.ReconnectWindow {
+			if !a.running && !failingSince.IsZero() && time.Since(failingSince) > a.reconnectWindow() {
 				return a.unreachable()
 			}
 		}
 	}
+}
+
+// reconnectWindow is the long maintenance window only for a queued job
+// whose broker announced maintenance or shutdown before the connection
+// dropped; new submissions and granted jobs keep the short window.
+func (a *attempt) reconnectWindow() time.Duration {
+	if a.announced && a.jobID != "" && a.grant == nil && !a.ran && a.r.o.MaintenanceReconnectWindow > a.r.o.ReconnectWindow {
+		return a.r.o.MaintenanceReconnectWindow
+	}
+	return a.r.o.ReconnectWindow
 }
 
 func (a *attempt) unreachable() result {
@@ -316,6 +330,19 @@ func (a *attempt) handle(ctx context.Context, ev *pb.JobEvent) (result, bool) {
 		return a.cancel(ctx)
 	case *pb.JobEvent_Finished:
 		return a.finished(e.Finished)
+	case *pb.JobEvent_Notice:
+		switch e.Notice.GetKind() {
+		case pb.BrokerNoticeKind_BROKER_NOTICE_KIND_MAINTENANCE:
+			if !a.announced && a.grant == nil {
+				a.r.logf("broker is in maintenance; job %s stays queued", a.jobID)
+			}
+			a.announced = true
+		case pb.BrokerNoticeKind_BROKER_NOTICE_KIND_SHUTDOWN:
+			if a.grant == nil {
+				a.r.logf("broker is shutting down; job %s will wait for it to return", a.jobID)
+			}
+			a.announced = true
+		}
 	case *pb.JobEvent_QueuePositionChanged:
 		a.waiting(e.QueuePositionChanged.GetPosition(), e.QueuePositionChanged.GetQueueLength())
 	case *pb.JobEvent_Heartbeat:

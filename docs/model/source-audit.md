@@ -76,6 +76,7 @@ replacing them.
 | [`WindowsProcess`](WindowsProcess.tla): approved design abstraction, subsequently implemented | [Windows containment](../../apps/tuna/runner/platform_windows.go) and [job registry](../../apps/tuna/procid/jobs_windows.go); identity-bound termination and job membership. | **M.** `DyingCanFork = FALSE` is a kernel assumption, not a proven design decision; the opposite mutation finds a live descendant after release. Native checks in [#69](https://github.com/boumenot/tuna/issues/69) do not by themselves prove that precise fork/termination interleaving. Other API failures and nested jobs are abstracted. |
 | [`LinuxProcess`](LinuxProcess.tla): approved design abstraction, subsequently implemented | [Linux containment](../../apps/tuna/runner/containment_linux.go) and [cgroup registry](../../apps/tuna/procid/jobs_linux.go); pidfd identity, atomic placement and cgroup release. | **M.** Member escape and uncontained survivors are accepted limitations with witnesses. Boot anchor, namespaces, full discovery and systemd lifecycle are omitted; hosted CI and WSL are not native-hardware acceptance. Corrected the stale source header that said runtime support did not exist. |
 | [`ReleasePublication`](ReleasePublication.tla): implementation-informed release workflow | [stageRelease](../../tool/lib/release.dart) and its [fake-API tests](../../tool/test/release_test.dart); staging, digest verification, finalization and publication. | **M.** Safety assumes a maintainer does not publish an incomplete staging draft; its mutation violates `NoPartialPublication`. The documented re-read/delete race remains because GitHub offers no conditional delete. This audit does not change release behavior. |
+| [`MaintenanceUpgrade`](MaintenanceUpgrade.tla): implementation-informed upgrade abstraction | [maintenance barrier](../../apps/tuna/scheduler/policy.go), runner [reconnect windows](../../apps/tuna/runner/attempt.go) and the [installer live swap](../../tool/lib/install.dart). | **M.** Time is abstract: the long reconnect window is assumed to outlast the swap and the operator is assumed not to end maintenance mid-install (the installer re-checks quiescence before stopping). Migration atomicity and backups are covered by storage tests, not the model. |
 | [`StorageInitialization`](StorageInitialization.tla): implementation-informed startup abstraction | [enableWAL](../../apps/tuna/storage/store.go), concurrent openers and bounded busy retry. | **L.** SQLite transaction atomicity and abstract time are assumptions; bounded fairness proves termination with success **or error**, not successful startup under arbitrary contention. The no-retry mutation and retry witness complement real SQLite lock tests. |
 
 The guides linked above retain per-action mappings and the exact excluded
@@ -110,6 +111,7 @@ No simulation or unbounded proof was run.
 | [`WindowsSafety`](WindowsSafety.cfg) | 3,389 / 1,092 | 00s | foreign-kill, handle and descendant safety |
 | [`LinuxSafety`](LinuxSafety.cfg) | 9,796 / 2,888 | 00s | identity, runner and contained-descendant safety |
 | [`ReleasePublicationSafe`](ReleasePublicationSafe.cfg) | 443,633 / 278,005 | 02s | publication completeness, overwrite and uniqueness |
+| [`MaintenanceUpgradeSafe`](MaintenanceUpgradeSafe.cfg) | 3,795 / 1,274 | 00s | quiescent swap, schema-guarded rollback and announced-runner survival |
 
 The revised `QueuePriorityQuick`, `QueuePrioritySafety` and
 `QueuePriorityStrictSafety` searches retain the same state counts as their
@@ -195,7 +197,9 @@ export AUDIT_LOGS=/tmp/tuna-model-baseline
   LinuxFallbackSurvivor ReleasePublicationSafe ReleasePublicationNoVerify \
   ReleasePublicationReplaceFinal ReleasePublicationNoPublishedCheck \
   ReleasePublicationStagingPublished ReleasePublicationPublishedReached \
-  ReleasePublicationReplacedReached --timeout 120 --logs "$AUDIT_LOGS"
+  ReleasePublicationReplacedReached MaintenanceUpgradeSafe MaintenanceUpgradeSameSchema \
+  MaintenanceUpgradeForceStart MaintenanceUpgradeRollbackRestart \
+  MaintenanceUpgradeSwapReached --timeout 120 --logs "$AUDIT_LOGS"
 
 "$HOME/.local/bin/tuna" --port 49783 --worklog 118 -- nix develop -c \
   env JAVA_TOOL_OPTIONS=-Xmx512m python3 docs/model/check.py --timeout 120 \

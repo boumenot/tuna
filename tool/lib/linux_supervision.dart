@@ -389,11 +389,19 @@ List<String>? linuxUnitExecStart(String unit) {
   return arguments;
 }
 
+/// Whether a tuna process is (or may be) a broker rather than a runner or a
+/// control command.
+bool _linuxBrokerProcess(LinuxProcess process) =>
+    process.arguments.isEmpty ||
+    const {'service', 'supervise'}.contains(process.arguments.first);
+
 /// The installed broker unit and its processes, inspected before any change.
 /// Only the unit's main `tuna service` process started from the installed
 /// executable is ours to stop; any other `tuna` process (runners holding
 /// queued or running jobs, manual brokers, control commands) or a unit that
-/// runs anything else makes installation refuse without changing anything.
+/// runs anything else makes installation refuse without changing anything. A [live] swap of a quiescent
+/// maintenance broker tolerates waiting runners, which reconnect to the
+/// replacement broker.
 class LinuxSupervision {
   LinuxSupervision._(
     this.services,
@@ -404,6 +412,7 @@ class LinuxSupervision {
     this.log,
     this.unit,
     this._originalUnitContents,
+    this.live,
   );
 
   final LinuxServices services;
@@ -416,6 +425,7 @@ class LinuxSupervision {
   /// The unit before any change; null when it is not installed.
   final LinuxUnit? unit;
   final String? _originalUnitContents;
+  final bool live;
   bool stopped = false;
   bool disabled = false;
   String? _createdUnitContents;
@@ -429,6 +439,7 @@ class LinuxSupervision {
     required String home,
     required String executable,
     required String log,
+    bool live = false,
   }) async {
     final directory = '$home/.config/systemd/user';
     final unitFile = '$directory/$linuxUnitName';
@@ -498,14 +509,23 @@ class LinuxSupervision {
             process.executable != executable ||
             process.arguments.isEmpty ||
             process.arguments.first != 'service')
-          process,
+          if (!live || _linuxBrokerProcess(process)) process,
     ];
     if (others.isNotEmpty) {
       throw FileSystemException(
         'tuna is running outside the supervised broker (PIDs '
         '${others.map((p) => p.pid).join(', ')}): runners hold queued or '
-        'running jobs, or another broker/command is active. Let jobs drain '
-        'and stop other brokers first. No process or service was changed.',
+        'running jobs, or another broker/command is active. Run tuna '
+        'maintenance begin --wait to upgrade without draining, or let jobs '
+        'drain, and stop other brokers first. No process or service was '
+        'changed.',
+      );
+    }
+    if (live && !(existing?.active ?? false)) {
+      throw FileSystemException(
+        'Upgrading a broker in maintenance requires it to run under '
+        '$linuxUnitName; stop the manual broker after jobs drain instead. '
+        'No process or service was changed.',
       );
     }
     return LinuxSupervision._(
@@ -517,6 +537,7 @@ class LinuxSupervision {
       log,
       existing,
       originalUnitContents,
+      live,
     );
   }
 
@@ -528,7 +549,8 @@ class LinuxSupervision {
     this.stopped = true;
     await this.services.stop(linuxUnitName);
     for (var poll = 0; poll < _stopPolls; poll++) {
-      if ((await this.services.processes()).isEmpty) return;
+      final running = await this.services.processes();
+      if (!running.any((p) => !this.live || _linuxBrokerProcess(p))) return;
       await this.services.pause(_pollInterval);
     }
     throw FileSystemException(

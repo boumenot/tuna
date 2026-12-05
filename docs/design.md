@@ -1427,7 +1427,7 @@ cgroup, `mkdir` failed with `EPERM` and `clone3` with `EINVAL`.
   is itself pidfd-based). `tuna-linux-job-cgroup` carries
   `<cgroup id>:<path relative to the cgroup2 mount>` or `uncontained`;
   the broker records the verified value in `reservations.containment_ref`
-  (schema version 6), write-once per grant. Nested `tuna` runs directly
+  (schema version 6 and later), write-once per grant. Nested `tuna` runs directly
   inside the enclosing job's leaf without admission, so it needs no leaf of
   its own. The runner removes an empty leaf after its reports drain; the
   broker's release removes it otherwise. A subreaper goroutine reaps
@@ -2346,7 +2346,24 @@ invalid marker exits 64 rather than running unadmitted. The marker is
 environment-based and best effort: it is not verified with the broker, and
 the predecessor's marker is never treated as admission.
 
-**Open.** Same-version draining upgrades.
+**User decision (#89): pause-and-swap upgrades.** A durable `maintenance`
+queue mode (`tuna maintenance begin [--wait]`, `end`, `status`) is a full
+admission barrier: it blocks normal, no-wait and forced admission and
+ordinary pause/resume, survives restarts, and is quiescent once every
+reservation is released. Queued runners keep their places: a runner told of
+maintenance or shutdown on its job stream waits up to 30 minutes for the
+broker, while new submissions and other runners keep the two-minute window;
+retries back off to at most two seconds, so a waiting runner re-registers
+well within the 30-second queued-disconnect grace, and each reconnect
+re-checks health and protocol compatibility. The installer swaps a quiescent
+maintenance broker without stopping its waiting runners and leaves
+maintenance on; `tuna maintenance end` restores the previous mode. A broker
+accepts runners and clients of the immediately previous protocol only
+(`min_protocol_version`), so one upgrade step is live; a later release
+raises the minimum to drop it. The first upgrade from a schema-6 broker,
+which has no maintenance mode, still needs a full drain. The
+[model](model/README.md) checks the barrier, quiescent swap and rollback
+guard.
 
 Replacing an earlier Tuna installation is described in
 [supervision](supervision.md#migrating-an-earlier-installation). This design
@@ -2628,6 +2645,8 @@ and loopback is not user isolation.
 //   google.rpc.ErrorInfo detail with domain "tuna" and reason set to
 //   the ErrorReason enum value name (for example "JOB_NOT_WAITING").
 // - The API is unauthenticated. Every RPC trusts the local caller.
+// - Compatibility is decided by Health's protocol range, not by the
+//   service or prerelease version strings.
 syntax = "proto3";
 
 package tuna;
@@ -2857,7 +2876,8 @@ service ControlService {
   // weight counts toward occupied capacity, so occupancy may
   // exceed capacity. Confirmation is a client UI responsibility. It never
   // bypasses recovery, storage failure or launch-safety checks.
-  // A confirmed force-start is allowed while normal admissions are paused.
+  // A confirmed force-start is allowed while normal admissions are paused,
+  // never during maintenance: FAILED_PRECONDITION / MAINTENANCE.
   rpc ForceStartJob(ForceStartJobRequest) returns (Job);
 
   // Pause and resume commit durably before acknowledgement. Pause sets
@@ -2865,8 +2885,23 @@ service ControlService {
   // explicit resume sets ENABLED; it does not revoke reservations. Both are
   // idempotent. They commit status_changed and queue_changed events.
   // The monitor does not require confirmation for pause or resume.
+  // While queue_mode is MAINTENANCE both fail with FAILED_PRECONDITION /
+  // MAINTENANCE; end maintenance first.
   rpc PauseQueue(PauseQueueRequest) returns (BrokerStatus);
   rpc ResumeQueue(ResumeQueueRequest) returns (BrokerStatus);
+
+  // Maintenance is a durable, full admission barrier for broker upgrades.
+  // BeginMaintenance sets queue_mode MAINTENANCE, remembering the previous
+  // mode (ENABLED or PAUSED). It blocks normal, no-wait and forced admission
+  // and ordinary pause/resume, and survives broker restarts and upgrades;
+  // existing reservations continue. Waiting runners are told on their job
+  // streams (BrokerNotice MAINTENANCE) so they keep their queue places
+  // through a planned broker stop. The broker may be stopped for a swap when
+  // BrokerStatus.maintenance_quiescent is true (no unreleased reservations).
+  // EndMaintenance restores the previous mode. Both are idempotent; a change
+  // commits status_changed and queue_changed events.
+  rpc BeginMaintenance(BeginMaintenanceRequest) returns (BrokerStatus);
+  rpc EndMaintenance(EndMaintenanceRequest) returns (BrokerStatus);
 
   // Delete one terminal job's history. FAILED_PRECONDITION / JOB_NOT_TERMINAL
   // or PROCESSES_UNRECONCILED when deletion is unsafe. Deleting a predecessor
@@ -2949,15 +2984,18 @@ enum BlockedReason {
   // Per job, not head: weight exceeds the current capacity (lowered across a
   // restart). Skipped by normal admission; force-start or cancel to resolve.
   BLOCKED_REASON_WEIGHT_EXCEEDS_CAPACITY = 7;
+  BLOCKED_REASON_MAINTENANCE = 8;
 }
 
 // Durable admission mode: the operator's intent for normal admission. It
 // survives broker restarts, recovery and storage failure; only an explicit
-// pause or resume changes it.
+// pause, resume or maintenance begin/end changes it. Clients show values
+// they do not recognize as unknown.
 enum QueueMode {
   QUEUE_MODE_UNSPECIFIED = 0;      // unknown, e.g. durable state unreadable
   QUEUE_MODE_ENABLED = 1;
   QUEUE_MODE_PAUSED = 2;
+  QUEUE_MODE_MAINTENANCE = 3;      // upgrade barrier; see BeginMaintenance
 }
 
 // Operational queue state derived by the broker from its mode, readiness,
@@ -2965,6 +3003,7 @@ enum QueueMode {
 // chosen by the first matching rule in this precedence:
 //   ERROR       durable storage is unavailable; mode and counts are unknown
 //   RECOVERING  the broker is not ready; queue_mode still reports a pause
+//   MAINTENANCE queue_mode is MAINTENANCE; existing reservations continue
 //   PAUSED      queue_mode is PAUSED; existing reservations continue
 //   BLOCKED     queued work exists but no queued job can be admitted now,
 //               including through bounded backfill; head_blocked_reason
@@ -2985,6 +3024,7 @@ enum QueueState {
   QUEUE_STATE_PAUSED = 4;
   QUEUE_STATE_RECOVERING = 5;
   QUEUE_STATE_ERROR = 6;
+  QUEUE_STATE_MAINTENANCE = 7;
 }
 
 enum ErrorReason {
@@ -3019,6 +3059,7 @@ enum ErrorReason {
   INTERNAL_ERROR = 28;             // INTERNAL; non-contract broker error
   REQUEST_CANCELLED = 29;          // CANCELLED
   DEADLINE_EXCEEDED = 30;          // DEADLINE_EXCEEDED
+  MAINTENANCE = 31;                // FAILED_PRECONDITION; end maintenance first
 }
 
 // ---------------------------------------------------------------- shared
@@ -3231,7 +3272,21 @@ message JobEvent {
     CancelRequested cancel_requested = 13;
     Job finished = 14;             // terminal; the broker closes the stream after it
     Heartbeat heartbeat = 15;
+    BrokerNotice notice = 16;      // after the snapshot; may repeat
   }
+}
+
+// A planned broker outage. A waiting runner that received one keeps
+// reconnecting through a longer planned-outage window if the stream then
+// drops; an unannounced drop keeps the short window.
+message BrokerNotice {
+  BrokerNoticeKind kind = 1;
+}
+
+enum BrokerNoticeKind {
+  BROKER_NOTICE_KIND_UNSPECIFIED = 0;
+  BROKER_NOTICE_KIND_MAINTENANCE = 1; // sent while queue_mode is MAINTENANCE
+  BROKER_NOTICE_KIND_SHUTDOWN = 2;    // the broker is stopping gracefully
 }
 
 message QueuePositionChanged {
@@ -3310,6 +3365,13 @@ message Health {
   string service_identity = 8;     // "tuna"; not authentication
   reserved 9, 10;
   reserved "api_major", "api_minor";
+  // Wire protocol range this broker serves. A client is compatible when its
+  // own protocol lies in [min_protocol_version, protocol_version]; service
+  // and prerelease versions are informational. Zero (absent) is
+  // incompatible. A broker keeps the immediately previous protocol during
+  // upgrades and drops it later by raising the minimum.
+  uint32 protocol_version = 11;
+  uint32 min_protocol_version = 12;
 }
 
 message GetStatusRequest {}
@@ -3317,10 +3379,11 @@ message GetStatusRequest {}
 message BrokerStatus {
   uint32 capacity = 1;
   uint32 occupied = 2;             // may exceed capacity after force-start
-  // Deprecated since API 2.1: use queue_mode. Still set, to queue_mode ==
-  // QUEUE_MODE_PAUSED, for older clients.
+  // Deprecated since API 2.1: use queue_mode. Still set for older clients:
+  // true while queue_mode is PAUSED or MAINTENANCE.
   bool paused = 3 [deprecated = true];
-  google.protobuf.Timestamp paused_at = 4; // set while queue_mode is PAUSED
+  // Set while queue_mode is PAUSED, and during maintenance begun while paused.
+  google.protobuf.Timestamp paused_at = 4;
   bool recovering = 5;
   uint32 queued_jobs = 6;
   uint32 running_jobs = 7;
@@ -3338,6 +3401,14 @@ message BrokerStatus {
   uint32 backfill_limit = 13;      // per-head bypass limit; 0 disables backfill
   QueueMode queue_mode = 14;       // since API 2.1
   QueueState queue_state = 15;     // since API 2.1
+  google.protobuf.Timestamp maintenance_at = 18; // set while MAINTENANCE
+  QueueMode mode_before_maintenance = 19; // restored by EndMaintenance
+  uint32 unreleased_reservations = 20; // held, including unreconciled
+  // queue_mode is MAINTENANCE and no reservation is unreleased: no job holds
+  // capacity and none can be admitted, so the broker may be stopped and
+  // swapped. Waiting runners keep their places.
+  bool maintenance_quiescent = 21;
+  string machine_id = 22;          // durable broker identity (UUIDv4)
 }
 
 message GetQueueRequest {}
@@ -3410,6 +3481,8 @@ message ForceStartJobRequest {
 
 message PauseQueueRequest {}
 message ResumeQueueRequest {}
+message BeginMaintenanceRequest {}
+message EndMaintenanceRequest {}
 
 message DeleteJobRequest {
   string job_id = 1;
@@ -3649,7 +3722,7 @@ replace `NOT NULL`, `CHECK`, enabled foreign keys or broker-side
 validation; the schema uses all of them.
 
 ```sql
--- Tuna SQLite schema (schema version 6).
+-- Tuna SQLite schema (schema version 7).
 --
 -- A new database is created at the current version and records every
 -- migration version it includes. Older databases are migrated in place by
@@ -3691,15 +3764,29 @@ CREATE TABLE schema_migrations (
 -- Single-row broker state.
 CREATE TABLE broker_state (
   id                INTEGER PRIMARY KEY CHECK (id = 1),
-  -- Durable admission mode (QueueMode). A committed pause survives broker
-  -- restarts, recovery and storage failure until an explicit resume.
-  queue_mode        TEXT    NOT NULL DEFAULT 'enabled' CHECK (queue_mode IN ('enabled', 'paused')),
-  paused_at_ns      INTEGER,              -- NULL unless queue_mode = 'paused'
+  -- Durable admission mode (QueueMode). A committed pause or maintenance
+  -- survives broker restarts, recovery and storage failure until it is
+  -- explicitly ended. Maintenance (schema v7) is a full admission barrier
+  -- for broker upgrades; ending it restores mode_before_maintenance.
+  queue_mode        TEXT    NOT NULL DEFAULT 'enabled' CHECK (queue_mode IN ('enabled', 'paused', 'maintenance')),
+  -- Set while paused, and kept through maintenance entered from a pause so
+  -- ending maintenance restores the original pause time.
+  paused_at_ns      INTEGER,
   next_queue_seq    INTEGER NOT NULL DEFAULT 1, -- next back-of-queue sequence
   last_event_seq    INTEGER NOT NULL DEFAULT 0, -- last issued events.seq; never decreases
   event_floor_seq   INTEGER NOT NULL DEFAULT 0, -- resume after a lower seq is refused
+  maintenance_at_ns INTEGER,              -- NULL unless queue_mode = 'maintenance'
+  mode_before_maintenance TEXT,           -- 'enabled' or 'paused' while in maintenance
+  -- Durable broker identity, lowercase canonical UUIDv4; never changes.
+  machine_id        TEXT    NOT NULL CHECK (length(machine_id) = 36),
   CHECK (event_floor_seq BETWEEN 0 AND last_event_seq),
-  CHECK ((queue_mode = 'enabled' AND paused_at_ns IS NULL) OR (queue_mode = 'paused' AND paused_at_ns IS NOT NULL))
+  CHECK ((queue_mode = 'enabled' AND paused_at_ns IS NULL
+            AND maintenance_at_ns IS NULL AND mode_before_maintenance IS NULL)
+      OR (queue_mode = 'paused' AND paused_at_ns IS NOT NULL
+            AND maintenance_at_ns IS NULL AND mode_before_maintenance IS NULL)
+      OR (queue_mode = 'maintenance' AND maintenance_at_ns IS NOT NULL
+            AND ((mode_before_maintenance = 'enabled' AND paused_at_ns IS NULL)
+              OR (mode_before_maintenance = 'paused' AND paused_at_ns IS NOT NULL))))
 ) STRICT;
 
 -- One row per broker process lifetime; used to exclude downtime from grace
@@ -4103,7 +4190,12 @@ CREATE TABLE events (
 CREATE INDEX events_job ON events (job_id, seq) WHERE job_id IS NOT NULL;
 CREATE INDEX events_at ON events (at_ns);
 
-INSERT INTO broker_state (id) VALUES (1);
+-- machine_id is a random UUIDv4 (version nibble 4, variant 8-b).
+INSERT INTO broker_state (id, machine_id) VALUES (1,
+  lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4'
+  || substr(lower(hex(randomblob(2))), 2) || '-'
+  || substr('89ab', 1 + (random() & 3), 1) || substr(lower(hex(randomblob(2))), 2)
+  || '-' || lower(hex(randomblob(6))));
 -- SQLite's bootstrap clock has millisecond precision. Integer arithmetic
 -- encodes it as nanoseconds without floating-point rounding; normal broker
 -- writes bind Go time.Time.UnixNano() values at their available source precision.
@@ -4117,8 +4209,9 @@ INSERT INTO schema_migrations (version, applied_at_ns, description)
         UNION ALL SELECT 3, 'client OS version'
         UNION ALL SELECT 4, 'queue priority'
         UNION ALL SELECT 5, 'finished job ordering'
-        UNION ALL SELECT 6, 'durable job containment');
-PRAGMA user_version = 6;
+        UNION ALL SELECT 6, 'durable job containment'
+        UNION ALL SELECT 7, 'maintenance mode and machine id');
+PRAGMA user_version = 7;
 
 COMMIT;
 ```
@@ -4470,8 +4563,22 @@ its timestamp. Schema version 3 (#33) adds the nullable
 `jobs.client_os_version` with `ALTER TABLE ... ADD COLUMN`, which keeps the
 foreign keys and triggers that reference `jobs`; `schema.sql` places the
 column exactly where SQLite writes it, after `outcome_detail`, so new and
-migrated databases match. Existing jobs keep it `NULL`. Migration is one-way: an older broker refuses the upgraded
-database.
+migrated databases match. Existing jobs keep it `NULL`. Schema version 7
+(#89) adds the `maintenance` queue mode, with `maintenance_at_ns` and
+`mode_before_maintenance` so ending maintenance restores the previous mode
+(and a pause keeps its `paused_at_ns`), and the durable
+`broker_state.machine_id` UUIDv4, generated once. Because the `queue_mode`
+CHECK changes, the step rebuilds `broker_state` rather than altering it.
+Migration is one-way: an older broker refuses the upgraded database.
+
+Before migrating an existing database, the broker copies it with
+`VACUUM INTO` to `<db>.backup-v<from>-to-v<to>-<UTC time>` under the
+singleton lock: an owner-only temporary file is written, fsynced and
+renamed, then the directory is fsynced. The backup is taken once per
+version pair (a failed migration reuses it), is skipped for a new database,
+requires free space for twice the database's size, and any failure refuses
+the migration. The newest three backups are kept. Restoring one is manual;
+see [storage](storage.md#pre-migration-backups).
 
 ## 12. TLA+ concurrency and recovery review
 

@@ -1,4 +1,3 @@
-using System.Globalization;
 using Google.Protobuf.Reflection;
 using Google.Rpc;
 using Grpc.Core;
@@ -16,25 +15,28 @@ public static class TunaContract
 
     public const string ServiceIdentity = "tuna";
 
-    public const string ServiceVersion = "3.0.0-dev.3";
+    /// <summary>Informational; compatibility uses the protocol range.</summary>
+    public const string ServiceVersion = "3.0.0-dev.4";
 
-    public static void CheckService(Health health, string clientVersion = ServiceVersion, uint minimumMinor = 0)
+    /// <summary>The wire protocol this client speaks.</summary>
+    public const uint ProtocolVersion = 1;
+
+    /// <summary>
+    /// Accepts a live Tuna broker whose protocol range includes
+    /// <paramref name="clientProtocol"/>. Service versions are informational.
+    /// </summary>
+    public static void CheckService(Health health, uint clientProtocol = ProtocolVersion)
     {
         ArgumentNullException.ThrowIfNull(health);
-        ArgumentNullException.ThrowIfNull(clientVersion);
         if (health.ServiceIdentity != ServiceIdentity)
         {
             throw new ServiceCompatibilityException(ServiceCompatibilityError.IdentityMismatch);
         }
-        if (health.ServiceVersion.Length == 0)
+        if (health.MinProtocolVersion == 0 || health.ProtocolVersion == 0)
         {
-            throw new ServiceCompatibilityException(ServiceCompatibilityError.MissingServiceVersion);
+            throw new ServiceCompatibilityException(ServiceCompatibilityError.MissingProtocolVersion);
         }
-        if (ParseVersion(clientVersion) is not { } client
-            || ParseVersion(health.ServiceVersion) is not { } server
-            || client.Major != server.Major
-            || server.Minor < minimumMinor
-            || ((client.Prerelease || server.Prerelease) && clientVersion != health.ServiceVersion))
+        if (clientProtocol < health.MinProtocolVersion || clientProtocol > health.ProtocolVersion)
         {
             throw new ServiceCompatibilityException(ServiceCompatibilityError.IncompatibleVersion);
         }
@@ -63,48 +65,13 @@ public static class TunaContract
 
     private static readonly EnumDescriptor ErrorReasonDescriptor =
         TunaReflection.Descriptor.EnumTypes.Single(type => type.ClrType == typeof(ErrorReason));
-
-    private readonly record struct Version(ulong Major, ulong Minor, bool Prerelease);
-
-    private static Version? ParseVersion(string text)
-    {
-        var plus = text.IndexOf('+');
-        if (plus >= 0 && !Identifiers(text[(plus + 1)..], rejectLeadingZeros: false))
-        {
-            return null;
-        }
-        var withoutBuild = plus >= 0 ? text[..plus] : text;
-        var dash = withoutBuild.IndexOf('-');
-        if (dash >= 0 && !Identifiers(withoutBuild[(dash + 1)..], rejectLeadingZeros: true))
-        {
-            return null;
-        }
-        var core = (dash >= 0 ? withoutBuild[..dash] : withoutBuild).Split('.');
-        if (core.Length != 3
-            || !core.All(IsNumber)
-            || !ulong.TryParse(core[0], NumberStyles.None, CultureInfo.InvariantCulture, out var major)
-            || !ulong.TryParse(core[1], NumberStyles.None, CultureInfo.InvariantCulture, out var minor))
-        {
-            return null;
-        }
-        return new Version(major, minor, dash >= 0);
-    }
-
-    private static bool IsNumber(string text) =>
-        text.Length > 0 && (text.Length == 1 || text[0] != '0') && text.All(char.IsAsciiDigit);
-
-    private static bool Identifiers(string text, bool rejectLeadingZeros) =>
-        text.Split('.').All(identifier =>
-            identifier.Length > 0
-            && identifier.All(c => char.IsAsciiLetterOrDigit(c) || c == '-')
-            && !(rejectLeadingZeros && identifier.Length > 1 && identifier[0] == '0' && identifier.All(char.IsAsciiDigit)));
 }
 
 public enum ServiceCompatibilityError
 {
     IdentityMismatch,
     IncompatibleVersion,
-    MissingServiceVersion,
+    MissingProtocolVersion,
     NotLive,
 }
 

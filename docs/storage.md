@@ -99,6 +99,23 @@ the equivalent projection for query replies. The projection may read this
 transaction but must not publish or perform external side effects. Readiness
 and initial restart events commit together through `ReadyService`.
 
+## Pre-migration backups
+
+Before migrating an existing database, the broker writes
+`broker.db.backup-v<from>-to-v<to>-<UTC time>` beside it with `VACUUM INTO`,
+under the singleton lock and before any migration write. The copy is
+written to an owner-only temporary file, fsynced, renamed and its directory
+fsynced. It is taken once per version pair (a failed, rolled-back migration
+reuses it), skipped for a new database, and needs free space for twice the
+database's size. Any failure refuses the migration and leaves the database
+unchanged. The newest three backups are kept.
+
+To restore manually: stop the broker, keep the current `broker.db`, `-wal` and
+`-shm` files aside, copy the backup to `broker.db`, and start an executable
+whose schema version is the backup's `<from>` (`tuna version` reports it).
+Work recorded after the backup is lost. An older executable refuses a newer
+database.
+
 ## Driver, schema and checks
 
 `flake.nix` defines `modernc.org/sqlite v1.63.0`; flake evaluation rejects
@@ -112,8 +129,10 @@ The authoritative schema remains `docs/schema.sql`; run
 test rejects a stale copy. Opening migrates older databases one version at a
 time with the steps in `storage/migrate.go` (version 2 adds the explicit
 queue mode, version 3 the client OS version, version 4 queue priority,
-version 5 the completion-order index and version 6 the nullable Linux job
-cgroup reference `reservations.containment_ref`) and refuses newer ones. The v5
+version 5 the completion-order index, version 6 the nullable Linux job
+cgroup reference `reservations.containment_ref` and version 7 the
+`maintenance` queue mode and durable `broker_state.machine_id`) and refuses
+newer ones. The v5
 migration rebuilds the finished-job index once, so its work grows with
 retained history. Every schema change needs a migration whose result matches
 `schema.sql` exactly.
