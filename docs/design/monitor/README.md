@@ -105,6 +105,7 @@ These are deliberate; screenshots are not expected to match pixel for pixel.
 | Window | Unified title bar, Dock icon and badge | Standard title bar, taskbar and notification-area icon |
 | View switching | Segmented control above the header | `TabControl` below the header |
 | Typography | SF Pro / SF Mono | Segoe UI / Cascadia Mono or Consolas |
+| Dates and sizes | Foundation formatters (`12/4/26, 2:12:00 PM`, `5.29 GB`) | .NET formatting (`12/4/2026 2:12:00 PM`, `5.3 GB`) |
 | Glyphs | SF Symbols | Segoe Fluent Icons and text glyphs (`✓ ✕ – ?`) |
 | Pickers and disclosure | SwiftUI menu `Picker`, `DisclosureGroup` | `ComboBox`, `Expander` |
 | Worklog link | Adds the issue title from `gh`, or `Title unavailable` | Link label only; no `gh` title lookup |
