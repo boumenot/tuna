@@ -124,11 +124,20 @@ func TestBackupReuseCleanupAndRetention(t *testing.T) {
 	if err != nil || again != created[4] {
 		t.Fatalf("retry after a failed migration: %s %v, want %s", again, err, created[4])
 	}
+	// A database used after being restored from that backup gets a new one.
+	if _, err := conn.ExecContext(context.Background(), "UPDATE broker_state SET last_event_seq = last_event_seq + 1"); err != nil {
+		t.Fatal(err)
+	}
+	fresh, err := backupBeforeMigration(context.Background(), conn, path, 6, base.Add(48*time.Hour))
+	if err != nil || fresh == created[4] {
+		t.Fatalf("backup after the database changed: %s %v", fresh, err)
+	}
+	created = append(created, fresh)
 	if _, err := os.Stat(stale); !os.IsNotExist(err) {
 		t.Fatalf("incomplete backup kept: %v", err)
 	}
 	found := backups(t, path)
-	if len(found) != BackupsKept || found[0] != created[2] || found[2] != created[4] {
+	if len(found) != BackupsKept || found[0] != created[3] || found[2] != created[5] {
 		t.Fatalf("kept %v, created %v", found, created)
 	}
 }
