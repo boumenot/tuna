@@ -30,6 +30,8 @@ class FakeShell implements Shell {
   /// The storage schema reported by `version --json` per executable path.
   int? Function(String executable) schema = (_) => 7;
 
+  (int, int)? Function(String executable) protocol = (_) => (2, 2);
+
   ProcessResult? tuna(String executable, List<String> arguments) {
     final name = executable.split(RegExp(r'[/\\]')).last;
     if (!const {'tuna', 'tuna.exe', 'previous'}.contains(name)) return null;
@@ -39,10 +41,14 @@ class FakeShell implements Shell {
     }
     if (arguments.first == 'version') {
       final schema = this.schema(executable);
+      final range = this.protocol(executable);
+      final protocols = range == null
+          ? ''
+          : ',"min_protocol_version":${range.$1},"protocol_version":${range.$2}';
       return ProcessResult(
         0,
         schema == null ? 64 : 0,
-        schema == null ? '' : '{"schema_version":$schema}',
+        schema == null ? '' : '{"schema_version":$schema$protocols}',
         '',
       );
     }
@@ -425,6 +431,11 @@ void main() {
             'LinuxCgroupRelease',
             'LinuxFallbackRelease',
             'LinuxFallbackSurvivor',
+            'ProcessBootSafety',
+            'ProcessBootUnknown',
+            'ProcessBootDenied',
+            'ProcessBootRebootWitness',
+            'ProcessBootStaleWitness',
             'ReleasePublicationSafe',
             'ReleasePublicationNoVerify',
             'ReleasePublicationReplaceFinal',
@@ -641,6 +652,8 @@ void main() {
       shell.running.add('tuna');
       shell.launchctlExitCode = 0;
       shell.brokerStatus = _maintenance;
+      shell.protocol = (executable) =>
+          executable == installedTuna() ? (2, 2) : (1, 3);
       shell.onCapture = (call) {
         if (call.first != 'launchctl') return;
         if (call[1] == 'bootout') shell.brokerStatus = null;
@@ -661,6 +674,44 @@ void main() {
         Directory(bin).listSync().map((entry) => entry.path),
         everyElement(isNot(matches(r'\.tuna-(install|retired)-'))),
       );
+    });
+
+    test('incompatible or unknown protocol ranges refuse a live swap', () async {
+      await checkedApps();
+      expect(await dev(['install', 'all']), 0);
+      await File(installedTuna()).writeAsString('old runner');
+      await File(
+        '${temporary.path}/home/Library/LaunchAgents/com.github.boumenot.tuna.plist',
+      ).create(recursive: true);
+      shell.running.add('tuna');
+      shell.launchctlExitCode = 0;
+      shell.brokerStatus = _maintenance;
+      shell.onCapture = (call) {
+        if (call.first != 'launchctl') return;
+        if (call[1] == 'bootout') shell.brokerStatus = null;
+        if (call[1] == 'bootstrap') shell.brokerStatus = _maintenance;
+      };
+      for (final (oldRange, newRange) in <((int, int)?, (int, int)?)>[
+        ((1, 1), (2, 2)),
+        ((1, 2), (2, 2)),
+        ((2, 3), (1, 2)),
+        (null, (2, 2)),
+        ((2, 2), null),
+        ((0, 2), (1, 3)),
+        ((2, 2), (3, 2)),
+      ]) {
+        shell.protocol = (executable) =>
+            executable == installedTuna() ? oldRange : newRange;
+        shell.captured.clear();
+        err.clear();
+        expect(await dev(['install', 'all']), 1, reason: '$oldRange $newRange');
+        expect('$err', contains('drain'), reason: '$oldRange $newRange');
+        expect(await File(installedTuna()).readAsString(), 'old runner');
+        expect(
+          shell.captured.where((call) => call.first == 'launchctl'),
+          isEmpty,
+        );
+      }
     });
 
     test(

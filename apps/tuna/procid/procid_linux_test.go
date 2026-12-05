@@ -19,6 +19,7 @@ import (
 )
 
 const fakeAnchor = int64(1_700_000_000) * int64(time.Second)
+const fakeBootID = "11111111-1111-4111-8111-111111111111"
 
 // fakeProc is one incarnation in the fake kernel.
 type fakeProc struct {
@@ -41,6 +42,8 @@ type fakeOS struct {
 	signals   []syscall.Signal
 	hideProc  error
 	anchorErr error
+	bootErr   error
+	pidfdErr  error
 	onSleep   func(*fakeOS)
 }
 
@@ -53,6 +56,9 @@ func newFakeOS(t *testing.T) *fakeOS {
 }
 
 func (f *fakeOS) pidfdOpen(pid int) (int, error) {
+	if f.pidfdErr != nil {
+		return -1, f.pidfdErr
+	}
 	p, ok := f.procs[pid]
 	if !ok || p.reaped {
 		return -1, syscall.ESRCH
@@ -90,6 +96,9 @@ func (f *fakeOS) pidfdReadable(fd int) (bool, error) {
 func (f *fakeOS) closeFD(fd int) error { delete(f.fds, fd); return nil }
 
 func (f *fakeOS) readFile(path string) ([]byte, error) {
+	if path == "/proc/sys/kernel/random/boot_id" {
+		return []byte(fakeBootID + "\n"), f.bootErr
+	}
 	var pid int
 	var file string
 	if _, err := fmt.Sscanf(strings.ReplaceAll(path, "/", " "), " proc %d %s", &pid, &file); err != nil {
@@ -224,7 +233,7 @@ func TestExitedAndSignalCompareStartKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	other := &pb.ProcessIdentity{Pid: 42, StartTime: timestamppb.New(time.Unix(0, key(10)))}
+	other := &pb.ProcessIdentity{Pid: 42, StartTime: timestamppb.New(time.Unix(0, key(10))), BootId: fakeBootID}
 	if exited, err := Exited(other); err != nil || !exited {
 		t.Fatalf("different key exited=%v err=%v", exited, err)
 	}
@@ -255,6 +264,37 @@ func TestExitedAndSignalCompareStartKey(t *testing.T) {
 	}
 	if err := Signal(id, syscall.SIGKILL); err == nil || len(f.signals) != 1 {
 		t.Fatalf("signal to thread reuse = %v, sent %v", err, f.signals)
+	}
+}
+
+func TestBootAndPidfdFailuresFailClosed(t *testing.T) {
+	f := newFakeOS(t)
+	f.now = 12 * tickNanos
+	f.spawn(42, 1)
+	id, err := Of(42)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.pidfdErr = syscall.ENOSYS
+	if err := Signal(id, syscall.SIGKILL); !errors.Is(err, syscall.ENOSYS) || len(f.signals) != 0 {
+		t.Fatalf("pidfd unavailable: err=%v signals=%v", err, f.signals)
+	}
+	if exited, err := Exited(id); exited || !errors.Is(err, syscall.ENOSYS) {
+		t.Fatalf("pidfd unavailable: exited=%v err=%v", exited, err)
+	}
+	f.pidfdErr = nil
+	f.bootErr = syscall.EACCES
+	if _, err := Of(42); !errors.Is(err, syscall.EACCES) {
+		t.Fatalf("identity with inaccessible boot: %v", err)
+	}
+	if _, err := Table(); !errors.Is(err, syscall.EACCES) {
+		t.Fatalf("table with inaccessible boot: %v", err)
+	}
+	if err := Signal(id, syscall.SIGKILL); !errors.Is(err, syscall.EACCES) || len(f.signals) != 0 {
+		t.Fatalf("signal with inaccessible boot: err=%v signals=%v", err, f.signals)
+	}
+	if exited, err := Exited(id); exited || !errors.Is(err, syscall.EACCES) {
+		t.Fatalf("exit with inaccessible boot: exited=%v err=%v", exited, err)
 	}
 }
 

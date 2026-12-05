@@ -1017,7 +1017,10 @@ type ProcessIdentity struct {
 	// helps distinguish PID reuse. Precision is platform-dependent; ambiguous
 	// identity is not proof of death. Compare only values derived by the same
 	// platform method.
-	StartTime     *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
+	StartTime *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
+	// Opaque platform boot identity. Empty means unknown, including records
+	// migrated from older brokers; it must not be assumed to be the current boot.
+	BootId        string `protobuf:"bytes,3,opt,name=boot_id,json=bootId,proto3" json:"boot_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1064,6 +1067,13 @@ func (x *ProcessIdentity) GetStartTime() *timestamppb.Timestamp {
 		return x.StartTime
 	}
 	return nil
+}
+
+func (x *ProcessIdentity) GetBootId() string {
+	if x != nil {
+		return x.BootId
+	}
+	return ""
 }
 
 // Each runner process generates a fresh UUIDv4 and pairs it with its OS
@@ -2999,8 +3009,8 @@ type Health struct {
 	// Wire protocol range this broker serves. A client is compatible when its
 	// own protocol lies in [min_protocol_version, protocol_version]; service
 	// and prerelease versions are informational. Zero (absent) is
-	// incompatible. A broker keeps the immediately previous protocol during
-	// upgrades and drops it later by raising the minimum.
+	// incompatible. A broker may narrow the range for an incompatible upgrade;
+	// queued and running clients may need to drain before replacement.
 	ProtocolVersion    uint32 `protobuf:"varint,11,opt,name=protocol_version,json=protocolVersion,proto3" json:"protocol_version,omitempty"`
 	MinProtocolVersion uint32 `protobuf:"varint,12,opt,name=min_protocol_version,json=minProtocolVersion,proto3" json:"min_protocol_version,omitempty"`
 	unknownFields      protoimpl.UnknownFields
@@ -4632,11 +4642,12 @@ const file_tuna_proto_rawDesc = "" +
 	"\b_purposeB\r\n" +
 	"\v_commit_shaB\x0f\n" +
 	"\r_build_targetB\x16\n" +
-	"\x14_build_configuration\"^\n" +
+	"\x14_build_configuration\"w\n" +
 	"\x0fProcessIdentity\x12\x10\n" +
 	"\x03pid\x18\x01 \x01(\x03R\x03pid\x129\n" +
 	"\n" +
-	"start_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\"k\n" +
+	"start_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\x12\x17\n" +
+	"\aboot_id\x18\x03 \x01(\tR\x06bootId\"k\n" +
 	"\x11RunnerIncarnation\x12%\n" +
 	"\x0eincarnation_id\x18\x01 \x01(\tR\rincarnationId\x12/\n" +
 	"\aprocess\x18\x02 \x01(\v2\x15.tuna.ProcessIdentityR\aprocess\"\x80\x02\n" +

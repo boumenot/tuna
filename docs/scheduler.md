@@ -3,8 +3,8 @@
 `apps/tuna/scheduler` builds on the [transactional storage](storage.md)
 to commit admissions, force-starts, queue controls, launch/recovery
 transitions, cancellation deadlines and positive descendant discovery. The
-broker exposes the control and runner RPCs. Broker-side termination is not
-implemented; the scheduler does not predict load from history. Policy rules are those of
+broker exposes the control and runner RPCs and performs broker-side
+termination after takeover; the scheduler does not predict load from history. Policy rules are those of
 [design section 2](design.md#2-queue-and-admission-policy) and the registration
 and grace rules of [section 4](design.md#4-runner-and-service-lifecycle).
 
@@ -136,7 +136,7 @@ storage errors to the contract's structured error reasons.
 `Claim`, `Seal`, `ReportStarted`, `ReportFinished`, `ReportLaunchFailed`,
 `AcknowledgeCancel` and `ReportCancelFailed` wrap the storage transitions
 under the scheduler mutex. Each is bound to the grant and the exact runner
-incarnation (UUID plus observed PID and start time); a replacement runner
+incarnation (UUID plus observed PID, start time and boot identity); a replacement runner
 gets `CLAIM_MISMATCH`. A claim is one-shot: a retransmission by the same
 incarnation is acknowledged without a second allowance, a fenced or
 cancelled grant gets `GRANT_FENCED`, and claims are refused until
@@ -152,8 +152,8 @@ grant nor proves release.
 
 Every transition checks, in the same transaction, whether the fenced
 reservation can be released: every tracked command process must be verified
-exited by the `ProcessProbe` (darwin `sysctl` PID and start time), with a
-matching outcome or no-spawn proof. A claimed launch without a root or
+exited by the platform `ProcessProbe`, with a matching outcome or no-spawn
+proof. A claimed launch without a root or
 no-launch proof stays held, even when its runner is verified dead. A missing
 probe, a probe error or a live process keeps the reservation held. A known
 root also needs a successful descendant scan in the current broker run.
@@ -161,7 +161,7 @@ The confirmed-no-launch path does not need a scan.
 
 The service scans every second, separately from historical resource sampling.
 It anchors traversal at matching, stable root and previously tracked
-descendant PID/start identities, including reparented known descendants, and
+descendant PID/start/boot identities, including reparented known descendants, and
 persists newly observed stable descendants. A child that started before its
 parent is skipped: it names a reused PID of an exited parent (Windows keeps
 orphans' stale parent PIDs). Metrics-only gaps do not make an
@@ -209,28 +209,38 @@ interval for the current phase after readiness; recovery and storage
 failure do not start a takeover. Late valid reports can still enrich the
 outcome without replacing the reason.
 
-**Termination.** The runner's cancellation freezes its root through the
-reap-fenced child handle, enumerates descendants by parent PID with
-start-time checks for up to 10 rounds, stops each with a fingerprint-checked
-signal, then kills the stopped descendants and the root. A signal error,
-table failure or unsettled tree is reported with `ReportCancelFailed`.
-`Scheduler.Terminate`, run by the service after `Reconcile`, handles jobs
-with a recorded takeover and an unreleased reservation. It targets tracked
-non-runner processes not yet verified exited. Each pass first SIGSTOPs new
-targets, then waits until a discovery scan started after that freeze
-completes, so children forked before the freeze are tracked. After that
-scan, or after `MaxFreezeRounds` passes, it SIGKILLs every remaining target
-on each pass until exit is verified. Signals go through `ProcessTerminator`
-(`procid.Terminator` on darwin) outside the scheduler mutex. Terminate
-writes no state and never releases. Reconcile still releases only after
-verified exit.
+**Termination.** On macOS and uncontained Linux, the runner freezes its
+unreaped root through the child/reap fence, enumerates descendants for up to
+10 rounds, stops them, then kills the stopped descendants and the root.
+Linux uses a cgroup kill for contained jobs; Windows uses its retained job
+object and root process handles. Failures are reported with
+`ReportCancelFailed`.
 
-**Current safety limit:** signals are fingerprint-checked (PID start time,
-current boot, not a zombie, real and effective uid equal to the broker's),
-not identity-bound. A process can exit and its PID be reused between the
-last check and `kill`; this race was accepted by the user and has no
-claimed timing bound. A mismatch or read failure skips the signal and keeps
-the reservation held. Descendants the broker never discovered, such as
+`Scheduler.Terminate`, run after `Reconcile`, handles unreleased jobs with
+a recorded takeover and never targets the runner. On macOS and uncontained
+Linux it first freezes tracked non-runner processes, waits for a discovery
+scan after the freeze (or `MaxFreezeRounds` passes), then kills remaining
+targets. A contained Linux job is killed through its cgroup as well as by
+identity for tracked escapees. Windows terminates its retained job object
+and tracked processes through verified handles. A cgroup reference is
+usable only on the runner's recorded boot: an unknown or unreadable boot
+fails closed; a different known boot cannot contain the old job.
+Termination never releases a reservation; Reconcile still requires
+verified exit and the existing discovery and containment checks.
+
+Linux opens a pidfd before checking the process fingerprint and sends the
+signal through that same pidfd. If pidfd support or access is unavailable,
+the operation fails closed; there is no numeric-PID fallback. Windows opens
+a process handle, verifies creation time and user, and terminates through
+that handle. Both reject an unknown or different boot before signaling.
+macOS checks boot identity, PID start time, zombie state and user before
+numeric `kill`, but a PID can still be reused between the check and signal.
+This accepted race applies to broker targets and runner-discovered
+descendants, not the runner's own unreaped child; it has no claimed timing
+bound. A mismatch, read failure or signal attempt is never exit evidence.
+An independent observation of absence, zombie state or a different start
+time can establish exit; a live matching PID with unknown or different boot
+remains inconclusive. Descendants the broker never discovered, such as
 those reparented before a scan, are not signalled by it.
 `unreconciled_reservations` is conservative: it counts unreleased
 reservations from earlier runs and current reservations with outcome,

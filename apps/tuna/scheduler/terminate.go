@@ -185,7 +185,7 @@ func (s *Scheduler) Terminate(ctx context.Context) error {
 		} else if r.err != nil {
 			outcome = "failed"
 		}
-		key := fmt.Sprintf("%d/%d/%d/%s", r.identity.pid, r.identity.start, r.sig, outcome)
+		key := fmt.Sprintf("%d/%d/%s/%d/%s", r.identity.pid, r.identity.start, r.identity.boot, r.sig, outcome)
 		if state.logged[key] {
 			continue
 		}

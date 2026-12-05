@@ -61,6 +61,20 @@ func TestObservedTreeSummaryUsesPerCoreIntervalsAndCombinedRSS(t *testing.T) {
 	}
 }
 
+func TestObservedTreeDoesNotAttributeDifferentBoot(t *testing.T) {
+	root := Identity{PID: 100, StartTimeUnixNs: 10, BootID: "boot-a"}
+	child := Identity{PID: 101, StartTimeUnixNs: 20, BootID: "boot-b"}
+	a := New(root, nil, false)
+	a.Observe(0, Snapshot{Processes: []Process{
+		sampleProcess(root, 1, time.Second, 4),
+		sampleProcess(child, 100, time.Hour, 1000),
+	}})
+	s := a.Summary()
+	if s.GetCpuTime().AsDuration() != time.Second || s.GetPeakCombinedRssBytes() != 4 {
+		t.Fatalf("different boot attributed to tree: %v", s)
+	}
+}
+
 func TestUnavailableMeasurementsAndEnumerationFailureAreNotZero(t *testing.T) {
 	root := Identity{PID: 100, StartTimeUnixNs: 10}
 	child := Identity{PID: 101, StartTimeUnixNs: 20}

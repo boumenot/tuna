@@ -10,7 +10,7 @@ import (
 )
 
 func TestDescendantsFollowOnlyKnownIncarnations(t *testing.T) {
-	known := map[treeID]bool{{10, 100}: true}
+	known := map[treeID]bool{{10, 100, ""}: true}
 	entries := []procid.Entry{
 		{PID: 10, StartTimeUnixNs: 100, ParentPID: 1},
 		{PID: 11, StartTimeUnixNs: 110, ParentPID: 10},               // child
@@ -21,17 +21,28 @@ func TestDescendantsFollowOnlyKnownIncarnations(t *testing.T) {
 		{PID: 20, StartTimeUnixNs: 200, ParentPID: 1},
 		{PID: 21, StartTimeUnixNs: 210, ParentPID: 20}, // unrelated tree
 	}
-	if got := descendants(entries, known); !slices.Equal(got, []treeID{{11, 110}}) {
+	if got := descendants(entries, known); !slices.Equal(got, []treeID{{11, 110, ""}}) {
 		t.Fatalf("first pass = %v", got)
 	}
-	known[treeID{11, 110}] = true
-	if got := descendants(entries, known); !slices.Equal(got, []treeID{{12, 120}}) {
+	known[treeID{11, 110, ""}] = true
+	if got := descendants(entries, known); !slices.Equal(got, []treeID{{12, 120, ""}}) {
 		t.Fatalf("second pass = %v", got)
 	}
 	// The root's PID now belongs to another incarnation: its children are not followed.
 	entries[0].StartTimeUnixNs = 105
-	delete(known, treeID{11, 110})
+	delete(known, treeID{11, 110, ""})
 	if got := descendants(entries, known); len(got) != 0 {
 		t.Fatalf("reused root PID pulled in %v", got)
+	}
+	entries[0].StartTimeUnixNs = 100
+	entries[0].BootID = "boot-a"
+	entries[1].BootID = "boot-b"
+	known = map[treeID]bool{{10, 100, "boot-a"}: true}
+	if got := descendants(entries, known); len(got) != 0 {
+		t.Fatalf("different boot pulled in %v", got)
+	}
+	entries[1].BootID = "boot-a"
+	if got := descendants(entries, known); !slices.Equal(got, []treeID{{11, 110, "boot-a"}}) {
+		t.Fatalf("same-boot child = %v", got)
 	}
 }

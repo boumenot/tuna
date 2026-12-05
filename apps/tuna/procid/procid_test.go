@@ -3,6 +3,7 @@
 package procid
 
 import (
+	"errors"
 	"os/exec"
 	"runtime"
 	"syscall"
@@ -37,6 +38,53 @@ func TestSelfIsLiveAndStable(t *testing.T) {
 	if exited, err := Exited(a); err != nil || exited {
 		t.Fatalf("self reported exited=%v err=%v", exited, err)
 	}
+}
+
+func TestUnknownBootDoesNotAuthorizeSignalOrAssumeLiveIdentity(t *testing.T) {
+	requireSupported(t)
+	self, err := Self()
+	if err != nil {
+		t.Fatal(err)
+	}
+	unknown := &pb.ProcessIdentity{Pid: self.Pid, StartTime: self.StartTime}
+	if err := Signal(unknown, 0); err == nil {
+		t.Error("signalled an identity with an unknown boot")
+	}
+	if exited, err := Exited(unknown); exited || err == nil {
+		t.Errorf("matching live PID with unknown boot: exited=%v err=%v", exited, err)
+	}
+}
+
+func TestDifferentBootDoesNotAuthorizeSignalOrProveExit(t *testing.T) {
+	requireSupported(t)
+	self, err := Self()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if self.BootId == "" {
+		t.Fatal("self identity has no boot ID")
+	}
+	other := proto.Clone(self).(*pb.ProcessIdentity)
+	other.BootId = "different-boot"
+	if err := Signal(other, 0); !errors.Is(err, ErrMismatch) {
+		t.Errorf("signal with different boot: %v", err)
+	}
+	if exited, err := Exited(other); exited || err == nil {
+		t.Errorf("matching live PID with different boot: exited=%v err=%v", exited, err)
+	}
+	entries, err := Table()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if entry.PID == self.Pid {
+			if entry.BootID != self.BootId {
+				t.Fatalf("table boot ID %q differs from self %q", entry.BootID, self.BootId)
+			}
+			return
+		}
+	}
+	t.Fatal("current process missing from process table")
 }
 
 func TestChildZombieThenReapedIsExited(t *testing.T) {

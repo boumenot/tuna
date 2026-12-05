@@ -116,7 +116,7 @@ func darwinProcessTable() ([]tableProcess, error) {
 	result := make([]tableProcess, 0, len(entries))
 	for _, e := range entries {
 		result = append(result, tableProcess{
-			identity: Identity{PID: e.PID, StartTimeUnixNs: e.StartTimeUnixNs},
+			identity: Identity{PID: e.PID, StartTimeUnixNs: e.StartTimeUnixNs, BootID: e.BootID},
 			parent:   e.ParentPID,
 			zombie:   e.Zombie,
 		})

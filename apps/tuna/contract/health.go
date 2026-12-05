@@ -12,11 +12,11 @@ const (
 	// ServiceVersion is informational; compatibility uses the protocol range.
 	ServiceVersion = "3.0.0-dev.4"
 	// ProtocolVersion is the wire protocol this build speaks.
-	ProtocolVersion uint32 = 1
+	ProtocolVersion uint32 = 2
 	// MinProtocolVersion is the oldest client protocol this broker serves.
-	// When ProtocolVersion is raised, keep the immediately previous protocol
-	// (ProtocolVersion-1) during upgrades and raise this later to drop it.
-	MinProtocolVersion uint32 = 1
+	// Protocol 1 runners do not carry boot identity, so this incompatible
+	// upgrade requires a full drain rather than accepting them as compatible.
+	MinProtocolVersion uint32 = 2
 )
 
 // ErrIncompatible reports a broker that does not serve this client's

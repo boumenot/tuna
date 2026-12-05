@@ -114,6 +114,10 @@ func CanonicalSubmitHash(request *tunapb.SubmitJobRequest, mode AdmissionMode) (
 		encoded = appendString(encoded, "priority")
 		encoded = binary.BigEndian.AppendUint32(encoded, uint32(priority))
 	}
+	if boot := request.GetRunner().GetProcess().GetBootId(); boot != "" {
+		encoded = appendString(encoded, "runner.process.boot_id")
+		encoded = appendString(encoded, boot)
+	}
 	return sha256.Sum256(encoded), nil
 }
 
@@ -168,8 +172,10 @@ func hasUnknownFields(message protoreflect.Message) bool {
 		lastSupported = 5
 	case "tuna.Attribution":
 		lastSupported = 9
-	case "tuna.RunnerIncarnation", "tuna.ProcessIdentity", "google.protobuf.Timestamp":
+	case "tuna.RunnerIncarnation", "google.protobuf.Timestamp":
 		lastSupported = 2
+	case "tuna.ProcessIdentity":
+		lastSupported = 3
 	default:
 		return true
 	}

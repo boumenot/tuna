@@ -19,8 +19,8 @@ func (r *Reader) Processes(id string) ([]Process, error) {
 	if _, err := r.Job(id); err != nil {
 		return nil, err
 	}
-	rows, err := r.q.QueryContext(r.ctx, `SELECT pid,start_time_ns,role,first_seen_at_ns,
-		last_seen_at_ns,exited_verified_at_ns FROM job_processes WHERE job_id=? ORDER BY pid,start_time_ns`, id)
+	rows, err := r.q.QueryContext(r.ctx, `SELECT pid,start_time_ns,boot_id,role,first_seen_at_ns,
+		last_seen_at_ns,exited_verified_at_ns FROM job_processes WHERE job_id=? ORDER BY pid,start_time_ns,boot_id`, id)
 	if err != nil {
 		r.err = errors.Join(r.err, err)
 		return nil, err
@@ -29,7 +29,7 @@ func (r *Reader) Processes(id string) ([]Process, error) {
 	for rows.Next() {
 		p := Process{Identity: &pb.ProcessIdentity{}}
 		var start int64
-		if err = rows.Scan(&p.Identity.Pid, &start, &p.Role, &p.FirstSeenAt, &p.LastSeenAt, &p.ExitedVerifiedAt); err != nil {
+		if err = rows.Scan(&p.Identity.Pid, &start, &p.Identity.BootId, &p.Role, &p.FirstSeenAt, &p.LastSeenAt, &p.ExitedVerifiedAt); err != nil {
 			break
 		}
 		p.Identity.StartTime = contract.Timestamp(start)
@@ -78,9 +78,9 @@ func (r *Reader) QueueGrace(id string) (*Grace, error) {
 	g := &Grace{Runner: &pb.RunnerIncarnation{Process: &pb.ProcessIdentity{}}}
 	var start int64
 	err := r.scan(`SELECT grace_elapsed_us,grace_started_at_ns,grace_service_run_id,
-		runner_incarnation_id,runner_pid,runner_start_time_ns,runner_connected
+		runner_incarnation_id,runner_pid,runner_start_time_ns,runner_boot_id,runner_connected
 		FROM queue_entries WHERE job_id=?`, []any{id}, &g.ElapsedUS, &g.StartedAt, &g.ServiceRunID,
-		&g.Runner.IncarnationId, &g.Runner.Process.Pid, &start, &g.Connected)
+		&g.Runner.IncarnationId, &g.Runner.Process.Pid, &start, &g.Runner.Process.BootId, &g.Connected)
 	if err == nil {
 		g.Runner.Process.StartTime = contract.Timestamp(start)
 	}

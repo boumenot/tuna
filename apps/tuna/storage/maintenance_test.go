@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -58,7 +59,7 @@ func TestMigrateV6BacksUpOnceAndKeepsMode(t *testing.T) {
 		}
 	}
 	found := backups(t, path)
-	if len(found) != 1 || !strings.HasPrefix(filepath.Base(found[0]), "state.db.backup-v6-to-v7-") {
+	if len(found) != 1 || !strings.HasPrefix(filepath.Base(found[0]), fmt.Sprintf("state.db.backup-v6-to-v%d-", SchemaVersion)) {
 		t.Fatalf("backups: %v", found)
 	}
 	if runtime.GOOS != "windows" {
@@ -107,7 +108,7 @@ func TestBackupReuseCleanupAndRetention(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	stale := path + ".backup-v6-to-v7-20200101T000000Z.tmp"
+	stale := fmt.Sprintf("%s.backup-v6-to-v%d-20200101T000000Z.tmp", path, SchemaVersion)
 	if err := os.WriteFile(stale, []byte("partial"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +146,7 @@ func TestBackupReuseCleanupAndRetention(t *testing.T) {
 func TestMigrationFailsClosedWithoutBackup(t *testing.T) {
 	path := oldDatabase(t, schemaV6, "")
 	// An incomplete backup that cannot be removed blocks a new backup.
-	blocker := path + ".backup-v6-to-v7-x.tmp"
+	blocker := fmt.Sprintf("%s.backup-v6-to-v%d-x.tmp", path, SchemaVersion)
 	if err := os.MkdirAll(filepath.Join(blocker, "child"), 0700); err != nil {
 		t.Fatal(err)
 	}

@@ -19,7 +19,7 @@ public static class TunaContract
     public const string ServiceVersion = "3.0.0-dev.4";
 
     /// <summary>The wire protocol this client speaks.</summary>
-    public const uint ProtocolVersion = 1;
+    public const uint ProtocolVersion = 2;
 
     /// <summary>
     /// Accepts a live Tuna broker whose protocol range includes

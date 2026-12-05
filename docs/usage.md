@@ -255,9 +255,10 @@ remain gRPC-only.
 Health reports the broker's protocol range (`min_protocol_version` to
 `protocol_version`); a runner, control command or monitor works with any
 broker whose range includes its protocol, and refuses others clearly. The
-service version is informational. A broker serves the immediately previous
-protocol during upgrades, so runners queued before an upgrade keep working;
-each runner reconnect re-checks health.
+service version is informational, and each runner reconnect re-checks
+health. The incompatible protocol-1-to-2 upgrade requires fully draining
+queued and running jobs; a protocol-1 runner cannot reconnect to a
+protocol-2 broker.
 
 gRPC `WatchEvents` starts from an atomic snapshot/cursor at sequence 0;
 reconnects resume after the last processed sequence. The service maintains

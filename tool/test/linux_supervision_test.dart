@@ -141,6 +141,8 @@ class LinuxShell implements Shell {
   /// The storage schema reported by `version --json` per executable path.
   int? Function(String executable) schema = (_) => 7;
 
+  (int, int)? Function(String executable) protocol = (_) => (2, 2);
+
   ProcessResult? tuna(String executable, List<String> arguments) {
     final name = executable.split(RegExp(r'[/\\]')).last;
     if (!const {'tuna', 'tuna.exe', 'previous'}.contains(name)) return null;
@@ -150,10 +152,14 @@ class LinuxShell implements Shell {
     }
     if (arguments.first == 'version') {
       final schema = this.schema(executable);
+      final range = this.protocol(executable);
+      final protocols = range == null
+          ? ''
+          : ',"min_protocol_version":${range.$1},"protocol_version":${range.$2}';
       return ProcessResult(
         0,
         schema == null ? 64 : 0,
-        schema == null ? '' : '{"schema_version":$schema}',
+        schema == null ? '' : '{"schema_version":$schema$protocols}',
         '',
       );
     }
@@ -758,6 +764,14 @@ void main() {
       expect(services.calls, isEmpty);
 
       shell.brokerStatus = _maintenance;
+      shell.protocol = (executable) => executable == runner ? (1, 1) : (2, 2);
+      err.clear();
+      expect(await dev(['install', 'all']), 1);
+      expect('$err', contains('drain'));
+      expect(services.calls, isEmpty);
+      expect(await File(runner).readAsBytes(), linuxExecutable());
+
+      shell.protocol = (_) => (2, 2);
       out.clear();
       expect(await dev(['install', 'all']), 0, reason: '$err');
       expect(services.calls, ['stop', 'create-log', 'enable', 'start']);

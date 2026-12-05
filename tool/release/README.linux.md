@@ -34,12 +34,15 @@ sandboxing directives are refused.
 
 ## Upgrade and rollback
 
-Drain work and run `tuna-install install` from the new directory, or run
-`tuna maintenance begin --wait` first and `tuna maintenance end` afterwards
-to keep queued runners waiting through the swap. It replaces the runner atomically and restores the previous one if
-replacement fails. Broker data and logs are kept. To roll back, do the same
-from an older directory; an older broker refuses a database written by a
-newer schema.
+Drain work and run `tuna-install install` from the new directory. The
+incompatible protocol-1-to-2 upgrade requires a full drain, including queued
+runners. For compatible protocol ranges, run `tuna maintenance begin --wait`
+first and `tuna maintenance end` afterwards to keep queued runners waiting
+through the swap. The installer refuses a live swap unless the new broker
+supports the installed broker's entire protocol range. It replaces the
+runner atomically and restores the previous one if replacement fails. Broker
+data and logs are kept. To roll back, do the same from an older directory;
+an older broker refuses a database written by a newer schema.
 
 ## Uninstall
 

@@ -63,8 +63,8 @@ func TestDispatch(t *testing.T) {
 		{name: "duplicate weight", args: []string{"--port", "1", "--weight", "1", "--weight=2", "--", "echo"}, code: 64, wantError: "once"},
 		{name: "duplicate no-wait", args: []string{"--port", "1", "--no-wait", "--no-wait", "--", "echo"}, code: 64, wantError: "once"},
 		{name: "missing value", args: []string{"--port", "1", "--weight", "--", "echo"}, code: 64, wantError: "--weight"},
-		{name: "version", args: []string{"version"}, code: 0, wantOutput: "schema 7"},
-		{name: "version json", args: []string{"version", "--json"}, code: 0, wantOutput: `"schema_version":7`},
+		{name: "version", args: []string{"version"}, code: 0, wantOutput: "schema 8"},
+		{name: "version json", args: []string{"version", "--json"}, code: 0, wantOutput: `"schema_version":8`},
 		{name: "version extra", args: []string{"version", "x"}, code: 64, wantError: "tuna version [--json]"},
 	}
 	for _, tt := range tests {

@@ -15,6 +15,70 @@ import (
 
 const TerminationExitCode = 137
 
+var ntQuerySystemInformation = windows.NewLazySystemDLL("ntdll.dll").NewProc("NtQuerySystemInformation")
+
+// Windows exposes the boot attempt counter in the read-only user shared page.
+// The boot-environment GUID distinguishes installations; it is not itself a
+// per-boot identifier. Both native interfaces fail closed on errors.
+func bootIdentity() (string, error) {
+	return windowsBootIdentity(bootEnvironmentGUID, bootSequence)
+}
+
+func windowsBootIdentity(guid func() (windows.GUID, error), sequence func() (uint32, error)) (string, error) {
+	id, err := guid()
+	if err != nil {
+		return "", fmt.Errorf("boot environment: %w", err)
+	}
+	if id == (windows.GUID{}) {
+		return "", errors.New("boot environment GUID is empty")
+	}
+	n, err := sequence()
+	if err != nil {
+		return "", fmt.Errorf("boot sequence: %w", err)
+	}
+	if n == 0 {
+		return "", errors.New("boot sequence is zero")
+	}
+	return fmt.Sprintf("%s:%d", id.String(), n), nil
+}
+
+func bootEnvironmentGUID() (windows.GUID, error) {
+	const systemBootEnvironmentInformation = 90
+	if err := ntQuerySystemInformation.Find(); err != nil {
+		return windows.GUID{}, fmt.Errorf("NtQuerySystemInformation is unavailable: %w", err)
+	}
+	var info struct {
+		Identifier windows.GUID
+		Firmware   uint32
+		Flags      uint64
+	}
+	var size uint32
+	err := windows.NtQuerySystemInformation(systemBootEnvironmentInformation,
+		unsafe.Pointer(&info), uint32(unsafe.Sizeof(info)), &size)
+	if err != nil {
+		return windows.GUID{}, err
+	}
+	if size < uint32(unsafe.Sizeof(info)) {
+		return windows.GUID{}, fmt.Errorf("short boot environment response: %d bytes", size)
+	}
+	return info.Identifier, nil
+}
+
+func bootSequence() (uint32, error) {
+	const bootIDAddress = 0x7ffe0000 + 0x2c4
+	var value uint32
+	var read uintptr
+	err := windows.ReadProcessMemory(windows.CurrentProcess(), bootIDAddress,
+		(*byte)(unsafe.Pointer(&value)), unsafe.Sizeof(value), &read)
+	if err != nil {
+		return 0, err
+	}
+	if read != unsafe.Sizeof(value) {
+		return 0, fmt.Errorf("short shared boot sequence read: %d bytes", read)
+	}
+	return value, nil
+}
+
 func ProcessCreation(h windows.Handle) (int64, error) {
 	var creation, exit, kernel, user windows.Filetime
 	if err := windows.GetProcessTimes(h, &creation, &exit, &kernel, &user); err != nil {
@@ -52,6 +116,9 @@ func sameUser(h windows.Handle) error {
 func OpenIdentity(p *pb.ProcessIdentity, rights uint32) (windows.Handle, error) {
 	expected, err := expectedStart(p)
 	if err != nil {
+		return 0, err
+	}
+	if err := currentBootMatches(p); err != nil {
 		return 0, err
 	}
 	h, err := windows.OpenProcess(rights|windows.PROCESS_QUERY_LIMITED_INFORMATION|windows.SYNCHRONIZE, false, uint32(p.Pid))

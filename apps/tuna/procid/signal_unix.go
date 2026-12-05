@@ -16,6 +16,9 @@ func Signal(p *pb.ProcessIdentity, sig syscall.Signal) error {
 	if err != nil {
 		return err
 	}
+	if err := currentBootMatches(p); err != nil {
+		return err
+	}
 	boot, err := bootTime()
 	if err != nil {
 		return fmt.Errorf("read boot time: %w", err)

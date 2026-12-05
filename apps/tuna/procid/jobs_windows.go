@@ -200,9 +200,10 @@ func (r *jobRegistry) Terminate(ctx context.Context, job *pb.Job, ref string) er
 	return err
 }
 
-func (r *jobRegistry) Forget(id, _ string) error {
+func (r *jobRegistry) Forget(job *pb.Job, _ string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	id := job.GetJobId()
 	held, ok := r.jobs[id]
 	if !ok {
 		return nil

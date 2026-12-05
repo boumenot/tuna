@@ -108,7 +108,7 @@ func launchTree(t *testing.T, tree jobTree) (*harness, string) {
 		t.Fatal(err)
 	}
 	reused := &pb.ProcessIdentity{Pid: tree.bystanderID.Pid,
-		StartTime: timestamppb.New(tree.bystanderID.StartTime.AsTime().Add(time.Microsecond))}
+		StartTime: timestamppb.New(tree.bystanderID.StartTime.AsTime().Add(time.Microsecond)), BootId: tree.bystanderID.BootId}
 	if _, err := h.store.Write(h.ctx, func(tx *storage.Tx) error { return tx.TrackProcess(id, reused, "descendant") }); err != nil {
 		t.Fatal(err)
 	}

@@ -483,7 +483,7 @@ func (b *Runner) ReportFinished(ctx context.Context, req *pb.ReportFinishedReque
 		if startErr != nil {
 			return nil, invalid("process.start_time", startErr.Error())
 		}
-		root := jobmetrics.Identity{PID: req.Process.Pid, StartTimeUnixNs: start}
+		root := jobmetrics.Identity{PID: req.Process.Pid, StartTimeUnixNs: start, BootID: req.Process.BootId}
 		a := jobmetrics.New(root, nil, false)
 		a.Finish(elapsed, cpu)
 		job, err = commit(a.Summary())

@@ -2361,20 +2361,16 @@ extension Tuna_ControlService {
         /// > within one broker run and restart in full once a restarted broker is
         /// > ready; no takeover starts during recovery or storage failure.
         /// > Reconnects and repeated CancelJob calls never reset them.
-        /// > If either expires, or runner death is verified, the broker may fall back
-        /// > on verified process identities, subject to safe coordination.
-        /// > Expiry proves neither runner death nor process exit and never permits
-        /// > release. If a still-live runner blocks safe coordination, the broker may
-        /// > attempt to terminate that verified runner incarnation and takes over
-        /// > only after its death is verified; otherwise it waits with the
-        /// > reservation held. A takeover is durably recorded before signalling and
-        /// > is not revoked by a late runner report. Its first eligible reason is
-        /// > retained; simultaneous triggers are ordered as specified in the design.
-        /// > ReportCancelFailed allows takeover immediately but is never an outcome.
-        /// > Coordination with a still-live runner and kill
-        /// > mechanisms are not yet specified. A granted command may already be
-        /// > running, so neither the request, a termination attempt nor a report
-        /// > alone releases its reservation; the approved release checks still apply.
+        /// > If either expires, or runner death is verified, the broker may take over
+        /// > termination of verified job processes. Expiry proves neither runner
+        /// > death nor process exit and never permits release. There is no
+        /// > cross-process termination interlock: the runner and broker may race,
+        /// > and the broker never signals the runner. A takeover is durably recorded
+        /// > before signalling and is not revoked by a late runner report. Its first
+        /// > eligible reason is retained; simultaneous triggers are ordered as
+        /// > specified in the design. ReportCancelFailed allows takeover immediately
+        /// > but is never an outcome. Neither the request, a termination attempt nor
+        /// > a report alone releases the reservation; the release checks still apply.
         /// > Disconnection never stops a job. After OS-verified death of the
         /// > assigned runner incarnation (never a disconnect or timeout alone), the
         /// > broker force-stops the job's verified processes through the same path,
@@ -2901,20 +2897,16 @@ extension Tuna_ControlService {
         /// > within one broker run and restart in full once a restarted broker is
         /// > ready; no takeover starts during recovery or storage failure.
         /// > Reconnects and repeated CancelJob calls never reset them.
-        /// > If either expires, or runner death is verified, the broker may fall back
-        /// > on verified process identities, subject to safe coordination.
-        /// > Expiry proves neither runner death nor process exit and never permits
-        /// > release. If a still-live runner blocks safe coordination, the broker may
-        /// > attempt to terminate that verified runner incarnation and takes over
-        /// > only after its death is verified; otherwise it waits with the
-        /// > reservation held. A takeover is durably recorded before signalling and
-        /// > is not revoked by a late runner report. Its first eligible reason is
-        /// > retained; simultaneous triggers are ordered as specified in the design.
-        /// > ReportCancelFailed allows takeover immediately but is never an outcome.
-        /// > Coordination with a still-live runner and kill
-        /// > mechanisms are not yet specified. A granted command may already be
-        /// > running, so neither the request, a termination attempt nor a report
-        /// > alone releases its reservation; the approved release checks still apply.
+        /// > If either expires, or runner death is verified, the broker may take over
+        /// > termination of verified job processes. Expiry proves neither runner
+        /// > death nor process exit and never permits release. There is no
+        /// > cross-process termination interlock: the runner and broker may race,
+        /// > and the broker never signals the runner. A takeover is durably recorded
+        /// > before signalling and is not revoked by a late runner report. Its first
+        /// > eligible reason is retained; simultaneous triggers are ordered as
+        /// > specified in the design. ReportCancelFailed allows takeover immediately
+        /// > but is never an outcome. Neither the request, a termination attempt nor
+        /// > a report alone releases the reservation; the release checks still apply.
         /// > Disconnection never stops a job. After OS-verified death of the
         /// > assigned runner incarnation (never a disconnect or timeout alone), the
         /// > broker force-stops the job's verified processes through the same path,
@@ -3510,20 +3502,16 @@ extension Tuna_ControlService.ClientProtocol {
     /// > within one broker run and restart in full once a restarted broker is
     /// > ready; no takeover starts during recovery or storage failure.
     /// > Reconnects and repeated CancelJob calls never reset them.
-    /// > If either expires, or runner death is verified, the broker may fall back
-    /// > on verified process identities, subject to safe coordination.
-    /// > Expiry proves neither runner death nor process exit and never permits
-    /// > release. If a still-live runner blocks safe coordination, the broker may
-    /// > attempt to terminate that verified runner incarnation and takes over
-    /// > only after its death is verified; otherwise it waits with the
-    /// > reservation held. A takeover is durably recorded before signalling and
-    /// > is not revoked by a late runner report. Its first eligible reason is
-    /// > retained; simultaneous triggers are ordered as specified in the design.
-    /// > ReportCancelFailed allows takeover immediately but is never an outcome.
-    /// > Coordination with a still-live runner and kill
-    /// > mechanisms are not yet specified. A granted command may already be
-    /// > running, so neither the request, a termination attempt nor a report
-    /// > alone releases its reservation; the approved release checks still apply.
+    /// > If either expires, or runner death is verified, the broker may take over
+    /// > termination of verified job processes. Expiry proves neither runner
+    /// > death nor process exit and never permits release. There is no
+    /// > cross-process termination interlock: the runner and broker may race,
+    /// > and the broker never signals the runner. A takeover is durably recorded
+    /// > before signalling and is not revoked by a late runner report. Its first
+    /// > eligible reason is retained; simultaneous triggers are ordered as
+    /// > specified in the design. ReportCancelFailed allows takeover immediately
+    /// > but is never an outcome. Neither the request, a termination attempt nor
+    /// > a report alone releases the reservation; the release checks still apply.
     /// > Disconnection never stops a job. After OS-verified death of the
     /// > assigned runner incarnation (never a disconnect or timeout alone), the
     /// > broker force-stops the job's verified processes through the same path,
@@ -4087,20 +4075,16 @@ extension Tuna_ControlService.ClientProtocol {
     /// > within one broker run and restart in full once a restarted broker is
     /// > ready; no takeover starts during recovery or storage failure.
     /// > Reconnects and repeated CancelJob calls never reset them.
-    /// > If either expires, or runner death is verified, the broker may fall back
-    /// > on verified process identities, subject to safe coordination.
-    /// > Expiry proves neither runner death nor process exit and never permits
-    /// > release. If a still-live runner blocks safe coordination, the broker may
-    /// > attempt to terminate that verified runner incarnation and takes over
-    /// > only after its death is verified; otherwise it waits with the
-    /// > reservation held. A takeover is durably recorded before signalling and
-    /// > is not revoked by a late runner report. Its first eligible reason is
-    /// > retained; simultaneous triggers are ordered as specified in the design.
-    /// > ReportCancelFailed allows takeover immediately but is never an outcome.
-    /// > Coordination with a still-live runner and kill
-    /// > mechanisms are not yet specified. A granted command may already be
-    /// > running, so neither the request, a termination attempt nor a report
-    /// > alone releases its reservation; the approved release checks still apply.
+    /// > If either expires, or runner death is verified, the broker may take over
+    /// > termination of verified job processes. Expiry proves neither runner
+    /// > death nor process exit and never permits release. There is no
+    /// > cross-process termination interlock: the runner and broker may race,
+    /// > and the broker never signals the runner. A takeover is durably recorded
+    /// > before signalling and is not revoked by a late runner report. Its first
+    /// > eligible reason is retained; simultaneous triggers are ordered as
+    /// > specified in the design. ReportCancelFailed allows takeover immediately
+    /// > but is never an outcome. Neither the request, a termination attempt nor
+    /// > a report alone releases the reservation; the release checks still apply.
     /// > Disconnection never stops a job. After OS-verified death of the
     /// > assigned runner incarnation (never a disconnect or timeout alone), the
     /// > broker force-stops the job's verified processes through the same path,

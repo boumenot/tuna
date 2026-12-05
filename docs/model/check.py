@@ -155,6 +155,11 @@ CASES = {
     "LinuxCgroupRelease": "NeverCgroupRelease",
     "LinuxFallbackRelease": "NeverFallbackRelease",
     "LinuxFallbackSurvivor": "NeverFallbackSurvivor",
+    "ProcessBootSafety": None,
+    "ProcessBootUnknown": "NoForeignSignal",
+    "ProcessBootDenied": "NoFalseExit",
+    "ProcessBootRebootWitness": "NeverRebootAlias",
+    "ProcessBootStaleWitness": "NeverStaleHandle",
     "ReleasePublicationSafe": None,
     "ReleasePublicationNoVerify": "NoPartialPublication",
     "ReleasePublicationReplaceFinal": "NoOverwrite",
@@ -225,7 +230,7 @@ def main():
                     (
                         "Monitor", "RunnerExit", "QueuePriority", "SSEReplay",
                         "FinishedHistory", "Windows", "Linux",
-                        "StorageInitialization", "ReleasePublication",
+                        "ProcessBoot", "StorageInitialization", "ReleasePublication",
                     )
                 ):
                     command.extend(["-coverage", "1"])
@@ -241,6 +246,7 @@ def main():
                         else "FinishedHistory.tla" if case.startswith("FinishedHistory")
                         else "WindowsProcess.tla" if case.startswith("Windows")
                         else "LinuxProcess.tla" if case.startswith("Linux")
+                        else "ProcessBoot.tla" if case.startswith("ProcessBoot")
                         else "StorageInitialization.tla" if case.startswith("StorageInitialization")
                         else "ReleasePublication.tla" if case.startswith("ReleasePublication")
                         else "MaintenanceUpgrade.tla" if case.startswith("MaintenanceUpgrade")

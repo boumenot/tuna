@@ -135,14 +135,14 @@ func (tx *Tx) SetQueueConnection(id string, runner *pb.RunnerIncarnation, connec
 	if j.State != pb.JobState_JOB_STATE_QUEUED {
 		return ErrTransition
 	}
-	var incarnation string
+	var incarnation, boot string
 	var pid, start int64
-	if err := tx.scan("SELECT runner_incarnation_id,runner_pid,runner_start_time_ns FROM queue_entries WHERE job_id=?",
-		[]any{id}, &incarnation, &pid, &start); err != nil {
+	if err := tx.scan("SELECT runner_incarnation_id,runner_pid,runner_start_time_ns,runner_boot_id FROM queue_entries WHERE job_id=?",
+		[]any{id}, &incarnation, &pid, &start, &boot); err != nil {
 		return err
 	}
 	runnerStart, err := processStart(runner.Process)
-	if err != nil || incarnation != runner.IncarnationId || pid != runner.Process.Pid || start != runnerStart {
+	if err != nil || incarnation != runner.IncarnationId || pid != runner.Process.Pid || start != runnerStart || boot != runner.Process.BootId {
 		return ErrIdentity
 	}
 	if j.RunnerConnected == connected {
@@ -319,8 +319,8 @@ func (tx *Tx) Reserve(id string, run int64, admission Admission) error {
 	}
 	runner := &pb.RunnerIncarnation{Process: &pb.ProcessIdentity{}}
 	var start int64
-	if err := tx.scan("SELECT runner_incarnation_id,runner_pid,runner_start_time_ns FROM queue_entries WHERE job_id=?",
-		[]any{id}, &runner.IncarnationId, &runner.Process.Pid, &start); err != nil {
+	if err := tx.scan("SELECT runner_incarnation_id,runner_pid,runner_start_time_ns,runner_boot_id FROM queue_entries WHERE job_id=?",
+		[]any{id}, &runner.IncarnationId, &runner.Process.Pid, &start, &runner.Process.BootId); err != nil {
 		return err
 	}
 	runner.Process.StartTime = contract.Timestamp(start)
@@ -380,7 +380,7 @@ func (tx *Tx) reserve(id string, runner *pb.RunnerIncarnation, run int64, admiss
 		return err
 	}
 	return tx.exec(`INSERT INTO reservations(job_id,grant_id,weight,forced,granted_at_ns,
-		service_run_id,runner_incarnation_id,runner_pid,runner_start_time_ns)
-		SELECT id,?,weight,forced,?,?,?,?,? FROM jobs WHERE id=?`,
-		grant, tx.at, run, runner.IncarnationId, runner.Process.Pid, start, id)
+		service_run_id,runner_incarnation_id,runner_pid,runner_start_time_ns,runner_boot_id)
+		SELECT id,?,weight,forced,?,?,?,?,?,? FROM jobs WHERE id=?`,
+		grant, tx.at, run, runner.IncarnationId, runner.Process.Pid, start, runner.Process.BootId, id)
 }

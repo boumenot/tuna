@@ -1,4 +1,4 @@
--- Tuna SQLite schema (schema version 7).
+-- Tuna SQLite schema (schema version 8).
 --
 -- A new database is created at the current version and records every
 -- migration version it includes. Older databases are migrated in place by
@@ -349,6 +349,9 @@ CREATE INDEX jobs_client_name ON jobs (client_name, queued_at_ns DESC, id)
 CREATE INDEX jobs_finished ON jobs (finished_at_ns DESC, id DESC)
   WHERE state = 'finished';
 
+-- runner_boot_id (schema v8) is an opaque boot identity; '' means unknown.
+-- It follows the original columns exactly as ALTER TABLE ... ADD COLUMN writes
+-- it, so migrated databases match this schema.
 -- Waiting jobs only. Equal priorities use queue_seq; reorder rewrites it. Because
 -- UNIQUE is checked per row, a renumbering UPDATE must avoid transient
 -- collisions (for example, move rows to negative values first).
@@ -365,7 +368,7 @@ CREATE TABLE queue_entries (
   grace_elapsed_us    INTEGER NOT NULL DEFAULT 0 CHECK (grace_elapsed_us >= 0),
                       -- monotonic grace consumed, checkpointed
   grace_started_at_ns INTEGER,  -- wall time of current disconnect, informational
-  grace_service_run_id INTEGER REFERENCES service_runs (id),
+  grace_service_run_id INTEGER REFERENCES service_runs (id), runner_boot_id TEXT NOT NULL DEFAULT '',
                       -- run in which grace was last counted; a different run
                       -- means the start time is stale (downtime excluded)
   CHECK (runner_connected = 1 OR grace_service_run_id IS NOT NULL),
@@ -377,7 +380,8 @@ CREATE TABLE queue_entries (
 -- containment_ref (schema v6) follows release_reason exactly as ALTER TABLE
 -- ... ADD COLUMN writes it. It is the platform's opaque, write-once reference
 -- to job containment that survives runner death (Linux: the job cgroup's id
--- and path); NULL when none was recorded.
+-- and path); NULL when none was recorded. runner_boot_id (schema v8) follows
+-- it; '' is an unknown boot identity, not the current boot.
 CREATE TABLE reservations (
   job_id            TEXT    PRIMARY KEY REFERENCES jobs (id),
   grant_id          TEXT    NOT NULL UNIQUE CHECK (length(grant_id) = 36),
@@ -399,7 +403,7 @@ CREATE TABLE reservations (
   released_at_ns    INTEGER,  -- NULL while capacity is held
   release_reason    TEXT CHECK (release_reason IN (
                       'processes_exited', 'launch_failed', 'cancelled_before_start',
-                      'recovery_verified_gone')), containment_ref TEXT CHECK (length(containment_ref) BETWEEN 1 AND 4096),
+                      'recovery_verified_gone')), containment_ref TEXT CHECK (length(containment_ref) BETWEEN 1 AND 4096), runner_boot_id TEXT NOT NULL DEFAULT '',
   CHECK ((released_at_ns IS NULL) = (release_reason IS NULL)),
   CHECK ((fenced_at_ns IS NULL) = (fence_reason IS NULL)),
   CHECK (no_launch_proof IS NULL OR fenced_at_ns IS NOT NULL),
@@ -417,14 +421,15 @@ CREATE TABLE job_processes (
   pid                 INTEGER NOT NULL CHECK (pid > 0),
   start_time_ns       INTEGER NOT NULL,  -- platform start time helps distinguish
                                          -- PID reuse; ambiguity is not death
+  boot_id             TEXT    NOT NULL DEFAULT '', -- '' means unknown
   role                TEXT    NOT NULL CHECK (role IN ('runner', 'command', 'descendant')),
   first_seen_at_ns    INTEGER NOT NULL,
   last_seen_at_ns     INTEGER,
   exited_verified_at_ns INTEGER,  -- NULL until the broker verified the process is gone
-  PRIMARY KEY (job_id, pid, start_time_ns)
+  PRIMARY KEY (job_id, pid, start_time_ns, boot_id)
 ) STRICT, WITHOUT ROWID;
 
-CREATE INDEX job_processes_live ON job_processes (pid, start_time_ns)
+CREATE INDEX job_processes_live ON job_processes (pid, start_time_ns, boot_id)
   WHERE exited_verified_at_ns IS NULL;
 
 -- One summary per job; updated in place from five-second samples.
@@ -486,7 +491,8 @@ INSERT INTO schema_migrations (version, applied_at_ns, description)
         UNION ALL SELECT 4, 'queue priority'
         UNION ALL SELECT 5, 'finished job ordering'
         UNION ALL SELECT 6, 'durable job containment'
-        UNION ALL SELECT 7, 'maintenance mode and machine id');
-PRAGMA user_version = 7;
+        UNION ALL SELECT 7, 'maintenance mode and machine id'
+        UNION ALL SELECT 8, 'process boot identity');
+PRAGMA user_version = 8;
 
 COMMIT;

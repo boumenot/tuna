@@ -46,7 +46,11 @@ func commandIdentity(cmd *exec.Cmd) (*pb.ProcessIdentity, error) {
 	if err != nil {
 		return nil, resumeCommand(cmd, err)
 	}
-	return &pb.ProcessIdentity{Pid: int64(cmd.Process.Pid), StartTime: contract.Timestamp(start)}, nil
+	boot, err := procid.CurrentBootID()
+	if err != nil {
+		return nil, resumeCommand(cmd, err)
+	}
+	return &pb.ProcessIdentity{Pid: int64(cmd.Process.Pid), StartTime: contract.Timestamp(start), BootId: boot}, nil
 }
 
 func startCommand(cmd *exec.Cmd) (err error) {

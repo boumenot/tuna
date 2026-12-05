@@ -18,6 +18,7 @@ import (
 type Identity struct {
 	PID             int64
 	StartTimeUnixNs int64
+	BootID          string
 }
 
 type Process struct {
@@ -178,6 +179,10 @@ func (a *Aggregate) tree(snapshot Snapshot) []Process {
 		} else {
 			a.known[p.Identity] = struct{}{}
 			for _, child := range children[pid] {
+				if byPID[child].Identity.BootID != p.Identity.BootID {
+					a.reason("different boot prevented descendant attribution")
+					continue
+				}
 				// A process cannot predate its parent; it names a reused PID.
 				if byPID[child].Identity.StartTimeUnixNs >= p.Identity.StartTimeUnixNs {
 					queue = append(queue, child)

@@ -58,7 +58,7 @@ func resourceIdentity(p *pb.ProcessIdentity) (jobmetrics.Identity, error) {
 	if err != nil || start <= 0 {
 		return jobmetrics.Identity{}, errors.Join(errors.New("invalid process start time"), err)
 	}
-	return jobmetrics.Identity{PID: p.Pid, StartTimeUnixNs: start}, nil
+	return jobmetrics.Identity{PID: p.Pid, StartTimeUnixNs: start, BootID: p.BootId}, nil
 }
 
 // restore runs before admission opens, making any lost checkpoint interval

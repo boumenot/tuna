@@ -632,6 +632,54 @@ nix develop -c env JAVA_TOOL_OPTIONS=-Xmx256m \
   --logs /tmp/tuna-linux-process
 ```
 
+## Process boot identity
+
+`ProcessBoot.tla` models the #5 design against source revision `5d1af12`:
+one durable PID/start identity, either recorded on the original boot or
+unknown after migration, and at most one reboot. `Open`, `Verify` and
+`Signal` represent the separate handle acquisition, identity observation
+and bound signaling steps in `procid.Signal` and `OpenIdentity`.
+`OriginalExit`, `Reuse`, `Reboot` and `BrokerCrash` are environment actions;
+`Probe`, `ProbeDenied` and `Release` abstract process observation and the
+existing reservation-release checks. The model assumes certified start keys
+cannot repeat within one boot, while a later boot may repeat them. It does
+not model the accepted macOS numeric-PID signal race, full process trees,
+containment, kernel implementation, clock changes, multiple jobs or
+unbounded reboots. It asserts no liveness or fairness: an unknown or
+unobservable identity can keep capacity held.
+
+The implementation requires boot equality for signaling and is more
+conservative than the model when a live PID has the recorded start key:
+unknown or different boot is inconclusive, not independent exit evidence.
+Linux cgroup boot fencing and native boot-ID assumptions, including the
+Windows counter's reset/wrap and hibernation limitations, are outside this
+model; see [the design](../design.md).
+
+The safety invariants prohibit a foreign signal, treating a live original as
+exited or released, and signaling an unknown-boot identity. SANY and TLC
+2.19 (the pinned 1.7.4 package), one worker and a 256 MiB heap, gave:
+
+| Case | Result |
+|---|---|
+| `ProcessBootSafety` | 932 generated / 304 distinct states, depth 15; passes |
+| `ProcessBootUnknown` | `NoForeignSignal` violation: assuming an unknown boot is current can signal a same-key replacement after reboot |
+| `ProcessBootDenied` | `NoFalseExit` violation: interpreting a denied observation as exit |
+| `ProcessBootRebootWitness` | reaches a same-key replacement after reboot |
+| `ProcessBootStaleWitness` | reaches a signal attempt through an old handle after the PID was reused |
+
+Coverage enabled every action; the bounded mutation and reachability cases
+run in the Tuna test target. Run them with:
+
+```bash
+nix develop -c env JAVA_TOOL_OPTIONS=-Xmx256m python3 docs/model/check.py \
+  ProcessBootSafety ProcessBootUnknown ProcessBootDenied \
+  ProcessBootRebootWitness ProcessBootStaleWitness --timeout 30 \
+  --logs /tmp/tuna-process-boot
+```
+
+These are checks of a finite abstraction, not proof of OS behavior or the
+implementation; focused process and migration tests cover the code paths.
+
 ## Release publication
 
 `ReleasePublication.tla` checks how `release stage`

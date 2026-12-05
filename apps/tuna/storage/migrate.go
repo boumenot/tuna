@@ -10,7 +10,7 @@ import (
 
 // SchemaVersion is the version schema.sql creates and every opened database
 // is migrated to.
-const SchemaVersion = 7
+const SchemaVersion = 8
 
 // A migration upgrades a database from version-1 to version inside the
 // caller's transaction. expected holds the current schema's object
@@ -30,6 +30,7 @@ var migrations = []migration{
 	{version: 5, description: "finished job ordering", apply: migrateFinishedOrder},
 	{version: 6, description: "durable job containment", apply: migrateContainmentRef},
 	{version: 7, description: "maintenance mode and machine id", apply: migrateMaintenance},
+	{version: 8, description: "process boot identity", apply: migrateProcessBoot},
 }
 
 // newMachineID is a SQL expression for a random lowercase UUIDv4, matching
@@ -122,6 +123,30 @@ func migrateQueueMode(ctx context.Context, conn *sql.Conn, expected map[string]s
 		"id, CASE paused WHEN 1 THEN 'paused' ELSE 'enabled' END, paused_at_ns, next_queue_seq, last_event_seq, event_floor_seq, "+newMachineID)
 }
 
+// migrateProcessBoot leaves all older identities unknown. Rebuilding the
+// process table also lets identical PID/start pairs from different boots
+// coexist without replacing one another.
+func migrateProcessBoot(ctx context.Context, conn *sql.Conn, expected map[string]string) error {
+	for _, table := range []string{"queue_entries", "reservations"} {
+		if _, err := conn.ExecContext(ctx, "ALTER TABLE "+table+" ADD COLUMN runner_boot_id TEXT NOT NULL DEFAULT ''"); err != nil {
+			return err
+		}
+	}
+	if _, err := conn.ExecContext(ctx, "DROP INDEX job_processes_live"); err != nil {
+		return err
+	}
+	columns := "job_id,pid,start_time_ns,role,first_seen_at_ns,last_seen_at_ns,exited_verified_at_ns"
+	if err := rebuildTable(ctx, conn, expected, "job_processes", columns, columns); err != nil {
+		return err
+	}
+	index, ok := expected["job_processes_live"]
+	if !ok {
+		return errors.New("schema has no job_processes_live index")
+	}
+	_, err := conn.ExecContext(ctx, index)
+	return err
+}
+
 // migrateClientOSVersion adds the nullable client OS version; existing jobs
 // keep it unknown. ADD COLUMN keeps the foreign keys and triggers that
 // reference jobs, and schema.sql spells the column as SQLite rewrites it.
@@ -163,6 +188,7 @@ func migrateMaintenance(ctx context.Context, conn *sql.Conn, expected map[string
 	if err := conn.QueryRowContext(ctx, "SELECT sql FROM sqlite_schema WHERE type='table' AND name='broker_state'").Scan(&current); err != nil {
 		return err
 	}
+
 	if current == expected["broker_state"] {
 		return nil
 	}

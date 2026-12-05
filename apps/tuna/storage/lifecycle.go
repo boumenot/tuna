@@ -26,10 +26,10 @@ func (r *Reader) Reservation(id string) (*Reservation, error) {
 	res := &Reservation{Runner: &pb.RunnerIncarnation{Process: &pb.ProcessIdentity{}}}
 	var start int64
 	var ref *string
-	err := r.scan(`SELECT grant_id,runner_incarnation_id,runner_pid,runner_start_time_ns,
+	err := r.scan(`SELECT grant_id,runner_incarnation_id,runner_pid,runner_start_time_ns,runner_boot_id,
 		claimed_at_ns,fenced_at_ns,fence_reason,no_launch_proof,released_at_ns,release_reason,containment_ref
 		FROM reservations WHERE job_id=?`, []any{id}, &res.GrantID, &res.Runner.IncarnationId,
-		&res.Runner.Process.Pid, &start,
+		&res.Runner.Process.Pid, &start, &res.Runner.Process.BootId,
 		&res.ClaimedAt, &res.FencedAt, &res.FenceReason, &res.NoLaunchProof, &res.ReleasedAt, &res.ReleaseReason, &ref)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -282,13 +282,13 @@ func (tx *Tx) TrackProcess(id string, p *pb.ProcessIdentity, role string) error 
 		return ErrTransition
 	}
 	var existing *string
-	err = tx.scan("SELECT role FROM job_processes WHERE job_id=? AND pid=? AND start_time_ns=?", []any{id, p.Pid, start}, &existing)
+	err = tx.scan("SELECT role FROM job_processes WHERE job_id=? AND pid=? AND start_time_ns=? AND boot_id=?", []any{id, p.Pid, start, p.BootId}, &existing)
 	if err == nil {
 		if *existing != role {
 			return ErrIdentity
 		}
 		return tx.exec(`UPDATE job_processes SET last_seen_at_ns=?,exited_verified_at_ns=NULL
-			WHERE job_id=? AND pid=? AND start_time_ns=?`, tx.at, id, p.Pid, start)
+			WHERE job_id=? AND pid=? AND start_time_ns=? AND boot_id=?`, tx.at, id, p.Pid, start, p.BootId)
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return err
@@ -302,26 +302,26 @@ func (tx *Tx) TrackProcess(id string, p *pb.ProcessIdentity, role string) error 
 			return ErrIdentity
 		}
 	}
-	return tx.exec("INSERT INTO job_processes(job_id,pid,start_time_ns,role,first_seen_at_ns) VALUES (?,?,?,?,?)", id, p.Pid, start, role, tx.at)
+	return tx.exec("INSERT INTO job_processes(job_id,pid,start_time_ns,boot_id,role,first_seen_at_ns) VALUES (?,?,?,?,?,?)", id, p.Pid, start, p.BootId, role, tx.at)
 }
 
 // VerifyProcessExited persists OS evidence supplied by the caller, matching
-// both PID and start time. Neither a reported root outcome nor timeout calls it.
+// PID, start time and boot identity. Neither a reported root outcome nor timeout calls it.
 func (tx *Tx) VerifyProcessExited(id string, p *pb.ProcessIdentity) error {
 	start, err := processStart(p)
 	if err != nil {
 		return ErrIdentity
 	}
 	var exited *int64
-	err = tx.scan("SELECT exited_verified_at_ns FROM job_processes WHERE job_id=? AND pid=? AND start_time_ns=?",
-		[]any{id, p.Pid, start}, &exited)
+	err = tx.scan("SELECT exited_verified_at_ns FROM job_processes WHERE job_id=? AND pid=? AND start_time_ns=? AND boot_id=?",
+		[]any{id, p.Pid, start, p.BootId}, &exited)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrIdentity
 	}
 	if err != nil || exited != nil {
 		return err
 	}
-	return tx.exec("UPDATE job_processes SET exited_verified_at_ns=? WHERE job_id=? AND pid=? AND start_time_ns=?", tx.at, id, p.Pid, start)
+	return tx.exec("UPDATE job_processes SET exited_verified_at_ns=? WHERE job_id=? AND pid=? AND start_time_ns=? AND boot_id=?", tx.at, id, p.Pid, start, p.BootId)
 }
 
 // Release rechecks durable fencing and all tracked non-runner processes.

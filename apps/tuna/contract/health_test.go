@@ -18,6 +18,8 @@ func TestCheckServiceIdentityAndProtocol(t *testing.T) {
 	}{
 		{"current", 1, 1, 1, ServiceIdentity, true, true, false},
 		{"previous protocol kept", 1, 1, 2, ServiceIdentity, true, true, false},
+		{"current client rejects old broker", ProtocolVersion, 1, 1, ServiceIdentity, true, false, true},
+		{"old client rejects current broker", 1, MinProtocolVersion, ProtocolVersion, ServiceIdentity, true, false, true},
 		{"previous protocol dropped", 1, 2, 2, ServiceIdentity, true, false, true},
 		{"newer client", 3, 1, 2, ServiceIdentity, true, false, true},
 		{"missing range", 1, 0, 0, ServiceIdentity, true, false, true},

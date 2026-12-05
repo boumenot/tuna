@@ -476,7 +476,7 @@ func sameRunner(a, b *pb.RunnerIncarnation) bool {
 	aStart, aErr := contract.UnixNano(a.Process.StartTime)
 	bStart, bErr := contract.UnixNano(b.Process.StartTime)
 	return aErr == nil && bErr == nil && aStart > 0 && aStart == bStart &&
-		a.IncarnationId == b.IncarnationId && a.Process.Pid == b.Process.Pid
+		a.IncarnationId == b.IncarnationId && a.Process.Pid == b.Process.Pid && a.Process.BootId == b.Process.BootId
 }
 
 // Watch registers a job stream. For a queued job, the submitting
