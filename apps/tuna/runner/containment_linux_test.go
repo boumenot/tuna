@@ -55,11 +55,16 @@ func TestLinuxContainmentHelper(t *testing.T) {
 	if mode == "" {
 		t.Skip("helper process only")
 	}
-	r := &runner{logf: t.Logf, inc: &pb.RunnerIncarnation{IncarnationId: newUUID()}}
+	self, err := procid.Self()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &runner{logf: t.Logf, inc: &pb.RunnerIncarnation{IncarnationId: newUUID(), Process: self}}
 	if mode == "uncontained" {
 		acquireScope = func(string) (*runnerScope, error) { return nil, errors.New("no delegation in this test") }
 	}
 	jobID := newUUID()
+	job := &pb.Job{JobId: jobID, Grant: &pb.Grant{Runner: r.inc}}
 	leaf, err := r.prepareLeaf(jobID)
 	if err != nil {
 		t.Fatal(err)
@@ -79,9 +84,9 @@ func TestLinuxContainmentHelper(t *testing.T) {
 		fmt.Printf("HELPER-SKIP no delegated scope: %v\n", scopeErr)
 		return
 	}
-	self, err := procid.CgroupOf(os.Getpid())
-	if err != nil || self != scope.rel+"/runner" {
-		t.Fatalf("runner cgroup %q, %v; want %s/runner", self, err, scope.rel)
+	selfCgroup, err := procid.CgroupOf(os.Getpid())
+	if err != nil || selfCgroup != scope.rel+"/runner" {
+		t.Fatalf("runner cgroup %q, %v; want %s/runner", selfCgroup, err, scope.rel)
 	}
 	if leaf.value() != leaf.ref || !strings.HasSuffix(leaf.rel, "/"+procid.JobCgroupPrefix+jobID) {
 		t.Fatalf("leaf %+v", leaf)
@@ -106,6 +111,19 @@ func TestLinuxContainmentHelper(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer closeCommand(cmd)
+	defer func() {
+		if leaf.fd >= 0 {
+			if err := procid.KillCgroup(leaf.fd); err != nil {
+				t.Errorf("cleanup job cgroup: %v", err)
+			} else {
+				_ = cmd.Wait()
+			}
+			r.setChild(nil)
+			if err := leaf.close(); err != nil {
+				t.Errorf("cleanup job leaf: %v", err)
+			}
+		}
+	}()
 	if got, err := procid.CgroupOf(cmd.Process.Pid); err != nil || got != leaf.rel {
 		t.Fatalf("root cgroup %q, %v; want %s", got, err, leaf.rel)
 	}
@@ -120,6 +138,7 @@ func TestLinuxContainmentHelper(t *testing.T) {
 		// another unit through the durable reference alone.
 		out, err := exec.Command("systemd-run", "--user", "--wait", "--quiet", "--collect", "-p", "Type=exec",
 			"-E", linuxHelperMode+"=kill", "-E", "TUNA_TEST_REF="+leaf.ref,
+			"-E", "TUNA_TEST_RUNNER_BOOT="+self.BootId,
 			os.Args[0], "-test.run=^TestLinuxKillHelper$").CombinedOutput()
 		if err != nil {
 			t.Fatalf("kill from another unit: %v\n%s", err, out)
@@ -128,8 +147,11 @@ func TestLinuxContainmentHelper(t *testing.T) {
 	_ = cmd.Wait()
 	r.setChild(nil)
 	waitFor(t, func() bool {
-		empty, err := procid.NewJobRegistry().Empty(context.Background(), nil, leaf.ref)
-		return err == nil && empty
+		empty, err := procid.NewJobRegistry().Empty(context.Background(), job, leaf.ref)
+		if err != nil {
+			t.Fatalf("check job containment: %v", err)
+		}
+		return empty
 	})
 	if mode == "orphans" {
 		waitFor(t, func() bool { return len(zombieChildren(os.Getpid())) == 0 })
@@ -148,7 +170,10 @@ func TestLinuxKillHelper(t *testing.T) {
 	if os.Getenv(linuxHelperMode) != "kill" {
 		t.Skip("helper process only")
 	}
-	if err := procid.NewJobRegistry().Terminate(context.Background(), nil, os.Getenv("TUNA_TEST_REF")); err != nil {
+	job := &pb.Job{Grant: &pb.Grant{Runner: &pb.RunnerIncarnation{
+		Process: &pb.ProcessIdentity{BootId: os.Getenv("TUNA_TEST_RUNNER_BOOT")},
+	}}}
+	if err := procid.NewJobRegistry().Terminate(context.Background(), job, os.Getenv("TUNA_TEST_REF")); err != nil {
 		t.Fatal(err)
 	}
 }
