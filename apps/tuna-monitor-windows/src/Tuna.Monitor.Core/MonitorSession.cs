@@ -19,6 +19,7 @@ public sealed class MonitorSession : IDisposable
     private readonly Stopwatch clock = Stopwatch.StartNew();
     private readonly MonitorState state;
     private readonly HashSet<ControlAction> inFlight = [];
+    private int analyticsGeneration;
     private CancellationTokenSource? cancellation;
     private Task? task;
     private Task lastControl = Task.CompletedTask;
@@ -494,6 +495,74 @@ public sealed class MonitorSession : IDisposable
             var failure = BrokerFailure.From(error);
             this.Mutate(state => state.SetRecentUnavailable(failure.ToString()));
         }
+    }
+
+    /// <summary>
+    /// Queries analytics for <paramref name="window"/> ending now. A newer
+    /// request supersedes an older one; a failed refresh keeps the previous
+    /// result for the same window and reports the failure.
+    /// </summary>
+    public async Task LoadAnalyticsAsync(WorkloadWindow window, CancellationToken cancellationToken, DateTimeOffset? now = null)
+    {
+        int generation;
+        lock (this.gate)
+        {
+            generation = ++this.analyticsGeneration;
+        }
+        this.Mutate(state =>
+        {
+            if (state.AnalyticsWindow != window)
+            {
+                state.Analytics = null;
+                state.AnalyticsWindow = window;
+            }
+            if (state.Analytics is null)
+            {
+                state.AnalyticsLoad = AnalyticsLoad.Loading;
+                state.AnalyticsError = null;
+            }
+        });
+        try
+        {
+            var response = await this.client.JobAnalyticsAsync(Workload.Request(window, now ?? DateTimeOffset.UtcNow), cancellationToken).ConfigureAwait(false);
+            this.MutateIfCurrent(generation, state =>
+            {
+                state.Analytics = response;
+                state.AnalyticsLoad = AnalyticsLoad.Available;
+                state.AnalyticsError = null;
+            });
+        }
+        catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            var failure = BrokerFailure.From(error);
+            this.MutateIfCurrent(generation, state =>
+            {
+                if (failure.Code == "unimplemented")
+                {
+                    state.Analytics = null;
+                    state.AnalyticsLoad = AnalyticsLoad.Unsupported;
+                    state.AnalyticsError = null;
+                }
+                else
+                {
+                    state.AnalyticsLoad = AnalyticsLoad.Unavailable;
+                    state.AnalyticsError = failure.ToString();
+                }
+            });
+        }
+    }
+
+    private void MutateIfCurrent(int generation, Action<MonitorState> change)
+    {
+        lock (this.gate)
+        {
+            if (generation != this.analyticsGeneration)
+            {
+                return;
+            }
+            change(this.state);
+        }
+        this.OnChanged();
     }
 
     /// <summary>Three missed broker heartbeats, but never less than the minimum.</summary>

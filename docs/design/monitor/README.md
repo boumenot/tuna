@@ -33,7 +33,8 @@ Both monitors have one 1080×760 window with:
    and, when the queue is blocked or paused, the queue-head line in orange
    (`Queue head: …`). The queue state is part of the status line rather than
    a separate indicator.
-2. **Two top-level views**, `Running & queued` and `Recently finished`.
+2. **Three top-level views**, `Running & queued`, `Recently finished` and
+   `Workload`.
 3. **Running & queued:** on the left,
    - a strip with **Slots** (300 wide: one cell per running or reserved job,
      proportional to its weight, then grey free capacity; `No capacity held`
@@ -64,6 +65,31 @@ Both monitors have one 1080×760 window with:
    longest/measured and `Root wall-clock elapsed · not CPU`, then the
    **Selected job**. A footer explains that elapsed is root-command
    wall-clock time and `—` means not recorded.
+5. **Workload** ([#30](https://github.com/boumenot/tuna/issues/30)), from
+   the broker's `GetJobAnalytics`: `Last [24 hours|7 days|30 days]` with
+   1-hour, 6-hour or 1-day buckets aligned to UTC (the default is 24 hours
+   in 1-hour buckets), then the window's time range. On the left, three
+   charts over the buckets, oldest to newest:
+   - **Jobs started and finished** per bucket (paired bars);
+   - **Concurrency · capacity N**: peak concurrent started jobs (bars) and
+     average occupied capacity units (line), against a dashed capacity
+     rule;
+   - **Host CPU and memory · whole machine**: average CPU busy % (line),
+     one-minute peak CPU % (lighter line) and average memory in use as a
+     share of total (line), 0–100%. Buckets without host samples are gaps,
+     never 0.
+
+   Below the charts, the **coverage notes**. On the right, a 290-wide
+   panel: **Highlights** (busiest bucket, peak concurrency, how often
+   capacity was full, host CPU and memory peaks), then **Finished jobs**
+   (finished count, outcomes, elapsed average/p50/p90, observed CPU
+   total/average and peak RSS average/maximum, each with its `N of M
+   measured` coverage; a metric with no measurements reads `not recorded`)
+   and **By outcome** (count, elapsed p50/p90 and average CPU per broker
+   outcome). The page refreshes when shown, when the window changes and
+   every minute while shown. A broker without `GetJobAnalytics`
+   (UNIMPLEMENTED) shows `This broker does not provide workload analytics.
+   Update the broker to see charts and summaries.` instead of the page.
 
 The presentation rules (text, counts, order, attention, available actions,
 outcomes and statistics) live in the platform Core libraries,
@@ -91,6 +117,9 @@ them on both platforms.
 | C13 | One compact row for active jobs: time, marker, `FORCED` and priority badges (priority only when not the default), command, `status · wN` and a bar relative to the longest in its table. |
 | C14 | Queue chips show position, `·pN` for a non-default priority and `⚠` for attention, e.g. `1·p100`, `3 ⚠`. |
 | C15 | Selected rows are tinted blue with a blue leading edge; selected tabs are blue on a light blue fill. |
+| C16 | Workload bucket labels use the short local time for 1-hour buckets, `MMM d` plus the short local time for 6-hour buckets and the UTC date (`MMM d`) for 1-day buckets. |
+| C17 | Workload values round half away from zero: percentages to whole numbers (`87%`) and capacity units to one decimal (`2.5`). Durations use C8 and memory C7. |
+| C18 | Missing workload data is never shown as 0: unmeasured metrics read `not recorded` with their coverage, and buckets without host samples are chart gaps. |
 
 **Attention** includes a queued job whose runner disconnected, whose weight
 exceeds capacity or which is blocked because capacity or storage is
@@ -113,6 +142,7 @@ These are deliberate; screenshots are not expected to match pixel for pixel.
 | Worklog link | Adds the issue title from `gh`, or `Title unavailable` | Link label only; no `gh` title lookup |
 | Confirmations | SwiftUI alerts | `MessageBox` dialogs |
 | Context menus | SwiftUI `contextMenu` | WPF `ContextMenu` |
+| Workload charts | Swift Charts, with its axes and legends | Drawn on a WPF `Canvas` with the same series, colours and axis labels |
 
 ## Differences from the mockup
 
@@ -135,11 +165,15 @@ both monitors. Each JSON file records:
 - the broker `health`, the `events` the monitor received (protobuf JSON, as
   in [`docs/tuna.proto`](../../tuna.proto)), the `recent` finished-history
   page, and optionally `connection` and `lastUpdate`;
+- optionally `analytics`, a `GetJobAnalyticsResponse` (protobuf JSON) for
+  the Workload page, or `analyticsLoad` (`unsupported`, `loading` or
+  `unavailable` with `analyticsError`);
 - the `view` to show: page, tab, selected job, finished window, outcome
-  filter and whether the matrix is expanded;
+  filter, whether the matrix is expanded and the `workloadWindow` (`24h`,
+  `7d` or `30d`);
 - `expect`, the presentation the Core must produce: banner, status line,
   indicator, tab counts, rows, queue chips, activity matrix, selected job and
-  its actions, and the finished history.
+  its actions, the finished history and the `workload` presentation.
 
 Loading a fixture replays its events through the same state paths as a live
 broker. `MonitorFixtureTests` in both Core test suites load every fixture

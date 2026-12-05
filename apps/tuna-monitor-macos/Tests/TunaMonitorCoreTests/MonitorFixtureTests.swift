@@ -115,6 +115,24 @@ import TunaContract
                 ]
             },
         ]
+        let workload = Workload.page(
+            state, window: fixture.view.workloadWindow,
+            clock: Workload.Clock(timeZone: TimeZone(identifier: "UTC")!, locale: Locale(identifier: "en_US_POSIX")))
+        result["workload"] = [
+            "title": workload.title,
+            "range": workload.range as Any? ?? NSNull(),
+            "message": workload.message as Any? ?? NSNull(),
+            "buckets": workload.buckets.map {
+                [
+                    "label": $0.label, "started": $0.started, "finished": $0.finished, "activePeak": $0.activePeak,
+                    "occupied": $0.occupiedText, "cpu": $0.cpuText, "memory": $0.memoryText,
+                ] as [String: Any]
+            },
+            "notes": workload.notes,
+            "highlights": workload.highlights,
+            "summary": workload.summary.map { "\($0.label): \($0.value)" + ($0.coverage.map { " (\($0))" } ?? "") },
+            "outcomes": workload.outcomes.map { "\($0.title): \($0.count) · \($0.elapsed) · \($0.cpu)" },
+        ]
         let jobs = state.active + state.queue + state.recent
         if let id = fixture.view.selectedJobID, let job = jobs.first(where: { $0.jobID == id }) {
             let row = Presentation.row(job, capacity: state.status?.capacity, now: now, home: fixture.home)

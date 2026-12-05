@@ -11,6 +11,7 @@ public struct MonitorFixture {
         public enum Page: String, Sendable {
             case active
             case finished
+            case workload
         }
 
         public var page: Page
@@ -19,6 +20,7 @@ public struct MonitorFixture {
         public var finishedLimit: Int
         public var outcome: FinishedHistory.Outcome?
         public var worklogExpanded: Bool
+        public var workloadWindow: WorkloadWindow
     }
 
     public enum LoadError: Error, CustomStringConvertible {
@@ -96,9 +98,26 @@ public struct MonitorFixture {
         }
         state.notice = root["notice"] as? String
         state.controlError = root["controlError"] as? String
-        self.state = state
 
         let view = root["view"] as? [String: Any] ?? [:]
+        guard let workloadWindow = WorkloadWindow(rawValue: view["workloadWindow"] as? String ?? "24h") else {
+            throw LoadError.invalid("\(name): unknown workloadWindow")
+        }
+        if let analytics = root["analytics"] {
+            state.analytics = try Self.message(Tuna_GetJobAnalyticsResponse.self, analytics, "analytics", name)
+            state.analyticsWindow = workloadWindow
+            state.analyticsLoad = .available
+        }
+        let analyticsError = root["analyticsError"] as? String ?? ""
+        switch root["analyticsLoad"] as? String {
+        case nil: break
+        case "loading": state.analyticsLoad = .loading
+        case "unsupported": state.analyticsLoad = .unsupported
+        case "unavailable": state.analyticsLoad = .unavailable(analyticsError)
+        case let other?: throw LoadError.invalid("\(name): unknown analyticsLoad \(other)")
+        }
+        self.state = state
+
         guard let page = View.Page(rawValue: view["page"] as? String ?? "active"),
             let tab = ActiveTab(rawValue: view["tab"] as? String ?? "active")
         else { throw LoadError.invalid("\(name): unknown view page or tab") }
@@ -114,7 +133,8 @@ public struct MonitorFixture {
         }
         self.view = View(
             page: page, tab: tab, selectedJobID: view["selectedJobId"] as? String, finishedLimit: limit,
-            outcome: outcome, worklogExpanded: view["worklogExpanded"] as? Bool ?? false)
+            outcome: outcome, worklogExpanded: view["worklogExpanded"] as? Bool ?? false,
+            workloadWindow: workloadWindow)
         self.expect = root["expect"] as? [String: Any] ?? [:]
     }
 

@@ -928,6 +928,56 @@ import Testing
         #expect(await eventually { session.state.controlError == "Move to Back failed: JOB_NOT_QUEUED: not queued" })
         #expect(session.inFlight.isEmpty)
     }
+
+    @Test func analyticsRequestsWholeUTCBucketsEndingNow() async {
+        let broker = FakeBroker()
+        let session = MonitorSession(client: broker)
+        let now = Date(timeIntervalSince1970: 100 * 86_400 + 5 * 3_600 + 1_234)
+        await session.loadAnalytics(.day, now: now)
+        await session.loadAnalytics(.week, now: now)
+        let requests = broker.snapshot.analyticsRequests
+        let from: [Int64] = requests.map { $0.from.seconds }
+        let dayFrom: Int64 = 100 * 86_400 + 5 * 3_600 - 23 * 3_600
+        let weekFrom: Int64 = 400 * 21_600 - 27 * 21_600
+        #expect(from == [dayFrom, weekFrom])
+        let to: [Int64] = requests.map { $0.to.seconds }
+        #expect(to == [8_659_234, 8_659_234])
+        let buckets: [Int64] = requests.map { $0.bucket.seconds }
+        #expect(buckets == [3_600, 21_600])
+        let includesHost = requests.allSatisfy { $0.includeHostCpu }
+        #expect(includesHost)
+    }
+
+    @Test func analyticsFromAnOlderBrokerIsUnsupported() async {
+        let broker = FakeBroker()
+        let session = MonitorSession(client: broker)
+        await session.loadAnalytics(.day)
+        #expect(session.state.analyticsLoad == .unsupported)
+        #expect(session.state.analytics == nil)
+        #expect(Workload.page(session.state, window: .day).message == Workload.unsupportedMessage)
+    }
+
+    @Test func failedRefreshKeepsThePreviousResultForTheSameWindowOnly() async {
+        let broker = FakeBroker()
+        var response = Tuna_GetJobAnalyticsResponse()
+        response.buckets = [Tuna_GetJobAnalyticsResponse.Bucket()]
+        broker.setAnalytics(.success(response))
+        let session = MonitorSession(client: broker)
+        await session.loadAnalytics(.day)
+        #expect(session.state.analyticsLoad == .available)
+
+        broker.setAnalytics(.failure(BrokerFailure(code: "unavailable", message: "down")))
+        await session.loadAnalytics(.day)
+        #expect(session.state.analyticsLoad == .unavailable("down"))
+        #expect(session.state.analytics == response)
+        let page = Workload.page(session.state, window: .day)
+        #expect(page.message == nil)
+        #expect(page.notes.first == "The last refresh failed (down); showing the previous result.")
+
+        await session.loadAnalytics(.week)
+        #expect(session.state.analytics == nil)
+        #expect(Workload.page(session.state, window: .week).message == "Workload analytics unavailable: down")
+    }
 }
 
 private func attributed(

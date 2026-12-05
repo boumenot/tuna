@@ -9,6 +9,7 @@ public enum MonitorPage
 {
     Active,
     Finished,
+    Workload,
 }
 
 /// <summary>What a fixture shows: the page, tab, selection and history options.</summary>
@@ -18,7 +19,8 @@ public sealed record MonitorFixtureView(
     string? SelectedJobId,
     int FinishedLimit,
     FinishedOutcome? Outcome,
-    bool WorklogExpanded);
+    bool WorklogExpanded,
+    WorkloadWindow WorkloadWindow);
 
 /// <summary>
 /// A named, broker-independent monitor scenario from
@@ -84,13 +86,40 @@ public sealed class MonitorFixture
         };
         state.Notice = root["notice"]?.GetValue<string>();
         state.ControlError = root["controlError"]?.GetValue<string>();
-        this.State = state;
 
         var view = root["view"] as JsonObject;
+        var workloadWindow = Workload.Parse(view?["workloadWindow"]?.GetValue<string>() ?? "24h")
+            ?? throw Invalid(name, "unknown workloadWindow");
+        if (root["analytics"] is { } analytics)
+        {
+            state.Analytics = Message<GetJobAnalyticsResponse>(analytics, "analytics", name);
+            state.AnalyticsWindow = workloadWindow;
+            state.AnalyticsLoad = AnalyticsLoad.Available;
+        }
+        switch (root["analyticsLoad"]?.GetValue<string>())
+        {
+            case null:
+                break;
+            case "loading":
+                state.AnalyticsLoad = AnalyticsLoad.Loading;
+                break;
+            case "unsupported":
+                state.AnalyticsLoad = AnalyticsLoad.Unsupported;
+                break;
+            case "unavailable":
+                state.AnalyticsLoad = AnalyticsLoad.Unavailable;
+                state.AnalyticsError = root["analyticsError"]?.GetValue<string>() ?? "";
+                break;
+            case var other:
+                throw Invalid(name, $"unknown analyticsLoad {other}");
+        }
+        this.State = state;
+
         var page = (view?["page"]?.GetValue<string>() ?? "active") switch
         {
             "active" => MonitorPage.Active,
             "finished" => MonitorPage.Finished,
+            "workload" => MonitorPage.Workload,
             var other => throw Invalid(name, $"unknown view page {other}"),
         };
         var tab = (view?["tab"]?.GetValue<string>() ?? "active") switch
@@ -121,7 +150,8 @@ public sealed class MonitorFixture
             view?["selectedJobId"]?.GetValue<string>(),
             limit,
             outcome,
-            view?["worklogExpanded"]?.GetValue<bool>() ?? false);
+            view?["worklogExpanded"]?.GetValue<bool>() ?? false,
+            workloadWindow);
         this.Expect = root["expect"] as JsonObject ?? [];
     }
 

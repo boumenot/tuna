@@ -33,6 +33,17 @@ public sealed record Connection(ConnectionKind Kind, string Message = "")
     public static Connection BrokerError(string message) => new(ConnectionKind.BrokerError, message);
 }
 
+public enum AnalyticsLoad
+{
+    Idle,
+    Loading,
+    Available,
+
+    /// <summary>The broker predates GetJobAnalytics.</summary>
+    Unsupported,
+    Unavailable,
+}
+
 public enum ApplyResult
 {
     Applied,
@@ -108,6 +119,16 @@ public sealed class MonitorState
     /// <summary>The most recent failed control, until the next control is sent.</summary>
     public string? ControlError { get; set; }
 
+    /// <summary>The last workload analytics result, kept across failed refreshes.</summary>
+    public GetJobAnalyticsResponse? Analytics { get; set; }
+
+    /// <summary>The window <see cref="Analytics"/> describes.</summary>
+    public WorkloadWindow? AnalyticsWindow { get; set; }
+
+    public AnalyticsLoad AnalyticsLoad { get; set; } = AnalyticsLoad.Idle;
+
+    public string? AnalyticsError { get; set; }
+
     public bool IsLive => this.Connection.Kind == ConnectionKind.Live;
 
     /// <summary>
@@ -150,6 +171,10 @@ public sealed class MonitorState
         HasSnapshot = this.HasSnapshot,
         Notice = this.Notice,
         ControlError = this.ControlError,
+        Analytics = this.Analytics,
+        AnalyticsWindow = this.AnalyticsWindow,
+        AnalyticsLoad = this.AnalyticsLoad,
+        AnalyticsError = this.AnalyticsError,
     };
 
     /// <summary>

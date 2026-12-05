@@ -143,6 +143,32 @@ public sealed class MonitorFixtureTests
                 })]),
             },
         };
+        var workload = Workload.Build(
+            state,
+            fixture.View.WorkloadWindow,
+            new Workload.Clock(TimeZoneInfo.Utc, System.Globalization.CultureInfo.GetCultureInfo("en-US")));
+        result["workload"] = new JsonObject
+        {
+            ["title"] = workload.Title,
+            ["range"] = workload.Range,
+            ["message"] = workload.Message,
+            ["buckets"] = new JsonArray([.. workload.Buckets.Select(bucket => (JsonNode)new JsonObject
+            {
+                ["label"] = bucket.Label,
+                ["started"] = bucket.Started,
+                ["finished"] = bucket.Finished,
+                ["activePeak"] = bucket.ActivePeak,
+                ["occupied"] = bucket.OccupiedText,
+                ["cpu"] = bucket.CpuText,
+                ["memory"] = bucket.MemoryText,
+            })]),
+            ["notes"] = new JsonArray([.. workload.Notes.Select(note => (JsonNode)note)]),
+            ["highlights"] = new JsonArray([.. workload.Highlights.Select(line => (JsonNode)line)]),
+            ["summary"] = new JsonArray([.. workload.Summary.Select(item =>
+                (JsonNode)($"{item.Label}: {item.Value}" + (item.Coverage is { } coverage ? $" ({coverage})" : "")))]),
+            ["outcomes"] = new JsonArray([.. workload.Outcomes.Select(row =>
+                (JsonNode)$"{row.Title}: {row.Count} · {row.Elapsed} · {row.Cpu}")]),
+        };
         var selected = fixture.View.SelectedJobId is { } id
             ? state.Active.Concat(state.Queue).Concat(state.Recent).FirstOrDefault(job => job.JobId == id)
             : null;

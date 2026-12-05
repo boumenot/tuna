@@ -1,0 +1,760 @@
+{
+  "description": "The Workload page for the last 24 hours: a busy afternoon that fills capacity and the host CPU, an idle night, two hours without host samples, and partial resource coverage.",
+  "now": "2026-12-04T14:30:00Z",
+  "window": {
+    "width": 1080,
+    "height": 760
+  },
+  "port": 49783,
+  "home": "/Users/dev",
+  "health": {
+    "live": true,
+    "ready": true,
+    "serviceVersion": "2.4.0",
+    "startedAt": "2026-12-03T12:30:00Z",
+    "schemaVersion": "9",
+    "serviceIdentity": "tuna",
+    "protocolVersion": 3,
+    "minProtocolVersion": 3
+  },
+  "events": [
+    {
+      "eventSeq": "40",
+      "at": "2026-12-04T14:30:00Z",
+      "snapshot": {
+        "status": {
+          "capacity": 8,
+          "occupied": 0,
+          "queuedJobs": 0,
+          "runningJobs": 0,
+          "headBlockedReason": "BLOCKED_REASON_UNSPECIFIED",
+          "freeMemoryBytes": "25232932864",
+          "loadAverage1m": 3.42,
+          "loadAverage5m": 2.87,
+          "loadAverage15m": 2.15,
+          "backfillLimit": 3,
+          "queueMode": "QUEUE_MODE_ENABLED",
+          "queueState": "QUEUE_STATE_IDLE",
+          "machineId": "6f1d2c3b-4a5e-4f60-8a71-92b3c4d5e6f7"
+        },
+        "queue": {
+          "jobs": [],
+          "headBlockedReason": "BLOCKED_REASON_UNSPECIFIED",
+          "queueState": "QUEUE_STATE_IDLE"
+        },
+        "activeJobs": []
+      }
+    }
+  ],
+  "recent": {
+    "eventSeq": "40",
+    "jobs": []
+  },
+  "view": {
+    "page": "workload",
+    "tab": "active",
+    "workloadWindow": "24h"
+  },
+  "analytics": {
+    "buckets": [
+      {
+        "start": "2026-12-03T15:00:00Z",
+        "end": "2026-12-03T16:00:00Z",
+        "started": "6",
+        "finished": "6",
+        "activePeak": "3",
+        "occupiedUnitsAvg": 2.1,
+        "hostCpuAvgPercent": 48,
+        "hostCpuPeakPercent": 57.760000000000005,
+        "hostCpuSamples": "60",
+        "hostMemoryUsedAvgBytes": "30494267801",
+        "hostMemoryUsedPeakBytes": "34703335751",
+        "hostMemoryTotalBytes": "68719476736",
+        "hostMemorySamples": "60"
+      },
+      {
+        "start": "2026-12-03T16:00:00Z",
+        "end": "2026-12-03T17:00:00Z",
+        "started": "9",
+        "finished": "9",
+        "activePeak": "4",
+        "occupiedUnitsAvg": 3.4,
+        "hostCpuAvgPercent": 61,
+        "hostCpuPeakPercent": 72.32000000000001,
+        "hostCpuSamples": "60",
+        "hostMemoryUsedAvgBytes": "34681860915",
+        "hostMemoryUsedPeakBytes": "39449274613",
+        "hostMemoryTotalBytes": "68719476736",
+        "hostMemorySamples": "60"
+      },
+      {
+        "start": "2026-12-03T17:00:00Z",
+        "end": "2026-12-03T18:00:00Z",
+        "started": "12",
+        "finished": "11",
+        "activePeak": "6",
+        "occupiedUnitsAvg": 6.8,
+        "hostCpuAvgPercent": 93,
+        "hostCpuPeakPercent": 100,
+        "hostCpuSamples": "60",
+        "hostMemoryUsedAvgBytes": "44989782425",
+        "hostMemoryUsedPeakBytes": "51131585658",
+        "hostMemoryTotalBytes": "68719476736",
+        "hostMemorySamples": "60"
+      },
+      {
+        "start": "2026-12-03T18:00:00Z",
+        "end": "2026-12-03T19:00:00Z",
+        "started": "8",
+        "finished": "8",
+        "activePeak": "5",
+        "occupiedUnitsAvg": 4.2,
+        "hostCpuAvgPercent": 70,
+        "hostCpuPeakPercent": 82.4,
+        "hostCpuSamples": "60",
+        "hostMemoryUsedAvgBytes": "37580963840",
+        "hostMemoryUsedPeakBytes": "42734924595",
+        "hostMemoryTotalBytes": "68719476736",
+        "hostMemorySamples": "60"
+      },
+      {
+        "start": "2026-12-03T19:00:00Z",
+        "end": "2026-12-03T20:00:00Z",
+        "started": "4",
+        "finished": "4",
+        "activePeak": "2",
+        "occupiedUnitsAvg": 1.5,
+        "hostCpuAvgPercent": 32,
+        "hostCpuPeakPercent": 39.84,
+        "hostCpuSamples": "60",
+        "hostMemoryUsedAvgBytes": "25340307046",
+        "hostMemoryUsedPeakBytes": "28862180229",
+        "hostMemoryTotalBytes": "68719476736",
+        "hostMemorySamples": "60"
+      },
+      {
+        "start": "2026-12-03T20:00:00Z",
+        "end": "2026-12-03T21:00:00Z",
+        "started": "2",
+        "finished": "2",
+        "activePeak": "1",
+        "occupiedUnitsAvg": 0.6,
+        "hostCpuAvgPercent": 18,
+        "hostCpuPeakPercent": 24.160000000000004,
+        "hostCpuSamples": "60",
+        "hostMemoryUsedAvgBytes": "20830591385",
+        "hostMemoryUsedPeakBytes": "23751169146",
+        "hostMemoryTotalBytes": "68719476736",
+        "hostMemorySamples": "60"
+      },
+      {
+        "start": "2026-12-03T21:00:00Z",
+        "end": "2026-12-03T22:00:00Z",
+        "started": "1",
+        "finished": "1",
+        "activePeak": "1",
+        "occupiedUnitsAvg": 0.3,
+        "hostCpuAvgPercent": 9,
+        "hostCpuPeakPercent": 14.080000000000002,
+        "hostCpuSamples": "60",
+        "hostMemoryUsedAvgBytes": "17931488460",
+        "hostMemoryUsedPeakBytes": "20465519165",
+        "hostMemoryTotalBytes": "68719476736",
+        "hostMemorySamples": "60"
+      },
+      {
+        "start": "2026-12-03T22:00:00Z",
+        "end": "2026-12-03T23:00:00Z",
+        "started": "0",
+        "finished": "0",
+        "activePeak": "0",
+        "occupiedUnitsAvg": 0,
+        "hostCpuAvgPercent": 5,
+        "hostCpuPeakPercent": 9.600000000000001,
+        "hostCpuSamples": "60",
+        "hostMemoryUsedAvgBytes": "16642998272",
+        "hostMemoryUsedPeakBytes": "19005230284",
+        "hostMemoryTotalBytes": "68719476736",
+        "hostMemorySamples": "60"
+      },
+      {
+        "start": "2026-12-03T23:00:00Z",
+        "end": "2026-12-04T00:00:00Z",
+        "started": "0",
+        "finished": "0",
+        "activePeak": "0",
+        "occupiedUnitsAvg": 0,
+        "hostCpuAvgPercent": 4,
+        "hostCpuPeakPercent": 8.48,
+        "hostCpuSamples": "60",
+        "hostMemoryUsedAvgBytes": "16320875724",
+        "hostMemoryUsedPeakBytes": "18640158064",
+        "hostMemoryTotalBytes": "68719476736",
+        "hostMemorySamples": "60"
+      },
+      {
+        "start": "2026-12-04T00:00:00Z",
+        "end": "2026-12-04T01:00:00Z",
+        "started": "0",
+        "finished": "0",
+        "activePeak": "0",
+        "occupiedUnitsAvg": 0,
+        "hostCpuAvgPercent": 4,
+        "hostCpuPeakPercent": 8.48,
+        "hostCpuSamples": "60",
+        "hostMemoryUsedAvgBytes": "16320875724",
+        "hostMemoryUsedPeakBytes": "18640158064",
+        "hostMemoryTotalBytes": "68719476736",
+        "hostMemorySamples": "60"
+      },
+      {
+        "start": "2026-12-04T01:00:00Z",
+        "end": "2026-12-04T02:00:00Z",
+        "started": "0",
+        "finished": "0",
+        "activePeak": "0",
+        "occupiedUnitsAvg": 0,
+        "hostCpuSamples": "0",
+        "hostMemorySamples": "0"
+      },
+      {
+        "start": "2026-12-04T02:00:00Z",
+        "end": "2026-12-04T03:00:00Z",
+        "started": "0",
+        "finished": "0",
+        "activePeak": "0",
+        "occupiedUnitsAvg": 0,
+        "hostCpuSamples": "0",
+        "hostMemorySamples": "0"
+      },
+      {
+        "start": "2026-12-04T03:00:00Z",
+        "end": "2026-12-04T04:00:00Z",
+        "started": "0",
+        "finished": "0",
+        "activePeak": "0",
+        "occupiedUnitsAvg": 0,
+        "hostCpuAvgPercent": 4,
+        "hostCpuPeakPercent": 8.48,
+        "hostCpuSamples": "60",
+        "hostMemoryUsedAvgBytes": "16320875724",
+        "hostMemoryUsedPeakBytes": "18640158064",
+        "hostMemoryTotalBytes": "68719476736",
+        "hostMemorySamples": "60"
+      },
+      {
+        "start": "2026-12-04T04:00:00Z",
+        "end": "2026-12-04T05:00:00Z",
+        "started": "0",
+        "finished": "0",
+        "activePeak": "0",
+        "occupiedUnitsAvg": 0,
+        "hostCpuAvgPercent": 5,
+        "hostCpuPeakPercent": 9.600000000000001,
+        "hostCpuSamples": "60",
+        "hostMemoryUsedAvgBytes": "16642998272",
+        "hostMemoryUsedPeakBytes": "19005230284",
+        "hostMemoryTotalBytes": "68719476736",
+        "hostMemorySamples": "60"
+      },
+      {
+        "start": "2026-12-04T05:00:00Z",
+        "end": "2026-12-04T06:00:00Z",
+        "started": "0",
+        "finished": "0",
+        "activePeak": "0",
+        "occupiedUnitsAvg": 0,
+        "hostCpuAvgPercent": 6,
+        "hostCpuPeakPercent": 10.72,
+        "hostCpuSamples": "60",
+        "hostMemoryUsedAvgBytes": "16965120819",
+        "hostMemoryUsedPeakBytes": "19370302504",
+        "hostMemoryTotalBytes": "68719476736",
+        "hostMemorySamples": "60"
+      },
+      {
+        "start": "2026-12-04T06:00:00Z",
+        "end": "2026-12-04T07:00:00Z",
+        "started": "1",
+        "finished": "1",
+        "activePeak": "1",
+        "occupiedUnitsAvg": 0.4,
+        "hostCpuAvgPercent": 14,
+        "hostCpuPeakPercent": 19.68,
+        "hostCpuSamples": "60",
+        "hostMemoryUsedAvgBytes": "19542101196",
+        "hostMemoryUsedPeakBytes": "22290880266",
+        "hostMemoryTotalBytes": "68719476736",
+        "hostMemorySamples": "60"
+      },
+      {
+        "start": "2026-12-04T07:00:00Z",
+        "end": "2026-12-04T08:00:00Z",
+        "started": "3",
+        "finished": "3",
+        "activePeak": "2",
+        "occupiedUnitsAvg": 1.6,
+        "hostCpuAvgPercent": 35,
+        "hostCpuPeakPercent": 43.2,
+        "hostCpuSamples": "60",
+        "hostMemoryUsedAvgBytes": "26306674688",
+        "hostMemoryUsedPeakBytes": "29957396889",
+        "hostMemoryTotalBytes": "68719476736",
+        "hostMemorySamples": "60"
+      },
+      {
+        "start": "2026-12-04T08:00:00Z",
+        "end": "2026-12-04T09:00:00Z",
+        "started": "7",
+        "finished": "7",
+        "activePeak": "4",
+        "occupiedUnitsAvg": 3.9,
+        "hostCpuAvgPercent": 64,
+        "hostCpuPeakPercent": 75.68,
+        "hostCpuSamples": "60",
+        "hostMemoryUsedAvgBytes": "35648228556",
+        "hostMemoryUsedPeakBytes": "40544491274",
+        "hostMemoryTotalBytes": "68719476736",
+        "hostMemorySamples": "60"
+      },
+      {
+        "start": "2026-12-04T09:00:00Z",
+        "end": "2026-12-04T10:00:00Z",
+        "started": "11",
+        "finished": "11",
+        "activePeak": "6",
+        "occupiedUnitsAvg": 6.2,
+        "hostCpuAvgPercent": 82,
+        "hostCpuPeakPercent": 95.84,
+        "hostCpuSamples": "60",
+        "hostMemoryUsedAvgBytes": "41446434406",
+        "hostMemoryUsedPeakBytes": "47115791237",
+        "hostMemoryTotalBytes": "68719476736",
+        "hostMemorySamples": "60"
+      },
+      {
+        "start": "2026-12-04T10:00:00Z",
+        "end": "2026-12-04T11:00:00Z",
+        "started": "14",
+        "finished": "13",
+        "activePeak": "8",
+        "occupiedUnitsAvg": 8.0,
+        "hostCpuAvgPercent": 97,
+        "hostCpuPeakPercent": 100,
+        "hostCpuSamples": "60",
+        "hostMemoryUsedAvgBytes": "46278272614",
+        "hostMemoryUsedPeakBytes": "52591874539",
+        "hostMemoryTotalBytes": "68719476736",
+        "hostMemorySamples": "60"
+      },
+      {
+        "start": "2026-12-04T11:00:00Z",
+        "end": "2026-12-04T12:00:00Z",
+        "started": "16",
+        "finished": "15",
+        "activePeak": "9",
+        "occupiedUnitsAvg": 8.0,
+        "hostCpuAvgPercent": 98,
+        "hostCpuPeakPercent": 100,
+        "hostCpuSamples": "60",
+        "hostMemoryUsedAvgBytes": "46600395161",
+        "hostMemoryUsedPeakBytes": "52956946759",
+        "hostMemoryTotalBytes": "68719476736",
+        "hostMemorySamples": "60"
+      },
+      {
+        "start": "2026-12-04T12:00:00Z",
+        "end": "2026-12-04T13:00:00Z",
+        "started": "13",
+        "finished": "13",
+        "activePeak": "8",
+        "occupiedUnitsAvg": 7.1,
+        "hostCpuAvgPercent": 91,
+        "hostCpuPeakPercent": 100,
+        "hostCpuSamples": "60",
+        "hostMemoryUsedAvgBytes": "44345537331",
+        "hostMemoryUsedPeakBytes": "50401441218",
+        "hostMemoryTotalBytes": "68719476736",
+        "hostMemorySamples": "60"
+      },
+      {
+        "start": "2026-12-04T13:00:00Z",
+        "end": "2026-12-04T14:00:00Z",
+        "started": "10",
+        "finished": "10",
+        "activePeak": "6",
+        "occupiedUnitsAvg": 5.2,
+        "hostCpuAvgPercent": 76,
+        "hostCpuPeakPercent": 89.12,
+        "hostCpuSamples": "60",
+        "hostMemoryUsedAvgBytes": "39513699123",
+        "hostMemoryUsedPeakBytes": "44925357916",
+        "hostMemoryTotalBytes": "68719476736",
+        "hostMemorySamples": "60"
+      },
+      {
+        "start": "2026-12-04T14:00:00Z",
+        "end": "2026-12-04T14:30:00Z",
+        "started": "4",
+        "finished": "2",
+        "activePeak": "3",
+        "occupiedUnitsAvg": 2.4,
+        "hostCpuAvgPercent": 41,
+        "hostCpuPeakPercent": 49.92,
+        "hostCpuSamples": "30",
+        "hostMemoryUsedAvgBytes": "28239409971",
+        "hostMemoryUsedPeakBytes": "32147830210",
+        "hostMemoryTotalBytes": "68719476736",
+        "hostMemorySamples": "30"
+      }
+    ],
+    "summary": {
+      "all": {
+        "finished": "116",
+        "withResources": "109",
+        "withCpuTime": "109",
+        "withElapsed": "113",
+        "withPeakRss": "104",
+        "cpuTimeTotal": "38412.6s",
+        "cpuTimeAvg": "352.409s",
+        "elapsedAvg": "312.4s",
+        "elapsedP50": "184.2s",
+        "elapsedP90": "961.7s",
+        "peakRssAvgBytes": "3758096384",
+        "peakRssMaxBytes": "11811160064"
+      },
+      "byOutcome": [
+        {
+          "outcome": "ANALYTICS_OUTCOME_SUCCEEDED",
+          "stats": {
+            "finished": "95",
+            "withResources": "95",
+            "withCpuTime": "95",
+            "withElapsed": "95",
+            "withPeakRss": "92",
+            "cpuTimeTotal": "31890.4s",
+            "cpuTimeAvg": "335.688s",
+            "elapsedAvg": "287.3s",
+            "elapsedP50": "176.0s",
+            "elapsedP90": "812.5s",
+            "peakRssAvgBytes": "3221225472",
+            "peakRssMaxBytes": "9663676416"
+          }
+        },
+        {
+          "outcome": "ANALYTICS_OUTCOME_FAILED",
+          "stats": {
+            "finished": "14",
+            "withResources": "14",
+            "withCpuTime": "14",
+            "withElapsed": "14",
+            "withPeakRss": "12",
+            "cpuTimeTotal": "6522.2s",
+            "cpuTimeAvg": "465.871s",
+            "elapsedAvg": "512.9s",
+            "elapsedP50": "402.6s",
+            "elapsedP90": "1388.1s",
+            "peakRssAvgBytes": "5368709120",
+            "peakRssMaxBytes": "11811160064"
+          }
+        },
+        {
+          "outcome": "ANALYTICS_OUTCOME_SIGNALED",
+          "stats": {
+            "finished": "2",
+            "withResources": "0",
+            "withCpuTime": "0",
+            "withElapsed": "2",
+            "withPeakRss": "0",
+            "elapsedAvg": "75.1s",
+            "elapsedP50": "61.4s",
+            "elapsedP90": "88.8s"
+          }
+        },
+        {
+          "outcome": "ANALYTICS_OUTCOME_CANCELLED_BEFORE_START",
+          "stats": {
+            "finished": "3",
+            "withResources": "0",
+            "withCpuTime": "0",
+            "withElapsed": "0",
+            "withPeakRss": "0"
+          }
+        },
+        {
+          "outcome": "ANALYTICS_OUTCOME_REMOVED_DISCONNECTED",
+          "stats": {
+            "finished": "2",
+            "withResources": "0",
+            "withCpuTime": "0",
+            "withElapsed": "2",
+            "withPeakRss": "0",
+            "elapsedAvg": "1204.0s",
+            "elapsedP50": "940.3s",
+            "elapsedP90": "1467.7s"
+          }
+        }
+      ]
+    },
+    "hostCpuCoverageFrom": "2026-11-12T09:14:00Z",
+    "from": "2026-12-03T15:00:00Z",
+    "to": "2026-12-04T14:30:00Z",
+    "bucket": "3600s",
+    "historyCoverageFrom": "2026-11-20T00:00:00Z",
+    "machineId": "6f1d2c3b-4a5e-4f60-8a71-92b3c4d5e6f7"
+  },
+  "expect": {
+    "banner": {
+      "detail": null,
+      "title": "Live · broker 2.4.0",
+      "tone": "normal"
+    },
+    "workload": {
+      "buckets": [
+        {
+          "activePeak": 3,
+          "cpu": "avg 48% · peak 58%",
+          "finished": 6,
+          "label": "3:00 PM",
+          "memory": "28.4 GB of 64 GB",
+          "occupied": "2.1",
+          "started": 6
+        },
+        {
+          "activePeak": 4,
+          "cpu": "avg 61% · peak 72%",
+          "finished": 9,
+          "label": "4:00 PM",
+          "memory": "32.3 GB of 64 GB",
+          "occupied": "3.4",
+          "started": 9
+        },
+        {
+          "activePeak": 6,
+          "cpu": "avg 93% · peak 100%",
+          "finished": 11,
+          "label": "5:00 PM",
+          "memory": "41.9 GB of 64 GB",
+          "occupied": "6.8",
+          "started": 12
+        },
+        {
+          "activePeak": 5,
+          "cpu": "avg 70% · peak 82%",
+          "finished": 8,
+          "label": "6:00 PM",
+          "memory": "35 GB of 64 GB",
+          "occupied": "4.2",
+          "started": 8
+        },
+        {
+          "activePeak": 2,
+          "cpu": "avg 32% · peak 40%",
+          "finished": 4,
+          "label": "7:00 PM",
+          "memory": "23.6 GB of 64 GB",
+          "occupied": "1.5",
+          "started": 4
+        },
+        {
+          "activePeak": 1,
+          "cpu": "avg 18% · peak 24%",
+          "finished": 2,
+          "label": "8:00 PM",
+          "memory": "19.4 GB of 64 GB",
+          "occupied": "0.6",
+          "started": 2
+        },
+        {
+          "activePeak": 1,
+          "cpu": "avg 9% · peak 14%",
+          "finished": 1,
+          "label": "9:00 PM",
+          "memory": "16.7 GB of 64 GB",
+          "occupied": "0.3",
+          "started": 1
+        },
+        {
+          "activePeak": 0,
+          "cpu": "avg 5% · peak 10%",
+          "finished": 0,
+          "label": "10:00 PM",
+          "memory": "15.5 GB of 64 GB",
+          "occupied": "0.0",
+          "started": 0
+        },
+        {
+          "activePeak": 0,
+          "cpu": "avg 4% · peak 8%",
+          "finished": 0,
+          "label": "11:00 PM",
+          "memory": "15.2 GB of 64 GB",
+          "occupied": "0.0",
+          "started": 0
+        },
+        {
+          "activePeak": 0,
+          "cpu": "avg 4% · peak 8%",
+          "finished": 0,
+          "label": "12:00 AM",
+          "memory": "15.2 GB of 64 GB",
+          "occupied": "0.0",
+          "started": 0
+        },
+        {
+          "activePeak": 0,
+          "cpu": "—",
+          "finished": 0,
+          "label": "1:00 AM",
+          "memory": "—",
+          "occupied": "0.0",
+          "started": 0
+        },
+        {
+          "activePeak": 0,
+          "cpu": "—",
+          "finished": 0,
+          "label": "2:00 AM",
+          "memory": "—",
+          "occupied": "0.0",
+          "started": 0
+        },
+        {
+          "activePeak": 0,
+          "cpu": "avg 4% · peak 8%",
+          "finished": 0,
+          "label": "3:00 AM",
+          "memory": "15.2 GB of 64 GB",
+          "occupied": "0.0",
+          "started": 0
+        },
+        {
+          "activePeak": 0,
+          "cpu": "avg 5% · peak 10%",
+          "finished": 0,
+          "label": "4:00 AM",
+          "memory": "15.5 GB of 64 GB",
+          "occupied": "0.0",
+          "started": 0
+        },
+        {
+          "activePeak": 0,
+          "cpu": "avg 6% · peak 11%",
+          "finished": 0,
+          "label": "5:00 AM",
+          "memory": "15.8 GB of 64 GB",
+          "occupied": "0.0",
+          "started": 0
+        },
+        {
+          "activePeak": 1,
+          "cpu": "avg 14% · peak 20%",
+          "finished": 1,
+          "label": "6:00 AM",
+          "memory": "18.2 GB of 64 GB",
+          "occupied": "0.4",
+          "started": 1
+        },
+        {
+          "activePeak": 2,
+          "cpu": "avg 35% · peak 43%",
+          "finished": 3,
+          "label": "7:00 AM",
+          "memory": "24.5 GB of 64 GB",
+          "occupied": "1.6",
+          "started": 3
+        },
+        {
+          "activePeak": 4,
+          "cpu": "avg 64% · peak 76%",
+          "finished": 7,
+          "label": "8:00 AM",
+          "memory": "33.2 GB of 64 GB",
+          "occupied": "3.9",
+          "started": 7
+        },
+        {
+          "activePeak": 6,
+          "cpu": "avg 82% · peak 96%",
+          "finished": 11,
+          "label": "9:00 AM",
+          "memory": "38.6 GB of 64 GB",
+          "occupied": "6.2",
+          "started": 11
+        },
+        {
+          "activePeak": 8,
+          "cpu": "avg 97% · peak 100%",
+          "finished": 13,
+          "label": "10:00 AM",
+          "memory": "43.1 GB of 64 GB",
+          "occupied": "8.0",
+          "started": 14
+        },
+        {
+          "activePeak": 9,
+          "cpu": "avg 98% · peak 100%",
+          "finished": 15,
+          "label": "11:00 AM",
+          "memory": "43.4 GB of 64 GB",
+          "occupied": "8.0",
+          "started": 16
+        },
+        {
+          "activePeak": 8,
+          "cpu": "avg 91% · peak 100%",
+          "finished": 13,
+          "label": "12:00 PM",
+          "memory": "41.3 GB of 64 GB",
+          "occupied": "7.1",
+          "started": 13
+        },
+        {
+          "activePeak": 6,
+          "cpu": "avg 76% · peak 89%",
+          "finished": 10,
+          "label": "1:00 PM",
+          "memory": "36.8 GB of 64 GB",
+          "occupied": "5.2",
+          "started": 10
+        },
+        {
+          "activePeak": 3,
+          "cpu": "avg 41% · peak 50%",
+          "finished": 2,
+          "label": "2:00 PM",
+          "memory": "26.3 GB of 64 GB",
+          "occupied": "2.4",
+          "started": 4
+        }
+      ],
+      "highlights": [
+        "Busiest: 11:00 AM · 16 started of 121",
+        "Peak concurrency: 9 jobs at 11:00 AM",
+        "Capacity full on average in 2 of 24 buckets",
+        "Host CPU peak: 100% at 5:00 PM · average ≥90% in 4 buckets",
+        "Host memory peak: 49.3 GB of 64 GB at 11:00 AM"
+      ],
+      "message": null,
+      "notes": [
+        "2 of 24 buckets have no host samples, for example while the broker was not running.",
+        "Buckets are aligned to UTC and use wall-clock times, so they are approximate if the clock changed. Elapsed is root-command wall-clock time; CPU and RSS are observed across the process tree."
+      ],
+      "outcomes": [
+        "Success: 95 · p50 2m 56s · p90 13m 32s · avg CPU 5m 35s",
+        "Failed (exit code): 14 · p50 6m 42s · p90 23m 8s · avg CPU 7m 45s",
+        "Signaled: 2 · p50 1m 1s · p90 1m 28s · CPU not recorded",
+        "Cancelled before start: 3 · elapsed not recorded · CPU not recorded",
+        "Runner disconnected: 2 · p50 15m 40s · p90 24m 27s · CPU not recorded"
+      ],
+      "range": "Dec 3 3:00 PM to Dec 4 2:30 PM",
+      "summary": [
+        "Finished: 116 jobs",
+        "Elapsed: avg 5m 12s · p50 3m 4s · p90 16m 1s (113 of 116 measured)",
+        "Observed CPU: total 10h 40m · avg 5m 52s (109 of 116 measured)",
+        "Peak RSS: avg 3.5 GB · max 11 GB (104 of 116 measured)"
+      ],
+      "title": "Last 24 hours · 1-hour buckets"
+    }
+  }
+}

@@ -12,7 +12,7 @@ namespace Tuna.Monitor;
 
 /// <summary>
 /// The monitor window: connection and queue controls above compact workspaces
-/// for active work and finished history.
+/// for active work, finished history and workload analytics.
 /// </summary>
 internal sealed class MainWindow : Window
 {
@@ -41,6 +41,7 @@ internal sealed class MainWindow : Window
     private readonly Button queueButton = new() { Padding = new Thickness(10, 2, 10, 2), MinWidth = 110 };
     private readonly ActiveWorkView active;
     private readonly FinishedHistoryView finished;
+    private readonly WorkloadView workload;
     private readonly TabControl workspaces = new();
     private readonly TextBlock controlError = new() { Foreground = Red, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(10, 6, 10, 8) };
     private readonly Border controlErrorBar;
@@ -58,6 +59,7 @@ internal sealed class MainWindow : Window
         this.home = fixture?.Home ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         this.active = new ActiveWorkView(session, this.home);
         this.finished = new FinishedHistoryView(this.home);
+        this.workload = new WorkloadView(session, live: fixture is null);
         this.Title = "Tuna monitor";
         this.Width = 1080;
         this.Height = 760;
@@ -91,6 +93,14 @@ internal sealed class MainWindow : Window
         this.workspaces.Margin = new Thickness(8, 2, 8, 8);
         this.workspaces.Items.Add(new TabItem { Header = "Running & queued", Content = this.active.Root });
         this.workspaces.Items.Add(new TabItem { Header = "Recently finished", Content = this.finished.Root });
+        this.workspaces.Items.Add(new TabItem { Header = "Workload", Content = this.workload.Root });
+        this.workspaces.SelectionChanged += (_, args) =>
+        {
+            if (args.OriginalSource == this.workspaces)
+            {
+                this.workload.SetVisible(this.workspaces.SelectedIndex == 2);
+            }
+        };
         this.controlErrorBar = new Border
         {
             BorderBrush = System.Windows.Media.Brushes.LightGray,
@@ -116,7 +126,13 @@ internal sealed class MainWindow : Window
         {
             this.active.ShowFixture(fixture.View);
             this.finished.ShowFixture(fixture.View);
-            this.workspaces.SelectedIndex = fixture.View.Page == MonitorPage.Finished ? 1 : 0;
+            this.workload.ShowFixture(fixture.View);
+            this.workspaces.SelectedIndex = fixture.View.Page switch
+            {
+                MonitorPage.Finished => 1,
+                MonitorPage.Workload => 2,
+                _ => 0,
+            };
         }
         this.session.Changed += this.OnChanged;
         this.clock = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => this.Refresh(), this.Dispatcher);
@@ -235,6 +251,7 @@ internal sealed class MainWindow : Window
 
         this.active.Update(state, inFlight);
         this.finished.Update(state);
+        this.workload.Update(state);
         this.workspaces.Opacity = state.IsLive ? 1 : 0.6;
 
         SetText(this.controlError, state.ControlError);

@@ -28,6 +28,7 @@ public final class MonitorSession {
     @ObservationIgnored private var lastMessage = ContinuousClock.now
     @ObservationIgnored private var heartbeatInterval: Duration = .zero
     @ObservationIgnored private var timedOut: Duration?
+    @ObservationIgnored private var analyticsGeneration = 0
 
     public init(
         client: any BrokerClient,
@@ -109,6 +110,36 @@ public final class MonitorSession {
                 self.inFlight.remove(action)
                 let title = action.name
                 self.state.controlError = "\(title) failed: \(BrokerFailure.from(error))"
+            }
+        }
+    }
+
+    // MARK: Workload analytics
+
+    /// Queries analytics for `window` ending now. A newer request supersedes
+    /// an older one; a failed refresh keeps the previous result for the
+    /// same window and reports the failure.
+    public func loadAnalytics(_ window: WorkloadWindow, now: Date = Date()) async {
+        self.analyticsGeneration += 1
+        let generation = self.analyticsGeneration
+        if self.state.analyticsWindow != window {
+            self.state.analytics = nil
+            self.state.analyticsWindow = window
+        }
+        if self.state.analytics == nil { self.state.analyticsLoad = .loading }
+        do {
+            let response = try await self.client.jobAnalytics(window.request(now: now))
+            guard generation == self.analyticsGeneration else { return }
+            self.state.analytics = response
+            self.state.analyticsLoad = .available
+        } catch {
+            guard generation == self.analyticsGeneration else { return }
+            let failure = BrokerFailure.from(error)
+            if failure.code == "unimplemented" {
+                self.state.analytics = nil
+                self.state.analyticsLoad = .unsupported
+            } else {
+                self.state.analyticsLoad = .unavailable(failure.description)
             }
         }
     }

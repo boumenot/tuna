@@ -32,6 +32,7 @@ struct MonitorView: View {
                 Picker("Page", selection: self.$page) {
                     Text("Running & queued").tag(MonitorFixture.View.Page.active)
                     Text("Recently finished").tag(MonitorFixture.View.Page.finished)
+                    Text("Workload").tag(MonitorFixture.View.Page.workload)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
@@ -57,6 +58,9 @@ struct MonitorView: View {
                         FinishedHistoryView(state: state, initial: self.fixture?.view) { job in
                             self.finishedDetails(job, state: state, now: now)
                         }
+                    case .workload:
+                        WorkloadView(
+                            session: self.session, state: state, initial: self.fixture?.view, live: self.fixture == nil)
                     }
                 }
                 .opacity(state.isLive ? 1 : 0.6)
