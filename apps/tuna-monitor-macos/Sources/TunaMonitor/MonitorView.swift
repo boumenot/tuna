@@ -227,11 +227,8 @@ struct MonitorView: View {
                     .font(.callout)
             }
             if resources.hasPeakCombinedRssBytes {
-                Text(
-                    "Peak observed RSS "
-                        + ByteCountFormatter.string(fromByteCount: resources.peakCombinedRssBytes, countStyle: .memory)
-                )
-                .font(.callout)
+                Text("Peak observed RSS \(Presentation.bytes(resources.peakCombinedRssBytes))")
+                    .font(.callout)
             }
             let completeness: String =
                 switch resources.completeness {

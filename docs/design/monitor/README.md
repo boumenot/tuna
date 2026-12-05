@@ -87,8 +87,8 @@ them on both platforms.
 | C11 | Job actions are text buttons in the inspector, also offered from a native context menu on the row. |
 | C12 | The header has the title, `Pause Queue`/`Resume Queue`, status line and orange queue-head line described above; the queue state is in the status line, not a separate indicator. |
 | C13 | One compact row for active jobs: time, marker, `FORCED` and priority badges (priority only when not the default), command, `status · wN` and a bar relative to the longest in its table. |
-| C15 | Selected rows are tinted blue with a blue leading edge; selected tabs are blue on a light blue fill. |
 | C14 | Queue chips show position, `·pN` for a non-default priority and `⚠` for attention, e.g. `1·p100`, `3 ⚠`. |
+| C15 | Selected rows are tinted blue with a blue leading edge; selected tabs are blue on a light blue fill. |
 
 **Attention** includes a queued job whose runner disconnected, whose weight
 exceeds capacity or which is blocked because capacity or storage is
@@ -105,7 +105,7 @@ These are deliberate; screenshots are not expected to match pixel for pixel.
 | Window | Unified title bar, Dock icon and badge | Standard title bar, taskbar and notification-area icon |
 | View switching | Segmented control above the header | `TabControl` below the header |
 | Typography | SF Pro / SF Mono | Segoe UI / Cascadia Mono or Consolas |
-| Dates and sizes | Foundation formatters (`12/4/26, 2:12:00 PM`, `5.29 GB`) | .NET formatting (`12/4/2026 2:12:00 PM`, `5.3 GB`) |
+| Full dates | Foundation formatter (`12/4/26, 2:12:00 PM`) | .NET formatting (`12/4/2026 2:12:00 PM`) |
 | Glyphs | SF Symbols | Segoe Fluent Icons and text glyphs (`✓ ✕ – ?`) |
 | Pickers and disclosure | SwiftUI menu `Picker`, `DisclosureGroup` | `ComboBox`, `Expander` |
 | Worklog link | Adds the issue title from `gh`, or `Title unavailable` | Link label only; no `gh` title lookup |
