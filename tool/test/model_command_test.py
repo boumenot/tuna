@@ -363,7 +363,7 @@ if child.stdout.readline().strip() != "ready":
     raise RuntimeError("child did not start")
 """
         args = SimpleNamespace(
-            case="Safety", backstop_seconds=3, tuna="", port=49783,
+            case="Safety", backstop_seconds=10, tuna="", port=49783,
             min_disk_gib=1, require_ac=False, sample_seconds=0.05, stop_seconds=2,
         )
         context = {"git_head": None, "git_dirty": False, "tuna_job_id": None}
@@ -408,6 +408,7 @@ if child.stdout.readline().strip() != "ready":
                 ):
                     summary = BENCHMARK.run_one(args, out, 1, "512m", Path("/unused"), context)
                 self.assertTrue(summary["problems"])
+                self.assertEqual(summary["stop_reason"], "not stopped")
                 child_pid = int(pid_file.read_text())
                 deadline = time.monotonic() + 3
                 while True:
