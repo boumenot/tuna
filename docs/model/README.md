@@ -8,8 +8,9 @@ storage layouts.
 The [source and model audit](source-audit.md) inventories all model families,
 maps them to current code, and records the reviewed bounds and limitations.
 The [long model runs](long-runs.md) record what was explored when the wide
-`Safety`, `Recovery` and `Stress` profiles ran for 1 to 27 hours: the commit,
-duration, TLC settings and final counts. None of those runs completed.
+`Safety`, `Recovery` and `Stress` profiles ran under TLC 2.18 and stable
+v1.7.4 (TLC 2.19): the commit, duration, settings and final counts. None of
+those searches completed.
 
 The separate [monitor freshness model](MonitorFreshness.md) covers the
 broker-to-monitor stream, observed health, replay and stale presentation.
@@ -134,7 +135,8 @@ Existing state counts in this guide are historical, not v1.7.4 results,
 unless explicitly identified otherwise. The
 [heap benchmark](benchmark.md#results-tlc-219-v174-safety-2026-12-04)
 records six new, incomplete v1.7.4 searches separately from the TLC 2.18
-measurements.
+measurements. The [long-run record](long-runs.md#stable-v174-runs-tlc-219)
+also separates the v1.7.4 results from the earlier runs.
 
 The stable jar accepts `-fpmem` and `-metadir`, but not the prerelease's
 `-noGenerateSpecTE` option. Its trace-spec generation is opt-in via

@@ -102,6 +102,14 @@ approved stop time with sufficient time for TLC to print its final counts.
 Safety checks are scheduled every five seconds; in-flight sampling calls or
 host sleep can delay them.
 
+For a user-requested early stop, write a reason to `stop-request.txt` in the
+active `runN-<heap>` evidence directory. The probe requests JMX `stop()`,
+which can produce final counts. The harness currently classifies every such
+request as a safety stop and exits nonzero, even when it was intentional;
+record the actual reason. Ordinary SIGTERM cancellation may not produce final
+counts. A generous but finite approved deadline leaves time for an earlier
+cooperative stop while retaining the resource guards and backstop.
+
 ## Results: TLC 2.19 (v1.7.4) `Safety`, 2026-12-04
 
 The six v1.7.4 runs in [`benchmark-results.csv`](benchmark-results.csv)

@@ -7,6 +7,9 @@ longer, deliberately bounded reruns of the same three configurations from
 found an invariant violation in the states it explored. They are bounded
 evidence, not a proof that the invariants hold.
 
+The [stable v1.7.4 runs](#stable-v174-runs-tlc-219) below are recorded
+separately. They also stopped with nonempty queues.
+
 Per-run values are in [long-runs-results.csv](long-runs-results.csv).
 
 ## What was run
@@ -164,13 +167,72 @@ For future long runs:
 - if resuming matters, keep the metadir outside the deleted scratch and
   test `-recover` on a small case first.
 
+## Stable v1.7.4 runs (TLC 2.19)
+
+The following sequential runs used clean commit
+[`a580f1f35fa3bbb45865ad2ad249b05588d26a00`](https://github.com/boumenot/tuna/commit/a580f1f35fa3bbb45865ad2ad249b05588d26a00)
+and the stable v1.7.4 jar (TLC 2.19 rev `5a47802`). `BrokerRunner.tla` and
+the three configurations match the earlier runs. The stable `check.py`
+omits the unsupported `-noGenerateSpecTE` option.
+
+Each run had its own shared-broker admission, native macOS arm64 Zulu JDK
+21.0.11, `-Xmx1024m`, one worker and `-fpmem 0.05`. The Mac was on AC under
+`caffeinate -s`; the harness used a 30 GiB disk reserve, critical-memory
+and AC guards, JMX reconnection, and wall-clock and safety backstops.
+Times are UTC; end times are the host snapshots immediately after the runs.
+Durations are to the JMX stop request, not completion of the state space.
+
+| Case | Start | End | Stop after | Stop reason | Generated | Distinct | Queued | Depth |
+|---|---|---|---:|---|---:|---:|---:|---:|
+| `Safety` | 12-04 03:10:20 | 12-04 04:10:23 | 1 h | deadline | 318,712,575 | 43,931,074 | 23,160,167 | 18 |
+| `Recovery` attempt | 12-04 04:22:30 | 12-04 04:34:45 | 12 m 7 s | critical memory pressure | 77,644,048 | 12,205,976 | 5,336,407 | 18 |
+| `Recovery` retry | 12-04 05:06:21 | 12-04 06:06:24 | 1 h | deadline | 469,594,885 | 66,152,274 | 27,927,565 | 22 |
+| `Stress` | 12-04 06:16:27 | 12-05 01:47:54 | 19 h 30 m 52 s | user-requested early stop | 3,331,358,989 | 498,951,947 | 276,192,477 | 18 |
+
+TLC printed final counts after every JMX stop and reported no invariant
+violation. **All four searches were incomplete.** The first `Recovery`
+attempt stopped on critical memory pressure and did not satisfy its one-hour
+target; the retry did. Another workload overlapped that attempt, and the
+broker snapshot at the stop reported four occupied units against capacity two.
+The coordinator identified force-started jobs that bypassed capacity.
+
+The user originally selected a 24-hour `Stress` run, then requested that it
+stop at the recorded time and accepted that shorter run for this worklog.
+The harness classified the stop-request file as `safety: user-requested early
+stop` and exited 1, so the sequence driver reported failure; `check.py`
+and TLC themselves exited 0 after the JMX stop. Neither the memory, disk or
+AC guard nor either backstop caused the `Stress` stop. Scratch and checkpoints
+were deleted; a longer future run must start afresh. The separate multi-day
+soak remains excluded.
+
+Selected `Stress` JMX samples, rounded to millions and taken within about
+15 seconds of the indicated elapsed time:
+
+| Elapsed | 30 min | 1 h | 2 h | 3 h | 6 h | 12 h | 18 h |
+|---|---|---|---|---|---|---|---|
+| Distinct / queued / depth | 34.1 / 20.0 / 15 | 57.2 / 33.1 / 15 | 110.8 / 63.3 / 16 | 170.5 / 96.5 / 17 | 264.9 / 148.3 / 17 | 379.7 / 211.3 / 18 | 476.1 / 263.5 / 18 |
+
+For the one-hour `Safety` and `Recovery` runs, the stable jar reached
+43.9M and 66.2M distinct states versus 39.3M and 79.0M in the earlier r1
+runs. The stable `Stress` run reached 499.0M at 19 h 31 m; the earlier r3
+reached 484.5M after about 22 h 45 m awake, including post-deadline work.
+Different durations, fingerprint choices and shared-machine load prevent
+attributing these differences to the TLC version.
+
+TLC reported `Stress` fingerprint-collision estimates of 0.077
+(`calculated (optimistic)`) and 0.014 (`based on the actual fingerprints`).
+These are additional limits on the explored evidence, not estimates of an
+implementation defect. The `Stress` peak sampled scratch was 62.1 GiB and
+peak JVM RSS was 924.4 MiB; host-wide free memory reached 25% and swap
+reached about 6.9 GiB.
+
 ## Caveats
 
 - **The runs are independent.** Each one started from the initial state and
   repeated most of the earlier runs' work. Their distinct counts overlap and
   must not be added together. The largest single count for a case is that
   run's lower bound on the case's reachable states; for `Stress` that is
-  484.5M.
+  499.0M.
 - **A stopped search is not a completed search.** No run reached an empty
   queue. All three state spaces remain unbounded by these runs and much
   larger than explored.
