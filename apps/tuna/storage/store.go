@@ -357,6 +357,12 @@ func nonContextFailures(err error) error {
 	return err
 }
 
+func noActiveTransaction(err error) bool {
+	var sqliteErr *sqlite.Error
+	return errors.As(err, &sqliteErr) && sqliteErr.Code() == sqlite3.SQLITE_ERROR &&
+		strings.Contains(sqliteErr.Error(), "no transaction is active")
+}
+
 type Reader struct {
 	q   querier
 	ctx context.Context
@@ -443,6 +449,11 @@ func (s *Store) transaction(ctx context.Context, write bool, action func(*Reader
 		if !committed {
 			// Cancellation must not leave the pooled connection in a transaction.
 			_, rollbackErr := conn.ExecContext(context.Background(), "ROLLBACK")
+			if noActiveTransaction(rollbackErr) {
+				// An interrupted write makes SQLite roll back itself; any
+				// failure that caused that is already recorded in r.err.
+				rollbackErr = nil
+			}
 			if rollbackErr != nil {
 				s.fail(rollbackErr)
 				err = errors.Join(err, ErrUnavailable)

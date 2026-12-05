@@ -80,6 +80,36 @@ func TestCancelledReadDoesNotPoisonStorage(t *testing.T) {
 	f.write(func(tx *Tx) error { return tx.SetQueueMode(pb.QueueMode_QUEUE_MODE_PAUSED) })
 }
 
+// Interrupting a running write makes SQLite roll the transaction back itself,
+// so the cleanup ROLLBACK finds no transaction; shutdown must not poison it.
+func TestCancelledRunningWriteDoesNotPoisonStorage(t *testing.T) {
+	f := setup(t)
+	ctx, cancel := context.WithCancel(f.ctx)
+	defer cancel()
+	_, err := f.store.Write(ctx, func(tx *Tx) error {
+		if err := tx.SetQueueMode(pb.QueueMode_QUEUE_MODE_PAUSED); err != nil {
+			return err
+		}
+		time.AfterFunc(50*time.Millisecond, cancel)
+		return tx.exec(`DELETE FROM broker_state WHERE id IN (
+			WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT x FROM c)`)
+	})
+	if err == nil || errors.Is(err, ErrUnavailable) || f.store.Failure() != nil {
+		t.Fatalf("cancelled running write poisoned storage: err=%v failure=%v", err, f.store.Failure())
+	}
+	err = f.store.View(f.ctx, func(r *Reader) error {
+		status, err := r.Status()
+		if err == nil && status.QueueMode == pb.QueueMode_QUEUE_MODE_PAUSED {
+			t.Fatal("interrupted write committed")
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.write(func(tx *Tx) error { return tx.SetQueueMode(pb.QueueMode_QUEUE_MODE_PAUSED) })
+}
+
 func TestBusyDecisionRollbackDoesNotRetainKey(t *testing.T) {
 	f := setup(t)
 	req := f.request()
