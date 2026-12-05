@@ -792,6 +792,68 @@ public nonisolated enum Tuna_BrokerNoticeKind: SwiftProtobuf.Enum, Swift.CaseIte
 
 }
 
+public nonisolated enum Tuna_AnalyticsOutcome: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+
+  /// exited with code 0
+  case succeeded // = 1
+
+  /// exited with a nonzero code
+  case failed // = 2
+  case signaled // = 3
+  case cancelledBeforeStart // = 4
+  case removedDisconnected // = 5
+  case launchFailed // = 6
+  case unknown // = 7
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .succeeded
+    case 2: self = .failed
+    case 3: self = .signaled
+    case 4: self = .cancelledBeforeStart
+    case 5: self = .removedDisconnected
+    case 6: self = .launchFailed
+    case 7: self = .unknown
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .succeeded: return 1
+    case .failed: return 2
+    case .signaled: return 3
+    case .cancelledBeforeStart: return 4
+    case .removedDisconnected: return 5
+    case .launchFailed: return 6
+    case .unknown: return 7
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Tuna_AnalyticsOutcome] = [
+    .unspecified,
+    .succeeded,
+    .failed,
+    .signaled,
+    .cancelledBeforeStart,
+    .removedDisconnected,
+    .launchFailed,
+    .unknown,
+  ]
+
+}
+
 public nonisolated struct Tuna_ClientInfo: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -2723,6 +2785,418 @@ public nonisolated struct Tuna_DeleteHistoryResponse: Sendable {
   public init() {}
 }
 
+/// Buckets are fixed durations aligned to the UTC Unix epoch (a 1-day bucket
+/// is 24 hours UTC). The first and last buckets are clipped to [from, to).
+/// Bucketing uses wall-clock timestamps, so results are approximate when the
+/// clock moved. Unset optional values mean no data, never zero.
+public nonisolated struct Tuna_GetJobAnalyticsRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// inclusive; required
+  public var from: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_from ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_from = newValue}
+  }
+  /// Returns true if `from` has been explicitly set.
+  public var hasFrom: Bool {self._from != nil}
+  /// Clears the value of `from`. Subsequent reads from it will return its default value.
+  public mutating func clearFrom() {self._from = nil}
+
+  /// exclusive; default and maximum now
+  public var to: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_to ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_to = newValue}
+  }
+  /// Returns true if `to` has been explicitly set.
+  public var hasTo: Bool {self._to != nil}
+  /// Clears the value of `to`. Subsequent reads from it will return its default value.
+  public mutating func clearTo() {self._to = nil}
+
+  /// whole seconds, 1m..1d; default 1h
+  public var bucket: SwiftProtobuf.Google_Protobuf_Duration {
+    get {_bucket ?? SwiftProtobuf.Google_Protobuf_Duration()}
+    set {_bucket = newValue}
+  }
+  /// Returns true if `bucket` has been explicitly set.
+  public var hasBucket: Bool {self._bucket != nil}
+  /// Clears the value of `bucket`. Subsequent reads from it will return its default value.
+  public mutating func clearBucket() {self._bucket = nil}
+
+  /// Job filters (exact match). Host metrics are machine-wide and unfiltered.
+  public var repository: String {
+    get {_repository ?? String()}
+    set {_repository = newValue}
+  }
+  /// Returns true if `repository` has been explicitly set.
+  public var hasRepository: Bool {self._repository != nil}
+  /// Clears the value of `repository`. Subsequent reads from it will return its default value.
+  public mutating func clearRepository() {self._repository = nil}
+
+  public var clientName: String {
+    get {_clientName ?? String()}
+    set {_clientName = newValue}
+  }
+  /// Returns true if `clientName` has been explicitly set.
+  public var hasClientName: Bool {self._clientName != nil}
+  /// Clears the value of `clientName`. Subsequent reads from it will return its default value.
+  public mutating func clearClientName() {self._clientName = nil}
+
+  /// host CPU and memory samples
+  public var includeHostCpu: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _from: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+  fileprivate var _to: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+  fileprivate var _bucket: SwiftProtobuf.Google_Protobuf_Duration? = nil
+  fileprivate var _repository: String? = nil
+  fileprivate var _clientName: String? = nil
+}
+
+public nonisolated struct Tuna_GetJobAnalyticsResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var buckets: [Tuna_GetJobAnalyticsResponse.Bucket] = []
+
+  public var summary: Tuna_GetJobAnalyticsResponse.Summary {
+    get {_summary ?? Tuna_GetJobAnalyticsResponse.Summary()}
+    set {_summary = newValue}
+  }
+  /// Returns true if `summary` has been explicitly set.
+  public var hasSummary: Bool {self._summary != nil}
+  /// Clears the value of `summary`. Subsequent reads from it will return its default value.
+  public mutating func clearSummary() {self._summary = nil}
+
+  /// Earliest retained host sample interval for machine_id; unset if none or
+  /// not requested.
+  public var hostCpuCoverageFrom: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_hostCpuCoverageFrom ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_hostCpuCoverageFrom = newValue}
+  }
+  /// Returns true if `hostCpuCoverageFrom` has been explicitly set.
+  public var hasHostCpuCoverageFrom: Bool {self._hostCpuCoverageFrom != nil}
+  /// Clears the value of `hostCpuCoverageFrom`. Subsequent reads from it will return its default value.
+  public mutating func clearHostCpuCoverageFrom() {self._hostCpuCoverageFrom = nil}
+
+  /// Resolved bounds and bucket size.
+  public var from: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_from ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_from = newValue}
+  }
+  /// Returns true if `from` has been explicitly set.
+  public var hasFrom: Bool {self._from != nil}
+  /// Clears the value of `from`. Subsequent reads from it will return its default value.
+  public mutating func clearFrom() {self._from = nil}
+
+  public var to: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_to ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_to = newValue}
+  }
+  /// Returns true if `to` has been explicitly set.
+  public var hasTo: Bool {self._to != nil}
+  /// Clears the value of `to`. Subsequent reads from it will return its default value.
+  public mutating func clearTo() {self._to = nil}
+
+  public var bucket: SwiftProtobuf.Google_Protobuf_Duration {
+    get {_bucket ?? SwiftProtobuf.Google_Protobuf_Duration()}
+    set {_bucket = newValue}
+  }
+  /// Returns true if `bucket` has been explicitly set.
+  public var hasBucket: Bool {self._bucket != nil}
+  /// Clears the value of `bucket`. Subsequent reads from it will return its default value.
+  public mutating func clearBucket() {self._bucket = nil}
+
+  /// Job history is complete from this time: after the latest finish time of
+  /// any deleted job, or since the database was created. Earlier buckets may
+  /// undercount.
+  public var historyCoverageFrom: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_historyCoverageFrom ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_historyCoverageFrom = newValue}
+  }
+  /// Returns true if `historyCoverageFrom` has been explicitly set.
+  public var hasHistoryCoverageFrom: Bool {self._historyCoverageFrom != nil}
+  /// Clears the value of `historyCoverageFrom`. Subsequent reads from it will return its default value.
+  public mutating func clearHistoryCoverageFrom() {self._historyCoverageFrom = nil}
+
+  /// Host metrics come only from this broker's machine; never merge per-host
+  /// peaks or percentiles across machines.
+  public var machineID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public nonisolated struct Bucket: Sendable {
+    // SwiftProtobuf.Message conformance is added in an extension below. See the
+    // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+    // methods supported on all messages.
+
+    /// clipped to from
+    public var start: SwiftProtobuf.Google_Protobuf_Timestamp {
+      get {_start ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+      set {_start = newValue}
+    }
+    /// Returns true if `start` has been explicitly set.
+    public var hasStart: Bool {self._start != nil}
+    /// Clears the value of `start`. Subsequent reads from it will return its default value.
+    public mutating func clearStart() {self._start = nil}
+
+    /// Jobs whose recorded start / finish time falls in the bucket.
+    public var started: UInt32 = 0
+
+    public var finished: UInt32 = 0
+
+    /// Peak concurrent started jobs, from recorded start to finish (or now),
+    /// including jobs started before the bucket and forced jobs.
+    public var activePeak: UInt32 = 0
+
+    /// Reservation weight-seconds from grant to release (or now) divided by
+    /// the bucket length, including forced reservations; may exceed capacity.
+    public var occupiedUnitsAvg: Double = 0
+
+    /// Whole-machine CPU busy share, 0-100%, over host samples whose interval
+    /// ends in the bucket: interval-weighted mean and one-minute peak.
+    public var hostCpuAvgPercent: Double {
+      get {_hostCpuAvgPercent ?? 0}
+      set {_hostCpuAvgPercent = newValue}
+    }
+    /// Returns true if `hostCpuAvgPercent` has been explicitly set.
+    public var hasHostCpuAvgPercent: Bool {self._hostCpuAvgPercent != nil}
+    /// Clears the value of `hostCpuAvgPercent`. Subsequent reads from it will return its default value.
+    public mutating func clearHostCpuAvgPercent() {self._hostCpuAvgPercent = nil}
+
+    public var hostCpuPeakPercent: Double {
+      get {_hostCpuPeakPercent ?? 0}
+      set {_hostCpuPeakPercent = newValue}
+    }
+    /// Returns true if `hostCpuPeakPercent` has been explicitly set.
+    public var hasHostCpuPeakPercent: Bool {self._hostCpuPeakPercent != nil}
+    /// Clears the value of `hostCpuPeakPercent`. Subsequent reads from it will return its default value.
+    public mutating func clearHostCpuPeakPercent() {self._hostCpuPeakPercent = nil}
+
+    public var hostCpuSamples: UInt32 = 0
+
+    /// exclusive; clipped to to
+    public var end: SwiftProtobuf.Google_Protobuf_Timestamp {
+      get {_end ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+      set {_end = newValue}
+    }
+    /// Returns true if `end` has been explicitly set.
+    public var hasEnd: Bool {self._end != nil}
+    /// Clears the value of `end`. Subsequent reads from it will return its default value.
+    public mutating func clearEnd() {self._end = nil}
+
+    /// Host memory in use (total minus available) at sample times.
+    public var hostMemoryUsedAvgBytes: Int64 {
+      get {_hostMemoryUsedAvgBytes ?? 0}
+      set {_hostMemoryUsedAvgBytes = newValue}
+    }
+    /// Returns true if `hostMemoryUsedAvgBytes` has been explicitly set.
+    public var hasHostMemoryUsedAvgBytes: Bool {self._hostMemoryUsedAvgBytes != nil}
+    /// Clears the value of `hostMemoryUsedAvgBytes`. Subsequent reads from it will return its default value.
+    public mutating func clearHostMemoryUsedAvgBytes() {self._hostMemoryUsedAvgBytes = nil}
+
+    public var hostMemoryUsedPeakBytes: Int64 {
+      get {_hostMemoryUsedPeakBytes ?? 0}
+      set {_hostMemoryUsedPeakBytes = newValue}
+    }
+    /// Returns true if `hostMemoryUsedPeakBytes` has been explicitly set.
+    public var hasHostMemoryUsedPeakBytes: Bool {self._hostMemoryUsedPeakBytes != nil}
+    /// Clears the value of `hostMemoryUsedPeakBytes`. Subsequent reads from it will return its default value.
+    public mutating func clearHostMemoryUsedPeakBytes() {self._hostMemoryUsedPeakBytes = nil}
+
+    public var hostMemoryTotalBytes: Int64 {
+      get {_hostMemoryTotalBytes ?? 0}
+      set {_hostMemoryTotalBytes = newValue}
+    }
+    /// Returns true if `hostMemoryTotalBytes` has been explicitly set.
+    public var hasHostMemoryTotalBytes: Bool {self._hostMemoryTotalBytes != nil}
+    /// Clears the value of `hostMemoryTotalBytes`. Subsequent reads from it will return its default value.
+    public mutating func clearHostMemoryTotalBytes() {self._hostMemoryTotalBytes = nil}
+
+    public var hostMemorySamples: UInt32 = 0
+
+    public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+    public init() {}
+
+    fileprivate var _start: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+    fileprivate var _hostCpuAvgPercent: Double? = nil
+    fileprivate var _hostCpuPeakPercent: Double? = nil
+    fileprivate var _end: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+    fileprivate var _hostMemoryUsedAvgBytes: Int64? = nil
+    fileprivate var _hostMemoryUsedPeakBytes: Int64? = nil
+    fileprivate var _hostMemoryTotalBytes: Int64? = nil
+  }
+
+  /// Statistics over finished jobs. Each metric has its own coverage count;
+  /// a metric with no measurements is unset. Percentiles use nearest rank.
+  public nonisolated struct Stats: @unchecked Sendable {
+    // SwiftProtobuf.Message conformance is added in an extension below. See the
+    // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+    // methods supported on all messages.
+
+    public var finished: UInt32 {
+      get {_storage._finished}
+      set {_uniqueStorage()._finished = newValue}
+    }
+
+    /// jobs with any resource summary
+    public var withResources: UInt32 {
+      get {_storage._withResources}
+      set {_uniqueStorage()._withResources = newValue}
+    }
+
+    public var withCpuTime: UInt32 {
+      get {_storage._withCpuTime}
+      set {_uniqueStorage()._withCpuTime = newValue}
+    }
+
+    /// observed process-tree CPU
+    public var cpuTimeTotal: SwiftProtobuf.Google_Protobuf_Duration {
+      get {_storage._cpuTimeTotal ?? SwiftProtobuf.Google_Protobuf_Duration()}
+      set {_uniqueStorage()._cpuTimeTotal = newValue}
+    }
+    /// Returns true if `cpuTimeTotal` has been explicitly set.
+    public var hasCpuTimeTotal: Bool {_storage._cpuTimeTotal != nil}
+    /// Clears the value of `cpuTimeTotal`. Subsequent reads from it will return its default value.
+    public mutating func clearCpuTimeTotal() {_uniqueStorage()._cpuTimeTotal = nil}
+
+    public var cpuTimeAvg: SwiftProtobuf.Google_Protobuf_Duration {
+      get {_storage._cpuTimeAvg ?? SwiftProtobuf.Google_Protobuf_Duration()}
+      set {_uniqueStorage()._cpuTimeAvg = newValue}
+    }
+    /// Returns true if `cpuTimeAvg` has been explicitly set.
+    public var hasCpuTimeAvg: Bool {_storage._cpuTimeAvg != nil}
+    /// Clears the value of `cpuTimeAvg`. Subsequent reads from it will return its default value.
+    public mutating func clearCpuTimeAvg() {_uniqueStorage()._cpuTimeAvg = nil}
+
+    public var withElapsed: UInt32 {
+      get {_storage._withElapsed}
+      set {_uniqueStorage()._withElapsed = newValue}
+    }
+
+    /// root-command runtime
+    public var elapsedAvg: SwiftProtobuf.Google_Protobuf_Duration {
+      get {_storage._elapsedAvg ?? SwiftProtobuf.Google_Protobuf_Duration()}
+      set {_uniqueStorage()._elapsedAvg = newValue}
+    }
+    /// Returns true if `elapsedAvg` has been explicitly set.
+    public var hasElapsedAvg: Bool {_storage._elapsedAvg != nil}
+    /// Clears the value of `elapsedAvg`. Subsequent reads from it will return its default value.
+    public mutating func clearElapsedAvg() {_uniqueStorage()._elapsedAvg = nil}
+
+    public var elapsedP50: SwiftProtobuf.Google_Protobuf_Duration {
+      get {_storage._elapsedP50 ?? SwiftProtobuf.Google_Protobuf_Duration()}
+      set {_uniqueStorage()._elapsedP50 = newValue}
+    }
+    /// Returns true if `elapsedP50` has been explicitly set.
+    public var hasElapsedP50: Bool {_storage._elapsedP50 != nil}
+    /// Clears the value of `elapsedP50`. Subsequent reads from it will return its default value.
+    public mutating func clearElapsedP50() {_uniqueStorage()._elapsedP50 = nil}
+
+    public var elapsedP90: SwiftProtobuf.Google_Protobuf_Duration {
+      get {_storage._elapsedP90 ?? SwiftProtobuf.Google_Protobuf_Duration()}
+      set {_uniqueStorage()._elapsedP90 = newValue}
+    }
+    /// Returns true if `elapsedP90` has been explicitly set.
+    public var hasElapsedP90: Bool {_storage._elapsedP90 != nil}
+    /// Clears the value of `elapsedP90`. Subsequent reads from it will return its default value.
+    public mutating func clearElapsedP90() {_uniqueStorage()._elapsedP90 = nil}
+
+    public var withPeakRss: UInt32 {
+      get {_storage._withPeakRss}
+      set {_uniqueStorage()._withPeakRss = newValue}
+    }
+
+    /// per-job peak combined RSS
+    public var peakRssAvgBytes: Int64 {
+      get {_storage._peakRssAvgBytes ?? 0}
+      set {_uniqueStorage()._peakRssAvgBytes = newValue}
+    }
+    /// Returns true if `peakRssAvgBytes` has been explicitly set.
+    public var hasPeakRssAvgBytes: Bool {_storage._peakRssAvgBytes != nil}
+    /// Clears the value of `peakRssAvgBytes`. Subsequent reads from it will return its default value.
+    public mutating func clearPeakRssAvgBytes() {_uniqueStorage()._peakRssAvgBytes = nil}
+
+    public var peakRssMaxBytes: Int64 {
+      get {_storage._peakRssMaxBytes ?? 0}
+      set {_uniqueStorage()._peakRssMaxBytes = newValue}
+    }
+    /// Returns true if `peakRssMaxBytes` has been explicitly set.
+    public var hasPeakRssMaxBytes: Bool {_storage._peakRssMaxBytes != nil}
+    /// Clears the value of `peakRssMaxBytes`. Subsequent reads from it will return its default value.
+    public mutating func clearPeakRssMaxBytes() {_uniqueStorage()._peakRssMaxBytes = nil}
+
+    public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+    public init() {}
+
+    fileprivate var _storage = _StorageClass.defaultInstance
+  }
+
+  public nonisolated struct OutcomeStats: Sendable {
+    // SwiftProtobuf.Message conformance is added in an extension below. See the
+    // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+    // methods supported on all messages.
+
+    public var outcome: Tuna_AnalyticsOutcome = .unspecified
+
+    public var stats: Tuna_GetJobAnalyticsResponse.Stats {
+      get {_stats ?? Tuna_GetJobAnalyticsResponse.Stats()}
+      set {_stats = newValue}
+    }
+    /// Returns true if `stats` has been explicitly set.
+    public var hasStats: Bool {self._stats != nil}
+    /// Clears the value of `stats`. Subsequent reads from it will return its default value.
+    public mutating func clearStats() {self._stats = nil}
+
+    public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+    public init() {}
+
+    fileprivate var _stats: Tuna_GetJobAnalyticsResponse.Stats? = nil
+  }
+
+  public nonisolated struct Summary: Sendable {
+    // SwiftProtobuf.Message conformance is added in an extension below. See the
+    // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+    // methods supported on all messages.
+
+    /// finished jobs in [from, to)
+    public var all: Tuna_GetJobAnalyticsResponse.Stats {
+      get {_all ?? Tuna_GetJobAnalyticsResponse.Stats()}
+      set {_all = newValue}
+    }
+    /// Returns true if `all` has been explicitly set.
+    public var hasAll: Bool {self._all != nil}
+    /// Clears the value of `all`. Subsequent reads from it will return its default value.
+    public mutating func clearAll() {self._all = nil}
+
+    /// nonempty outcomes, enum order
+    public var byOutcome: [Tuna_GetJobAnalyticsResponse.OutcomeStats] = []
+
+    public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+    public init() {}
+
+    fileprivate var _all: Tuna_GetJobAnalyticsResponse.Stats? = nil
+  }
+
+  public init() {}
+
+  fileprivate var _summary: Tuna_GetJobAnalyticsResponse.Summary? = nil
+  fileprivate var _hostCpuCoverageFrom: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+  fileprivate var _from: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+  fileprivate var _to: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+  fileprivate var _bucket: SwiftProtobuf.Google_Protobuf_Duration? = nil
+  fileprivate var _historyCoverageFrom: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+}
+
 public nonisolated struct Tuna_WatchEventsRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -2909,6 +3383,10 @@ nonisolated extension Tuna_ErrorReason: SwiftProtobuf._ProtoNameProviding {
 
 nonisolated extension Tuna_BrokerNoticeKind: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0BROKER_NOTICE_KIND_UNSPECIFIED\0\u{1}BROKER_NOTICE_KIND_MAINTENANCE\0\u{1}BROKER_NOTICE_KIND_SHUTDOWN\0")
+}
+
+nonisolated extension Tuna_AnalyticsOutcome: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0ANALYTICS_OUTCOME_UNSPECIFIED\0\u{1}ANALYTICS_OUTCOME_SUCCEEDED\0\u{1}ANALYTICS_OUTCOME_FAILED\0\u{1}ANALYTICS_OUTCOME_SIGNALED\0\u{1}ANALYTICS_OUTCOME_CANCELLED_BEFORE_START\0\u{1}ANALYTICS_OUTCOME_REMOVED_DISCONNECTED\0\u{1}ANALYTICS_OUTCOME_LAUNCH_FAILED\0\u{1}ANALYTICS_OUTCOME_UNKNOWN\0")
 }
 
 nonisolated extension Tuna_ClientInfo: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
@@ -5569,6 +6047,453 @@ nonisolated extension Tuna_DeleteHistoryResponse: SwiftProtobuf.Message, SwiftPr
   public static func ==(lhs: Tuna_DeleteHistoryResponse, rhs: Tuna_DeleteHistoryResponse) -> Bool {
     if lhs.deleted != rhs.deleted {return false}
     if lhs.skipped != rhs.skipped {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Tuna_GetJobAnalyticsRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".GetJobAnalyticsRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}from\0\u{1}to\0\u{1}bucket\0\u{1}repository\0\u{3}client_name\0\u{3}include_host_cpu\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._from) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._to) }()
+      case 3: try { try decoder.decodeSingularMessageField(value: &self._bucket) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self._repository) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self._clientName) }()
+      case 6: try { try decoder.decodeSingularBoolField(value: &self.includeHostCpu) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._from {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    try { if let v = self._to {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
+    try { if let v = self._bucket {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+    } }()
+    try { if let v = self._repository {
+      try visitor.visitSingularStringField(value: v, fieldNumber: 4)
+    } }()
+    try { if let v = self._clientName {
+      try visitor.visitSingularStringField(value: v, fieldNumber: 5)
+    } }()
+    if self.includeHostCpu != false {
+      try visitor.visitSingularBoolField(value: self.includeHostCpu, fieldNumber: 6)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Tuna_GetJobAnalyticsRequest, rhs: Tuna_GetJobAnalyticsRequest) -> Bool {
+    if lhs._from != rhs._from {return false}
+    if lhs._to != rhs._to {return false}
+    if lhs._bucket != rhs._bucket {return false}
+    if lhs._repository != rhs._repository {return false}
+    if lhs._clientName != rhs._clientName {return false}
+    if lhs.includeHostCpu != rhs.includeHostCpu {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Tuna_GetJobAnalyticsResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".GetJobAnalyticsResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}buckets\0\u{1}summary\0\u{3}host_cpu_coverage_from\0\u{1}from\0\u{1}to\0\u{1}bucket\0\u{3}history_coverage_from\0\u{3}machine_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.buckets) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._summary) }()
+      case 3: try { try decoder.decodeSingularMessageField(value: &self._hostCpuCoverageFrom) }()
+      case 4: try { try decoder.decodeSingularMessageField(value: &self._from) }()
+      case 5: try { try decoder.decodeSingularMessageField(value: &self._to) }()
+      case 6: try { try decoder.decodeSingularMessageField(value: &self._bucket) }()
+      case 7: try { try decoder.decodeSingularMessageField(value: &self._historyCoverageFrom) }()
+      case 8: try { try decoder.decodeSingularStringField(value: &self.machineID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.buckets.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.buckets, fieldNumber: 1)
+    }
+    try { if let v = self._summary {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
+    try { if let v = self._hostCpuCoverageFrom {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+    } }()
+    try { if let v = self._from {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+    } }()
+    try { if let v = self._to {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
+    } }()
+    try { if let v = self._bucket {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
+    } }()
+    try { if let v = self._historyCoverageFrom {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
+    } }()
+    if !self.machineID.isEmpty {
+      try visitor.visitSingularStringField(value: self.machineID, fieldNumber: 8)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Tuna_GetJobAnalyticsResponse, rhs: Tuna_GetJobAnalyticsResponse) -> Bool {
+    if lhs.buckets != rhs.buckets {return false}
+    if lhs._summary != rhs._summary {return false}
+    if lhs._hostCpuCoverageFrom != rhs._hostCpuCoverageFrom {return false}
+    if lhs._from != rhs._from {return false}
+    if lhs._to != rhs._to {return false}
+    if lhs._bucket != rhs._bucket {return false}
+    if lhs._historyCoverageFrom != rhs._historyCoverageFrom {return false}
+    if lhs.machineID != rhs.machineID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Tuna_GetJobAnalyticsResponse.Bucket: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = Tuna_GetJobAnalyticsResponse.protoMessageName + ".Bucket"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}start\0\u{1}started\0\u{1}finished\0\u{3}active_peak\0\u{3}occupied_units_avg\0\u{3}host_cpu_avg_percent\0\u{3}host_cpu_peak_percent\0\u{3}host_cpu_samples\0\u{1}end\0\u{3}host_memory_used_avg_bytes\0\u{3}host_memory_used_peak_bytes\0\u{3}host_memory_total_bytes\0\u{3}host_memory_samples\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._start) }()
+      case 2: try { try decoder.decodeSingularUInt32Field(value: &self.started) }()
+      case 3: try { try decoder.decodeSingularUInt32Field(value: &self.finished) }()
+      case 4: try { try decoder.decodeSingularUInt32Field(value: &self.activePeak) }()
+      case 5: try { try decoder.decodeSingularDoubleField(value: &self.occupiedUnitsAvg) }()
+      case 6: try { try decoder.decodeSingularDoubleField(value: &self._hostCpuAvgPercent) }()
+      case 7: try { try decoder.decodeSingularDoubleField(value: &self._hostCpuPeakPercent) }()
+      case 8: try { try decoder.decodeSingularUInt32Field(value: &self.hostCpuSamples) }()
+      case 9: try { try decoder.decodeSingularMessageField(value: &self._end) }()
+      case 10: try { try decoder.decodeSingularInt64Field(value: &self._hostMemoryUsedAvgBytes) }()
+      case 11: try { try decoder.decodeSingularInt64Field(value: &self._hostMemoryUsedPeakBytes) }()
+      case 12: try { try decoder.decodeSingularInt64Field(value: &self._hostMemoryTotalBytes) }()
+      case 13: try { try decoder.decodeSingularUInt32Field(value: &self.hostMemorySamples) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._start {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    if self.started != 0 {
+      try visitor.visitSingularUInt32Field(value: self.started, fieldNumber: 2)
+    }
+    if self.finished != 0 {
+      try visitor.visitSingularUInt32Field(value: self.finished, fieldNumber: 3)
+    }
+    if self.activePeak != 0 {
+      try visitor.visitSingularUInt32Field(value: self.activePeak, fieldNumber: 4)
+    }
+    if self.occupiedUnitsAvg.bitPattern != 0 {
+      try visitor.visitSingularDoubleField(value: self.occupiedUnitsAvg, fieldNumber: 5)
+    }
+    try { if let v = self._hostCpuAvgPercent {
+      try visitor.visitSingularDoubleField(value: v, fieldNumber: 6)
+    } }()
+    try { if let v = self._hostCpuPeakPercent {
+      try visitor.visitSingularDoubleField(value: v, fieldNumber: 7)
+    } }()
+    if self.hostCpuSamples != 0 {
+      try visitor.visitSingularUInt32Field(value: self.hostCpuSamples, fieldNumber: 8)
+    }
+    try { if let v = self._end {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 9)
+    } }()
+    try { if let v = self._hostMemoryUsedAvgBytes {
+      try visitor.visitSingularInt64Field(value: v, fieldNumber: 10)
+    } }()
+    try { if let v = self._hostMemoryUsedPeakBytes {
+      try visitor.visitSingularInt64Field(value: v, fieldNumber: 11)
+    } }()
+    try { if let v = self._hostMemoryTotalBytes {
+      try visitor.visitSingularInt64Field(value: v, fieldNumber: 12)
+    } }()
+    if self.hostMemorySamples != 0 {
+      try visitor.visitSingularUInt32Field(value: self.hostMemorySamples, fieldNumber: 13)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Tuna_GetJobAnalyticsResponse.Bucket, rhs: Tuna_GetJobAnalyticsResponse.Bucket) -> Bool {
+    if lhs._start != rhs._start {return false}
+    if lhs.started != rhs.started {return false}
+    if lhs.finished != rhs.finished {return false}
+    if lhs.activePeak != rhs.activePeak {return false}
+    if lhs.occupiedUnitsAvg != rhs.occupiedUnitsAvg {return false}
+    if lhs._hostCpuAvgPercent != rhs._hostCpuAvgPercent {return false}
+    if lhs._hostCpuPeakPercent != rhs._hostCpuPeakPercent {return false}
+    if lhs.hostCpuSamples != rhs.hostCpuSamples {return false}
+    if lhs._end != rhs._end {return false}
+    if lhs._hostMemoryUsedAvgBytes != rhs._hostMemoryUsedAvgBytes {return false}
+    if lhs._hostMemoryUsedPeakBytes != rhs._hostMemoryUsedPeakBytes {return false}
+    if lhs._hostMemoryTotalBytes != rhs._hostMemoryTotalBytes {return false}
+    if lhs.hostMemorySamples != rhs.hostMemorySamples {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Tuna_GetJobAnalyticsResponse.Stats: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = Tuna_GetJobAnalyticsResponse.protoMessageName + ".Stats"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}finished\0\u{3}with_resources\0\u{3}with_cpu_time\0\u{3}cpu_time_total\0\u{3}cpu_time_avg\0\u{3}with_elapsed\0\u{3}elapsed_avg\0\u{3}elapsed_p50\0\u{3}elapsed_p90\0\u{3}with_peak_rss\0\u{3}peak_rss_avg_bytes\0\u{3}peak_rss_max_bytes\0")
+
+  fileprivate class _StorageClass {
+    var _finished: UInt32 = 0
+    var _withResources: UInt32 = 0
+    var _withCpuTime: UInt32 = 0
+    var _cpuTimeTotal: SwiftProtobuf.Google_Protobuf_Duration? = nil
+    var _cpuTimeAvg: SwiftProtobuf.Google_Protobuf_Duration? = nil
+    var _withElapsed: UInt32 = 0
+    var _elapsedAvg: SwiftProtobuf.Google_Protobuf_Duration? = nil
+    var _elapsedP50: SwiftProtobuf.Google_Protobuf_Duration? = nil
+    var _elapsedP90: SwiftProtobuf.Google_Protobuf_Duration? = nil
+    var _withPeakRss: UInt32 = 0
+    var _peakRssAvgBytes: Int64? = nil
+    var _peakRssMaxBytes: Int64? = nil
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _finished = source._finished
+      _withResources = source._withResources
+      _withCpuTime = source._withCpuTime
+      _cpuTimeTotal = source._cpuTimeTotal
+      _cpuTimeAvg = source._cpuTimeAvg
+      _withElapsed = source._withElapsed
+      _elapsedAvg = source._elapsedAvg
+      _elapsedP50 = source._elapsedP50
+      _elapsedP90 = source._elapsedP90
+      _withPeakRss = source._withPeakRss
+      _peakRssAvgBytes = source._peakRssAvgBytes
+      _peakRssMaxBytes = source._peakRssMaxBytes
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularUInt32Field(value: &_storage._finished) }()
+        case 2: try { try decoder.decodeSingularUInt32Field(value: &_storage._withResources) }()
+        case 3: try { try decoder.decodeSingularUInt32Field(value: &_storage._withCpuTime) }()
+        case 4: try { try decoder.decodeSingularMessageField(value: &_storage._cpuTimeTotal) }()
+        case 5: try { try decoder.decodeSingularMessageField(value: &_storage._cpuTimeAvg) }()
+        case 6: try { try decoder.decodeSingularUInt32Field(value: &_storage._withElapsed) }()
+        case 7: try { try decoder.decodeSingularMessageField(value: &_storage._elapsedAvg) }()
+        case 8: try { try decoder.decodeSingularMessageField(value: &_storage._elapsedP50) }()
+        case 9: try { try decoder.decodeSingularMessageField(value: &_storage._elapsedP90) }()
+        case 10: try { try decoder.decodeSingularUInt32Field(value: &_storage._withPeakRss) }()
+        case 11: try { try decoder.decodeSingularInt64Field(value: &_storage._peakRssAvgBytes) }()
+        case 12: try { try decoder.decodeSingularInt64Field(value: &_storage._peakRssMaxBytes) }()
+        default: break
+        }
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      if _storage._finished != 0 {
+        try visitor.visitSingularUInt32Field(value: _storage._finished, fieldNumber: 1)
+      }
+      if _storage._withResources != 0 {
+        try visitor.visitSingularUInt32Field(value: _storage._withResources, fieldNumber: 2)
+      }
+      if _storage._withCpuTime != 0 {
+        try visitor.visitSingularUInt32Field(value: _storage._withCpuTime, fieldNumber: 3)
+      }
+      try { if let v = _storage._cpuTimeTotal {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+      } }()
+      try { if let v = _storage._cpuTimeAvg {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
+      } }()
+      if _storage._withElapsed != 0 {
+        try visitor.visitSingularUInt32Field(value: _storage._withElapsed, fieldNumber: 6)
+      }
+      try { if let v = _storage._elapsedAvg {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
+      } }()
+      try { if let v = _storage._elapsedP50 {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 8)
+      } }()
+      try { if let v = _storage._elapsedP90 {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 9)
+      } }()
+      if _storage._withPeakRss != 0 {
+        try visitor.visitSingularUInt32Field(value: _storage._withPeakRss, fieldNumber: 10)
+      }
+      try { if let v = _storage._peakRssAvgBytes {
+        try visitor.visitSingularInt64Field(value: v, fieldNumber: 11)
+      } }()
+      try { if let v = _storage._peakRssMaxBytes {
+        try visitor.visitSingularInt64Field(value: v, fieldNumber: 12)
+      } }()
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Tuna_GetJobAnalyticsResponse.Stats, rhs: Tuna_GetJobAnalyticsResponse.Stats) -> Bool {
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._finished != rhs_storage._finished {return false}
+        if _storage._withResources != rhs_storage._withResources {return false}
+        if _storage._withCpuTime != rhs_storage._withCpuTime {return false}
+        if _storage._cpuTimeTotal != rhs_storage._cpuTimeTotal {return false}
+        if _storage._cpuTimeAvg != rhs_storage._cpuTimeAvg {return false}
+        if _storage._withElapsed != rhs_storage._withElapsed {return false}
+        if _storage._elapsedAvg != rhs_storage._elapsedAvg {return false}
+        if _storage._elapsedP50 != rhs_storage._elapsedP50 {return false}
+        if _storage._elapsedP90 != rhs_storage._elapsedP90 {return false}
+        if _storage._withPeakRss != rhs_storage._withPeakRss {return false}
+        if _storage._peakRssAvgBytes != rhs_storage._peakRssAvgBytes {return false}
+        if _storage._peakRssMaxBytes != rhs_storage._peakRssMaxBytes {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Tuna_GetJobAnalyticsResponse.OutcomeStats: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = Tuna_GetJobAnalyticsResponse.protoMessageName + ".OutcomeStats"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}outcome\0\u{1}stats\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularEnumField(value: &self.outcome) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._stats) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.outcome != .unspecified {
+      try visitor.visitSingularEnumField(value: self.outcome, fieldNumber: 1)
+    }
+    try { if let v = self._stats {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Tuna_GetJobAnalyticsResponse.OutcomeStats, rhs: Tuna_GetJobAnalyticsResponse.OutcomeStats) -> Bool {
+    if lhs.outcome != rhs.outcome {return false}
+    if lhs._stats != rhs._stats {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Tuna_GetJobAnalyticsResponse.Summary: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = Tuna_GetJobAnalyticsResponse.protoMessageName + ".Summary"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}all\0\u{3}by_outcome\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._all) }()
+      case 2: try { try decoder.decodeRepeatedMessageField(value: &self.byOutcome) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._all {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    if !self.byOutcome.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.byOutcome, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Tuna_GetJobAnalyticsResponse.Summary, rhs: Tuna_GetJobAnalyticsResponse.Summary) -> Bool {
+    if lhs._all != rhs._all {return false}
+    if lhs.byOutcome != rhs.byOutcome {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

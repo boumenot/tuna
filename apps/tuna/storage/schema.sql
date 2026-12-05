@@ -1,4 +1,4 @@
--- Tuna SQLite schema (schema version 8).
+-- Tuna SQLite schema (schema version 9).
 --
 -- A new database is created at the current version and records every
 -- migration version it includes. Older databases are migrated in place by
@@ -55,6 +55,10 @@ CREATE TABLE broker_state (
   mode_before_maintenance TEXT,           -- 'enabled' or 'paused' while in maintenance
   -- Durable broker identity, lowercase canonical UUIDv4; never changes.
   machine_id        TEXT    NOT NULL CHECK (length(machine_id) = 36),
+  -- Latest finished_at_ns of any deleted job (schema v9), or the v9
+  -- migration time if jobs were deleted earlier; NULL if no job history was
+  -- ever deleted. Analytics before it may be incomplete.
+  history_deleted_through_ns INTEGER,
   CHECK (event_floor_seq BETWEEN 0 AND last_event_seq),
   CHECK ((queue_mode = 'enabled' AND paused_at_ns IS NULL
             AND maintenance_at_ns IS NULL AND mode_before_maintenance IS NULL)
@@ -348,6 +352,9 @@ CREATE INDEX jobs_client_name ON jobs (client_name, queued_at_ns DESC, id)
   WHERE client_name IS NOT NULL;
 CREATE INDEX jobs_finished ON jobs (finished_at_ns DESC, id DESC)
   WHERE state = 'finished';
+-- Workload analytics (schema v9) select execution intervals by start time.
+CREATE INDEX jobs_started ON jobs (started_at_ns)
+  WHERE started_at_ns IS NOT NULL;
 
 -- runner_boot_id (schema v8) is an opaque boot identity; '' means unknown.
 -- It follows the original columns exactly as ALTER TABLE ... ADD COLUMN writes
@@ -449,6 +456,30 @@ CREATE TABLE job_resource_summaries (
   updated_at_ns            INTEGER NOT NULL
 ) STRICT;
 
+-- Whole-machine utilization (schema v9), sampled about once a minute and kept
+-- for 30 days. Observational only: never used for admission. The row ID is
+-- the key because the wall clock can move backwards. Each row covers the
+-- monotonic interval_ms ending at at_ns; counter resets, boot changes and
+-- downtime leave gaps rather than rows. cpu_busy_percent is the busy share
+-- of all logical CPUs (0-100). Memory is the point-in-time value at at_ns.
+-- NULL means the metric was unavailable for that sample, never 0.
+CREATE TABLE host_samples (
+  id                     INTEGER PRIMARY KEY,
+  machine_id             TEXT    NOT NULL CHECK (length(machine_id) = 36),
+  boot_id                TEXT    NOT NULL,  -- opaque boot identity; '' means unknown
+  at_ns                  INTEGER NOT NULL,  -- wall time at the interval end
+  interval_ms            INTEGER NOT NULL CHECK (interval_ms > 0),
+  logical_cpus           INTEGER NOT NULL CHECK (logical_cpus >= 1),
+  cpu_busy_percent       REAL    CHECK (cpu_busy_percent BETWEEN 0 AND 100),
+  memory_total_bytes     INTEGER CHECK (memory_total_bytes > 0),
+  memory_available_bytes INTEGER CHECK (memory_available_bytes >= 0),
+  CHECK ((memory_total_bytes IS NULL) = (memory_available_bytes IS NULL)),
+  CHECK (memory_available_bytes IS NULL OR memory_available_bytes <= memory_total_bytes),
+  CHECK (cpu_busy_percent IS NOT NULL OR memory_total_bytes IS NOT NULL)
+) STRICT;
+
+CREATE INDEX host_samples_at ON host_samples (machine_id, at_ns);
+
 -- Bounded log backing WatchEvents resume; configurable initial retention
 -- limits are 24 hours and the newest 100,000 events. seq is assigned from
 -- broker_state.last_event_seq + 1 in the same transaction as the change, so
@@ -492,7 +523,8 @@ INSERT INTO schema_migrations (version, applied_at_ns, description)
         UNION ALL SELECT 5, 'finished job ordering'
         UNION ALL SELECT 6, 'durable job containment'
         UNION ALL SELECT 7, 'maintenance mode and machine id'
-        UNION ALL SELECT 8, 'process boot identity');
-PRAGMA user_version = 8;
+        UNION ALL SELECT 8, 'process boot identity'
+        UNION ALL SELECT 9, 'workload analytics');
+PRAGMA user_version = 9;
 
 COMMIT;

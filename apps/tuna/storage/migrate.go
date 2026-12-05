@@ -10,7 +10,7 @@ import (
 
 // SchemaVersion is the version schema.sql creates and every opened database
 // is migrated to.
-const SchemaVersion = 8
+const SchemaVersion = 9
 
 // A migration upgrades a database from version-1 to version inside the
 // caller's transaction. expected holds the current schema's object
@@ -31,6 +31,7 @@ var migrations = []migration{
 	{version: 6, description: "durable job containment", apply: migrateContainmentRef},
 	{version: 7, description: "maintenance mode and machine id", apply: migrateMaintenance},
 	{version: 8, description: "process boot identity", apply: migrateProcessBoot},
+	{version: 9, description: "workload analytics", apply: migrateWorkloadAnalytics},
 }
 
 // newMachineID is a SQL expression for a random lowercase UUIDv4, matching
@@ -195,4 +196,37 @@ func migrateMaintenance(ctx context.Context, conn *sql.Conn, expected map[string
 	return rebuildTable(ctx, conn, expected, "broker_state",
 		"id, queue_mode, paused_at_ns, next_queue_seq, last_event_seq, event_floor_seq, machine_id",
 		"id, queue_mode, paused_at_ns, next_queue_seq, last_event_seq, event_floor_seq, "+newMachineID)
+}
+
+// migrateWorkloadAnalytics adds the history-deletion watermark (set to the
+// migration time when earlier deletions happened, since their finish times
+// are not recoverable), the job start index and the empty host sample table. A
+// broker_state already rebuilt to the current definition earlier in this
+// migration is left unchanged.
+func migrateWorkloadAnalytics(ctx context.Context, conn *sql.Conn, expected map[string]string) error {
+	var current string
+	if err := conn.QueryRowContext(ctx, "SELECT sql FROM sqlite_schema WHERE type='table' AND name='broker_state'").Scan(&current); err != nil {
+		return err
+	}
+	if current != expected["broker_state"] {
+		columns := "id, queue_mode, paused_at_ns, next_queue_seq, last_event_seq, event_floor_seq, maintenance_at_ns, mode_before_maintenance, machine_id"
+		if err := rebuildTable(ctx, conn, expected, "broker_state", columns, columns); err != nil {
+			return err
+		}
+	}
+	for _, name := range []string{"jobs_started", "host_samples", "host_samples_at"} {
+		definition, ok := expected[name]
+		if !ok {
+			return fmt.Errorf("schema has no %s", name)
+		}
+		if _, err := conn.ExecContext(ctx, definition); err != nil {
+			return err
+		}
+	}
+	// Earlier deletions recorded no finish times, so history is only known
+	// complete from the migration onward.
+	_, err := conn.ExecContext(ctx, `UPDATE broker_state SET history_deleted_through_ns = ?1
+		WHERE history_deleted_through_ns IS NULL AND EXISTS (SELECT 1 FROM deleted_idempotency_keys)`,
+		time.Now().UnixNano())
+	return err
 }

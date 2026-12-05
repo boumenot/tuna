@@ -276,6 +276,14 @@ service ControlService {
   // retries keep their predecessor IDs and are never changed by this deletion.
   rpc DeleteHistory(DeleteHistoryRequest) returns (DeleteHistoryResponse);
 
+  // Observational workload analytics over retained history: per-bucket job
+  // counts, concurrency, occupied capacity and optional host CPU/memory, plus
+  // finished-job statistics. Never used for scheduling. INVALID_ARGUMENT /
+  // INVALID_ARGUMENT_FIELD for invalid bounds, bucket sizes or more than 2000
+  // buckets (the message suggests a coarser bucket). Older brokers answer
+  // UNIMPLEMENTED; clients must handle that.
+  rpc GetJobAnalytics(GetJobAnalyticsRequest) returns (GetJobAnalyticsResponse);
+
   // Server-streaming broker event feed for monitors. Resumable by sequence.
   // Before announcing ready after a restart, commit status_changed and
   // queue_changed events with the current capacity and recomputed blocked
@@ -862,6 +870,101 @@ message DeleteHistoryRequest {
 message DeleteHistoryResponse {
   uint32 deleted = 1;
   uint32 skipped = 2;
+}
+
+// Buckets are fixed durations aligned to the UTC Unix epoch (a 1-day bucket
+// is 24 hours UTC). The first and last buckets are clipped to [from, to).
+// Bucketing uses wall-clock timestamps, so results are approximate when the
+// clock moved. Unset optional values mean no data, never zero.
+message GetJobAnalyticsRequest {
+  google.protobuf.Timestamp from = 1;        // inclusive; required
+  google.protobuf.Timestamp to = 2;          // exclusive; default and maximum now
+  google.protobuf.Duration bucket = 3;       // whole seconds, 1m..1d; default 1h
+  // Job filters (exact match). Host metrics are machine-wide and unfiltered.
+  optional string repository = 4;
+  optional string client_name = 5;
+  bool include_host_cpu = 6;                 // host CPU and memory samples
+}
+
+message GetJobAnalyticsResponse {
+  message Bucket {
+    google.protobuf.Timestamp start = 1;     // clipped to from
+    // Jobs whose recorded start / finish time falls in the bucket.
+    uint32 started = 2;
+    uint32 finished = 3;
+    // Peak concurrent started jobs, from recorded start to finish (or now),
+    // including jobs started before the bucket and forced jobs.
+    uint32 active_peak = 4;
+    // Reservation weight-seconds from grant to release (or now) divided by
+    // the bucket length, including forced reservations; may exceed capacity.
+    double occupied_units_avg = 5;
+    // Whole-machine CPU busy share, 0-100%, over host samples whose interval
+    // ends in the bucket: interval-weighted mean and one-minute peak.
+    optional double host_cpu_avg_percent = 6;
+    optional double host_cpu_peak_percent = 7;
+    uint32 host_cpu_samples = 8;
+    google.protobuf.Timestamp end = 9;       // exclusive; clipped to to
+    // Host memory in use (total minus available) at sample times.
+    optional int64 host_memory_used_avg_bytes = 10;
+    optional int64 host_memory_used_peak_bytes = 11;
+    optional int64 host_memory_total_bytes = 12;
+    uint32 host_memory_samples = 13;
+  }
+
+  // Statistics over finished jobs. Each metric has its own coverage count;
+  // a metric with no measurements is unset. Percentiles use nearest rank.
+  message Stats {
+    uint32 finished = 1;
+    uint32 with_resources = 2;               // jobs with any resource summary
+    uint32 with_cpu_time = 3;
+    google.protobuf.Duration cpu_time_total = 4; // observed process-tree CPU
+    google.protobuf.Duration cpu_time_avg = 5;
+    uint32 with_elapsed = 6;
+    google.protobuf.Duration elapsed_avg = 7;    // root-command runtime
+    google.protobuf.Duration elapsed_p50 = 8;
+    google.protobuf.Duration elapsed_p90 = 9;
+    uint32 with_peak_rss = 10;
+    optional int64 peak_rss_avg_bytes = 11;  // per-job peak combined RSS
+    optional int64 peak_rss_max_bytes = 12;
+  }
+
+  message OutcomeStats {
+    AnalyticsOutcome outcome = 1;
+    Stats stats = 2;
+  }
+
+  message Summary {
+    Stats all = 1;                           // finished jobs in [from, to)
+    repeated OutcomeStats by_outcome = 2;    // nonempty outcomes, enum order
+  }
+
+  repeated Bucket buckets = 1;
+  Summary summary = 2;
+  // Earliest retained host sample interval for machine_id; unset if none or
+  // not requested.
+  google.protobuf.Timestamp host_cpu_coverage_from = 3;
+  // Resolved bounds and bucket size.
+  google.protobuf.Timestamp from = 4;
+  google.protobuf.Timestamp to = 5;
+  google.protobuf.Duration bucket = 6;
+  // Job history is complete from this time: after the latest finish time of
+  // any deleted job, or since the database was created. Earlier buckets may
+  // undercount.
+  google.protobuf.Timestamp history_coverage_from = 7;
+  // Host metrics come only from this broker's machine; never merge per-host
+  // peaks or percentiles across machines.
+  string machine_id = 8;
+}
+
+enum AnalyticsOutcome {
+  ANALYTICS_OUTCOME_UNSPECIFIED = 0;
+  ANALYTICS_OUTCOME_SUCCEEDED = 1;              // exited with code 0
+  ANALYTICS_OUTCOME_FAILED = 2;                 // exited with a nonzero code
+  ANALYTICS_OUTCOME_SIGNALED = 3;
+  ANALYTICS_OUTCOME_CANCELLED_BEFORE_START = 4;
+  ANALYTICS_OUTCOME_REMOVED_DISCONNECTED = 5;
+  ANALYTICS_OUTCOME_LAUNCH_FAILED = 6;
+  ANALYTICS_OUTCOME_UNKNOWN = 7;
 }
 
 message WatchEventsRequest {

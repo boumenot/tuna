@@ -215,7 +215,13 @@ POST `/queue/pause`, `/queue/resume`, `/queue/maintenance/begin`,
 `/jobs/{job_id}/move`, `/priority`, `/cancel` and `/force-start` invoke controls;
 priority accepts `{"priority": N}`.
 DELETE `/jobs/{job_id}` and `/history?finishedBefore=...`
-delete safe terminal history. Time query parameters such as `queuedAfter`,
+delete safe terminal history. GET `/analytics/jobs?from=...&bucket=3600s` returns
+workload analytics: per-bucket job starts, finishes, peak concurrency and
+average occupied capacity, a finished-job summary overall and by outcome,
+and with `includeHostCpu=true` whole-machine CPU and memory. Buckets align to
+the UTC epoch and are clipped to the range; metrics without data are absent,
+never 0, and each summary metric reports how many jobs contributed. Brokers
+older than this RPC return gRPC `UNIMPLEMENTED` (REST: 404 route not found). Time query parameters such as `queuedAfter`,
 `queuedBefore` and `finishedBefore` accept RFC 3339 timestamps; encode `+` in
 offsets as `%2B`. Responses use protobuf JSON: timestamps are RFC 3339 strings,
 durations are strings such as `"1.234s"`, scalar defaults are emitted and
