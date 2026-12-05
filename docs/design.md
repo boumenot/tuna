@@ -4575,7 +4575,8 @@ Before migrating an existing database, the broker copies it with
 `VACUUM INTO` to `<db>.backup-v<from>-to-v<to>-<UTC time>` under the
 singleton lock: an owner-only temporary file is written, fsynced and
 renamed, then the directory is fsynced. The backup is taken once per
-version pair (a failed migration reuses it), is skipped for a new database,
+upgrade (a retry after a failed migration reuses it while it still matches
+the database), is skipped for a new database,
 requires free space for twice the database's size, and any failure refuses
 the migration. The newest three backups are kept. Restoring one is manual;
 see [storage](storage.md#pre-migration-backups).

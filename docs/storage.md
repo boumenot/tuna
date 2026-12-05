@@ -105,9 +105,10 @@ Before migrating an existing database, the broker writes
 `broker.db.backup-v<from>-to-v<to>-<UTC time>` beside it with `VACUUM INTO`,
 under the singleton lock and before any migration write. The copy is
 written to an owner-only temporary file, fsynced, renamed and its directory
-fsynced. It is taken once per version pair (a failed, rolled-back migration
-reuses it), skipped for a new database, and needs free space for twice the
-database's size. Any failure refuses the migration and leaves the database
+fsynced. It is taken once per upgrade: a retry after a failed, rolled-back
+migration reuses it while its event and queue sequences still match the
+database. It is skipped for a new database and needs free space for twice
+the database's size. Any failure refuses the migration and leaves the database
 unchanged. The newest three backups are kept.
 
 To restore manually: stop the broker, keep the current `broker.db`, `-wal` and
