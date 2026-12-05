@@ -564,16 +564,21 @@ internal sealed class ActiveWorkView
         var marker = new Grid { Width = 20, Height = 20, HorizontalAlignment = HorizontalAlignment.Left };
         marker.Children.Add(new Ellipse { Stroke = MainWindow.Tint(MainWindow.Secondary, 0.5), StrokeThickness = 1 });
         var stopping = row.Status is "Cancelling" or "Terminating";
-        marker.Children.Add(new TextBlock
+        var label = new TextBlock
         {
             Text = row.Position is { } position ? $"{position}" : stopping ? "\uE71A" : "\uE768",
-            FontFamily = row.Position is null ? MainWindow.Glyphs : null,
             FontSize = row.Position is null ? 8 : 11,
             FontWeight = FontWeights.SemiBold,
             Foreground = row.Position is null ? row.Attention ? MainWindow.Orange : MainWindow.Blue : Brushes.Black,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
-        });
+        };
+        if (row.Position is null)
+        {
+            label.FontFamily = MainWindow.Glyphs;
+        }
+
+        marker.Children.Add(label);
         return marker;
     }
 
