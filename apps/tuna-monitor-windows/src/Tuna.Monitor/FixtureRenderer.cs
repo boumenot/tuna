@@ -84,8 +84,21 @@ internal static class FixtureRenderer
         var bitmap = new RenderTargetBitmap(
             (int)(fixture.Width * Scale), (int)(fixture.Height * Scale), 96 * Scale, 96 * Scale, PixelFormats.Pbgra32);
         bitmap.Render(page);
+
+        // Text rendering leaves partial alpha even over the opaque page;
+        // composite onto the window colour and drop alpha so the PNG reads
+        // on any viewer background.
+        var flattened = new DrawingVisual();
+        using (var drawing = flattened.RenderOpen())
+        {
+            drawing.DrawRectangle(SystemColors.WindowBrush, null, new Rect(size));
+            drawing.DrawImage(bitmap, new Rect(size));
+        }
+        var opaque = new RenderTargetBitmap(
+            (int)(fixture.Width * Scale), (int)(fixture.Height * Scale), 96 * Scale, 96 * Scale, PixelFormats.Pbgra32);
+        opaque.Render(flattened);
         var encoder = new PngBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        encoder.Frames.Add(BitmapFrame.Create(new FormatConvertedBitmap(opaque, PixelFormats.Bgr24, null, 0)));
         try
         {
             using var stream = File.Create(outputPath);

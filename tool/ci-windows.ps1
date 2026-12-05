@@ -131,6 +131,7 @@ try {
     # Paired fixture screenshots for human review (docs/design/monitor); the
     # workflow uploads them with the macOS job's.
     $screens = Join-Path $env:RUNNER_TEMP 'monitor-fixtures\windows'
+    Add-Type -AssemblyName PresentationCore
     New-Item -ItemType Directory -Path $screens -Force -ErrorAction Stop | Out-Null
     $monitor = Join-Path $root 'build\monitor-windows\TunaMonitor.exe'
     foreach ($fixture in Get-ChildItem -Path (Join-Path $root 'docs\design\monitor\fixtures') -Filter '*.json') {
@@ -142,6 +143,18 @@ try {
         if ($render.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $png)) {
             Get-Content -LiteralPath $errors -ErrorAction SilentlyContinue
             throw "Rendering $($fixture.Name) failed (exit $($render.ExitCode))."
+        }
+        # Opaque, so the screenshot reads on any viewer background.
+        $stream = [System.IO.File]::OpenRead($png)
+        try {
+            $format = [System.Windows.Media.Imaging.BitmapDecoder]::Create(
+                $stream, [System.Windows.Media.Imaging.BitmapCreateOptions]::None,
+                [System.Windows.Media.Imaging.BitmapCacheOption]::OnLoad).Frames[0].Format
+        } finally {
+            $stream.Dispose()
+        }
+        if ("$format" -match '^P?(Bgra|Rgba)') {
+            throw "Screenshot for $($fixture.Name) has an alpha channel ($format)."
         }
     }
     # Release assets from exactly the artifacts check all validated.
