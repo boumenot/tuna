@@ -16,9 +16,11 @@ the [fixtures](fixtures) and both apps in step; see
 [Changing the monitor UI](#changing-the-monitor-ui).
 
 **Status:** the contract, fixtures, Core rules, screenshot rendering and
-both apps' layouts below are in place on both platforms, converged on the
-whole-design mockup shared for #91. The contract and the paired screenshots
-await user approval, including a review on a real Windows x64 machine.
+both apps' layouts below are in place on both platforms, implementing the
+proposed whole-design mockup shared for #91. The mockup has not been
+approved yet; the layouts were converged before that approval. The mockup,
+this contract and the paired screenshots await user approval, including a
+review on a real Windows x64 machine.
 
 ## Structure
 
