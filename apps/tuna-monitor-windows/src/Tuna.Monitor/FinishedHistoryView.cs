@@ -527,7 +527,9 @@ internal sealed class FinishedHistoryView
         {
             Height = 30,
             Background = selected ? Selection : Brushes.Transparent,
-            Padding = new Thickness(12, 0, 12, 0),
+            BorderBrush = MainWindow.Blue,
+            BorderThickness = new Thickness(selected ? 3 : 0, 0, 0, 0),
+            Padding = new Thickness(selected ? 9 : 12, 0, 12, 0),
             Child = grid,
         };
     }

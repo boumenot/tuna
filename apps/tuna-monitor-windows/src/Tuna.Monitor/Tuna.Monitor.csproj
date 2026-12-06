@@ -11,6 +11,7 @@
     <RootNamespace>Tuna.Monitor</RootNamespace>
     <AssemblyName>TunaMonitor</AssemblyName>
     <Product>Tuna Monitor</Product>
+    <ApplicationIcon>Assets\TunaMonitor.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <!-- WPF types take precedence; Windows Forms and System.Drawing are qualified where used. -->
