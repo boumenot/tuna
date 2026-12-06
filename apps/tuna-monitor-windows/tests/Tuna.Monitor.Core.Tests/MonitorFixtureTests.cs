@@ -140,6 +140,8 @@ public sealed class MonitorFixtureTests
                     ["id"] = entry.Job.JobId,
                     ["outcome"] = OutcomeName(entry.Outcome),
                     ["elapsed"] = FinishedHistory.FormatElapsed(entry.ElapsedSeconds),
+                    ["reason"] = entry.Reason?.Reason,
+                    ["detail"] = entry.Reason?.Detail,
                 })]),
             },
         };
@@ -179,6 +181,7 @@ public sealed class MonitorFixtureTests
         else
         {
             var row = Presentation.Row(selected, state.Status?.Capacity, now, fixture.Home);
+            var reason = selected.State == JobState.Finished ? FailureReason.Of(selected) : null;
             result["selected"] = new JsonObject
             {
                 ["id"] = row.Id,
@@ -188,6 +191,8 @@ public sealed class MonitorFixtureTests
                 ["cwd"] = row.CwdDisplay,
                 ["actions"] = new JsonArray([.. ControlAction.JobActions(selected, state.Queue).Select(action => (JsonNode)action.Title)]),
                 ["headline"] = selected.State == JobState.Finished ? null : ActiveWork.Headline(selected, state, now),
+                ["reason"] = reason?.Reason,
+                ["detail"] = reason?.Detail,
             };
         }
         return result;
@@ -263,7 +268,7 @@ public sealed class MonitorFixtureTests
     private static double ParseNumber(JsonValue value) =>
         JsonDocument.Parse(value.ToJsonString()).RootElement.GetDouble();
 
-    private static string FixtureDirectory()
+    internal static string FixtureDirectory()
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {

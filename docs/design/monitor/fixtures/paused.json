@@ -524,7 +524,9 @@
       "warnings": [
         "Paused"
       ],
-      "headline": "Queued #1 · 5m 0s so far"
+      "headline": "Queued #1 · 5m 0s so far",
+      "reason": null,
+      "detail": null
     },
     "finished": {
       "counts": {
@@ -560,32 +562,44 @@
         {
           "elapsed": "5m 12s",
           "id": "01JF0000000000000000000101",
-          "outcome": "success"
+          "outcome": "success",
+          "reason": null,
+          "detail": null
         },
         {
           "elapsed": "48.2s",
           "id": "01JF0000000000000000000102",
-          "outcome": "failed"
+          "outcome": "failed",
+          "reason": "Exited with code 1",
+          "detail": null
         },
         {
           "elapsed": "3m 4s",
           "id": "01JF0000000000000000000103",
-          "outcome": "success"
+          "outcome": "success",
+          "reason": null,
+          "detail": null
         },
         {
           "elapsed": "1m 13s",
           "id": "01JF0000000000000000000104",
-          "outcome": "success"
+          "outcome": "success",
+          "reason": null,
+          "detail": null
         },
         {
           "elapsed": "—",
           "id": "01JF0000000000000000000105",
-          "outcome": "cancelled"
+          "outcome": "cancelled",
+          "reason": "Cancelled before start",
+          "detail": "cancelled from tuna monitor"
         },
         {
           "elapsed": "35s",
           "id": "01JF0000000000000000000106",
-          "outcome": "failed"
+          "outcome": "failed",
+          "reason": "Exited with code 2",
+          "detail": null
         }
       ]
     },

@@ -9,6 +9,10 @@ approved references, which remain authoritative for their sections:
   capacity, queue order, inspector and activity matrix.
 - [Recently finished](recently-finished/README.md): completion-order window,
   outcome ribbon, summary, matrix and selected-job panel.
+- [Failure reasons](failure-reasons/README.md): the plain-language reason
+  on finished rows that did not succeed, in the selected-job panel and in
+  the CLI ([#144](https://github.com/boumenot/tuna/issues/144)), approved on
+  2026-12-06.
 
 Where this document and a reference differ, this document records the later,
 approved decision. A UI change to either monitor must keep this contract,
@@ -17,10 +21,10 @@ the [fixtures](fixtures) and both apps in step; see
 
 **Status:** the contract, fixtures, Core rules, screenshot rendering and
 both apps' layouts below are in place on both platforms, implementing the
-whole-design mockup shared for #91, which the user approved on 2026-12-05.
-This contract's choices and the paired screenshots still await user
-approval. The review on a real Windows x64 machine is tracked separately in
-#136.
+whole-design mockup shared for #91. The user approved that design, this
+contract's choices and the paired screenshots on 2026-12-05; #91 is merged
+and closed, and the review on a real Windows x64 machine (#136) is closed.
+Later changes are approved as recorded in their references.
 
 ## Structure
 
@@ -60,10 +64,14 @@ Both monitors have one 1080×760 window with:
    selects that job); outcome tabs with counts; the collapsed-by-default
    **Worklog outcome matrix** (`N groups · full window`, ✓ ✕ – ? columns and
    a `Jobs` button that filters the list by worklog); the table (`Finished`,
-   outcome marker, `Command · shown/total`, `Outcome`, bar, `Elapsed`). On
-   the right, `Last N finished jobs` with outcome counts, mean/median,
-   longest/measured and `Root wall-clock elapsed · not CPU`, then the
-   **Selected job**. A footer explains that elapsed is root-command
+   outcome marker, `Command · shown/total`, `Outcome`, bar, `Elapsed`). A
+   job that did not succeed has a second line under its command: the
+   reason (C19) in bold in its outcome colour, then ` · detail` in grey,
+   truncated, with the full text as its tooltip; successful rows stay one
+   line. On the right, `Last N finished jobs` with outcome counts,
+   mean/median, longest/measured and `Root wall-clock elapsed · not CPU`,
+   then the **Selected job**, which shows the reason and full detail in a
+   box tinted with the outcome colour, after the command. A footer explains that elapsed is root-command
    wall-clock time and `—` means not recorded.
 5. **Workload** ([#30](https://github.com/boumenot/tuna/issues/30)), from
    the broker's `GetJobAnalytics`: `Last [24 hours|7 days|30 days]` with
@@ -120,6 +128,49 @@ them on both platforms.
 | C16 | Workload bucket labels use the short local time for 1-hour buckets, `MMM d` plus the short local time for 6-hour buckets and the UTC date (`MMM d`) for 1-day buckets. |
 | C17 | Workload values round half away from zero: percentages to whole numbers (`87%`) and capacity units to one decimal (`2.5`). Durations use C8 and memory C7. |
 | C18 | Missing workload data is never shown as 0: unmeasured metrics read `not recorded` with their coverage, and buckets without host samples are chart gaps. |
+| C19 | A finished job that did not succeed has a plain-language reason and optional detail, from the rules in [Failure reasons](#failure-reasons), shown under its command, in the selected-job panel (replacing the summary's raw `exit N`) and by the CLI. Successful jobs have none. |
+
+### Failure reasons
+
+[`failure-reasons.json`](failure-reasons.json) lists recorded outcomes with
+the outcome tab, reason and detail each must produce. The macOS and Windows
+Core tests and the CLI's Go tests all check every case, so the three cannot
+drift apart. The rules, in order:
+
+1. **Not run to completion:** cancelled before start reads `Cancelled
+   before start`; a disconnected runner `Runner disconnected (session or
+   terminal closed)`; a launch failure `Couldn't start`; a missing or
+   unknown outcome `Outcome unknown`. The detail is the cancellation reason
+   (before start only) and the recorded outcome detail.
+2. **Exited:** without an exit code, `Outcome unknown · exit code not
+   recorded`; exit 0 has no reason. Windows NTSTATUS crash codes are named
+   on every OS (`0xC0000005` Access violation, `0xC0000017` Out of memory,
+   `0xC000001D` Illegal instruction, `0xC0000094` Integer divide by zero,
+   `0xC00000FD` Stack overflow, `0xC000013A` Interrupted, `0xC0000135`
+   Missing DLL, `0xC0000142` DLL initialization failed, `0xC0000409` Stack
+   buffer overrun), and 137 is `Terminated` (also Tuna's own Windows
+   termination code). Unless the job's client is Windows, the shell codes
+   126 `Command not executable`, 127 `Command not found`, 130 `Interrupted`
+   and 143 `Terminated` are named. A named code adds `exit code N` to the
+   detail; codes from `0x80000000` to `0xFFFFFFFF` are shown as `0x%08X`.
+   Any other code reads `Exited with code N`.
+3. **Signaled:** `SIGHUP` `Hung up (terminal closed)`, `SIGINT`
+   `Interrupted`, `SIGABRT` `Aborted`, `SIGKILL` and `SIGTERM`
+   `Terminated`, `SIGBUS` `Bus error`, `SIGSEGV` `Segmentation fault`, with
+   the signal name (or `signal N`) in the detail; the name comes from the
+   number (1, 2, 6, 9, 11, 15) when not recorded. Other signals read `Killed
+   by signal NAME`, `Killed by signal N` or `Killed by a signal`.
+4. **Cancellation:** a `Terminated` job with a requested cancellation reads
+   `Terminated (cancelled)` with the cancellation reason in the detail;
+   otherwise a requested cancellation adds `cancellation requested[:
+   reason]`.
+5. **Broker termination:** a job still reading `Terminated` reads
+   `Terminated by broker` with the broker's reason (`runner died`,
+   `cancellation not acknowledged in time`, `cancellation did not complete
+   in time`, `runner failed to cancel`); otherwise the detail adds `broker
+   terminated[: reason]`.
+6. Finally the outcome's recorded detail. Detail parts are joined with
+   ` · `, and repeated parts are dropped.
 
 **Attention** includes a queued job whose runner disconnected, whose weight
 exceeds capacity or which is blocked because capacity or storage is

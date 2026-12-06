@@ -1498,7 +1498,9 @@
       "warnings": [
         "Runner disconnected; 42s grace left"
       ],
-      "headline": "Queued #3 · 2m 0s so far"
+      "headline": "Queued #3 · 2m 0s so far",
+      "reason": null,
+      "detail": null
     },
     "finished": {
       "counts": {
@@ -1550,102 +1552,142 @@
         {
           "elapsed": "5m 12s",
           "id": "01JF0000000000000000000101",
-          "outcome": "success"
+          "outcome": "success",
+          "reason": null,
+          "detail": null
         },
         {
           "elapsed": "48.2s",
           "id": "01JF0000000000000000000102",
-          "outcome": "failed"
+          "outcome": "failed",
+          "reason": "Exited with code 1",
+          "detail": null
         },
         {
           "elapsed": "3m 4s",
           "id": "01JF0000000000000000000103",
-          "outcome": "success"
+          "outcome": "success",
+          "reason": null,
+          "detail": null
         },
         {
           "elapsed": "1m 13s",
           "id": "01JF0000000000000000000104",
-          "outcome": "success"
+          "outcome": "success",
+          "reason": null,
+          "detail": null
         },
         {
           "elapsed": "—",
           "id": "01JF0000000000000000000105",
-          "outcome": "cancelled"
+          "outcome": "cancelled",
+          "reason": "Cancelled before start",
+          "detail": "cancelled from tuna monitor"
         },
         {
           "elapsed": "35s",
           "id": "01JF0000000000000000000106",
-          "outcome": "failed"
+          "outcome": "failed",
+          "reason": "Exited with code 2",
+          "detail": null
         },
         {
           "elapsed": "<0.1s",
           "id": "01JF0000000000000000000107",
-          "outcome": "success"
+          "outcome": "success",
+          "reason": null,
+          "detail": null
         },
         {
           "elapsed": "10m 1s",
           "id": "01JF0000000000000000000108",
-          "outcome": "failed"
+          "outcome": "failed",
+          "reason": "Terminated",
+          "detail": "SIGTERM"
         },
         {
           "elapsed": "2m 2s",
           "id": "01JF0000000000000000000109",
-          "outcome": "success"
+          "outcome": "success",
+          "reason": null,
+          "detail": null
         },
         {
           "elapsed": "3m 25s",
           "id": "01JF0000000000000000000110",
-          "outcome": "success"
+          "outcome": "success",
+          "reason": null,
+          "detail": null
         },
         {
           "elapsed": "12.4s",
           "id": "01JF0000000000000000000111",
-          "outcome": "success"
+          "outcome": "success",
+          "reason": null,
+          "detail": null
         },
         {
           "elapsed": "—",
           "id": "01JF0000000000000000000112",
-          "outcome": "unknown"
+          "outcome": "unknown",
+          "reason": "Outcome unknown",
+          "detail": "the broker restarted while the job was running"
         },
         {
           "elapsed": "1m 36s",
           "id": "01JF0000000000000000000113",
-          "outcome": "success"
+          "outcome": "success",
+          "reason": null,
+          "detail": null
         },
         {
           "elapsed": "6m 58s",
           "id": "01JF0000000000000000000114",
-          "outcome": "failed"
+          "outcome": "failed",
+          "reason": "Exited with code 1",
+          "detail": null
         },
         {
           "elapsed": "9.8s",
           "id": "01JF0000000000000000000115",
-          "outcome": "success"
+          "outcome": "success",
+          "reason": null,
+          "detail": null
         },
         {
           "elapsed": "21.6s",
           "id": "01JF0000000000000000000116",
-          "outcome": "success"
+          "outcome": "success",
+          "reason": null,
+          "detail": null
         },
         {
           "elapsed": "4.2s",
           "id": "01JF0000000000000000000117",
-          "outcome": "success"
+          "outcome": "success",
+          "reason": null,
+          "detail": null
         },
         {
           "elapsed": "—",
           "id": "01JF0000000000000000000118",
-          "outcome": "failed"
+          "outcome": "failed",
+          "reason": "Couldn't start",
+          "detail": "the runner could not start the command"
         },
         {
           "elapsed": "1m 4s",
           "id": "01JF0000000000000000000119",
-          "outcome": "success"
+          "outcome": "success",
+          "reason": null,
+          "detail": null
         },
         {
           "elapsed": "1m 10s",
           "id": "01JF0000000000000000000120",
-          "outcome": "success"
+          "outcome": "success",
+          "reason": null,
+          "detail": null
         }
       ]
     },

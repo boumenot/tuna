@@ -90,6 +90,8 @@ public struct FinishedHistory: Sendable {
         public let outcome: Outcome
         public let elapsed: TimeInterval?
         public let worklog: Worklog
+        /// Why the job did not succeed (C19), or nil when it succeeded.
+        public let reason: FailureReason?
 
         public var id: String { self.job.jobID }
     }
@@ -118,7 +120,9 @@ public struct FinishedHistory: Sendable {
     /// `jobs` must be newest first by completion time and job ID.
     public init(jobs: [Tuna_Job], limit: Int = Self.defaultLimit) {
         let entries = jobs.filter { $0.state == .finished }.prefix(max(0, limit)).map {
-            Entry(job: $0, outcome: Self.classify($0), elapsed: Self.elapsed($0), worklog: Worklog($0))
+            Entry(
+                job: $0, outcome: Self.classify($0), elapsed: Self.elapsed($0), worklog: Worklog($0),
+                reason: FailureReason.of($0))
         }
         self.entries = entries
         let elapsed = entries.compactMap(\.elapsed).sorted()

@@ -173,6 +173,21 @@ struct MonitorView: View {
                 .padding(7)
                 .background(Color.secondary.opacity(0.08), in: .rect(cornerRadius: 4))
                 .overlay { RoundedRectangle(cornerRadius: 4).stroke(Color.secondary.opacity(0.2)) }
+            let reason = FailureReason.of(job)
+            if let reason {
+                let color = FinishedHistory.classify(job).color
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(reason.reason).font(.callout.bold()).foregroundStyle(color)
+                    if let detail = reason.detail {
+                        Text(detail).font(.callout).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(7)
+                .background(color.opacity(0.08), in: .rect(cornerRadius: 4))
+                .overlay { RoundedRectangle(cornerRadius: 4).stroke(color.opacity(0.3)) }
+                .accessibilityElement(children: .combine)
+            }
             if row.forced {
                 Text("FORCED")
                     .font(.callout.bold())
@@ -180,7 +195,7 @@ struct MonitorView: View {
                     .help("Force-started: admitted out of order, bypassing resource checks")
             }
             Text(row.summary).font(.callout)
-            if job.hasOutcome, job.outcome.hasDetail {
+            if reason == nil, job.hasOutcome, job.outcome.hasDetail {
                 Text(job.outcome.detail).font(.callout)
             }
             if job.hasCancelRequestedAt {

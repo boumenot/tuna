@@ -267,10 +267,6 @@ public static class Presentation
         {
             summary.Add($"{since.Label.ToLowerInvariant()} {Age(since.Time, observedAt)} ago");
         }
-        if (job.State == JobState.Finished && job.Outcome is { } finishedOutcome)
-        {
-            summary.Add(OutcomeText(finishedOutcome));
-        }
 
         var worklog = WorklogReference.From(job);
         var details = new List<string>();
@@ -430,20 +426,6 @@ public static class Presentation
         JobState.Finished => "Finished",
         _ => "Unknown",
     };
-
-    public static string OutcomeText(Outcome outcome)
-    {
-        ArgumentNullException.ThrowIfNull(outcome);
-        return outcome.Kind switch
-        {
-            OutcomeKind.Exited => outcome.HasExitCode ? $"exit {outcome.ExitCode}" : "exited",
-            OutcomeKind.Signaled => outcome.HasSignalName ? $"signal {outcome.SignalName}" : "signaled",
-            OutcomeKind.CancelledBeforeStart => "cancelled before start",
-            OutcomeKind.RemovedDisconnected => "removed: runner disconnected",
-            OutcomeKind.LaunchFailed => "launch failed",
-            _ => "outcome unknown",
-        };
-    }
 
     /// <summary>Whether a finished job succeeded (exit 0).</summary>
     public static bool Succeeded(Job job)
