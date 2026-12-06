@@ -187,3 +187,13 @@ URL), git checkout/branch resolution (the cwd opens in File Explorer) and
 the diagnostics endpoint. `dart tool/dev.dart test monitor-windows`
 runs the core's state, presentation and session tests against a scripted
 broker; the WPF layer is checked manually.
+
+The executable embeds the idle indicator tile as its shell icon
+(`Assets\TunaMonitor.ico`, rendered by `TileRenderer` at 16, 32, 48, 64 and
+256 pixels). This prevents shortcuts and taskbar groups from falling back
+to the generic Windows application icon. The running window and
+notification-area icon still update from the live indicator; the queued
+count remains a separate taskbar overlay, positioned in the lower-right
+by Windows. The monitor sets the explicit process identity `Tuna.Monitor`
+before creating its window, rather than relying on shortcut-derived
+taskbar grouping.
