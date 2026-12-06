@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tuna · failure reasons mockup (#144)</title>
+<style>
+  :root { --red:#c0392b; --orange:#a86500; --green:#1e7e34; --grey:#6b7280; --blue:#2563eb; }
+  body { margin:0; padding:24px 28px 40px; background:#eceef1; font:13px -apple-system, "Segoe UI", system-ui, sans-serif; color:#1f2328; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  .sub { color:#57606a; margin:0 0 18px; line-height:1.5; }
+  h2 { font-size:15px; margin:26px 0 8px; }
+  .win { width:1080px; background:#fff; border:1px solid #c9ccd1; border-radius:10px; box-shadow:0 8px 24px rgba(0,0,0,.12); overflow:hidden; }
+  .win.windows { border-radius:0; border-color:#9aa0a6; font-family:"Segoe UI", -apple-system, sans-serif; }
+  .titlebar { height:30px; display:flex; align-items:center; justify-content:center; background:#ececec; border-bottom:1px solid #d0d0d0; font-size:12px; color:#444; position:relative; }
+  .titlebar .dots { position:absolute; left:12px; display:flex; gap:7px; }
+  .titlebar .dots i { width:12px; height:12px; border-radius:50%; display:block; }
+  .windows .titlebar { justify-content:flex-start; padding-left:12px; background:#fff; border-bottom:1px solid #e1e1e1; }
+  .windows .titlebar .caps { position:absolute; right:0; top:0; display:flex; }
+  .windows .titlebar .caps span { width:46px; height:30px; display:flex; align-items:center; justify-content:center; color:#333; }
+  .body { display:flex; }
+  .main { flex:1; min-width:0; border-right:1px solid #e3e5e8; }
+  .side { width:290px; padding:12px 14px; font-size:12px; }
+  .tabs { display:flex; gap:6px; padding:10px 12px; border-bottom:1px solid #eef0f2; }
+  .tab { border:1px solid #d0d7de; border-radius:6px; padding:3px 9px; font-size:12px; }
+  .tab.sel { background:#e7f0ff; border-color:#9ec1ff; color:var(--blue); }
+  .windows .tab { border-radius:2px; }
+  .thead { display:flex; padding:6px 12px; font-size:11px; color:#57606a; border-bottom:1px solid #e3e5e8; background:#fafbfc; }
+  .row { display:flex; align-items:center; padding:0 12px; border-bottom:1px solid #f0f1f3; min-height:30px; gap:4px; }
+  .row.two { min-height:44px; }
+  .row.sel { background:rgba(37,99,235,.13); box-shadow:inset 3px 0 0 var(--blue); }
+  .t { width:64px; color:#57606a; font-variant-numeric:tabular-nums; }
+  .mk { width:22px; text-align:center; font-weight:700; }
+  .cmd { flex:1; min-width:0; }
+  .cmd .c { font:12.5px ui-monospace, "SF Mono", Menlo, monospace; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .windows .cmd .c { font-family:"Cascadia Mono", Consolas, monospace; }
+  .cmd .r { font-size:11.5px; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .cmd .r b { font-weight:600; }
+  .cmd .r span { color:var(--grey); }
+  .oc { width:84px; font-size:12px; }
+  .bar { width:80px; height:6px; background:#e8eaee; border-radius:3px; margin:0 8px; position:relative; }
+  .bar i { position:absolute; left:0; top:0; bottom:0; border-radius:3px; }
+  .el { width:70px; text-align:right; font-variant-numeric:tabular-nums; }
+  .failed { color:var(--red); } .cancelled { color:var(--orange); } .success { color:var(--green); } .unknown { color:var(--grey); }
+  .side h3 { font-size:13px; margin:0 0 6px; }
+  .side .muted { color:#57606a; }
+  .side .mono { font:12px ui-monospace, Menlo, monospace; margin:6px 0; }
+  .reasonbox { border:1px solid #f3c9c4; background:#fdf1f0; padding:6px 8px; margin:8px 0; border-radius:3px; }
+  .reasonbox .h { font-weight:700; color:var(--red); font-size:13px; }
+  .reasonbox .d { color:#57606a; margin-top:2px; word-break:break-word; }
+  .side ul { margin:6px 0; padding-left:16px; color:#3b4148; line-height:1.55; }
+  pre.cli { width:1050px; background:#0f1419; color:#e6e6e6; padding:14px 16px; border-radius:8px; font:12px ui-monospace, Menlo, monospace; line-height:1.55; white-space:pre-wrap; word-break:break-all; }
+  pre.cli .p { color:#7ee787; }
+  .notes { width:1050px; background:#fff; border:1px solid #d0d7de; border-radius:8px; padding:10px 16px; line-height:1.55; }
+  .notes code { background:#f2f3f5; padding:0 3px; border-radius:3px; }
+  table.map { border-collapse:collapse; background:#fff; width:1080px; }
+  table.map td, table.map th { border:1px solid #d0d7de; padding:4px 8px; text-align:left; font-size:12px; vertical-align:top; }
+  table.map th { background:#f6f8fa; }
+</style>
+</head>
+<body>
+<h1>Failed jobs · plain-language reasons (#144) — mockup for approval</h1>
+<p class="sub">Recently finished, <b>All</b> tab. Rows that did not succeed get a second line under the command: the <b>reason</b> in the outcome colour, then the <span style="color:#6b7280">detail</span> (code, cancel reason, broker explanation), truncated with the full text in the tooltip.
+Successful rows stay one line. The selected-job panel shows the reason prominently. Illustrative data; not a render.</p>
+
+<h2>macOS (SwiftUI)</h2>
+<div class="win mac">
+  <div class="titlebar"><div class="dots"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div>Tuna Monitor</div>
+  <div class="body">
+    <div class="main">
+      <div class="tabs"><span class="tab sel">All 9</span><span class="tab">Failed 5</span><span class="tab">Cancelled 2</span><span class="tab">Unknown 1</span><span class="tab">Success 1</span></div>
+      <div class="thead"><span class="t">Finished</span><span class="mk"></span><span class="cmd">Command · 9/9</span><span class="oc">Outcome</span><span style="width:96px"></span><span class="el">Elapsed</span></div>
+      <div class="row"><span class="t">14:29</span><span class="mk success">✓</span><div class="cmd"><div class="c">swift test --parallel</div></div><span class="oc success">Success</span><span class="bar"><i style="width:40%;background:#7c8aa5"></i></span><span class="el">2m 12s</span></div>
+      <div class="row two sel"><span class="t">14:27</span><span class="mk failed">✕</span><div class="cmd"><div class="c">npm run e2e</div><div class="r failed"><b>Command not found</b><span> · exit code 127</span></div></div><span class="oc failed">Failed</span><span class="bar"><i style="width:6%;background:#c0392b"></i></span><span class="el">1.2s</span></div>
+      <div class="row two"><span class="t">14:25</span><span class="mk failed">✕</span><div class="cmd"><div class="c">dotnet build -c Release</div><div class="r failed"><b>Couldn't start</b><span> · exec: "dotnet": executable file not found in $PATH</span></div></div><span class="oc failed">Failed</span><span class="bar"></span><span class="el">—</span></div>
+      <div class="row two"><span class="t">14:22</span><span class="mk cancelled">–</span><div class="cmd"><div class="c">xcodebuild -scheme TunaMonitor test</div><div class="r cancelled"><b>Terminated (cancelled)</b><span> · SIGTERM · superseded by a newer run</span></div></div><span class="oc cancelled">Cancelled</span><span class="bar"><i style="width:55%;background:#a86500"></i></span><span class="el">6m 58s</span></div>
+      <div class="row two"><span class="t">14:20</span><span class="mk failed">✕</span><div class="cmd"><div class="c">cargo build --release</div><div class="r failed"><b>Runner disconnected (session or terminal closed)</b></div></div><span class="oc failed">Failed</span><span class="bar"></span><span class="el">—</span></div>
+      <div class="row two"><span class="t">14:18</span><span class="mk failed">✕</span><div class="cmd"><div class="c">go test ./...</div><div class="r failed"><b>Exited with code 1</b></div></div><span class="oc failed">Failed</span><span class="bar"><i style="width:7%;background:#c0392b"></i></span><span class="el">48.2s</span></div>
+      <div class="row two"><span class="t">14:15</span><span class="mk failed">✕</span><div class="cmd"><div class="c">go test -race ./apps/tuna/...</div><div class="r failed"><b>Terminated by broker</b><span> · SIGKILL · runner died</span></div></div><span class="oc failed">Failed</span><span class="bar"><i style="width:80%;background:#c0392b"></i></span><span class="el">10m 1s</span></div>
+      <div class="row two"><span class="t">14:12</span><span class="mk cancelled">–</span><div class="cmd"><div class="c">dotnet test</div><div class="r cancelled"><b>Cancelled before start</b><span> · cancelled from tuna monitor</span></div></div><span class="oc cancelled">Cancelled</span><span class="bar"></span><span class="el">—</span></div>
+      <div class="row two"><span class="t">14:09</span><span class="mk unknown">?</span><div class="cmd"><div class="c">go test -race ./...</div><div class="r unknown"><b>Outcome unknown</b><span> · the broker restarted while the job was running</span></div></div><span class="oc unknown">Unknown</span><span class="bar"><i style="width:30%;background:#9aa0a6"></i></span><span class="el">3m 40s</span></div>
+    </div>
+    <div class="side">
+      <h3>Selected job</h3>
+      <div class="muted">01JF0000000000000000000114</div>
+      <div class="mono">npm run e2e</div>
+      <div class="reasonbox"><div class="h">✕ Command not found</div><div class="d">exit code 127</div></div>
+      <div class="muted">Finished · weight 1</div>
+      <ul><li>acme/storefront</li><li>macOS 26.1 · arm64 · tuna 2.4.0</li><li>Finished 12/4/26, 2:27:00 PM</li><li>Ran 1s</li></ul>
+      <div class="muted">Worklog: acme/storefront#415<br>Checkout: ~/src/storefront</div>
+    </div>
+  </div>
+</div>
+
+<h2>Windows (WPF)</h2>
+<div class="win windows">
+  <div class="titlebar">Tuna Monitor<div class="caps"><span>—</span><span>☐</span><span>✕</span></div></div>
+  <div class="body">
+    <div class="main">
+      <div class="tabs"><span class="tab sel">All 9</span><span class="tab">Failed 5</span><span class="tab">Cancelled 2</span><span class="tab">Unknown 1</span><span class="tab">Success 1</span></div>
+      <div class="thead"><span class="t">Finished</span><span class="mk"></span><span class="cmd">Command · 9/9</span><span class="oc">Outcome</span><span style="width:96px"></span><span class="el">Elapsed</span></div>
+      <div class="row"><span class="t">2:29 PM</span><span class="mk success">✓</span><div class="cmd"><div class="c">dotnet test</div></div><span class="oc success">Success</span><span class="bar"><i style="width:40%;background:#7c8aa5"></i></span><span class="el">2m 12s</span></div>
+      <div class="row two sel"><span class="t">2:27 PM</span><span class="mk failed">✕</span><div class="cmd"><div class="c">build\TunaMonitor.exe --render-fixture x.json</div><div class="r failed"><b>Access violation</b><span> · exit code 0xC0000005</span></div></div><span class="oc failed">Failed</span><span class="bar"><i style="width:6%;background:#c0392b"></i></span><span class="el">3.4s</span></div>
+      <div class="row two"><span class="t">2:25 PM</span><span class="mk failed">✕</span><div class="cmd"><div class="c">dart tool\dev.dart check all</div><div class="r failed"><b>Couldn't start</b><span> · exec: "dart": executable file not found in %PATH%</span></div></div><span class="oc failed">Failed</span><span class="bar"></span><span class="el">—</span></div>
+      <div class="row two"><span class="t">2:22 PM</span><span class="mk failed">✕</span><div class="cmd"><div class="c">go test ./apps/tuna/...</div><div class="r failed"><b>Terminated (cancelled)</b><span> · exit code 137 · superseded by a newer run</span></div></div><span class="oc failed">Failed</span><span class="bar"><i style="width:55%;background:#c0392b"></i></span><span class="el">6m 58s</span></div>
+      <div class="row two"><span class="t">2:20 PM</span><span class="mk failed">✕</span><div class="cmd"><div class="c">cargo build --release</div><div class="r failed"><b>Runner disconnected (session or terminal closed)</b></div></div><span class="oc failed">Failed</span><span class="bar"></span><span class="el">—</span></div>
+      <div class="row two"><span class="t">2:18 PM</span><span class="mk failed">✕</span><div class="cmd"><div class="c">npm test</div><div class="r failed"><b>Exited with code 2</b></div></div><span class="oc failed">Failed</span><span class="bar"><i style="width:7%;background:#c0392b"></i></span><span class="el">35s</span></div>
+      <div class="row two"><span class="t">2:15 PM</span><span class="mk failed">✕</span><div class="cmd"><div class="c">msbuild Tuna.slnx</div><div class="r failed"><b>Interrupted</b><span> · exit code 0xC000013A</span></div></div><span class="oc failed">Failed</span><span class="bar"><i style="width:20%;background:#c0392b"></i></span><span class="el">2m 3s</span></div>
+      <div class="row two"><span class="t">2:12 PM</span><span class="mk cancelled">–</span><div class="cmd"><div class="c">dotnet test</div><div class="r cancelled"><b>Cancelled before start</b><span> · cancelled from tuna monitor</span></div></div><span class="oc cancelled">Cancelled</span><span class="bar"></span><span class="el">—</span></div>
+      <div class="row two"><span class="t">2:09 PM</span><span class="mk unknown">?</span><div class="cmd"><div class="c">go test -race ./...</div><div class="r unknown"><b>Outcome unknown</b><span> · the broker restarted while the job was running</span></div></div><span class="oc unknown">Unknown</span><span class="bar"><i style="width:30%;background:#9aa0a6"></i></span><span class="el">3m 40s</span></div>
+    </div>
+    <div class="side">
+      <h3>Selected job</h3>
+      <div class="muted">01JF0000000000000000000114</div>
+      <div class="mono">build\TunaMonitor.exe --render-fixture x.json</div>
+      <div class="reasonbox"><div class="h">✕ Access violation</div><div class="d">exit code 0xC0000005</div></div>
+      <div class="muted">Finished · weight 1</div>
+      <ul><li>boumenot/tuna</li><li>Windows 10.0.26100 · amd64 · tuna 2.4.0</li><li>Finished 12/4/2026 2:27:00 PM</li><li>Ran 3s</li></ul>
+      <div class="muted">Worklog: boumenot/tuna#144<br>Checkout: ~\src\tuna</div>
+    </div>
+  </div>
+</div>
+
+<h2>CLI</h2>
+<pre class="cli"><span class="p">$</span> tuna jobs --page-size 4
+01JF…0101 FINISHED weight=1 priority=1337 command="swift test --parallel" blocked=UNSPECIFIED outcome=success
+01JF…0114 FINISHED weight=1 priority=1337 command="npm run e2e" blocked=UNSPECIFIED outcome=failed reason="Command not found · exit code 127"
+01JF…0118 FINISHED weight=4 priority=1337 command="dotnet build -c Release" blocked=UNSPECIFIED outcome=failed reason="Couldn't start · exec: \"dotnet\": executable file not found in $PATH"
+01JF…0108 FINISHED weight=2 priority=1337 command="xcodebuild -scheme TunaMonitor test" blocked=UNSPECIFIED outcome=cancelled reason="Terminated (cancelled) · SIGTERM · superseded by a newer run"
+
+<span class="p">$</span> tuna job --job 01JF0000000000000000000114
+01JF0000000000000000000114 FINISHED weight=1 priority=1337 command="npm run e2e" blocked=UNSPECIFIED outcome=failed reason="Command not found · exit code 127"
+  Repository: github.com/acme/storefront
+  Worklog: acme/storefront#415 https://github.com/acme/storefront/issues/415
+  Client: macOS 26.1 · arm64 · tuna 2.4.0
+  Cwd: /Users/dev/src/storefront
+  Queued: 2026-12-04T06:26:00-08:00
+  Started: 2026-12-04T06:26:58-08:00
+  Finished: 2026-12-04T06:27:00-08:00
+  Reason: Command not found · exit code 127</pre>
+
+<h2>Mapping (shared contract choice C19)</h2>
+<table class="map">
+<tr><th>Recorded outcome</th><th>Reason</th><th>Detail (joined with “ · ”)</th></tr>
+<tr><td>exit 0</td><td>— (none)</td><td></td></tr>
+<tr><td>exit 127 / 126 (not Windows)</td><td>Command not found / Command not executable</td><td>exit code N</td></tr>
+<tr><td>exit 130, SIGINT, 0xC000013A</td><td>Interrupted</td><td>code or signal</td></tr>
+<tr><td>exit 143 (not Windows), exit 137 (any OS; Tuna's Windows termination code), SIGTERM, SIGKILL</td><td>Terminated · “Terminated (cancelled)” when cancellation was requested · “Terminated by broker” when the broker took over</td><td>code or signal, cancel reason, broker reason (e.g. runner died)</td></tr>
+<tr><td>SIGSEGV, SIGABRT, SIGBUS, SIGHUP</td><td>Segmentation fault, Aborted, Bus error, Hung up (terminal closed)</td><td>signal</td></tr>
+<tr><td>Windows NTSTATUS 0xC0000005, 0xC00000FD, 0xC0000409, 0xC0000135, 0xC0000142, 0xC000001D, 0xC0000017, 0xC0000094</td><td>Access violation, Stack overflow, Stack buffer overrun, Missing DLL, DLL initialization failed, Illegal instruction, Out of memory, Integer divide by zero</td><td>exit code 0x…</td></tr>
+<tr><td>other exit / other signal</td><td>Exited with code N (hex for Windows error codes ≥ 0x80000000) / Killed by signal X</td><td>cancellation requested[: reason], broker terminated: reason</td></tr>
+<tr><td>removed_disconnected</td><td>Runner disconnected (session or terminal closed)</td><td>broker detail</td></tr>
+<tr><td>launch_failed</td><td>Couldn't start</td><td>broker detail (e.g. exec error)</td></tr>
+<tr><td>cancelled_before_start</td><td>Cancelled before start</td><td>cancel reason</td></tr>
+<tr><td>unknown / missing</td><td>Outcome unknown</td><td>broker detail</td></tr>
+</table>
+
+<h2>Notes</h2>
+<div class="notes">
+  <ul>
+    <li>Reasons appear on every finished row that did not succeed (Failed, Cancelled, Unknown), not only Failed, so a cancelled row also says why.</li>
+    <li>The Outcome column, ribbon and counts are unchanged; the ribbon tooltip becomes <code>Failed · Command not found: npm run e2e</code>.</li>
+    <li>Rows with a reason grow from 30 to 44 points. The second line is the slot that #145 (output capture) can extend, e.g. with the last output line or an “Output” action, without changing the row structure.</li>
+    <li>The selected-job summary drops the old <code>exit 1</code> fragment; the reason box replaces it.</li>
+    <li>One mapping, tested against one shared case file (<code>docs/design/monitor/failure-reasons.json</code>) by the CLI (Go) and both monitor Core libraries; the fixtures assert each row's reason on both platforms.</li>
+  </ul>
+</div>
+</body>
+</html>

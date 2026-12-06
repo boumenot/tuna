@@ -170,7 +170,7 @@ struct FinishedHistoryView<Details: View>: View {
                                     .opacity(visible.contains(where: { $0.id == entry.id }) ? 1 : 0.5)
                             }
                             .buttonStyle(.plain)
-                            .help("\(entry.outcome.title): \(entry.job.command)")
+                            .help("\(entry.outcome.title)\(entry.reason.map { " · \($0.reason)" } ?? ""): \(entry.job.command)")
                             .accessibilityLabel("\(entry.outcome.title), \(entry.job.command)")
                         }
                     }
@@ -353,12 +353,24 @@ struct FinishedHistoryView<Details: View>: View {
                         .overlay(Circle().stroke(Color.secondary.opacity(0.3)))
                 }
                 .frame(width: 22)
-                Text(entry.job.command)
-                    .font(.body.monospaced())
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .help(entry.job.command)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(entry.job.command)
+                        .font(.body.monospaced())
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(entry.job.command)
+                    // The line under the command; later per-row facts (such as
+                    // captured output, #145) belong here too.
+                    if let reason = entry.reason {
+                        (Text(reason.reason).bold().foregroundColor(Self.color(entry.outcome))
+                            + Text(reason.detail.map { " · \($0)" } ?? "").foregroundColor(.secondary))
+                            .font(.callout)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .help(reason.text)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 Text(entry.outcome.title)
                     .font(.callout)
                     .foregroundStyle(Self.color(entry.outcome))
@@ -369,14 +381,16 @@ struct FinishedHistoryView<Details: View>: View {
                     .font(.callout.monospacedDigit())
                     .frame(width: 86, alignment: .trailing)
             }
-            .frame(height: 30)
+            .frame(height: entry.reason == nil ? 30 : 44)
             .padding(.horizontal, 12)
             .contentShape(Rectangle())
             .background(selected ? Color.blue.opacity(0.15) : .clear)
         }
         .buttonStyle(.plain)
         .focused(self.$focusedID, equals: entry.id)
-        .accessibilityLabel("\(entry.outcome.title), \(entry.job.command), elapsed \(FinishedHistory.formatElapsed(entry.elapsed))")
+        .accessibilityLabel(
+            "\(entry.outcome.title), \(entry.reason.map { "\($0.text), " } ?? "")\(entry.job.command), elapsed \(FinishedHistory.formatElapsed(entry.elapsed))"
+        )
         .accessibilityValue(selected ? "Selected" : "")
         .help("\(entry.outcome.title) · select for details")
     }
@@ -459,8 +473,12 @@ struct FinishedHistoryView<Details: View>: View {
         }
     }
 
-    private static func color(_ outcome: FinishedHistory.Outcome) -> Color {
-        switch outcome {
+    private static func color(_ outcome: FinishedHistory.Outcome) -> Color { outcome.color }
+}
+
+extension FinishedHistory.Outcome {
+    var color: Color {
+        switch self {
         case .success: .green
         case .failed: .red
         case .cancelled: .orange

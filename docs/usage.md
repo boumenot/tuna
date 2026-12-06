@@ -198,6 +198,10 @@ Controls default to port 49783 and a total five-second RPC deadline
 `--json` emits protobuf JSON including scalar defaults while omitting unknown
 optional values. `tuna status --json` and `/status` group available 1-, 5- and
 15-minute load averages in that order. Human output labels forced jobs `FORCED`,
+shows each finished job's `outcome=` and, for anything but success, a
+plain-language `reason=` (`tuna job` prints a `Reason:` line) using the
+monitors' wording from
+[failure reasons](design/monitor/README.md#failure-reasons),
 shows job times in the local time zone and reports available load averages;
 only the 1-minute load affects admission. These are the last values sampled
 for an admission decision, not a continuous poll; the monitor sees updates

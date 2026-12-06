@@ -88,7 +88,8 @@ public sealed record FinishedHistoryEntry(
     Job Job,
     FinishedOutcome Outcome,
     double? ElapsedSeconds,
-    FinishedWorklogKey? Worklog);
+    FinishedWorklogKey? Worklog,
+    FailureReason? Reason);
 
 public sealed record FinishedHistorySummary(
     int Total,
@@ -172,7 +173,7 @@ public sealed class FinishedHistory
         var entries = jobs
             .Where(job => job.State == JobState.Finished)
             .Take(limit)
-            .Select(job => new FinishedHistoryEntry(job, Classify(job), ElapsedSeconds(job), FinishedWorklogKey.From(job)))
+            .Select(job => new FinishedHistoryEntry(job, Classify(job), ElapsedSeconds(job), FinishedWorklogKey.From(job), FailureReason.Of(job)))
             .ToArray();
         return new FinishedHistory(limit, entries);
     }
@@ -212,7 +213,7 @@ public sealed class FinishedHistory
         return Presentation.Duration((long)Math.Floor(value));
     }
 
-    private static FinishedOutcome Classify(Job job)
+    internal static FinishedOutcome Classify(Job job)
     {
         if (job.Outcome is not { } outcome)
         {

@@ -289,7 +289,7 @@ internal sealed class FinishedHistoryView
             cell.BorderBrush = selected?.Job.JobId == entry.Job.JobId ? MainWindow.Blue : Brushes.Transparent;
             cell.BorderThickness = new Thickness(2);
             cell.Opacity = shown.Contains(entry.Job.JobId) ? 1 : 0.5;
-            cell.ToolTip = $"{FinishedHistory.Title(entry.Outcome)}: {entry.Job.Command}";
+            cell.ToolTip = $"{FinishedHistory.Title(entry.Outcome)}{(entry.Reason is { } reason ? $" · {reason.Reason}" : "")}: {entry.Job.Command}";
             AutomationProperties.SetName(cell, $"{FinishedHistory.Title(entry.Outcome)}, {entry.Job.Command}");
             var id = entry.Job.JobId;
             var hidden = !shown.Contains(id);
@@ -467,7 +467,7 @@ internal sealed class FinishedHistoryView
             var chosen = entry.Job.JobId == selected?.Job.JobId;
             button.Content = Row(entry, longest, chosen);
             button.ToolTip = $"{FinishedHistory.Title(entry.Outcome)} · select for details";
-            AutomationProperties.SetName(button, $"{FinishedHistory.Title(entry.Outcome)}, {entry.Job.Command}, elapsed {FinishedHistory.FormatElapsed(entry.ElapsedSeconds)}");
+            AutomationProperties.SetName(button, $"{FinishedHistory.Title(entry.Outcome)}, {(entry.Reason is { } reason ? $"{reason.Text}, " : "")}{entry.Job.Command}, elapsed {FinishedHistory.FormatElapsed(entry.ElapsedSeconds)}");
             AutomationProperties.SetItemStatus(button, chosen ? "Selected" : "");
             this.rows.Children.Add(button);
             this.rows.Children.Add(new Rectangle { Height = 1, Fill = MainWindow.Rule });
@@ -500,15 +500,7 @@ internal sealed class FinishedHistoryView
                 VerticalAlignment = VerticalAlignment.Center,
             },
             marker,
-            new TextBlock
-            {
-                Text = entry.Job.Command,
-                FontFamily = MainWindow.Mono,
-                FontSize = 13.5,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                ToolTip = entry.Job.Command,
-                VerticalAlignment = VerticalAlignment.Center,
-            },
+            CommandCell(entry, color),
             new TextBlock
             {
                 Text = FinishedHistory.Title(entry.Outcome),
@@ -525,13 +517,45 @@ internal sealed class FinishedHistoryView
             });
         return new Border
         {
-            Height = 30,
+            Height = entry.Reason is null ? 30 : 44,
             Background = selected ? Selection : Brushes.Transparent,
             BorderBrush = MainWindow.Blue,
             BorderThickness = new Thickness(selected ? 3 : 0, 0, 0, 0),
             Padding = new Thickness(selected ? 9 : 12, 0, 12, 0),
             Child = grid,
         };
+    }
+
+    // The command, and for a job that did not succeed its reason (C19) on a
+    // second line; later per-row facts (such as captured output, #145)
+    // belong on that line too.
+    private static FrameworkElement CommandCell(FinishedHistoryEntry entry, SolidColorBrush color)
+    {
+        var cell = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        cell.Children.Add(new TextBlock
+        {
+            Text = entry.Job.Command,
+            FontFamily = MainWindow.Mono,
+            FontSize = 13.5,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            ToolTip = entry.Job.Command,
+        });
+        if (entry.Reason is { } reason)
+        {
+            var line = new TextBlock
+            {
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                ToolTip = reason.Text,
+                Margin = new Thickness(0, 1, 0, 0),
+            };
+            line.Inlines.Add(new Run(reason.Reason) { FontWeight = FontWeights.SemiBold, Foreground = color });
+            if (reason.Detail is { } detail)
+            {
+                line.Inlines.Add(new Run($" · {detail}") { Foreground = MainWindow.Secondary });
+            }
+            cell.Children.Add(line);
+        }
+        return cell;
     }
 
     private static FrameworkElement Bar(double? elapsed, double? longest, SolidColorBrush color)
@@ -663,6 +687,27 @@ internal sealed class FinishedHistoryView
             Padding = new Thickness(5),
             Margin = new Thickness(0, 0, 0, 6),
         });
+        if (entry.Reason is { } reason)
+        {
+            var color = OutcomeBrush(entry.Outcome);
+            var box = new StackPanel();
+            box.Children.Add(new TextBlock { Text = reason.Reason, FontWeight = FontWeights.SemiBold, Foreground = color, TextWrapping = TextWrapping.Wrap });
+            if (reason.Detail is { } detail)
+            {
+                box.Children.Add(new TextBlock { Text = detail, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
+            }
+            AutomationProperties.SetName(box, reason.Text);
+            details.Add(new Border
+            {
+                Background = MainWindow.Tint(color, 0.08),
+                BorderBrush = MainWindow.Tint(color, 0.3),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(7),
+                Margin = new Thickness(0, 0, 0, 6),
+                Child = box,
+            });
+        }
         if (row.Forced)
         {
             var forced = Line("FORCED");
@@ -672,7 +717,7 @@ internal sealed class FinishedHistoryView
             details.Add(forced);
         }
         details.Add(Line(row.Summary));
-        if (job.Outcome is { HasDetail: true } detailed)
+        if (entry.Reason is null && job.Outcome is { HasDetail: true } detailed)
         {
             details.Add(Line(detailed.Detail));
         }

@@ -1,5 +1,5 @@
 {
-  "description": "Recently finished filtered to failures in the 50-job window, with the worklog breakdown expanded.",
+  "description": "Recently finished filtered to failures in the 50-job window, with the worklog breakdown expanded; the failed jobs cover each kind of failure reason (C19).",
   "now": "2026-12-04T14:30:00Z",
   "window": {
     "width": 1080,
@@ -489,7 +489,8 @@
         "outcome": {
           "kind": "OUTCOME_KIND_CANCELLED_BEFORE_START",
           "detail": "cancelled from tuna monitor"
-        }
+        },
+        "cancelReason": "superseded by a newer run"
       },
       {
         "jobId": "01JF0000000000000000000106",
@@ -529,8 +530,7 @@
         },
         "finishedAt": "2026-12-04T14:08:00Z",
         "outcome": {
-          "kind": "OUTCOME_KIND_EXITED",
-          "exitCode": "2"
+          "kind": "OUTCOME_KIND_REMOVED_DISCONNECTED"
         },
         "resources": {
           "elapsed": "35.0s",
@@ -637,6 +637,10 @@
           "completeness": "MEASUREMENT_COMPLETENESS_COMPLETE",
           "cpuTime": "1863.10s",
           "peakCombinedRssBytes": "5908096614"
+        },
+        "brokerTermination": {
+          "startedAt": "2026-12-04T13:58:30Z",
+          "reason": "REASON_RUNNER_DEAD"
         }
       },
       {
@@ -900,7 +904,7 @@
         "finishedAt": "2026-12-04T13:27:00Z",
         "outcome": {
           "kind": "OUTCOME_KIND_EXITED",
-          "exitCode": "1"
+          "exitCode": "127"
         },
         "resources": {
           "elapsed": "418s",
@@ -1084,7 +1088,7 @@
         "finishedAt": "2026-12-04T13:07:00Z",
         "outcome": {
           "kind": "OUTCOME_KIND_LAUNCH_FAILED",
-          "detail": "the runner could not start the command"
+          "detail": "exec: \"dotnet\": executable file not found in $PATH"
         }
       },
       {
@@ -1552,9 +1556,11 @@
       "command": "npm run e2e",
       "cwd": "~/src/storefront",
       "id": "01JF0000000000000000000114",
-      "summary": "Finished · weight 1 · exit 1",
+      "summary": "Finished · weight 1",
       "warnings": [],
-      "headline": null
+      "headline": null,
+      "reason": "Command not found",
+      "detail": "exit code 127"
     },
     "finished": {
       "counts": {
@@ -1610,27 +1616,37 @@
         {
           "elapsed": "48.2s",
           "id": "01JF0000000000000000000102",
-          "outcome": "failed"
+          "outcome": "failed",
+          "reason": "Exited with code 1",
+          "detail": null
         },
         {
           "elapsed": "35s",
           "id": "01JF0000000000000000000106",
-          "outcome": "failed"
+          "outcome": "failed",
+          "reason": "Runner disconnected (session or terminal closed)",
+          "detail": null
         },
         {
           "elapsed": "10m 1s",
           "id": "01JF0000000000000000000108",
-          "outcome": "failed"
+          "outcome": "failed",
+          "reason": "Terminated by broker",
+          "detail": "SIGTERM · runner died"
         },
         {
           "elapsed": "6m 58s",
           "id": "01JF0000000000000000000114",
-          "outcome": "failed"
+          "outcome": "failed",
+          "reason": "Command not found",
+          "detail": "exit code 127"
         },
         {
           "elapsed": "—",
           "id": "01JF0000000000000000000118",
-          "outcome": "failed"
+          "outcome": "failed",
+          "reason": "Couldn't start",
+          "detail": "exec: \"dotnet\": executable file not found in $PATH"
         }
       ]
     },

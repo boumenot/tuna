@@ -179,6 +179,29 @@ func TestHumanForcedJobIsDistinct(t *testing.T) {
 	}
 }
 
+func TestHumanFinishedJobShowsFailureReason(t *testing.T) {
+	failed := &pb.Job{JobId: "job", Command: "dart test", State: pb.JobState_JOB_STATE_FINISHED,
+		Outcome: &pb.Outcome{Kind: pb.OutcomeKind_OUTCOME_KIND_EXITED, ExitCode: proto.Int64(127)}}
+	var out bytes.Buffer
+	if err := printResult(&out, failed); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), ` outcome=failed reason="Command not found · exit code 127"`+"\n") ||
+		!strings.Contains(out.String(), "  Reason: Command not found · exit code 127\n") {
+		t.Fatalf("failed job output = %q", out.String())
+	}
+
+	succeeded := &pb.Job{JobId: "job", Command: "dart test", State: pb.JobState_JOB_STATE_FINISHED,
+		Outcome: &pb.Outcome{Kind: pb.OutcomeKind_OUTCOME_KIND_EXITED, ExitCode: proto.Int64(0)}}
+	out.Reset()
+	if err := printResult(&out, succeeded); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), " outcome=success\n") || strings.Contains(out.String(), "eason") {
+		t.Fatalf("successful job output = %q", out.String())
+	}
+}
+
 func TestHumanJobShowsRecordedAttribution(t *testing.T) {
 	s := proto.String
 	job := &pb.Job{JobId: "job", Command: "make", Cwd: s("/work"),

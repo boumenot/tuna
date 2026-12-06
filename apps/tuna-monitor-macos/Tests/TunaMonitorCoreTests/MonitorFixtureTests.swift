@@ -112,6 +112,8 @@ import TunaContract
                 [
                     "id": $0.id, "outcome": $0.outcome.rawValue,
                     "elapsed": FinishedHistory.formatElapsed($0.elapsed),
+                    "reason": $0.reason?.reason as Any? ?? NSNull(),
+                    "detail": $0.reason?.detail as Any? ?? NSNull(),
                 ]
             },
         ]
@@ -136,12 +138,14 @@ import TunaContract
         let jobs = state.active + state.queue + state.recent
         if let id = fixture.view.selectedJobID, let job = jobs.first(where: { $0.jobID == id }) {
             let row = Presentation.row(job, capacity: state.status?.capacity, now: now, home: fixture.home)
+            let reason = job.state == .finished ? FailureReason.of(job) : nil
             result["selected"] = [
                 "id": row.id, "command": row.command, "summary": row.summary, "warnings": row.warnings,
                 "cwd": row.cwdDisplay as Any? ?? NSNull(),
                 "actions": ControlAction.jobActions(for: job, in: state.queue).map(\.title),
                 "headline": job.state == .finished
                     ? NSNull() : ActiveWork.headline(job, state: state, now: now) as Any,
+                "reason": reason?.reason as Any? ?? NSNull(), "detail": reason?.detail as Any? ?? NSNull(),
             ]
         } else {
             result["selected"] = NSNull()

@@ -243,9 +243,16 @@ func printJob(w io.Writer, job *pb.Job) error {
 	if job.Forced {
 		forced = " FORCED"
 	}
-	_, err := fmt.Fprintf(w, "%s %s weight=%d priority=%d%s command=%q blocked=%s\n", job.JobId,
+	finished := ""
+	if job.State == pb.JobState_JOB_STATE_FINISHED {
+		finished = " outcome=" + string(contract.ClassifyOutcome(job))
+		if reason, ok := contract.ReasonForFailure(job); ok {
+			finished += fmt.Sprintf(" reason=%q", reason.Text())
+		}
+	}
+	_, err := fmt.Fprintf(w, "%s %s weight=%d priority=%d%s command=%q blocked=%s%s\n", job.JobId,
 		strings.TrimPrefix(job.State.String(), "JOB_STATE_"), job.Weight, job.Priority, forced, job.Command,
-		strings.TrimPrefix(job.BlockedReason.String(), "BLOCKED_REASON_"))
+		strings.TrimPrefix(job.BlockedReason.String(), "BLOCKED_REASON_"), finished)
 	return err
 }
 
@@ -288,6 +295,9 @@ func printJobDetails(w io.Writer, job *pb.Job) error {
 			return fmt.Errorf("invalid %s timestamp: %w", field.label, err)
 		}
 		add(field.label, field.time.AsTime().Local().Format(time.RFC3339Nano))
+	}
+	if reason, ok := contract.ReasonForFailure(job); ok && job.State == pb.JobState_JOB_STATE_FINISHED {
+		add("Reason", reason.Text())
 	}
 	for _, line := range lines {
 		if _, err := fmt.Fprintf(w, "  %s: %s\n", line[0], line[1]); err != nil {

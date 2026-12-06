@@ -199,7 +199,6 @@ public enum Presentation {
         if let now, let (label, since) = Self.eventTime(job), job.state != .finished {
             summary.append("\(label.lowercased()) \(Self.age(of: since, now: now)) ago")
         }
-        if job.state == .finished, job.hasOutcome { summary.append(Self.outcomeText(job.outcome)) }
 
         let worklog = WorklogReference(job)
         var details: [String] = []
@@ -305,17 +304,6 @@ public enum Presentation {
         case .finishing: "Finishing"
         case .finished: "Finished"
         default: "Unknown"
-        }
-    }
-
-    public static func outcomeText(_ outcome: Tuna_Outcome) -> String {
-        switch outcome.kind {
-        case .exited: outcome.hasExitCode ? "exit \(outcome.exitCode)" : "exited"
-        case .signaled: outcome.hasSignalName ? "signal \(outcome.signalName)" : "signaled"
-        case .cancelledBeforeStart: "cancelled before start"
-        case .removedDisconnected: "removed: runner disconnected"
-        case .launchFailed: "launch failed"
-        default: "outcome unknown"
         }
     }
 
