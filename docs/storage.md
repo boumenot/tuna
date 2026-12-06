@@ -35,8 +35,10 @@ not-found, empty history or a successful mutation. The broker must expose
 storage failure and refuse new reservations/claims. Recovery requires explicit
 close/reopen and renewed reconciliation; storage never restores a backup or
 starts an empty replacement. Context/semantic errors are returned explicitly.
-Client cancellation before commit does not itself poison storage; a failed
-commit still makes the outcome unavailable and requires reconciliation.
+Client cancellation before commit rolls back and does not itself poison
+storage. Once `COMMIT` starts it ignores cancellation, because the driver
+reports a statement whose context ends as cancelled even if it completed; a
+failed commit still makes the outcome unavailable and requires reconciliation.
 
 ## State and boundaries
 

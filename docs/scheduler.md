@@ -66,8 +66,8 @@ earlier transaction committed and a later one failed.
 The live sample is read at most once per decision, inside the write
 transaction and only when needed (sharing or the recorded free memory at
 admission). It is a bounded read-only probe (5 s timeout), not an external
-effect. Writes and samples ignore caller cancellation: storage treats a
-context cancelled at `COMMIT` as a sticky failure, and a closing runner
+effect. Writes and samples ignore caller cancellation: a cancelled write would
+roll back the decision, and a closing runner
 stream must not become a resource refusal for other jobs. Event projection
 never samples: head reasons and status readings use
 the last sample and the settle clock.
