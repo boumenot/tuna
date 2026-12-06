@@ -110,6 +110,27 @@ func TestCancelledRunningWriteDoesNotPoisonStorage(t *testing.T) {
 	f.write(func(tx *Tx) error { return tx.SetQueueMode(pb.QueueMode_QUEUE_MODE_PAUSED) })
 }
 
+// Cancellation after the mutation but before COMMIT (e.g. broker shutdown
+// during a host sample) must roll back without poisoning the store (#142).
+func TestCancelledWriteBeforeCommitRollsBackWithoutPoisoning(t *testing.T) {
+	f := setup(t)
+	ctx, cancel := context.WithCancel(f.ctx)
+	events, err := f.store.Write(ctx, func(tx *Tx) error {
+		if err := tx.SetQueueMode(pb.QueueMode_QUEUE_MODE_PAUSED); err != nil {
+			return err
+		}
+		cancel()
+		return nil
+	})
+	if !errors.Is(err, context.Canceled) || errors.Is(err, ErrUnavailable) || len(events) != 0 || f.store.Failure() != nil {
+		t.Fatalf("cancelled commit: events=%v err=%v failure=%v", events, err, f.store.Failure())
+	}
+	if status(t, f.store).QueueMode == pb.QueueMode_QUEUE_MODE_PAUSED {
+		t.Fatal("cancelled write committed")
+	}
+	f.write(func(tx *Tx) error { return tx.SetQueueMode(pb.QueueMode_QUEUE_MODE_PAUSED) })
+}
+
 func TestBusyDecisionRollbackDoesNotRetainKey(t *testing.T) {
 	f := setup(t)
 	req := f.request()

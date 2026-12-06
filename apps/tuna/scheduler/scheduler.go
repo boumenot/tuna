@@ -450,8 +450,8 @@ func (s *Scheduler) TrySubmitAndWatch(ctx context.Context, req *pb.SubmitJobRequ
 }
 
 // durable detaches storage writes and samples from caller cancellation. A
-// context cancelled at COMMIT would otherwise make storage permanently
-// unavailable, and a closing stream must not refuse sharing for other jobs.
+// cancelled write would otherwise roll back a decision the caller may still
+// need, and a closing stream must not refuse sharing for other jobs.
 // Callers that must observe cancellation check it explicitly.
 func durable(ctx context.Context) context.Context { return context.WithoutCancel(ctx) }
 

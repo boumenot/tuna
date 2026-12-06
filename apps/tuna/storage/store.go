@@ -357,6 +357,19 @@ func nonContextFailures(err error) error {
 	return err
 }
 
+// rollback ensures the pooled connection is not left in a transaction. A
+// failed rollback poisons the store.
+func (s *Store) rollback(conn *sql.Conn) error {
+	_, err := conn.ExecContext(context.Background(), "ROLLBACK")
+	if err == nil || noActiveTransaction(err) {
+		// An interrupted write makes SQLite roll back itself; any failure
+		// that caused that is already recorded by the caller.
+		return nil
+	}
+	s.fail(err)
+	return err
+}
+
 func noActiveTransaction(err error) bool {
 	var sqliteErr *sqlite.Error
 	return errors.As(err, &sqliteErr) && sqliteErr.Code() == sqlite3.SQLITE_ERROR &&
@@ -438,6 +451,10 @@ func (s *Store) transaction(ctx context.Context, write bool, action func(*Reader
 		begin = "BEGIN IMMEDIATE"
 	}
 	if _, err = conn.ExecContext(ctx, begin); err != nil {
+		// The driver reports cancellation even for a BEGIN that completed.
+		if rollbackErr := s.rollback(conn); rollbackErr != nil {
+			return errors.Join(ErrUnavailable, err, rollbackErr)
+		}
 		if failure := nonContextFailures(err); failure != nil {
 			s.fail(failure)
 			return errors.Join(ErrUnavailable, err)
@@ -447,18 +464,9 @@ func (s *Store) transaction(ctx context.Context, write bool, action func(*Reader
 	committed := false
 	defer func() {
 		if !committed {
-			// Cancellation must not leave the pooled connection in a transaction.
-			_, rollbackErr := conn.ExecContext(context.Background(), "ROLLBACK")
-			if noActiveTransaction(rollbackErr) {
-				// An interrupted write makes SQLite roll back itself; any
-				// failure that caused that is already recorded in r.err.
-				rollbackErr = nil
+			if rollbackErr := s.rollback(conn); rollbackErr != nil {
+				err = errors.Join(err, ErrUnavailable, rollbackErr)
 			}
-			if rollbackErr != nil {
-				s.fail(rollbackErr)
-				err = errors.Join(err, ErrUnavailable)
-			}
-			err = errors.Join(err, rollbackErr)
 		}
 	}()
 	r := &Reader{q: conn, ctx: ctx}
@@ -470,7 +478,14 @@ func (s *Store) transaction(ctx context.Context, write bool, action func(*Reader
 	if err = errors.Join(err, r.err); err != nil {
 		return err
 	}
-	if _, err = conn.ExecContext(ctx, "COMMIT"); err != nil {
+	// Cancellation is honoured until COMMIT starts, then COMMIT runs to its
+	// own outcome: the driver reports any statement whose context ends while
+	// it runs as ctx.Err(), even if it completed, so a cancelled COMMIT has
+	// an unknown outcome and would poison the store (#142).
+	if err = ctx.Err(); err != nil {
+		return err
+	}
+	if _, err = conn.ExecContext(context.WithoutCancel(ctx), "COMMIT"); err != nil {
 		s.fail(err)
 		return errors.Join(ErrUnavailable, fmt.Errorf("commit storage: %w", err))
 	}
