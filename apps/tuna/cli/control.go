@@ -16,6 +16,7 @@ import (
 	"github.com/boumenot/tuna/apps/tuna/transport"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -25,8 +26,13 @@ import (
 
 const Usage = "Controls: tuna <status|queue|jobs|job|pause|resume|reorder|priority|cancel|force-start> [options]\n" +
 	"          tuna maintenance <begin|end|status> [options]\n" +
+	"          tuna logs JOB [options]\n" +
 	"  --port PORT (default 49783), --json, --timeout DURATION (default 5s)\n" +
 	"  job/cancel/force-start: --job UUID; cancel: --reason TEXT\n" +
+	"  job: also accepts the UUID as its argument and adds captured output\n" +
+	"  logs: --streams (out │/err │ prefixes), --timestamps[=wall] (elapsed or\n" +
+	"    local receive times), --tail N, --stdout or --stderr\n" +
+	"    (no --json; default --timeout 30s)\n" +
 	"  reorder: --job UUID and one of --front, --back, --before UUID, --after UUID\n" +
 	"  priority: --job UUID --priority INTEGER\n" +
 	"  jobs: --page-size N, --page-token TOKEN (newest first)\n" +
@@ -41,7 +47,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 	}
 	command := args[0]
 	switch command {
-	case "status", "queue", "jobs", "job", "pause", "resume", "reorder", "priority", "cancel", "force-start":
+	case "status", "queue", "jobs", "job", "logs", "pause", "resume", "reorder", "priority", "cancel", "force-start":
 	case "maintenance":
 		if len(args) > 1 && (args[1] == "begin" || args[1] == "end" || args[1] == "status") {
 			command, args = "maintenance "+args[1], args[1:]
@@ -55,12 +61,31 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 		}
 		return code, true
 	}
+	var job, before, after, reason, token string
+	if (command == "job" || command == "logs") && len(args) > 1 && !strings.HasPrefix(args[1], "-") {
+		job, args = args[1], append([]string{args[0]}, args[2:]...)
+	}
+	positional := job != ""
 	fs := flag.NewFlagSet(command, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	port := fs.Int("port", transport.DefaultPort, "broker port")
-	jsonOutput := fs.Bool("json", false, "protobuf JSON")
+	jsonOutput := new(bool)
+	if command != "logs" {
+		fs.BoolVar(jsonOutput, "json", false, "protobuf JSON")
+	}
 	timeout := fs.Duration("timeout", 5*time.Second, "total RPC deadline")
-	var job, before, after, reason, token string
+	var logs logOptions
+	var timestamps timestampFlag
+	var tail uint
+	var onlyStdout, onlyStderr bool
+	if command == "logs" {
+		*timeout = 30 * time.Second
+		fs.BoolVar(&logs.streams, "streams", false, "prefix stream tags")
+		fs.Var(&timestamps, "timestamps", "elapsed or wall receive times")
+		fs.UintVar(&tail, "tail", 0, "last N lines")
+		fs.BoolVar(&onlyStdout, "stdout", false, "stdout only")
+		fs.BoolVar(&onlyStderr, "stderr", false, "stderr only")
+	}
 	var front, back bool
 	var priority int32
 	var prioritySet bool
@@ -71,7 +96,13 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 	}
 	switch command {
 	case "job", "cancel", "force-start", "reorder", "priority":
-		fs.StringVar(&job, "job", "", "job UUID")
+		fs.Func("job", "job UUID", func(value string) error {
+			if positional {
+				return fmt.Errorf("give the job once")
+			}
+			job = value
+			return nil
+		})
 	}
 	if command == "cancel" {
 		fs.StringVar(&reason, "reason", "", "cancellation reason")
@@ -115,8 +146,11 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 			*timeout = time.Hour
 		}
 	}
-	if fs.NArg() != 0 || *port < 1 || *port > 65535 || *timeout <= 0 || pageSize > 500 {
+	if fs.NArg() != 0 || *port < 1 || *port > 65535 || *timeout <= 0 || pageSize > 500 || tail > 10000 || (onlyStdout && onlyStderr) {
 		return fail(64, fmt.Errorf("invalid arguments; use tuna %s --help", command))
+	}
+	if command == "logs" && job == "" {
+		return fail(64, fmt.Errorf("logs needs a job"))
 	}
 	if (command == "job" || command == "cancel" || command == "force-start" || command == "reorder" || command == "priority") && job == "" {
 		return fail(64, fmt.Errorf("--job is required"))
@@ -149,6 +183,19 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 	}
 	if err != nil {
 		return fail(70, fmt.Errorf("broker unavailable or incompatible: %w", err))
+	}
+	if command == "logs" {
+		logs.timestamps, logs.tail, logs.tint = string(timestamps), uint32(tail), isTerminal(stdout)
+		switch {
+		case onlyStdout:
+			logs.stream = pb.OutputStream_OUTPUT_STREAM_STDOUT
+		case onlyStderr:
+			logs.stream = pb.OutputStream_OUTPUT_STREAM_STDERR
+		}
+		if err := printLogs(ctx, client, job, logs, stdout, stderr); err != nil {
+			return fail(70, describeError(err))
+		}
+		return 0, true
 	}
 	var result proto.Message
 	switch command {
@@ -213,13 +260,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 		result, err = client.MoveJob(ctx, req)
 	}
 	if err != nil {
-		s := status.Convert(contract.NormalizeError(err))
-		for _, detail := range s.Details() {
-			if info, ok := detail.(*errdetails.ErrorInfo); ok {
-				return fail(70, fmt.Errorf("%s/%s: %s", s.Code(), info.Reason, s.Message()))
-			}
-		}
-		return fail(70, err)
+		return fail(70, describeError(err))
 	}
 	if result == nil || !result.ProtoReflect().IsValid() {
 		return fail(70, fmt.Errorf("broker returned an empty response"))
@@ -234,8 +275,29 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 		}
 	} else if err := printResult(stdout, result); err != nil {
 		return fail(70, err)
+	} else if job, ok := result.(*pb.Job); ok && command == "job" {
+		out, err := client.GetJobOutput(ctx, &pb.GetJobOutputRequest{JobId: job.JobId, Tail: 10})
+		if status.Code(err) == codes.Unimplemented {
+			return 0, true
+		}
+		if err != nil {
+			return fail(70, describeError(err))
+		}
+		if err := printCaptureDetails(stdout, out.Summary, out.Lines, job.State == pb.JobState_JOB_STATE_FINISHED); err != nil {
+			return fail(70, err)
+		}
 	}
 	return 0, true
+}
+
+func describeError(err error) error {
+	s := status.Convert(contract.NormalizeError(err))
+	for _, detail := range s.Details() {
+		if info, ok := detail.(*errdetails.ErrorInfo); ok {
+			return fmt.Errorf("%s/%s: %s", s.Code(), info.Reason, s.Message())
+		}
+	}
+	return err
 }
 
 func printJob(w io.Writer, job *pb.Job) error {
@@ -277,6 +339,7 @@ func printJobDetails(w io.Writer, job *pb.Job) error {
 	if a.GetAgentSession() != "" {
 		add("Agent session", strings.TrimSpace(a.GetAgentSession()+" "+attribution.SessionLink(a)))
 	}
+	add("Purpose", a.GetPurpose())
 	add("Client", attribution.ClientText(job.Client))
 	add("Cwd", job.GetCwd())
 	for _, field := range []struct {

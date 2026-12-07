@@ -146,9 +146,36 @@ import TunaContract
                 "headline": job.state == .finished
                     ? NSNull() : ActiveWork.headline(job, state: state, now: now) as Any,
                 "reason": reason?.reason as Any? ?? NSNull(), "detail": reason?.detail as Any? ?? NSNull(),
+                "context": JobOutput.context(job).map { "\($0.label): \($0.value)" },
+                "output": (job.state == .finished ? JobOutput.panel(state, job: job) : nil).map { panel in
+                    [
+                        "subtitle": panel.subtitle as Any? ?? NSNull(),
+                        "lines": panel.lines.map { ($0.stderr ? "err " : "") + $0.text },
+                        "status": panel.status, "button": panel.button as Any? ?? NSNull(),
+                        "enabled": panel.enabled, "note": panel.note as Any? ?? NSNull(),
+                    ] as [String: Any]
+                } as Any? ?? NSNull(),
             ]
         } else {
             result["selected"] = NSNull()
+        }
+        if let full = fixture.fullOutput {
+            let view = fixture.view
+            result["viewer"] = [
+                "filter": view.outputFilter.rawValue,
+                "streams": Dictionary(uniqueKeysWithValues: JobOutput.Filter.allCases.map {
+                    ($0.rawValue, JobOutput.streamAvailable(full.summary, $0))
+                }),
+                "rows": JobOutput.rows(full, filter: view.outputFilter).map { row -> String in
+                    switch row {
+                    case .line(let line):
+                        (view.timestamps ? line.elapsed + " " : "") + (line.stderr ? "err " : "") + line.text
+                    case .skipped(let text): text
+                    }
+                },
+            ] as [String: Any]
+        } else {
+            result["viewer"] = NSNull()
         }
         return result
     }

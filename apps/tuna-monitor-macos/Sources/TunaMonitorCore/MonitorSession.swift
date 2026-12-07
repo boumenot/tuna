@@ -29,6 +29,7 @@ public final class MonitorSession {
     @ObservationIgnored private var heartbeatInterval: Duration = .zero
     @ObservationIgnored private var timedOut: Duration?
     @ObservationIgnored private var analyticsGeneration = 0
+    @ObservationIgnored private var outputGeneration = 0
 
     public init(
         client: any BrokerClient,
@@ -141,6 +142,55 @@ public final class MonitorSession {
             } else {
                 self.state.analyticsLoad = .unavailable(failure.description)
             }
+        }
+    }
+
+    // MARK: Job output
+
+    /// Loads the selected finished job's output tail. Selecting another job
+    /// supersedes an older request.
+    public func loadOutput(_ jobID: String) async {
+        self.outputGeneration += 1
+        let generation = self.outputGeneration
+        if self.state.outputJobID != jobID {
+            self.state.outputJobID = jobID
+            self.state.output = nil
+        }
+        if self.state.output == nil { self.state.outputLoad = .loading }
+        var request = Tuna_GetJobOutputRequest()
+        request.jobID = jobID
+        request.tail = JobOutput.tailLines
+        do {
+            let response = try await self.client.jobOutput(request)
+            guard generation == self.outputGeneration else { return }
+            self.state.output = response
+            self.state.outputLoad = .available
+        } catch {
+            guard generation == self.outputGeneration else { return }
+            let failure = BrokerFailure.from(error)
+            if failure.code == "unimplemented" {
+                self.state.output = nil
+                self.state.outputLoad = .unsupported
+            } else {
+                self.state.outputLoad = .unavailable(failure.description)
+            }
+        }
+    }
+
+    /// All of a job's retained output, page by page, for the viewer.
+    public func fullOutput(_ jobID: String) async throws -> JobOutput.Full {
+        var request = Tuna_GetJobOutputRequest()
+        request.jobID = jobID
+        request.limit = JobOutput.pageLimit
+        var lines: [Tuna_OutputLine] = []
+        while true {
+            try Task.checkCancellation()
+            let response = try await self.client.jobOutput(request)
+            lines += response.lines
+            guard response.more, response.nextIndex > request.startIndex else {
+                return JobOutput.Full(summary: response.hasSummary ? response.summary : nil, lines: lines)
+            }
+            request.startIndex = response.nextIndex
         }
     }
 

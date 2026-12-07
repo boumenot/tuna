@@ -77,6 +77,11 @@ public struct MonitorState: Equatable, Sendable {
     /// The window `analytics` describes.
     public var analyticsWindow: WorkloadWindow?
     public var analyticsLoad: AnalyticsLoad = .idle
+    /// The selected finished job whose output tail `output` holds.
+    public var outputJobID: String?
+    /// The last output tail for `outputJobID`.
+    public var output: Tuna_GetJobOutputResponse?
+    public var outputLoad: JobOutput.Load = .idle
 
     public init() {}
 

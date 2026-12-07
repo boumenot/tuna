@@ -147,193 +147,230 @@ namespace Tuna {
             "GAQgASgLMhcudHVuYS5SdW5uZXJJbmNhcm5hdGlvbhImCgdwcm9jZXNzGAUg",
             "ASgLMhUudHVuYS5Qcm9jZXNzSWRlbnRpdHkSKgoHZWxhcHNlZBgGIAEoCzIZ",
             "Lmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIwCg1yb290X2NwdV90aW1lGAcg",
-            "ASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uIhIKEEdldEhlYWx0aFJl",
-            "cXVlc3Qi3AIKBkhlYWx0aBIMCgRsaXZlGAEgASgIEg0KBXJlYWR5GAIgASgI",
-            "EhcKD3NlcnZpY2VfdmVyc2lvbhgDIAEoCRIuCgpzdGFydGVkX2F0GAQgASgL",
-            "MhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIWCg5zY2hlbWFfdmVyc2lv",
-            "bhgFIAEoAxIcCg9yZWNvdmVyeV9kZXRhaWwYBiABKAlIAIgBARIbCg5zdG9y",
-            "YWdlX2RldGFpbBgHIAEoCUgBiAEBEhgKEHNlcnZpY2VfaWRlbnRpdHkYCCAB",
-            "KAkSGAoQcHJvdG9jb2xfdmVyc2lvbhgLIAEoDRIcChRtaW5fcHJvdG9jb2xf",
-            "dmVyc2lvbhgMIAEoDUISChBfcmVjb3ZlcnlfZGV0YWlsQhEKD19zdG9yYWdl",
-            "X2RldGFpbEoECAkQCkoECAoQC1IJYXBpX21ham9yUglhcGlfbWlub3IiEgoQ",
-            "R2V0U3RhdHVzUmVxdWVzdCKSBgoMQnJva2VyU3RhdHVzEhAKCGNhcGFjaXR5",
-            "GAEgASgNEhAKCG9jY3VwaWVkGAIgASgNEhIKBnBhdXNlZBgDIAEoCEICGAES",
-            "LQoJcGF1c2VkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFt",
-            "cBISCgpyZWNvdmVyaW5nGAUgASgIEhMKC3F1ZXVlZF9qb2JzGAYgASgNEhQK",
-            "DHJ1bm5pbmdfam9icxgHIAEoDRIwChNoZWFkX2Jsb2NrZWRfcmVhc29uGAgg",
-            "ASgOMhMudHVuYS5CbG9ja2VkUmVhc29uEh4KEWZyZWVfbWVtb3J5X2J5dGVz",
-            "GAkgASgDSACIAQESHAoPbG9hZF9hdmVyYWdlXzFtGAogASgBSAGIAQESHAoP",
-            "bG9hZF9hdmVyYWdlXzVtGBAgASgBSAKIAQESHQoQbG9hZF9hdmVyYWdlXzE1",
-            "bRgRIAEoAUgDiAEBEhsKE3N0b3JhZ2VfdW5hdmFpbGFibGUYCyABKAgSIQoZ",
-            "dW5yZWNvbmNpbGVkX3Jlc2VydmF0aW9ucxgMIAEoDRIWCg5iYWNrZmlsbF9s",
-            "aW1pdBgNIAEoDRIjCgpxdWV1ZV9tb2RlGA4gASgOMg8udHVuYS5RdWV1ZU1v",
-            "ZGUSJQoLcXVldWVfc3RhdGUYDyABKA4yEC50dW5hLlF1ZXVlU3RhdGUSMgoO",
-            "bWFpbnRlbmFuY2VfYXQYEiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0",
-            "YW1wEjAKF21vZGVfYmVmb3JlX21haW50ZW5hbmNlGBMgASgOMg8udHVuYS5R",
-            "dWV1ZU1vZGUSHwoXdW5yZWxlYXNlZF9yZXNlcnZhdGlvbnMYFCABKA0SHQoV",
-            "bWFpbnRlbmFuY2VfcXVpZXNjZW50GBUgASgIEhIKCm1hY2hpbmVfaWQYFiAB",
-            "KAlCFAoSX2ZyZWVfbWVtb3J5X2J5dGVzQhIKEF9sb2FkX2F2ZXJhZ2VfMW1C",
-            "EgoQX2xvYWRfYXZlcmFnZV81bUITChFfbG9hZF9hdmVyYWdlXzE1bSIRCg9H",
-            "ZXRRdWV1ZVJlcXVlc3QieQoFUXVldWUSFwoEam9icxgBIAMoCzIJLnR1bmEu",
-            "Sm9iEjAKE2hlYWRfYmxvY2tlZF9yZWFzb24YAiABKA4yEy50dW5hLkJsb2Nr",
-            "ZWRSZWFzb24SJQoLcXVldWVfc3RhdGUYAyABKA4yEC50dW5hLlF1ZXVlU3Rh",
-            "dGUirQIKD0xpc3RKb2JzUmVxdWVzdBIeCgZzdGF0ZXMYASADKA4yDi50dW5h",
-            "LkpvYlN0YXRlEhcKCnJlcG9zaXRvcnkYAiABKAlIAIgBARIYCgtjbGllbnRf",
-            "bmFtZRgDIAEoCUgBiAEBEjAKDHF1ZXVlZF9hZnRlchgEIAEoCzIaLmdvb2ds",
-            "ZS5wcm90b2J1Zi5UaW1lc3RhbXASMQoNcXVldWVkX2JlZm9yZRgFIAEoCzIa",
-            "Lmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEQoJcGFnZV9zaXplGAYgASgN",
-            "EhIKCnBhZ2VfdG9rZW4YByABKAkSHAoUb3JkZXJfYnlfZmluaXNoZWRfYXQY",
-            "CCABKAhCDQoLX3JlcG9zaXRvcnlCDgoMX2NsaWVudF9uYW1lIlcKEExpc3RK",
-            "b2JzUmVzcG9uc2USFwoEam9icxgBIAMoCzIJLnR1bmEuSm9iEhcKD25leHRf",
-            "cGFnZV90b2tlbhgCIAEoCRIRCglldmVudF9zZXEYAyABKAMiHwoNR2V0Sm9i",
-            "UmVxdWVzdBIOCgZqb2JfaWQYASABKAkiLwoUR2V0U3VibWlzc2lvblJlcXVl",
-            "c3QSFwoPaWRlbXBvdGVuY3lfa2V5GAEgASgJIkIKEENhbmNlbEpvYlJlcXVl",
-            "c3QSDgoGam9iX2lkGAEgASgJEhMKBnJlYXNvbhgCIAEoCUgAiAEBQgkKB19y",
-            "ZWFzb24iggEKDk1vdmVKb2JSZXF1ZXN0Eg4KBmpvYl9pZBgBIAEoCRISCgh0",
-            "b19mcm9udBgCIAEoCEgAEhEKB3RvX2JhY2sYAyABKAhIABIXCg1iZWZvcmVf",
-            "am9iX2lkGAQgASgJSAASFgoMYWZ0ZXJfam9iX2lkGAUgASgJSABCCAoGdGFy",
-            "Z2V0IksKFVNldEpvYlByaW9yaXR5UmVxdWVzdBIOCgZqb2JfaWQYASABKAkS",
-            "FQoIcHJpb3JpdHkYAiABKAVIAIgBAUILCglfcHJpb3JpdHkiJgoURm9yY2VT",
-            "dGFydEpvYlJlcXVlc3QSDgoGam9iX2lkGAEgASgJIhMKEVBhdXNlUXVldWVS",
-            "ZXF1ZXN0IhQKElJlc3VtZVF1ZXVlUmVxdWVzdCIZChdCZWdpbk1haW50ZW5h",
-            "bmNlUmVxdWVzdCIXChVFbmRNYWludGVuYW5jZVJlcXVlc3QiIgoQRGVsZXRl",
-            "Sm9iUmVxdWVzdBIOCgZqb2JfaWQYASABKAkiEwoRRGVsZXRlSm9iUmVzcG9u",
-            "c2UiSwoURGVsZXRlSGlzdG9yeVJlcXVlc3QSMwoPZmluaXNoZWRfYmVmb3Jl",
-            "GAEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCI5ChVEZWxldGVI",
-            "aXN0b3J5UmVzcG9uc2USDwoHZGVsZXRlZBgBIAEoDRIPCgdza2lwcGVkGAIg",
-            "ASgNIoECChZHZXRKb2JBbmFseXRpY3NSZXF1ZXN0EigKBGZyb20YASABKAsy",
-            "Gi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiYKAnRvGAIgASgLMhouZ29v",
-            "Z2xlLnByb3RvYnVmLlRpbWVzdGFtcBIpCgZidWNrZXQYAyABKAsyGS5nb29n",
-            "bGUucHJvdG9idWYuRHVyYXRpb24SFwoKcmVwb3NpdG9yeRgEIAEoCUgAiAEB",
-            "EhgKC2NsaWVudF9uYW1lGAUgASgJSAGIAQESGAoQaW5jbHVkZV9ob3N0X2Nw",
-            "dRgGIAEoCEINCgtfcmVwb3NpdG9yeUIOCgxfY2xpZW50X25hbWUijg0KF0dl",
-            "dEpvYkFuYWx5dGljc1Jlc3BvbnNlEjUKB2J1Y2tldHMYASADKAsyJC50dW5h",
-            "LkdldEpvYkFuYWx5dGljc1Jlc3BvbnNlLkJ1Y2tldBI2CgdzdW1tYXJ5GAIg",
-            "ASgLMiUudHVuYS5HZXRKb2JBbmFseXRpY3NSZXNwb25zZS5TdW1tYXJ5EjoK",
-            "Fmhvc3RfY3B1X2NvdmVyYWdlX2Zyb20YAyABKAsyGi5nb29nbGUucHJvdG9i",
-            "dWYuVGltZXN0YW1wEigKBGZyb20YBCABKAsyGi5nb29nbGUucHJvdG9idWYu",
-            "VGltZXN0YW1wEiYKAnRvGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVz",
-            "dGFtcBIpCgZidWNrZXQYBiABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRp",
-            "b24SOQoVaGlzdG9yeV9jb3ZlcmFnZV9mcm9tGAcgASgLMhouZ29vZ2xlLnBy",
-            "b3RvYnVmLlRpbWVzdGFtcBISCgptYWNoaW5lX2lkGAggASgJGrUECgZCdWNr",
-            "ZXQSKQoFc3RhcnQYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1w",
-            "Eg8KB3N0YXJ0ZWQYAiABKA0SEAoIZmluaXNoZWQYAyABKA0SEwoLYWN0aXZl",
-            "X3BlYWsYBCABKA0SGgoSb2NjdXBpZWRfdW5pdHNfYXZnGAUgASgBEiEKFGhv",
-            "c3RfY3B1X2F2Z19wZXJjZW50GAYgASgBSACIAQESIgoVaG9zdF9jcHVfcGVh",
-            "a19wZXJjZW50GAcgASgBSAGIAQESGAoQaG9zdF9jcHVfc2FtcGxlcxgIIAEo",
-            "DRInCgNlbmQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEicK",
-            "Gmhvc3RfbWVtb3J5X3VzZWRfYXZnX2J5dGVzGAogASgDSAKIAQESKAobaG9z",
-            "dF9tZW1vcnlfdXNlZF9wZWFrX2J5dGVzGAsgASgDSAOIAQESJAoXaG9zdF9t",
-            "ZW1vcnlfdG90YWxfYnl0ZXMYDCABKANIBIgBARIbChNob3N0X21lbW9yeV9z",
-            "YW1wbGVzGA0gASgNQhcKFV9ob3N0X2NwdV9hdmdfcGVyY2VudEIYChZfaG9z",
-            "dF9jcHVfcGVha19wZXJjZW50Qh0KG19ob3N0X21lbW9yeV91c2VkX2F2Z19i",
-            "eXRlc0IeChxfaG9zdF9tZW1vcnlfdXNlZF9wZWFrX2J5dGVzQhoKGF9ob3N0",
-            "X21lbW9yeV90b3RhbF9ieXRlcxrZAwoFU3RhdHMSEAoIZmluaXNoZWQYASAB",
-            "KA0SFgoOd2l0aF9yZXNvdXJjZXMYAiABKA0SFQoNd2l0aF9jcHVfdGltZRgD",
-            "IAEoDRIxCg5jcHVfdGltZV90b3RhbBgEIAEoCzIZLmdvb2dsZS5wcm90b2J1",
-            "Zi5EdXJhdGlvbhIvCgxjcHVfdGltZV9hdmcYBSABKAsyGS5nb29nbGUucHJv",
-            "dG9idWYuRHVyYXRpb24SFAoMd2l0aF9lbGFwc2VkGAYgASgNEi4KC2VsYXBz",
-            "ZWRfYXZnGAcgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEi4KC2Vs",
-            "YXBzZWRfcDUwGAggASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEi4K",
-            "C2VsYXBzZWRfcDkwGAkgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9u",
-            "EhUKDXdpdGhfcGVha19yc3MYCiABKA0SHwoScGVha19yc3NfYXZnX2J5dGVz",
-            "GAsgASgDSACIAQESHwoScGVha19yc3NfbWF4X2J5dGVzGAwgASgDSAGIAQFC",
-            "FQoTX3BlYWtfcnNzX2F2Z19ieXRlc0IVChNfcGVha19yc3NfbWF4X2J5dGVz",
-            "GmsKDE91dGNvbWVTdGF0cxInCgdvdXRjb21lGAEgASgOMhYudHVuYS5BbmFs",
-            "eXRpY3NPdXRjb21lEjIKBXN0YXRzGAIgASgLMiMudHVuYS5HZXRKb2JBbmFs",
-            "eXRpY3NSZXNwb25zZS5TdGF0cxp7CgdTdW1tYXJ5EjAKA2FsbBgBIAEoCzIj",
-            "LnR1bmEuR2V0Sm9iQW5hbHl0aWNzUmVzcG9uc2UuU3RhdHMSPgoKYnlfb3V0",
-            "Y29tZRgCIAMoCzIqLnR1bmEuR2V0Sm9iQW5hbHl0aWNzUmVzcG9uc2UuT3V0",
-            "Y29tZVN0YXRzIi0KEldhdGNoRXZlbnRzUmVxdWVzdBIXCg9hZnRlcl9ldmVu",
-            "dF9zZXEYASABKAMirgIKC0Jyb2tlckV2ZW50EhEKCWV2ZW50X3NlcRgBIAEo",
-            "AxImCgJhdBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKAoI",
-            "c25hcHNob3QYCiABKAsyFC50dW5hLkJyb2tlclNuYXBzaG90SAASIAoLam9i",
-            "X2NoYW5nZWQYCyABKAsyCS50dW5hLkpvYkgAEiQKDXF1ZXVlX2NoYW5nZWQY",
-            "DCABKAsyCy50dW5hLlF1ZXVlSAASLAoOc3RhdHVzX2NoYW5nZWQYDSABKAsy",
-            "Ei50dW5hLkJyb2tlclN0YXR1c0gAEhUKC2pvYl9kZWxldGVkGA4gASgJSAAS",
-            "JAoJaGVhcnRiZWF0GA8gASgLMg8udHVuYS5IZWFydGJlYXRIAEIHCgVldmVu",
-            "dCJwCg5Ccm9rZXJTbmFwc2hvdBIiCgZzdGF0dXMYASABKAsyEi50dW5hLkJy",
-            "b2tlclN0YXR1cxIaCgVxdWV1ZRgCIAEoCzILLnR1bmEuUXVldWUSHgoLYWN0",
-            "aXZlX2pvYnMYAyADKAsyCS50dW5hLkpvYiqbAQoISm9iU3RhdGUSGQoVSk9C",
-            "X1NUQVRFX1VOU1BFQ0lGSUVEEAASFAoQSk9CX1NUQVRFX1FVRVVFRBABEhYK",
-            "EkpPQl9TVEFURV9SRVNFUlZFRBACEhUKEUpPQl9TVEFURV9SVU5OSU5HEAMS",
-            "FwoTSk9CX1NUQVRFX0ZJTklTSElORxAEEhYKEkpPQl9TVEFURV9GSU5JU0hF",
-            "RBAFKukBCgtPdXRjb21lS2luZBIcChhPVVRDT01FX0tJTkRfVU5TUEVDSUZJ",
-            "RUQQABIXChNPVVRDT01FX0tJTkRfRVhJVEVEEAESGQoVT1VUQ09NRV9LSU5E",
-            "X1NJR05BTEVEEAISJwojT1VUQ09NRV9LSU5EX0NBTkNFTExFRF9CRUZPUkVf",
-            "U1RBUlQQAxIlCiFPVVRDT01FX0tJTkRfUkVNT1ZFRF9ESVNDT05ORUNURUQQ",
-            "BBIeChpPVVRDT01FX0tJTkRfTEFVTkNIX0ZBSUxFRBAFEhgKFE9VVENPTUVf",
-            "S0lORF9VTktOT1dOEAYqewoIQ2xpZW50T1MSGQoVQ0xJRU5UX09TX1VOU1BF",
-            "Q0lGSUVEEAASEwoPQ0xJRU5UX09TX01BQ09TEAESEwoPQ0xJRU5UX09TX0xJ",
-            "TlVYEAISFQoRQ0xJRU5UX09TX1dJTkRPV1MQAxITCg9DTElFTlRfT1NfT1RI",
-            "RVIQBCqWAQoSQ2xpZW50QXJjaGl0ZWN0dXJlEiMKH0NMSUVOVF9BUkNISVRF",
-            "Q1RVUkVfVU5TUEVDSUZJRUQQABIdChlDTElFTlRfQVJDSElURUNUVVJFX0FS",
-            "TTY0EAESHQoZQ0xJRU5UX0FSQ0hJVEVDVFVSRV9BTUQ2NBACEh0KGUNMSUVO",
-            "VF9BUkNISVRFQ1RVUkVfT1RIRVIQAyq6AQoXTWVhc3VyZW1lbnRDb21wbGV0",
-            "ZW5lc3MSKAokTUVBU1VSRU1FTlRfQ09NUExFVEVORVNTX1VOU1BFQ0lGSUVE",
-            "EAASJQohTUVBU1VSRU1FTlRfQ09NUExFVEVORVNTX0NPTVBMRVRFEAESJAog",
-            "TUVBU1VSRU1FTlRfQ09NUExFVEVORVNTX1BBUlRJQUwQAhIoCiRNRUFTVVJF",
-            "TUVOVF9DT01QTEVURU5FU1NfVU5BVkFJTEFCTEUQAyp7CgtQcm9jZXNzUm9s",
-            "ZRIcChhQUk9DRVNTX1JPTEVfVU5TUEVDSUZJRUQQABIXChNQUk9DRVNTX1JP",
-            "TEVfUlVOTkVSEAESGAoUUFJPQ0VTU19ST0xFX0NPTU1BTkQQAhIbChdQUk9D",
-            "RVNTX1JPTEVfREVTQ0VOREFOVBADKs8CCg1CbG9ja2VkUmVhc29uEh4KGkJM",
-            "T0NLRURfUkVBU09OX1VOU1BFQ0lGSUVEEAASGQoVQkxPQ0tFRF9SRUFTT05f",
-            "UEFVU0VEEAESJQohQkxPQ0tFRF9SRUFTT05fSU5TVUZGSUNJRU5UX1NMT1RT",
-            "EAISIQodQkxPQ0tFRF9SRUFTT05fUkVTT1VSQ0VfQ0hFQ0sQAxIdChlCTE9D",
-            "S0VEX1JFQVNPTl9SRUNPVkVSSU5HEAQSJgoiQkxPQ0tFRF9SRUFTT05fUlVO",
-            "TkVSX0RJU0NPTk5FQ1RFRBAFEiYKIkJMT0NLRURfUkVBU09OX1NUT1JBR0Vf",
-            "VU5BVkFJTEFCTEUQBhIqCiZCTE9DS0VEX1JFQVNPTl9XRUlHSFRfRVhDRUVE",
-            "U19DQVBBQ0lUWRAHEh4KGkJMT0NLRURfUkVBU09OX01BSU5URU5BTkNFEAgq",
-            "cgoJUXVldWVNb2RlEhoKFlFVRVVFX01PREVfVU5TUEVDSUZJRUQQABIWChJR",
-            "VUVVRV9NT0RFX0VOQUJMRUQQARIVChFRVUVVRV9NT0RFX1BBVVNFRBACEhoK",
-            "FlFVRVVFX01PREVfTUFJTlRFTkFOQ0UQAyrZAQoKUXVldWVTdGF0ZRIbChdR",
-            "VUVVRV9TVEFURV9VTlNQRUNJRklFRBAAEhQKEFFVRVVFX1NUQVRFX0lETEUQ",
-            "ARIXChNRVUVVRV9TVEFURV9SVU5OSU5HEAISFwoTUVVFVUVfU1RBVEVfQkxP",
-            "Q0tFRBADEhYKElFVRVVFX1NUQVRFX1BBVVNFRBAEEhoKFlFVRVVFX1NUQVRF",
-            "X1JFQ09WRVJJTkcQBRIVChFRVUVVRV9TVEFURV9FUlJPUhAGEhsKF1FVRVVF",
-            "X1NUQVRFX01BSU5URU5BTkNFEAcqhwYKC0Vycm9yUmVhc29uEhwKGEVSUk9S",
-            "X1JFQVNPTl9VTlNQRUNJRklFRBAAEg4KClJFQ09WRVJJTkcQARIaChZJTlZB",
-            "TElEX0FSR1VNRU5UX0ZJRUxEEAISGgoWSURFTVBPVEVOQ1lfS0VZX1JFVVNF",
-            "RBADEhEKDUpPQl9OT1RfRk9VTkQQBBITCg9KT0JfTk9UX1dBSVRJTkcQBRIQ",
-            "CgxKT0JfVEVSTUlOQUwQBhIUChBKT0JfTk9UX1RFUk1JTkFMEAcSEgoOR1JB",
-            "TlRfTUlTTUFUQ0gQCBIaChZQUk9DRVNTRVNfVU5SRUNPTkNJTEVEEAkSGwoX",
-            "V0VJR0hUX0VYQ0VFRFNfQ0FQQUNJVFkQChIZChVSRVNFUlZFRF9NRVRBREFU",
-            "QV9LRVkQCxIWChJNRVRBREFUQV9UT09fTEFSR0UQDBISCg5FVkVOVFNfRVhQ",
-            "SVJFRBANEhYKEklOVkFMSURfUEFHRV9UT0tFThAOEhIKDkNMQUlNX01JU01B",
-            "VENIEA8SEAoMR1JBTlRfRkVOQ0VEEBASEwoPUkVQT1JUX0NPTkZMSUNUEBES",
-            "FwoTU1RPUkFHRV9VTkFWQUlMQUJMRRASEhMKD1NUT1JBR0VfQ09SUlVQVBAT",
-            "EhYKElJFVFJZX05PVF9FTElHSUJMRRAUEhsKF0lERU1QT1RFTkNZX0tFWV9E",
-            "RUxFVEVEEBUSEgoOQURNSVNTSU9OX0JVU1kQFhIYChRIVFRQX1JPVVRFX05P",
-            "VF9GT1VORBAXEhsKF0hUVFBfTUVUSE9EX05PVF9BTExPV0VEEBgSHwobSFRU",
-            "UF9VTlNVUFBPUlRFRF9NRURJQV9UWVBFEBkSGgoWSFRUUF9SRVFVRVNUX1RP",
-            "T19MQVJHRRAaEh0KGU9QRVJBVElPTl9OT1RfSU1QTEVNRU5URUQQGxISCg5J",
-            "TlRFUk5BTF9FUlJPUhAcEhUKEVJFUVVFU1RfQ0FOQ0VMTEVEEB0SFQoRREVB",
-            "RExJTkVfRVhDRUVERUQQHhIPCgtNQUlOVEVOQU5DRRAfKnsKEEJyb2tlck5v",
-            "dGljZUtpbmQSIgoeQlJPS0VSX05PVElDRV9LSU5EX1VOU1BFQ0lGSUVEEAAS",
-            "IgoeQlJPS0VSX05PVElDRV9LSU5EX01BSU5URU5BTkNFEAESHwobQlJPS0VS",
-            "X05PVElDRV9LSU5EX1NIVVRET1dOEAIqsgIKEEFuYWx5dGljc091dGNvbWUS",
-            "IQodQU5BTFlUSUNTX09VVENPTUVfVU5TUEVDSUZJRUQQABIfChtBTkFMWVRJ",
-            "Q1NfT1VUQ09NRV9TVUNDRUVERUQQARIcChhBTkFMWVRJQ1NfT1VUQ09NRV9G",
-            "QUlMRUQQAhIeChpBTkFMWVRJQ1NfT1VUQ09NRV9TSUdOQUxFRBADEiwKKEFO",
-            "QUxZVElDU19PVVRDT01FX0NBTkNFTExFRF9CRUZPUkVfU1RBUlQQBBIqCiZB",
-            "TkFMWVRJQ1NfT1VUQ09NRV9SRU1PVkVEX0RJU0NPTk5FQ1RFRBAFEiMKH0FO",
-            "QUxZVElDU19PVVRDT01FX0xBVU5DSF9GQUlMRUQQBhIdChlBTkFMWVRJQ1Nf",
-            "T1VUQ09NRV9VTktOT1dOEAcynQUKDVJ1bm5lclNlcnZpY2USPAoJU3VibWl0",
-            "Sm9iEhYudHVuYS5TdWJtaXRKb2JSZXF1ZXN0GhcudHVuYS5TdWJtaXRKb2JS",
-            "ZXNwb25zZRI9ChFUcnlTdWJtaXRBbmRXYXRjaBIWLnR1bmEuU3VibWl0Sm9i",
-            "UmVxdWVzdBoOLnR1bmEuSm9iRXZlbnQwARIzCghXYXRjaEpvYhIVLnR1bmEu",
-            "V2F0Y2hKb2JSZXF1ZXN0Gg4udHVuYS5Kb2JFdmVudDABEi4KCVJlam9pbkpv",
-            "YhIWLnR1bmEuUmVqb2luSm9iUmVxdWVzdBoJLnR1bmEuSm9iEkIKC0NsYWlt",
-            "TGF1bmNoEhgudHVuYS5DbGFpbUxhdW5jaFJlcXVlc3QaGS50dW5hLkNsYWlt",
-            "TGF1bmNoUmVzcG9uc2USMAoKU2VhbExhdW5jaBIXLnR1bmEuU2VhbExhdW5j",
-            "aFJlcXVlc3QaCS50dW5hLkpvYhI2Cg1SZXBvcnRTdGFydGVkEhoudHVuYS5S",
-            "ZXBvcnRTdGFydGVkUmVxdWVzdBoJLnR1bmEuSm9iEkAKElJlcG9ydExhdW5j",
-            "aEZhaWxlZBIfLnR1bmEuUmVwb3J0TGF1bmNoRmFpbGVkUmVxdWVzdBoJLnR1",
-            "bmEuSm9iEj4KEUFja25vd2xlZGdlQ2FuY2VsEh4udHVuYS5BY2tub3dsZWRn",
-            "ZUNhbmNlbFJlcXVlc3QaCS50dW5hLkpvYhJAChJSZXBvcnRDYW5jZWxGYWls",
-            "ZWQSHy50dW5hLlJlcG9ydENhbmNlbEZhaWxlZFJlcXVlc3QaCS50dW5hLkpv",
-            "YhI4Cg5SZXBvcnRGaW5pc2hlZBIbLnR1bmEuUmVwb3J0RmluaXNoZWRSZXF1",
-            "ZXN0GgkudHVuYS5Kb2IysQgKDkNvbnRyb2xTZXJ2aWNlEjEKCUdldEhlYWx0",
+            "ASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uIq8BCg1PdXRwdXRDYXB0",
+            "dXJlEicKBnN0ZG91dBgBIAEoDjIXLnR1bmEuT3V0cHV0Q2FwdHVyZU1vZGUS",
+            "JwoGc3RkZXJyGAIgASgOMhcudHVuYS5PdXRwdXRDYXB0dXJlTW9kZRIuCgpz",
+            "dGFydGVkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIS",
+            "CgVlcnJvchgEIAEoCUgAiAEBQggKBl9lcnJvciJlCgxPdXRwdXRSZWNvcmQS",
+            "IgoGc3RyZWFtGAEgASgOMhIudHVuYS5PdXRwdXRTdHJlYW0SEgoKZWxhcHNl",
+            "ZF9ucxgCIAEoAxIMCgRkYXRhGAMgASgMEg8KB25ld2xpbmUYBCABKAgiMgoL",
+            "T3V0cHV0RnJhbWUSIwoHcmVjb3JkcxgBIAMoCzISLnR1bmEuT3V0cHV0UmVj",
+            "b3JkIrUBChNBcHBlbmRPdXRwdXRSZXF1ZXN0Eg4KBmpvYl9pZBgBIAEoCRIQ",
+            "CghncmFudF9pZBgCIAEoCRInCgZydW5uZXIYAyABKAsyFy50dW5hLlJ1bm5l",
+            "ckluY2FybmF0aW9uEhAKCHNlcXVlbmNlGAQgASgEEgwKBGRhdGEYBSABKAwS",
+            "JAoHY2FwdHVyZRgGIAEoCzITLnR1bmEuT3V0cHV0Q2FwdHVyZRINCgVmaW5h",
+            "bBgHIAEoCCIpChRBcHBlbmRPdXRwdXRSZXNwb25zZRIRCglkdXBsaWNhdGUY",
+            "ASABKAgiEgoQR2V0SGVhbHRoUmVxdWVzdCLcAgoGSGVhbHRoEgwKBGxpdmUY",
+            "ASABKAgSDQoFcmVhZHkYAiABKAgSFwoPc2VydmljZV92ZXJzaW9uGAMgASgJ",
+            "Ei4KCnN0YXJ0ZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0",
+            "YW1wEhYKDnNjaGVtYV92ZXJzaW9uGAUgASgDEhwKD3JlY292ZXJ5X2RldGFp",
+            "bBgGIAEoCUgAiAEBEhsKDnN0b3JhZ2VfZGV0YWlsGAcgASgJSAGIAQESGAoQ",
+            "c2VydmljZV9pZGVudGl0eRgIIAEoCRIYChBwcm90b2NvbF92ZXJzaW9uGAsg",
+            "ASgNEhwKFG1pbl9wcm90b2NvbF92ZXJzaW9uGAwgASgNQhIKEF9yZWNvdmVy",
+            "eV9kZXRhaWxCEQoPX3N0b3JhZ2VfZGV0YWlsSgQICRAKSgQIChALUglhcGlf",
+            "bWFqb3JSCWFwaV9taW5vciISChBHZXRTdGF0dXNSZXF1ZXN0IpIGCgxCcm9r",
+            "ZXJTdGF0dXMSEAoIY2FwYWNpdHkYASABKA0SEAoIb2NjdXBpZWQYAiABKA0S",
+            "EgoGcGF1c2VkGAMgASgIQgIYARItCglwYXVzZWRfYXQYBCABKAsyGi5nb29n",
+            "bGUucHJvdG9idWYuVGltZXN0YW1wEhIKCnJlY292ZXJpbmcYBSABKAgSEwoL",
+            "cXVldWVkX2pvYnMYBiABKA0SFAoMcnVubmluZ19qb2JzGAcgASgNEjAKE2hl",
+            "YWRfYmxvY2tlZF9yZWFzb24YCCABKA4yEy50dW5hLkJsb2NrZWRSZWFzb24S",
+            "HgoRZnJlZV9tZW1vcnlfYnl0ZXMYCSABKANIAIgBARIcCg9sb2FkX2F2ZXJh",
+            "Z2VfMW0YCiABKAFIAYgBARIcCg9sb2FkX2F2ZXJhZ2VfNW0YECABKAFIAogB",
+            "ARIdChBsb2FkX2F2ZXJhZ2VfMTVtGBEgASgBSAOIAQESGwoTc3RvcmFnZV91",
+            "bmF2YWlsYWJsZRgLIAEoCBIhChl1bnJlY29uY2lsZWRfcmVzZXJ2YXRpb25z",
+            "GAwgASgNEhYKDmJhY2tmaWxsX2xpbWl0GA0gASgNEiMKCnF1ZXVlX21vZGUY",
+            "DiABKA4yDy50dW5hLlF1ZXVlTW9kZRIlCgtxdWV1ZV9zdGF0ZRgPIAEoDjIQ",
+            "LnR1bmEuUXVldWVTdGF0ZRIyCg5tYWludGVuYW5jZV9hdBgSIAEoCzIaLmdv",
+            "b2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMAoXbW9kZV9iZWZvcmVfbWFpbnRl",
+            "bmFuY2UYEyABKA4yDy50dW5hLlF1ZXVlTW9kZRIfChd1bnJlbGVhc2VkX3Jl",
+            "c2VydmF0aW9ucxgUIAEoDRIdChVtYWludGVuYW5jZV9xdWllc2NlbnQYFSAB",
+            "KAgSEgoKbWFjaGluZV9pZBgWIAEoCUIUChJfZnJlZV9tZW1vcnlfYnl0ZXNC",
+            "EgoQX2xvYWRfYXZlcmFnZV8xbUISChBfbG9hZF9hdmVyYWdlXzVtQhMKEV9s",
+            "b2FkX2F2ZXJhZ2VfMTVtIhEKD0dldFF1ZXVlUmVxdWVzdCJ5CgVRdWV1ZRIX",
+            "CgRqb2JzGAEgAygLMgkudHVuYS5Kb2ISMAoTaGVhZF9ibG9ja2VkX3JlYXNv",
+            "bhgCIAEoDjITLnR1bmEuQmxvY2tlZFJlYXNvbhIlCgtxdWV1ZV9zdGF0ZRgD",
+            "IAEoDjIQLnR1bmEuUXVldWVTdGF0ZSKtAgoPTGlzdEpvYnNSZXF1ZXN0Eh4K",
+            "BnN0YXRlcxgBIAMoDjIOLnR1bmEuSm9iU3RhdGUSFwoKcmVwb3NpdG9yeRgC",
+            "IAEoCUgAiAEBEhgKC2NsaWVudF9uYW1lGAMgASgJSAGIAQESMAoMcXVldWVk",
+            "X2FmdGVyGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIxCg1x",
+            "dWV1ZWRfYmVmb3JlGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFt",
+            "cBIRCglwYWdlX3NpemUYBiABKA0SEgoKcGFnZV90b2tlbhgHIAEoCRIcChRv",
+            "cmRlcl9ieV9maW5pc2hlZF9hdBgIIAEoCEINCgtfcmVwb3NpdG9yeUIOCgxf",
+            "Y2xpZW50X25hbWUiVwoQTGlzdEpvYnNSZXNwb25zZRIXCgRqb2JzGAEgAygL",
+            "MgkudHVuYS5Kb2ISFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJEhEKCWV2ZW50",
+            "X3NlcRgDIAEoAyIfCg1HZXRKb2JSZXF1ZXN0Eg4KBmpvYl9pZBgBIAEoCSIv",
+            "ChRHZXRTdWJtaXNzaW9uUmVxdWVzdBIXCg9pZGVtcG90ZW5jeV9rZXkYASAB",
+            "KAkiQgoQQ2FuY2VsSm9iUmVxdWVzdBIOCgZqb2JfaWQYASABKAkSEwoGcmVh",
+            "c29uGAIgASgJSACIAQFCCQoHX3JlYXNvbiKCAQoOTW92ZUpvYlJlcXVlc3QS",
+            "DgoGam9iX2lkGAEgASgJEhIKCHRvX2Zyb250GAIgASgISAASEQoHdG9fYmFj",
+            "axgDIAEoCEgAEhcKDWJlZm9yZV9qb2JfaWQYBCABKAlIABIWCgxhZnRlcl9q",
+            "b2JfaWQYBSABKAlIAEIICgZ0YXJnZXQiSwoVU2V0Sm9iUHJpb3JpdHlSZXF1",
+            "ZXN0Eg4KBmpvYl9pZBgBIAEoCRIVCghwcmlvcml0eRgCIAEoBUgAiAEBQgsK",
+            "CV9wcmlvcml0eSImChRGb3JjZVN0YXJ0Sm9iUmVxdWVzdBIOCgZqb2JfaWQY",
+            "ASABKAkiEwoRUGF1c2VRdWV1ZVJlcXVlc3QiFAoSUmVzdW1lUXVldWVSZXF1",
+            "ZXN0IhkKF0JlZ2luTWFpbnRlbmFuY2VSZXF1ZXN0IhcKFUVuZE1haW50ZW5h",
+            "bmNlUmVxdWVzdCIiChBEZWxldGVKb2JSZXF1ZXN0Eg4KBmpvYl9pZBgBIAEo",
+            "CSITChFEZWxldGVKb2JSZXNwb25zZSJLChREZWxldGVIaXN0b3J5UmVxdWVz",
+            "dBIzCg9maW5pc2hlZF9iZWZvcmUYASABKAsyGi5nb29nbGUucHJvdG9idWYu",
+            "VGltZXN0YW1wIjkKFURlbGV0ZUhpc3RvcnlSZXNwb25zZRIPCgdkZWxldGVk",
+            "GAEgASgNEg8KB3NraXBwZWQYAiABKA0igQIKFkdldEpvYkFuYWx5dGljc1Jl",
+            "cXVlc3QSKAoEZnJvbRgBIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3Rh",
+            "bXASJgoCdG8YAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEikK",
+            "BmJ1Y2tldBgDIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIXCgpy",
+            "ZXBvc2l0b3J5GAQgASgJSACIAQESGAoLY2xpZW50X25hbWUYBSABKAlIAYgB",
+            "ARIYChBpbmNsdWRlX2hvc3RfY3B1GAYgASgIQg0KC19yZXBvc2l0b3J5Qg4K",
+            "DF9jbGllbnRfbmFtZSKODQoXR2V0Sm9iQW5hbHl0aWNzUmVzcG9uc2USNQoH",
+            "YnVja2V0cxgBIAMoCzIkLnR1bmEuR2V0Sm9iQW5hbHl0aWNzUmVzcG9uc2Uu",
+            "QnVja2V0EjYKB3N1bW1hcnkYAiABKAsyJS50dW5hLkdldEpvYkFuYWx5dGlj",
+            "c1Jlc3BvbnNlLlN1bW1hcnkSOgoWaG9zdF9jcHVfY292ZXJhZ2VfZnJvbRgD",
+            "IAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKAoEZnJvbRgEIAEo",
+            "CzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJgoCdG8YBSABKAsyGi5n",
+            "b29nbGUucHJvdG9idWYuVGltZXN0YW1wEikKBmJ1Y2tldBgGIAEoCzIZLmdv",
+            "b2dsZS5wcm90b2J1Zi5EdXJhdGlvbhI5ChVoaXN0b3J5X2NvdmVyYWdlX2Zy",
+            "b20YByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCm1hY2hp",
+            "bmVfaWQYCCABKAkatQQKBkJ1Y2tldBIpCgVzdGFydBgBIAEoCzIaLmdvb2ds",
+            "ZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHc3RhcnRlZBgCIAEoDRIQCghmaW5p",
+            "c2hlZBgDIAEoDRITCgthY3RpdmVfcGVhaxgEIAEoDRIaChJvY2N1cGllZF91",
+            "bml0c19hdmcYBSABKAESIQoUaG9zdF9jcHVfYXZnX3BlcmNlbnQYBiABKAFI",
+            "AIgBARIiChVob3N0X2NwdV9wZWFrX3BlcmNlbnQYByABKAFIAYgBARIYChBo",
+            "b3N0X2NwdV9zYW1wbGVzGAggASgNEicKA2VuZBgJIAEoCzIaLmdvb2dsZS5w",
+            "cm90b2J1Zi5UaW1lc3RhbXASJwoaaG9zdF9tZW1vcnlfdXNlZF9hdmdfYnl0",
+            "ZXMYCiABKANIAogBARIoChtob3N0X21lbW9yeV91c2VkX3BlYWtfYnl0ZXMY",
+            "CyABKANIA4gBARIkChdob3N0X21lbW9yeV90b3RhbF9ieXRlcxgMIAEoA0gE",
+            "iAEBEhsKE2hvc3RfbWVtb3J5X3NhbXBsZXMYDSABKA1CFwoVX2hvc3RfY3B1",
+            "X2F2Z19wZXJjZW50QhgKFl9ob3N0X2NwdV9wZWFrX3BlcmNlbnRCHQobX2hv",
+            "c3RfbWVtb3J5X3VzZWRfYXZnX2J5dGVzQh4KHF9ob3N0X21lbW9yeV91c2Vk",
+            "X3BlYWtfYnl0ZXNCGgoYX2hvc3RfbWVtb3J5X3RvdGFsX2J5dGVzGtkDCgVT",
+            "dGF0cxIQCghmaW5pc2hlZBgBIAEoDRIWCg53aXRoX3Jlc291cmNlcxgCIAEo",
+            "DRIVCg13aXRoX2NwdV90aW1lGAMgASgNEjEKDmNwdV90aW1lX3RvdGFsGAQg",
+            "ASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEi8KDGNwdV90aW1lX2F2",
+            "ZxgFIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIUCgx3aXRoX2Vs",
+            "YXBzZWQYBiABKA0SLgoLZWxhcHNlZF9hdmcYByABKAsyGS5nb29nbGUucHJv",
+            "dG9idWYuRHVyYXRpb24SLgoLZWxhcHNlZF9wNTAYCCABKAsyGS5nb29nbGUu",
+            "cHJvdG9idWYuRHVyYXRpb24SLgoLZWxhcHNlZF9wOTAYCSABKAsyGS5nb29n",
+            "bGUucHJvdG9idWYuRHVyYXRpb24SFQoNd2l0aF9wZWFrX3JzcxgKIAEoDRIf",
+            "ChJwZWFrX3Jzc19hdmdfYnl0ZXMYCyABKANIAIgBARIfChJwZWFrX3Jzc19t",
+            "YXhfYnl0ZXMYDCABKANIAYgBAUIVChNfcGVha19yc3NfYXZnX2J5dGVzQhUK",
+            "E19wZWFrX3Jzc19tYXhfYnl0ZXMaawoMT3V0Y29tZVN0YXRzEicKB291dGNv",
+            "bWUYASABKA4yFi50dW5hLkFuYWx5dGljc091dGNvbWUSMgoFc3RhdHMYAiAB",
+            "KAsyIy50dW5hLkdldEpvYkFuYWx5dGljc1Jlc3BvbnNlLlN0YXRzGnsKB1N1",
+            "bW1hcnkSMAoDYWxsGAEgASgLMiMudHVuYS5HZXRKb2JBbmFseXRpY3NSZXNw",
+            "b25zZS5TdGF0cxI+CgpieV9vdXRjb21lGAIgAygLMioudHVuYS5HZXRKb2JB",
+            "bmFseXRpY3NSZXNwb25zZS5PdXRjb21lU3RhdHMiewoTR2V0Sm9iT3V0cHV0",
+            "UmVxdWVzdBIOCgZqb2JfaWQYASABKAkSEwoLc3RhcnRfaW5kZXgYAiABKAQS",
+            "DQoFbGltaXQYAyABKA0SDAoEdGFpbBgEIAEoDRIiCgZzdHJlYW0YBSABKA4y",
+            "Ei50dW5hLk91dHB1dFN0cmVhbSK9AgoNT3V0cHV0U3VtbWFyeRIkCgdjYXB0",
+            "dXJlGAEgASgLMhMudHVuYS5PdXRwdXRDYXB0dXJlEhAKCGNvbXBsZXRlGAIg",
+            "ASgIEg8KB3JlY29yZHMYAyABKAQSEQoJcmF3X2J5dGVzGAQgASgDEg0KBWxp",
+            "bmVzGAUgASgDEhgKEGNvbXByZXNzZWRfYnl0ZXMYBiABKAMSFAoMc3RvcmVk",
+            "X2J5dGVzGAcgASgDEhoKEnNraXBwZWRfZnJvbV9pbmRleBgIIAEoBBIXCg9z",
+            "a2lwcGVkX3JlY29yZHMYCSABKAQSFQoNc2tpcHBlZF9ieXRlcxgKIAEoAxIV",
+            "Cg1za2lwcGVkX2xpbmVzGAsgASgDEi4KCmV4cGlyZWRfYXQYDCABKAsyGi5n",
+            "b29nbGUucHJvdG9idWYuVGltZXN0YW1wIrIBCgpPdXRwdXRMaW5lEg0KBWlu",
+            "ZGV4GAEgASgEEiIKBnN0cmVhbRgCIAEoDjISLnR1bmEuT3V0cHV0U3RyZWFt",
+            "EioKB2VsYXBzZWQYAyABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24S",
+            "JgoCYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEgwKBHRl",
+            "eHQYBSABKAkSDwoHbmV3bGluZRgGIAEoCCKQAQoUR2V0Sm9iT3V0cHV0UmVz",
+            "cG9uc2USKQoHc3VtbWFyeRgBIAEoCzITLnR1bmEuT3V0cHV0U3VtbWFyeUgA",
+            "iAEBEh8KBWxpbmVzGAIgAygLMhAudHVuYS5PdXRwdXRMaW5lEhIKCm5leHRf",
+            "aW5kZXgYAyABKAQSDAoEbW9yZRgEIAEoCEIKCghfc3VtbWFyeSItChJXYXRj",
+            "aEV2ZW50c1JlcXVlc3QSFwoPYWZ0ZXJfZXZlbnRfc2VxGAEgASgDIq4CCgtC",
+            "cm9rZXJFdmVudBIRCglldmVudF9zZXEYASABKAMSJgoCYXQYAiABKAsyGi5n",
+            "b29nbGUucHJvdG9idWYuVGltZXN0YW1wEigKCHNuYXBzaG90GAogASgLMhQu",
+            "dHVuYS5Ccm9rZXJTbmFwc2hvdEgAEiAKC2pvYl9jaGFuZ2VkGAsgASgLMgku",
+            "dHVuYS5Kb2JIABIkCg1xdWV1ZV9jaGFuZ2VkGAwgASgLMgsudHVuYS5RdWV1",
+            "ZUgAEiwKDnN0YXR1c19jaGFuZ2VkGA0gASgLMhIudHVuYS5Ccm9rZXJTdGF0",
+            "dXNIABIVCgtqb2JfZGVsZXRlZBgOIAEoCUgAEiQKCWhlYXJ0YmVhdBgPIAEo",
+            "CzIPLnR1bmEuSGVhcnRiZWF0SABCBwoFZXZlbnQicAoOQnJva2VyU25hcHNo",
+            "b3QSIgoGc3RhdHVzGAEgASgLMhIudHVuYS5Ccm9rZXJTdGF0dXMSGgoFcXVl",
+            "dWUYAiABKAsyCy50dW5hLlF1ZXVlEh4KC2FjdGl2ZV9qb2JzGAMgAygLMgku",
+            "dHVuYS5Kb2IqmwEKCEpvYlN0YXRlEhkKFUpPQl9TVEFURV9VTlNQRUNJRklF",
+            "RBAAEhQKEEpPQl9TVEFURV9RVUVVRUQQARIWChJKT0JfU1RBVEVfUkVTRVJW",
+            "RUQQAhIVChFKT0JfU1RBVEVfUlVOTklORxADEhcKE0pPQl9TVEFURV9GSU5J",
+            "U0hJTkcQBBIWChJKT0JfU1RBVEVfRklOSVNIRUQQBSrpAQoLT3V0Y29tZUtp",
+            "bmQSHAoYT1VUQ09NRV9LSU5EX1VOU1BFQ0lGSUVEEAASFwoTT1VUQ09NRV9L",
+            "SU5EX0VYSVRFRBABEhkKFU9VVENPTUVfS0lORF9TSUdOQUxFRBACEicKI09V",
+            "VENPTUVfS0lORF9DQU5DRUxMRURfQkVGT1JFX1NUQVJUEAMSJQohT1VUQ09N",
+            "RV9LSU5EX1JFTU9WRURfRElTQ09OTkVDVEVEEAQSHgoaT1VUQ09NRV9LSU5E",
+            "X0xBVU5DSF9GQUlMRUQQBRIYChRPVVRDT01FX0tJTkRfVU5LTk9XThAGKnsK",
+            "CENsaWVudE9TEhkKFUNMSUVOVF9PU19VTlNQRUNJRklFRBAAEhMKD0NMSUVO",
+            "VF9PU19NQUNPUxABEhMKD0NMSUVOVF9PU19MSU5VWBACEhUKEUNMSUVOVF9P",
+            "U19XSU5ET1dTEAMSEwoPQ0xJRU5UX09TX09USEVSEAQqlgEKEkNsaWVudEFy",
+            "Y2hpdGVjdHVyZRIjCh9DTElFTlRfQVJDSElURUNUVVJFX1VOU1BFQ0lGSUVE",
+            "EAASHQoZQ0xJRU5UX0FSQ0hJVEVDVFVSRV9BUk02NBABEh0KGUNMSUVOVF9B",
+            "UkNISVRFQ1RVUkVfQU1ENjQQAhIdChlDTElFTlRfQVJDSElURUNUVVJFX09U",
+            "SEVSEAMqugEKF01lYXN1cmVtZW50Q29tcGxldGVuZXNzEigKJE1FQVNVUkVN",
+            "RU5UX0NPTVBMRVRFTkVTU19VTlNQRUNJRklFRBAAEiUKIU1FQVNVUkVNRU5U",
+            "X0NPTVBMRVRFTkVTU19DT01QTEVURRABEiQKIE1FQVNVUkVNRU5UX0NPTVBM",
+            "RVRFTkVTU19QQVJUSUFMEAISKAokTUVBU1VSRU1FTlRfQ09NUExFVEVORVNT",
+            "X1VOQVZBSUxBQkxFEAMqewoLUHJvY2Vzc1JvbGUSHAoYUFJPQ0VTU19ST0xF",
+            "X1VOU1BFQ0lGSUVEEAASFwoTUFJPQ0VTU19ST0xFX1JVTk5FUhABEhgKFFBS",
+            "T0NFU1NfUk9MRV9DT01NQU5EEAISGwoXUFJPQ0VTU19ST0xFX0RFU0NFTkRB",
+            "TlQQAyrPAgoNQmxvY2tlZFJlYXNvbhIeChpCTE9DS0VEX1JFQVNPTl9VTlNQ",
+            "RUNJRklFRBAAEhkKFUJMT0NLRURfUkVBU09OX1BBVVNFRBABEiUKIUJMT0NL",
+            "RURfUkVBU09OX0lOU1VGRklDSUVOVF9TTE9UUxACEiEKHUJMT0NLRURfUkVB",
+            "U09OX1JFU09VUkNFX0NIRUNLEAMSHQoZQkxPQ0tFRF9SRUFTT05fUkVDT1ZF",
+            "UklORxAEEiYKIkJMT0NLRURfUkVBU09OX1JVTk5FUl9ESVNDT05ORUNURUQQ",
+            "BRImCiJCTE9DS0VEX1JFQVNPTl9TVE9SQUdFX1VOQVZBSUxBQkxFEAYSKgom",
+            "QkxPQ0tFRF9SRUFTT05fV0VJR0hUX0VYQ0VFRFNfQ0FQQUNJVFkQBxIeChpC",
+            "TE9DS0VEX1JFQVNPTl9NQUlOVEVOQU5DRRAIKnIKCVF1ZXVlTW9kZRIaChZR",
+            "VUVVRV9NT0RFX1VOU1BFQ0lGSUVEEAASFgoSUVVFVUVfTU9ERV9FTkFCTEVE",
+            "EAESFQoRUVVFVUVfTU9ERV9QQVVTRUQQAhIaChZRVUVVRV9NT0RFX01BSU5U",
+            "RU5BTkNFEAMq2QEKClF1ZXVlU3RhdGUSGwoXUVVFVUVfU1RBVEVfVU5TUEVD",
+            "SUZJRUQQABIUChBRVUVVRV9TVEFURV9JRExFEAESFwoTUVVFVUVfU1RBVEVf",
+            "UlVOTklORxACEhcKE1FVRVVFX1NUQVRFX0JMT0NLRUQQAxIWChJRVUVVRV9T",
+            "VEFURV9QQVVTRUQQBBIaChZRVUVVRV9TVEFURV9SRUNPVkVSSU5HEAUSFQoR",
+            "UVVFVUVfU1RBVEVfRVJST1IQBhIbChdRVUVVRV9TVEFURV9NQUlOVEVOQU5D",
+            "RRAHKocGCgtFcnJvclJlYXNvbhIcChhFUlJPUl9SRUFTT05fVU5TUEVDSUZJ",
+            "RUQQABIOCgpSRUNPVkVSSU5HEAESGgoWSU5WQUxJRF9BUkdVTUVOVF9GSUVM",
+            "RBACEhoKFklERU1QT1RFTkNZX0tFWV9SRVVTRUQQAxIRCg1KT0JfTk9UX0ZP",
+            "VU5EEAQSEwoPSk9CX05PVF9XQUlUSU5HEAUSEAoMSk9CX1RFUk1JTkFMEAYS",
+            "FAoQSk9CX05PVF9URVJNSU5BTBAHEhIKDkdSQU5UX01JU01BVENIEAgSGgoW",
+            "UFJPQ0VTU0VTX1VOUkVDT05DSUxFRBAJEhsKF1dFSUdIVF9FWENFRURTX0NB",
+            "UEFDSVRZEAoSGQoVUkVTRVJWRURfTUVUQURBVEFfS0VZEAsSFgoSTUVUQURB",
+            "VEFfVE9PX0xBUkdFEAwSEgoORVZFTlRTX0VYUElSRUQQDRIWChJJTlZBTElE",
+            "X1BBR0VfVE9LRU4QDhISCg5DTEFJTV9NSVNNQVRDSBAPEhAKDEdSQU5UX0ZF",
+            "TkNFRBAQEhMKD1JFUE9SVF9DT05GTElDVBAREhcKE1NUT1JBR0VfVU5BVkFJ",
+            "TEFCTEUQEhITCg9TVE9SQUdFX0NPUlJVUFQQExIWChJSRVRSWV9OT1RfRUxJ",
+            "R0lCTEUQFBIbChdJREVNUE9URU5DWV9LRVlfREVMRVRFRBAVEhIKDkFETUlT",
+            "U0lPTl9CVVNZEBYSGAoUSFRUUF9ST1VURV9OT1RfRk9VTkQQFxIbChdIVFRQ",
+            "X01FVEhPRF9OT1RfQUxMT1dFRBAYEh8KG0hUVFBfVU5TVVBQT1JURURfTUVE",
+            "SUFfVFlQRRAZEhoKFkhUVFBfUkVRVUVTVF9UT09fTEFSR0UQGhIdChlPUEVS",
+            "QVRJT05fTk9UX0lNUExFTUVOVEVEEBsSEgoOSU5URVJOQUxfRVJST1IQHBIV",
+            "ChFSRVFVRVNUX0NBTkNFTExFRBAdEhUKEURFQURMSU5FX0VYQ0VFREVEEB4S",
+            "DwoLTUFJTlRFTkFOQ0UQHyp7ChBCcm9rZXJOb3RpY2VLaW5kEiIKHkJST0tF",
+            "Ul9OT1RJQ0VfS0lORF9VTlNQRUNJRklFRBAAEiIKHkJST0tFUl9OT1RJQ0Vf",
+            "S0lORF9NQUlOVEVOQU5DRRABEh8KG0JST0tFUl9OT1RJQ0VfS0lORF9TSFVU",
+            "RE9XThACKmEKDE91dHB1dFN0cmVhbRIdChlPVVRQVVRfU1RSRUFNX1VOU1BF",
+            "Q0lGSUVEEAASGAoUT1VUUFVUX1NUUkVBTV9TVERPVVQQARIYChRPVVRQVVRf",
+            "U1RSRUFNX1NUREVSUhACKp8BChFPdXRwdXRDYXB0dXJlTW9kZRIjCh9PVVRQ",
+            "VVRfQ0FQVFVSRV9NT0RFX1VOU1BFQ0lGSUVEEAASIAocT1VUUFVUX0NBUFRV",
+            "UkVfTU9ERV9DQVBUVVJFRBABEiAKHE9VVFBVVF9DQVBUVVJFX01PREVfVEVS",
+            "TUlOQUwQAhIhCh1PVVRQVVRfQ0FQVFVSRV9NT0RFX09QVEVEX09VVBADKrIC",
+            "ChBBbmFseXRpY3NPdXRjb21lEiEKHUFOQUxZVElDU19PVVRDT01FX1VOU1BF",
+            "Q0lGSUVEEAASHwobQU5BTFlUSUNTX09VVENPTUVfU1VDQ0VFREVEEAESHAoY",
+            "QU5BTFlUSUNTX09VVENPTUVfRkFJTEVEEAISHgoaQU5BTFlUSUNTX09VVENP",
+            "TUVfU0lHTkFMRUQQAxIsCihBTkFMWVRJQ1NfT1VUQ09NRV9DQU5DRUxMRURf",
+            "QkVGT1JFX1NUQVJUEAQSKgomQU5BTFlUSUNTX09VVENPTUVfUkVNT1ZFRF9E",
+            "SVNDT05ORUNURUQQBRIjCh9BTkFMWVRJQ1NfT1VUQ09NRV9MQVVOQ0hfRkFJ",
+            "TEVEEAYSHQoZQU5BTFlUSUNTX09VVENPTUVfVU5LTk9XThAHMuQFCg1SdW5u",
+            "ZXJTZXJ2aWNlEjwKCVN1Ym1pdEpvYhIWLnR1bmEuU3VibWl0Sm9iUmVxdWVz",
+            "dBoXLnR1bmEuU3VibWl0Sm9iUmVzcG9uc2USPQoRVHJ5U3VibWl0QW5kV2F0",
+            "Y2gSFi50dW5hLlN1Ym1pdEpvYlJlcXVlc3QaDi50dW5hLkpvYkV2ZW50MAES",
+            "MwoIV2F0Y2hKb2ISFS50dW5hLldhdGNoSm9iUmVxdWVzdBoOLnR1bmEuSm9i",
+            "RXZlbnQwARIuCglSZWpvaW5Kb2ISFi50dW5hLlJlam9pbkpvYlJlcXVlc3Qa",
+            "CS50dW5hLkpvYhJCCgtDbGFpbUxhdW5jaBIYLnR1bmEuQ2xhaW1MYXVuY2hS",
+            "ZXF1ZXN0GhkudHVuYS5DbGFpbUxhdW5jaFJlc3BvbnNlEjAKClNlYWxMYXVu",
+            "Y2gSFy50dW5hLlNlYWxMYXVuY2hSZXF1ZXN0GgkudHVuYS5Kb2ISNgoNUmVw",
+            "b3J0U3RhcnRlZBIaLnR1bmEuUmVwb3J0U3RhcnRlZFJlcXVlc3QaCS50dW5h",
+            "LkpvYhJAChJSZXBvcnRMYXVuY2hGYWlsZWQSHy50dW5hLlJlcG9ydExhdW5j",
+            "aEZhaWxlZFJlcXVlc3QaCS50dW5hLkpvYhI+ChFBY2tub3dsZWRnZUNhbmNl",
+            "bBIeLnR1bmEuQWNrbm93bGVkZ2VDYW5jZWxSZXF1ZXN0GgkudHVuYS5Kb2IS",
+            "QAoSUmVwb3J0Q2FuY2VsRmFpbGVkEh8udHVuYS5SZXBvcnRDYW5jZWxGYWls",
+            "ZWRSZXF1ZXN0GgkudHVuYS5Kb2ISOAoOUmVwb3J0RmluaXNoZWQSGy50dW5h",
+            "LlJlcG9ydEZpbmlzaGVkUmVxdWVzdBoJLnR1bmEuSm9iEkUKDEFwcGVuZE91",
+            "dHB1dBIZLnR1bmEuQXBwZW5kT3V0cHV0UmVxdWVzdBoaLnR1bmEuQXBwZW5k",
+            "T3V0cHV0UmVzcG9uc2Uy+AgKDkNvbnRyb2xTZXJ2aWNlEjEKCUdldEhlYWx0",
             "aBIWLnR1bmEuR2V0SGVhbHRoUmVxdWVzdBoMLnR1bmEuSGVhbHRoEjcKCUdl",
             "dFN0YXR1cxIWLnR1bmEuR2V0U3RhdHVzUmVxdWVzdBoSLnR1bmEuQnJva2Vy",
             "U3RhdHVzEi4KCEdldFF1ZXVlEhUudHVuYS5HZXRRdWV1ZVJlcXVlc3QaCy50",
@@ -355,13 +392,15 @@ namespace Tuna {
             "YS5EZWxldGVKb2JSZXNwb25zZRJICg1EZWxldGVIaXN0b3J5EhoudHVuYS5E",
             "ZWxldGVIaXN0b3J5UmVxdWVzdBobLnR1bmEuRGVsZXRlSGlzdG9yeVJlc3Bv",
             "bnNlEk4KD0dldEpvYkFuYWx5dGljcxIcLnR1bmEuR2V0Sm9iQW5hbHl0aWNz",
-            "UmVxdWVzdBodLnR1bmEuR2V0Sm9iQW5hbHl0aWNzUmVzcG9uc2USPAoLV2F0",
-            "Y2hFdmVudHMSGC50dW5hLldhdGNoRXZlbnRzUmVxdWVzdBoRLnR1bmEuQnJv",
-            "a2VyRXZlbnQwAUI2WjRnaXRodWIuY29tL2JvdW1lbm90L3R1bmEvYXBwcy90",
-            "dW5hL2dlbi90dW5hcGI7dHVuYXBiYgZwcm90bzM="));
+            "UmVxdWVzdBodLnR1bmEuR2V0Sm9iQW5hbHl0aWNzUmVzcG9uc2USRQoMR2V0",
+            "Sm9iT3V0cHV0EhkudHVuYS5HZXRKb2JPdXRwdXRSZXF1ZXN0GhoudHVuYS5H",
+            "ZXRKb2JPdXRwdXRSZXNwb25zZRI8CgtXYXRjaEV2ZW50cxIYLnR1bmEuV2F0",
+            "Y2hFdmVudHNSZXF1ZXN0GhEudHVuYS5Ccm9rZXJFdmVudDABQjZaNGdpdGh1",
+            "Yi5jb20vYm91bWVub3QvdHVuYS9hcHBzL3R1bmEvZ2VuL3R1bmFwYjt0dW5h",
+            "cGJiBnByb3RvMw=="));
       descriptor = pbr::FileDescriptor.FromGeneratedCode(descriptorData,
           new pbr::FileDescriptor[] { global::Google.Protobuf.WellKnownTypes.DurationReflection.Descriptor, global::Google.Protobuf.WellKnownTypes.TimestampReflection.Descriptor, },
-          new pbr::GeneratedClrTypeInfo(new[] {typeof(global::Tuna.JobState), typeof(global::Tuna.OutcomeKind), typeof(global::Tuna.ClientOS), typeof(global::Tuna.ClientArchitecture), typeof(global::Tuna.MeasurementCompleteness), typeof(global::Tuna.ProcessRole), typeof(global::Tuna.BlockedReason), typeof(global::Tuna.QueueMode), typeof(global::Tuna.QueueState), typeof(global::Tuna.ErrorReason), typeof(global::Tuna.BrokerNoticeKind), typeof(global::Tuna.AnalyticsOutcome), }, null, new pbr::GeneratedClrTypeInfo[] {
+          new pbr::GeneratedClrTypeInfo(new[] {typeof(global::Tuna.JobState), typeof(global::Tuna.OutcomeKind), typeof(global::Tuna.ClientOS), typeof(global::Tuna.ClientArchitecture), typeof(global::Tuna.MeasurementCompleteness), typeof(global::Tuna.ProcessRole), typeof(global::Tuna.BlockedReason), typeof(global::Tuna.QueueMode), typeof(global::Tuna.QueueState), typeof(global::Tuna.ErrorReason), typeof(global::Tuna.BrokerNoticeKind), typeof(global::Tuna.OutputStream), typeof(global::Tuna.OutputCaptureMode), typeof(global::Tuna.AnalyticsOutcome), }, null, new pbr::GeneratedClrTypeInfo[] {
             new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.ClientInfo), global::Tuna.ClientInfo.Parser, new[]{ "Name", "Version", "Os", "Architecture", "OsVersion" }, new[]{ "Name", "Version", "OsVersion" }, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.Attribution), global::Tuna.Attribution.Parser, new[]{ "Repository", "Branch", "Worklog", "AgentSession", "Purpose", "CommitSha", "BuildTarget", "BuildConfiguration", "Extra" }, new[]{ "Repository", "Branch", "Worklog", "AgentSession", "Purpose", "CommitSha", "BuildTarget", "BuildConfiguration" }, null, null, new pbr::GeneratedClrTypeInfo[] { null, }),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.ProcessIdentity), global::Tuna.ProcessIdentity.Parser, new[]{ "Pid", "StartTime", "BootId" }, null, null, null, null),
@@ -388,6 +427,11 @@ namespace Tuna {
             new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.ReportStartedRequest), global::Tuna.ReportStartedRequest.Parser, new[]{ "JobId", "GrantId", "Process", "Runner" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.ReportLaunchFailedRequest), global::Tuna.ReportLaunchFailedRequest.Parser, new[]{ "JobId", "GrantId", "Error", "Cancelled", "Runner" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.ReportFinishedRequest), global::Tuna.ReportFinishedRequest.Parser, new[]{ "JobId", "GrantId", "Outcome", "Runner", "Process", "Elapsed", "RootCpuTime" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.OutputCapture), global::Tuna.OutputCapture.Parser, new[]{ "Stdout", "Stderr", "StartedAt", "Error" }, new[]{ "Error" }, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.OutputRecord), global::Tuna.OutputRecord.Parser, new[]{ "Stream", "ElapsedNs", "Data", "Newline" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.OutputFrame), global::Tuna.OutputFrame.Parser, new[]{ "Records" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.AppendOutputRequest), global::Tuna.AppendOutputRequest.Parser, new[]{ "JobId", "GrantId", "Runner", "Sequence", "Data", "Capture", "Final" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.AppendOutputResponse), global::Tuna.AppendOutputResponse.Parser, new[]{ "Duplicate" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.GetHealthRequest), global::Tuna.GetHealthRequest.Parser, null, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.Health), global::Tuna.Health.Parser, new[]{ "Live", "Ready", "ServiceVersion", "StartedAt", "SchemaVersion", "RecoveryDetail", "StorageDetail", "ServiceIdentity", "ProtocolVersion", "MinProtocolVersion" }, new[]{ "RecoveryDetail", "StorageDetail" }, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.GetStatusRequest), global::Tuna.GetStatusRequest.Parser, null, null, null, null, null),
@@ -415,6 +459,10 @@ namespace Tuna {
             new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.GetJobAnalyticsResponse.Types.Stats), global::Tuna.GetJobAnalyticsResponse.Types.Stats.Parser, new[]{ "Finished", "WithResources", "WithCpuTime", "CpuTimeTotal", "CpuTimeAvg", "WithElapsed", "ElapsedAvg", "ElapsedP50", "ElapsedP90", "WithPeakRss", "PeakRssAvgBytes", "PeakRssMaxBytes" }, new[]{ "PeakRssAvgBytes", "PeakRssMaxBytes" }, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.GetJobAnalyticsResponse.Types.OutcomeStats), global::Tuna.GetJobAnalyticsResponse.Types.OutcomeStats.Parser, new[]{ "Outcome", "Stats" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.GetJobAnalyticsResponse.Types.Summary), global::Tuna.GetJobAnalyticsResponse.Types.Summary.Parser, new[]{ "All", "ByOutcome" }, null, null, null, null)}),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.GetJobOutputRequest), global::Tuna.GetJobOutputRequest.Parser, new[]{ "JobId", "StartIndex", "Limit", "Tail", "Stream" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.OutputSummary), global::Tuna.OutputSummary.Parser, new[]{ "Capture", "Complete", "Records", "RawBytes", "Lines", "CompressedBytes", "StoredBytes", "SkippedFromIndex", "SkippedRecords", "SkippedBytes", "SkippedLines", "ExpiredAt" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.OutputLine), global::Tuna.OutputLine.Parser, new[]{ "Index", "Stream", "Elapsed", "At", "Text", "Newline" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.GetJobOutputResponse), global::Tuna.GetJobOutputResponse.Parser, new[]{ "Summary", "Lines", "NextIndex", "More" }, new[]{ "Summary" }, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.WatchEventsRequest), global::Tuna.WatchEventsRequest.Parser, new[]{ "AfterEventSeq" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.BrokerEvent), global::Tuna.BrokerEvent.Parser, new[]{ "EventSeq", "At", "Snapshot", "JobChanged", "QueueChanged", "StatusChanged", "JobDeleted", "Heartbeat" }, new[]{ "Event" }, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::Tuna.BrokerSnapshot), global::Tuna.BrokerSnapshot.Parser, new[]{ "Status", "Queue", "ActiveJobs" }, null, null, null, null)
@@ -721,6 +769,34 @@ namespace Tuna {
     /// the broker is stopping gracefully
     /// </summary>
     [pbr::OriginalName("BROKER_NOTICE_KIND_SHUTDOWN")] Shutdown = 2,
+  }
+
+  public enum OutputStream {
+    /// <summary>
+    /// in a request: both streams
+    /// </summary>
+    [pbr::OriginalName("OUTPUT_STREAM_UNSPECIFIED")] Unspecified = 0,
+    [pbr::OriginalName("OUTPUT_STREAM_STDOUT")] Stdout = 1,
+    [pbr::OriginalName("OUTPUT_STREAM_STDERR")] Stderr = 2,
+  }
+
+  public enum OutputCaptureMode {
+    /// <summary>
+    /// unknown
+    /// </summary>
+    [pbr::OriginalName("OUTPUT_CAPTURE_MODE_UNSPECIFIED")] Unspecified = 0,
+    /// <summary>
+    /// a pipe copied to capture and forwarded
+    /// </summary>
+    [pbr::OriginalName("OUTPUT_CAPTURE_MODE_CAPTURED")] Captured = 1,
+    /// <summary>
+    /// passed straight through to a terminal
+    /// </summary>
+    [pbr::OriginalName("OUTPUT_CAPTURE_MODE_TERMINAL")] Terminal = 2,
+    /// <summary>
+    /// the job ran with --no-capture
+    /// </summary>
+    [pbr::OriginalName("OUTPUT_CAPTURE_MODE_OPTED_OUT")] OptedOut = 3,
   }
 
   public enum AnalyticsOutcome {
@@ -11035,6 +11111,1514 @@ namespace Tuna {
 
   }
 
+  /// <summary>
+  /// The runner's capture of one job. Every frame repeats it; the broker keeps
+  /// the latest. Streams that are terminals or opted out are never captured.
+  /// </summary>
+  [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
+  public sealed partial class OutputCapture : pb::IMessage<OutputCapture>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<OutputCapture> _parser = new pb::MessageParser<OutputCapture>(() => new OutputCapture());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<OutputCapture> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[26]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public OutputCapture() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public OutputCapture(OutputCapture other) : this() {
+      stdout_ = other.stdout_;
+      stderr_ = other.stderr_;
+      startedAt_ = other.startedAt_ != null ? other.startedAt_.Clone() : null;
+      error_ = other.error_;
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public OutputCapture Clone() {
+      return new OutputCapture(this);
+    }
+
+    /// <summary>Field number for the "stdout" field.</summary>
+    public const int StdoutFieldNumber = 1;
+    private global::Tuna.OutputCaptureMode stdout_ = global::Tuna.OutputCaptureMode.Unspecified;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::Tuna.OutputCaptureMode Stdout {
+      get { return stdout_; }
+      set {
+        stdout_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "stderr" field.</summary>
+    public const int StderrFieldNumber = 2;
+    private global::Tuna.OutputCaptureMode stderr_ = global::Tuna.OutputCaptureMode.Unspecified;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::Tuna.OutputCaptureMode Stderr {
+      get { return stderr_; }
+      set {
+        stderr_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "started_at" field.</summary>
+    public const int StartedAtFieldNumber = 3;
+    private global::Google.Protobuf.WellKnownTypes.Timestamp startedAt_;
+    /// <summary>
+    /// Wall time at elapsed zero, just before the command was spawned.
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::Google.Protobuf.WellKnownTypes.Timestamp StartedAt {
+      get { return startedAt_; }
+      set {
+        startedAt_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "error" field.</summary>
+    public const int ErrorFieldNumber = 4;
+    private readonly static string ErrorDefaultValue = "";
+
+    private string error_;
+    /// <summary>
+    /// The first capture failure, e.g. an upload that could not be delivered.
+    /// Output after it may be missing; forwarding and the outcome are unaffected.
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public string Error {
+      get { return error_ ?? ErrorDefaultValue; }
+      set {
+        error_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+    /// <summary>Gets whether the "error" field is set</summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool HasError {
+      get { return error_ != null; }
+    }
+    /// <summary>Clears the value of the "error" field</summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void ClearError() {
+      error_ = null;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as OutputCapture);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(OutputCapture other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if (Stdout != other.Stdout) return false;
+      if (Stderr != other.Stderr) return false;
+      if (!object.Equals(StartedAt, other.StartedAt)) return false;
+      if (Error != other.Error) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (Stdout != global::Tuna.OutputCaptureMode.Unspecified) hash ^= Stdout.GetHashCode();
+      if (Stderr != global::Tuna.OutputCaptureMode.Unspecified) hash ^= Stderr.GetHashCode();
+      if (startedAt_ != null) hash ^= StartedAt.GetHashCode();
+      if (HasError) hash ^= Error.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (Stdout != global::Tuna.OutputCaptureMode.Unspecified) {
+        output.WriteRawTag(8);
+        output.WriteEnum((int) Stdout);
+      }
+      if (Stderr != global::Tuna.OutputCaptureMode.Unspecified) {
+        output.WriteRawTag(16);
+        output.WriteEnum((int) Stderr);
+      }
+      if (startedAt_ != null) {
+        output.WriteRawTag(26);
+        output.WriteMessage(StartedAt);
+      }
+      if (HasError) {
+        output.WriteRawTag(34);
+        output.WriteString(Error);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (Stdout != global::Tuna.OutputCaptureMode.Unspecified) {
+        output.WriteRawTag(8);
+        output.WriteEnum((int) Stdout);
+      }
+      if (Stderr != global::Tuna.OutputCaptureMode.Unspecified) {
+        output.WriteRawTag(16);
+        output.WriteEnum((int) Stderr);
+      }
+      if (startedAt_ != null) {
+        output.WriteRawTag(26);
+        output.WriteMessage(StartedAt);
+      }
+      if (HasError) {
+        output.WriteRawTag(34);
+        output.WriteString(Error);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (Stdout != global::Tuna.OutputCaptureMode.Unspecified) {
+        size += 1 + pb::CodedOutputStream.ComputeEnumSize((int) Stdout);
+      }
+      if (Stderr != global::Tuna.OutputCaptureMode.Unspecified) {
+        size += 1 + pb::CodedOutputStream.ComputeEnumSize((int) Stderr);
+      }
+      if (startedAt_ != null) {
+        size += 1 + pb::CodedOutputStream.ComputeMessageSize(StartedAt);
+      }
+      if (HasError) {
+        size += 1 + pb::CodedOutputStream.ComputeStringSize(Error);
+      }
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(OutputCapture other) {
+      if (other == null) {
+        return;
+      }
+      if (other.Stdout != global::Tuna.OutputCaptureMode.Unspecified) {
+        Stdout = other.Stdout;
+      }
+      if (other.Stderr != global::Tuna.OutputCaptureMode.Unspecified) {
+        Stderr = other.Stderr;
+      }
+      if (other.startedAt_ != null) {
+        if (startedAt_ == null) {
+          StartedAt = new global::Google.Protobuf.WellKnownTypes.Timestamp();
+        }
+        StartedAt.MergeFrom(other.StartedAt);
+      }
+      if (other.HasError) {
+        Error = other.Error;
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 8: {
+            Stdout = (global::Tuna.OutputCaptureMode) input.ReadEnum();
+            break;
+          }
+          case 16: {
+            Stderr = (global::Tuna.OutputCaptureMode) input.ReadEnum();
+            break;
+          }
+          case 26: {
+            if (startedAt_ == null) {
+              StartedAt = new global::Google.Protobuf.WellKnownTypes.Timestamp();
+            }
+            input.ReadMessage(StartedAt);
+            break;
+          }
+          case 34: {
+            Error = input.ReadString();
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 8: {
+            Stdout = (global::Tuna.OutputCaptureMode) input.ReadEnum();
+            break;
+          }
+          case 16: {
+            Stderr = (global::Tuna.OutputCaptureMode) input.ReadEnum();
+            break;
+          }
+          case 26: {
+            if (startedAt_ == null) {
+              StartedAt = new global::Google.Protobuf.WellKnownTypes.Timestamp();
+            }
+            input.ReadMessage(StartedAt);
+            break;
+          }
+          case 34: {
+            Error = input.ReadString();
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
+  /// <summary>
+  /// One captured record: a line, or part of one when newline is false (a
+  /// line longer than 64 KiB, or pending output flushed before its newline).
+  /// Records of both streams are interleaved in runner receive order; the
+  /// streams are separate pipes, so cross-stream order is approximate.
+  /// </summary>
+  [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
+  public sealed partial class OutputRecord : pb::IMessage<OutputRecord>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<OutputRecord> _parser = new pb::MessageParser<OutputRecord>(() => new OutputRecord());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<OutputRecord> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[27]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public OutputRecord() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public OutputRecord(OutputRecord other) : this() {
+      stream_ = other.stream_;
+      elapsedNs_ = other.elapsedNs_;
+      data_ = other.data_;
+      newline_ = other.newline_;
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public OutputRecord Clone() {
+      return new OutputRecord(this);
+    }
+
+    /// <summary>Field number for the "stream" field.</summary>
+    public const int StreamFieldNumber = 1;
+    private global::Tuna.OutputStream stream_ = global::Tuna.OutputStream.Unspecified;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::Tuna.OutputStream Stream {
+      get { return stream_; }
+      set {
+        stream_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "elapsed_ns" field.</summary>
+    public const int ElapsedNsFieldNumber = 2;
+    private long elapsedNs_;
+    /// <summary>
+    /// Runner receive time of the record's first byte, in nanoseconds on the
+    /// runner's monotonic clock since OutputCapture.started_at.
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public long ElapsedNs {
+      get { return elapsedNs_; }
+      set {
+        elapsedNs_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "data" field.</summary>
+    public const int DataFieldNumber = 3;
+    private pb::ByteString data_ = pb::ByteString.Empty;
+    /// <summary>
+    /// without the terminating "\n"
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public pb::ByteString Data {
+      get { return data_; }
+      set {
+        data_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    /// <summary>Field number for the "newline" field.</summary>
+    public const int NewlineFieldNumber = 4;
+    private bool newline_;
+    /// <summary>
+    /// data was followed by "\n"
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Newline {
+      get { return newline_; }
+      set {
+        newline_ = value;
+      }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as OutputRecord);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(OutputRecord other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if (Stream != other.Stream) return false;
+      if (ElapsedNs != other.ElapsedNs) return false;
+      if (Data != other.Data) return false;
+      if (Newline != other.Newline) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (Stream != global::Tuna.OutputStream.Unspecified) hash ^= Stream.GetHashCode();
+      if (ElapsedNs != 0L) hash ^= ElapsedNs.GetHashCode();
+      if (Data.Length != 0) hash ^= Data.GetHashCode();
+      if (Newline != false) hash ^= Newline.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (Stream != global::Tuna.OutputStream.Unspecified) {
+        output.WriteRawTag(8);
+        output.WriteEnum((int) Stream);
+      }
+      if (ElapsedNs != 0L) {
+        output.WriteRawTag(16);
+        output.WriteInt64(ElapsedNs);
+      }
+      if (Data.Length != 0) {
+        output.WriteRawTag(26);
+        output.WriteBytes(Data);
+      }
+      if (Newline != false) {
+        output.WriteRawTag(32);
+        output.WriteBool(Newline);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (Stream != global::Tuna.OutputStream.Unspecified) {
+        output.WriteRawTag(8);
+        output.WriteEnum((int) Stream);
+      }
+      if (ElapsedNs != 0L) {
+        output.WriteRawTag(16);
+        output.WriteInt64(ElapsedNs);
+      }
+      if (Data.Length != 0) {
+        output.WriteRawTag(26);
+        output.WriteBytes(Data);
+      }
+      if (Newline != false) {
+        output.WriteRawTag(32);
+        output.WriteBool(Newline);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (Stream != global::Tuna.OutputStream.Unspecified) {
+        size += 1 + pb::CodedOutputStream.ComputeEnumSize((int) Stream);
+      }
+      if (ElapsedNs != 0L) {
+        size += 1 + pb::CodedOutputStream.ComputeInt64Size(ElapsedNs);
+      }
+      if (Data.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeBytesSize(Data);
+      }
+      if (Newline != false) {
+        size += 1 + 1;
+      }
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(OutputRecord other) {
+      if (other == null) {
+        return;
+      }
+      if (other.Stream != global::Tuna.OutputStream.Unspecified) {
+        Stream = other.Stream;
+      }
+      if (other.ElapsedNs != 0L) {
+        ElapsedNs = other.ElapsedNs;
+      }
+      if (other.Data.Length != 0) {
+        Data = other.Data;
+      }
+      if (other.Newline != false) {
+        Newline = other.Newline;
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 8: {
+            Stream = (global::Tuna.OutputStream) input.ReadEnum();
+            break;
+          }
+          case 16: {
+            ElapsedNs = input.ReadInt64();
+            break;
+          }
+          case 26: {
+            Data = input.ReadBytes();
+            break;
+          }
+          case 32: {
+            Newline = input.ReadBool();
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 8: {
+            Stream = (global::Tuna.OutputStream) input.ReadEnum();
+            break;
+          }
+          case 16: {
+            ElapsedNs = input.ReadInt64();
+            break;
+          }
+          case 26: {
+            Data = input.ReadBytes();
+            break;
+          }
+          case 32: {
+            Newline = input.ReadBool();
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
+  /// <summary>
+  /// The uncompressed content of one AppendOutputRequest frame.
+  /// </summary>
+  [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
+  public sealed partial class OutputFrame : pb::IMessage<OutputFrame>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<OutputFrame> _parser = new pb::MessageParser<OutputFrame>(() => new OutputFrame());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<OutputFrame> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[28]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public OutputFrame() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public OutputFrame(OutputFrame other) : this() {
+      records_ = other.records_.Clone();
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public OutputFrame Clone() {
+      return new OutputFrame(this);
+    }
+
+    /// <summary>Field number for the "records" field.</summary>
+    public const int RecordsFieldNumber = 1;
+    private static readonly pb::FieldCodec<global::Tuna.OutputRecord> _repeated_records_codec
+        = pb::FieldCodec.ForMessage(10, global::Tuna.OutputRecord.Parser);
+    private readonly pbc::RepeatedField<global::Tuna.OutputRecord> records_ = new pbc::RepeatedField<global::Tuna.OutputRecord>();
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public pbc::RepeatedField<global::Tuna.OutputRecord> Records {
+      get { return records_; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as OutputFrame);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(OutputFrame other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if(!records_.Equals(other.records_)) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      hash ^= records_.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      records_.WriteTo(output, _repeated_records_codec);
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      records_.WriteTo(ref output, _repeated_records_codec);
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      size += records_.CalculateSize(_repeated_records_codec);
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(OutputFrame other) {
+      if (other == null) {
+        return;
+      }
+      records_.Add(other.records_);
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 10: {
+            records_.AddEntriesFrom(input, _repeated_records_codec);
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 10: {
+            records_.AddEntriesFrom(ref input, _repeated_records_codec);
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
+  [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
+  public sealed partial class AppendOutputRequest : pb::IMessage<AppendOutputRequest>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<AppendOutputRequest> _parser = new pb::MessageParser<AppendOutputRequest>(() => new AppendOutputRequest());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<AppendOutputRequest> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[29]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public AppendOutputRequest() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public AppendOutputRequest(AppendOutputRequest other) : this() {
+      jobId_ = other.jobId_;
+      grantId_ = other.grantId_;
+      runner_ = other.runner_ != null ? other.runner_.Clone() : null;
+      sequence_ = other.sequence_;
+      data_ = other.data_;
+      capture_ = other.capture_ != null ? other.capture_.Clone() : null;
+      final_ = other.final_;
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public AppendOutputRequest Clone() {
+      return new AppendOutputRequest(this);
+    }
+
+    /// <summary>Field number for the "job_id" field.</summary>
+    public const int JobIdFieldNumber = 1;
+    private string jobId_ = "";
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public string JobId {
+      get { return jobId_; }
+      set {
+        jobId_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    /// <summary>Field number for the "grant_id" field.</summary>
+    public const int GrantIdFieldNumber = 2;
+    private string grantId_ = "";
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public string GrantId {
+      get { return grantId_; }
+      set {
+        grantId_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    /// <summary>Field number for the "runner" field.</summary>
+    public const int RunnerFieldNumber = 3;
+    private global::Tuna.RunnerIncarnation runner_;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::Tuna.RunnerIncarnation Runner {
+      get { return runner_; }
+      set {
+        runner_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "sequence" field.</summary>
+    public const int SequenceFieldNumber = 4;
+    private ulong sequence_;
+    /// <summary>
+    /// 0, 1, 2, ... per job
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public ulong Sequence {
+      get { return sequence_; }
+      set {
+        sequence_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "data" field.</summary>
+    public const int DataFieldNumber = 5;
+    private pb::ByteString data_ = pb::ByteString.Empty;
+    /// <summary>
+    /// One independent zstd frame of a serialized OutputFrame, or empty. At
+    /// most 4 MiB compressed and 4 MiB decompressed. Runners flush a frame at
+    /// about 1 MiB of raw output or every few seconds.
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public pb::ByteString Data {
+      get { return data_; }
+      set {
+        data_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    /// <summary>Field number for the "capture" field.</summary>
+    public const int CaptureFieldNumber = 6;
+    private global::Tuna.OutputCapture capture_;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::Tuna.OutputCapture Capture {
+      get { return capture_; }
+      set {
+        capture_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "final" field.</summary>
+    public const int FinalFieldNumber = 7;
+    private bool final_;
+    /// <summary>
+    /// no frames follow
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Final {
+      get { return final_; }
+      set {
+        final_ = value;
+      }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as AppendOutputRequest);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(AppendOutputRequest other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if (JobId != other.JobId) return false;
+      if (GrantId != other.GrantId) return false;
+      if (!object.Equals(Runner, other.Runner)) return false;
+      if (Sequence != other.Sequence) return false;
+      if (Data != other.Data) return false;
+      if (!object.Equals(Capture, other.Capture)) return false;
+      if (Final != other.Final) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (JobId.Length != 0) hash ^= JobId.GetHashCode();
+      if (GrantId.Length != 0) hash ^= GrantId.GetHashCode();
+      if (runner_ != null) hash ^= Runner.GetHashCode();
+      if (Sequence != 0UL) hash ^= Sequence.GetHashCode();
+      if (Data.Length != 0) hash ^= Data.GetHashCode();
+      if (capture_ != null) hash ^= Capture.GetHashCode();
+      if (Final != false) hash ^= Final.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (JobId.Length != 0) {
+        output.WriteRawTag(10);
+        output.WriteString(JobId);
+      }
+      if (GrantId.Length != 0) {
+        output.WriteRawTag(18);
+        output.WriteString(GrantId);
+      }
+      if (runner_ != null) {
+        output.WriteRawTag(26);
+        output.WriteMessage(Runner);
+      }
+      if (Sequence != 0UL) {
+        output.WriteRawTag(32);
+        output.WriteUInt64(Sequence);
+      }
+      if (Data.Length != 0) {
+        output.WriteRawTag(42);
+        output.WriteBytes(Data);
+      }
+      if (capture_ != null) {
+        output.WriteRawTag(50);
+        output.WriteMessage(Capture);
+      }
+      if (Final != false) {
+        output.WriteRawTag(56);
+        output.WriteBool(Final);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (JobId.Length != 0) {
+        output.WriteRawTag(10);
+        output.WriteString(JobId);
+      }
+      if (GrantId.Length != 0) {
+        output.WriteRawTag(18);
+        output.WriteString(GrantId);
+      }
+      if (runner_ != null) {
+        output.WriteRawTag(26);
+        output.WriteMessage(Runner);
+      }
+      if (Sequence != 0UL) {
+        output.WriteRawTag(32);
+        output.WriteUInt64(Sequence);
+      }
+      if (Data.Length != 0) {
+        output.WriteRawTag(42);
+        output.WriteBytes(Data);
+      }
+      if (capture_ != null) {
+        output.WriteRawTag(50);
+        output.WriteMessage(Capture);
+      }
+      if (Final != false) {
+        output.WriteRawTag(56);
+        output.WriteBool(Final);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (JobId.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeStringSize(JobId);
+      }
+      if (GrantId.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeStringSize(GrantId);
+      }
+      if (runner_ != null) {
+        size += 1 + pb::CodedOutputStream.ComputeMessageSize(Runner);
+      }
+      if (Sequence != 0UL) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt64Size(Sequence);
+      }
+      if (Data.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeBytesSize(Data);
+      }
+      if (capture_ != null) {
+        size += 1 + pb::CodedOutputStream.ComputeMessageSize(Capture);
+      }
+      if (Final != false) {
+        size += 1 + 1;
+      }
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(AppendOutputRequest other) {
+      if (other == null) {
+        return;
+      }
+      if (other.JobId.Length != 0) {
+        JobId = other.JobId;
+      }
+      if (other.GrantId.Length != 0) {
+        GrantId = other.GrantId;
+      }
+      if (other.runner_ != null) {
+        if (runner_ == null) {
+          Runner = new global::Tuna.RunnerIncarnation();
+        }
+        Runner.MergeFrom(other.Runner);
+      }
+      if (other.Sequence != 0UL) {
+        Sequence = other.Sequence;
+      }
+      if (other.Data.Length != 0) {
+        Data = other.Data;
+      }
+      if (other.capture_ != null) {
+        if (capture_ == null) {
+          Capture = new global::Tuna.OutputCapture();
+        }
+        Capture.MergeFrom(other.Capture);
+      }
+      if (other.Final != false) {
+        Final = other.Final;
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 10: {
+            JobId = input.ReadString();
+            break;
+          }
+          case 18: {
+            GrantId = input.ReadString();
+            break;
+          }
+          case 26: {
+            if (runner_ == null) {
+              Runner = new global::Tuna.RunnerIncarnation();
+            }
+            input.ReadMessage(Runner);
+            break;
+          }
+          case 32: {
+            Sequence = input.ReadUInt64();
+            break;
+          }
+          case 42: {
+            Data = input.ReadBytes();
+            break;
+          }
+          case 50: {
+            if (capture_ == null) {
+              Capture = new global::Tuna.OutputCapture();
+            }
+            input.ReadMessage(Capture);
+            break;
+          }
+          case 56: {
+            Final = input.ReadBool();
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 10: {
+            JobId = input.ReadString();
+            break;
+          }
+          case 18: {
+            GrantId = input.ReadString();
+            break;
+          }
+          case 26: {
+            if (runner_ == null) {
+              Runner = new global::Tuna.RunnerIncarnation();
+            }
+            input.ReadMessage(Runner);
+            break;
+          }
+          case 32: {
+            Sequence = input.ReadUInt64();
+            break;
+          }
+          case 42: {
+            Data = input.ReadBytes();
+            break;
+          }
+          case 50: {
+            if (capture_ == null) {
+              Capture = new global::Tuna.OutputCapture();
+            }
+            input.ReadMessage(Capture);
+            break;
+          }
+          case 56: {
+            Final = input.ReadBool();
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
+  [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
+  public sealed partial class AppendOutputResponse : pb::IMessage<AppendOutputResponse>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<AppendOutputResponse> _parser = new pb::MessageParser<AppendOutputResponse>(() => new AppendOutputResponse());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<AppendOutputResponse> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[30]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public AppendOutputResponse() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public AppendOutputResponse(AppendOutputResponse other) : this() {
+      duplicate_ = other.duplicate_;
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public AppendOutputResponse Clone() {
+      return new AppendOutputResponse(this);
+    }
+
+    /// <summary>Field number for the "duplicate" field.</summary>
+    public const int DuplicateFieldNumber = 1;
+    private bool duplicate_;
+    /// <summary>
+    /// the sequence was already stored
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Duplicate {
+      get { return duplicate_; }
+      set {
+        duplicate_ = value;
+      }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as AppendOutputResponse);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(AppendOutputResponse other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if (Duplicate != other.Duplicate) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (Duplicate != false) hash ^= Duplicate.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (Duplicate != false) {
+        output.WriteRawTag(8);
+        output.WriteBool(Duplicate);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (Duplicate != false) {
+        output.WriteRawTag(8);
+        output.WriteBool(Duplicate);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (Duplicate != false) {
+        size += 1 + 1;
+      }
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(AppendOutputResponse other) {
+      if (other == null) {
+        return;
+      }
+      if (other.Duplicate != false) {
+        Duplicate = other.Duplicate;
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 8: {
+            Duplicate = input.ReadBool();
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 8: {
+            Duplicate = input.ReadBool();
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class GetHealthRequest : pb::IMessage<GetHealthRequest>
   #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
@@ -11050,7 +12634,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[26]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[31]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -11211,7 +12795,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[27]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[32]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -11799,7 +13383,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[28]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[33]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -11961,7 +13545,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[29]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[34]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -13066,7 +14650,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[30]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[35]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -13232,7 +14816,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[31]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[36]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -13499,7 +15083,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[32]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[37]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -14009,7 +15593,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[33]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[38]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -14283,7 +15867,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[34]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[39]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -14481,7 +16065,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[35]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[40]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -14679,7 +16263,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[36]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[41]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -14928,7 +16512,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[37]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[42]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -15370,7 +16954,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[38]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[43]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -15621,7 +17205,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[39]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[44]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -15819,7 +17403,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[40]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[45]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -15980,7 +17564,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[41]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[46]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -16141,7 +17725,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[42]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[47]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -16302,7 +17886,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[43]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[48]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -16463,7 +18047,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[44]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[49]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -16661,7 +18245,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[45]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[50]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -16822,7 +18406,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[46]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[51]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -17029,7 +18613,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[47]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[52]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -17270,7 +18854,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[48]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[53]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -17723,7 +19307,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[49]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[54]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -20174,6 +21758,1750 @@ namespace Tuna {
 
   }
 
+  /// <summary>
+  /// Forward paging returns records with index >= start_index (skipping the
+  /// evicted middle); tail returns the last records instead and ignores
+  /// start_index. The stream filter applies before limit and tail.
+  /// </summary>
+  [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
+  public sealed partial class GetJobOutputRequest : pb::IMessage<GetJobOutputRequest>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<GetJobOutputRequest> _parser = new pb::MessageParser<GetJobOutputRequest>(() => new GetJobOutputRequest());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<GetJobOutputRequest> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[55]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public GetJobOutputRequest() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public GetJobOutputRequest(GetJobOutputRequest other) : this() {
+      jobId_ = other.jobId_;
+      startIndex_ = other.startIndex_;
+      limit_ = other.limit_;
+      tail_ = other.tail_;
+      stream_ = other.stream_;
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public GetJobOutputRequest Clone() {
+      return new GetJobOutputRequest(this);
+    }
+
+    /// <summary>Field number for the "job_id" field.</summary>
+    public const int JobIdFieldNumber = 1;
+    private string jobId_ = "";
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public string JobId {
+      get { return jobId_; }
+      set {
+        jobId_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    /// <summary>Field number for the "start_index" field.</summary>
+    public const int StartIndexFieldNumber = 2;
+    private ulong startIndex_;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public ulong StartIndex {
+      get { return startIndex_; }
+      set {
+        startIndex_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "limit" field.</summary>
+    public const int LimitFieldNumber = 3;
+    private uint limit_;
+    /// <summary>
+    /// default 1000, maximum 10000
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint Limit {
+      get { return limit_; }
+      set {
+        limit_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "tail" field.</summary>
+    public const int TailFieldNumber = 4;
+    private uint tail_;
+    /// <summary>
+    /// when nonzero, at most 10000
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint Tail {
+      get { return tail_; }
+      set {
+        tail_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "stream" field.</summary>
+    public const int StreamFieldNumber = 5;
+    private global::Tuna.OutputStream stream_ = global::Tuna.OutputStream.Unspecified;
+    /// <summary>
+    /// UNSPECIFIED means both
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::Tuna.OutputStream Stream {
+      get { return stream_; }
+      set {
+        stream_ = value;
+      }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as GetJobOutputRequest);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(GetJobOutputRequest other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if (JobId != other.JobId) return false;
+      if (StartIndex != other.StartIndex) return false;
+      if (Limit != other.Limit) return false;
+      if (Tail != other.Tail) return false;
+      if (Stream != other.Stream) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (JobId.Length != 0) hash ^= JobId.GetHashCode();
+      if (StartIndex != 0UL) hash ^= StartIndex.GetHashCode();
+      if (Limit != 0) hash ^= Limit.GetHashCode();
+      if (Tail != 0) hash ^= Tail.GetHashCode();
+      if (Stream != global::Tuna.OutputStream.Unspecified) hash ^= Stream.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (JobId.Length != 0) {
+        output.WriteRawTag(10);
+        output.WriteString(JobId);
+      }
+      if (StartIndex != 0UL) {
+        output.WriteRawTag(16);
+        output.WriteUInt64(StartIndex);
+      }
+      if (Limit != 0) {
+        output.WriteRawTag(24);
+        output.WriteUInt32(Limit);
+      }
+      if (Tail != 0) {
+        output.WriteRawTag(32);
+        output.WriteUInt32(Tail);
+      }
+      if (Stream != global::Tuna.OutputStream.Unspecified) {
+        output.WriteRawTag(40);
+        output.WriteEnum((int) Stream);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (JobId.Length != 0) {
+        output.WriteRawTag(10);
+        output.WriteString(JobId);
+      }
+      if (StartIndex != 0UL) {
+        output.WriteRawTag(16);
+        output.WriteUInt64(StartIndex);
+      }
+      if (Limit != 0) {
+        output.WriteRawTag(24);
+        output.WriteUInt32(Limit);
+      }
+      if (Tail != 0) {
+        output.WriteRawTag(32);
+        output.WriteUInt32(Tail);
+      }
+      if (Stream != global::Tuna.OutputStream.Unspecified) {
+        output.WriteRawTag(40);
+        output.WriteEnum((int) Stream);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (JobId.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeStringSize(JobId);
+      }
+      if (StartIndex != 0UL) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt64Size(StartIndex);
+      }
+      if (Limit != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(Limit);
+      }
+      if (Tail != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(Tail);
+      }
+      if (Stream != global::Tuna.OutputStream.Unspecified) {
+        size += 1 + pb::CodedOutputStream.ComputeEnumSize((int) Stream);
+      }
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(GetJobOutputRequest other) {
+      if (other == null) {
+        return;
+      }
+      if (other.JobId.Length != 0) {
+        JobId = other.JobId;
+      }
+      if (other.StartIndex != 0UL) {
+        StartIndex = other.StartIndex;
+      }
+      if (other.Limit != 0) {
+        Limit = other.Limit;
+      }
+      if (other.Tail != 0) {
+        Tail = other.Tail;
+      }
+      if (other.Stream != global::Tuna.OutputStream.Unspecified) {
+        Stream = other.Stream;
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 10: {
+            JobId = input.ReadString();
+            break;
+          }
+          case 16: {
+            StartIndex = input.ReadUInt64();
+            break;
+          }
+          case 24: {
+            Limit = input.ReadUInt32();
+            break;
+          }
+          case 32: {
+            Tail = input.ReadUInt32();
+            break;
+          }
+          case 40: {
+            Stream = (global::Tuna.OutputStream) input.ReadEnum();
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 10: {
+            JobId = input.ReadString();
+            break;
+          }
+          case 16: {
+            StartIndex = input.ReadUInt64();
+            break;
+          }
+          case 24: {
+            Limit = input.ReadUInt32();
+            break;
+          }
+          case 32: {
+            Tail = input.ReadUInt32();
+            break;
+          }
+          case 40: {
+            Stream = (global::Tuna.OutputStream) input.ReadEnum();
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
+  /// <summary>
+  /// Sizes: raw bytes are uncompressed captured bytes, including each "\n";
+  /// compressed and stored bytes are zstd frame bytes. The 5 MiB cap counts
+  /// stored bytes. Totals include output that was later skipped.
+  /// </summary>
+  [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
+  public sealed partial class OutputSummary : pb::IMessage<OutputSummary>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<OutputSummary> _parser = new pb::MessageParser<OutputSummary>(() => new OutputSummary());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<OutputSummary> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[56]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public OutputSummary() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public OutputSummary(OutputSummary other) : this() {
+      capture_ = other.capture_ != null ? other.capture_.Clone() : null;
+      complete_ = other.complete_;
+      records_ = other.records_;
+      rawBytes_ = other.rawBytes_;
+      lines_ = other.lines_;
+      compressedBytes_ = other.compressedBytes_;
+      storedBytes_ = other.storedBytes_;
+      skippedFromIndex_ = other.skippedFromIndex_;
+      skippedRecords_ = other.skippedRecords_;
+      skippedBytes_ = other.skippedBytes_;
+      skippedLines_ = other.skippedLines_;
+      expiredAt_ = other.expiredAt_ != null ? other.expiredAt_.Clone() : null;
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public OutputSummary Clone() {
+      return new OutputSummary(this);
+    }
+
+    /// <summary>Field number for the "capture" field.</summary>
+    public const int CaptureFieldNumber = 1;
+    private global::Tuna.OutputCapture capture_;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::Tuna.OutputCapture Capture {
+      get { return capture_; }
+      set {
+        capture_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "complete" field.</summary>
+    public const int CompleteFieldNumber = 2;
+    private bool complete_;
+    /// <summary>
+    /// The runner sent its final frame and reported no capture error.
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Complete {
+      get { return complete_; }
+      set {
+        complete_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "records" field.</summary>
+    public const int RecordsFieldNumber = 3;
+    private ulong records_;
+    /// <summary>
+    /// all records ever captured
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public ulong Records {
+      get { return records_; }
+      set {
+        records_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "raw_bytes" field.</summary>
+    public const int RawBytesFieldNumber = 4;
+    private long rawBytes_;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public long RawBytes {
+      get { return rawBytes_; }
+      set {
+        rawBytes_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "lines" field.</summary>
+    public const int LinesFieldNumber = 5;
+    private long lines_;
+    /// <summary>
+    /// newline-terminated lines
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public long Lines {
+      get { return lines_; }
+      set {
+        lines_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "compressed_bytes" field.</summary>
+    public const int CompressedBytesFieldNumber = 6;
+    private long compressedBytes_;
+    /// <summary>
+    /// all frames received
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public long CompressedBytes {
+      get { return compressedBytes_; }
+      set {
+        compressedBytes_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "stored_bytes" field.</summary>
+    public const int StoredBytesFieldNumber = 7;
+    private long storedBytes_;
+    /// <summary>
+    /// Compressed bytes retained; after expiry, those retained at expiry.
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public long StoredBytes {
+      get { return storedBytes_; }
+      set {
+        storedBytes_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "skipped_from_index" field.</summary>
+    public const int SkippedFromIndexFieldNumber = 8;
+    private ulong skippedFromIndex_;
+    /// <summary>
+    /// The evicted middle: records [skipped_from_index,
+    /// skipped_from_index + skipped_records). Zero records means none.
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public ulong SkippedFromIndex {
+      get { return skippedFromIndex_; }
+      set {
+        skippedFromIndex_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "skipped_records" field.</summary>
+    public const int SkippedRecordsFieldNumber = 9;
+    private ulong skippedRecords_;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public ulong SkippedRecords {
+      get { return skippedRecords_; }
+      set {
+        skippedRecords_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "skipped_bytes" field.</summary>
+    public const int SkippedBytesFieldNumber = 10;
+    private long skippedBytes_;
+    /// <summary>
+    /// raw
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public long SkippedBytes {
+      get { return skippedBytes_; }
+      set {
+        skippedBytes_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "skipped_lines" field.</summary>
+    public const int SkippedLinesFieldNumber = 11;
+    private long skippedLines_;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public long SkippedLines {
+      get { return skippedLines_; }
+      set {
+        skippedLines_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "expired_at" field.</summary>
+    public const int ExpiredAtFieldNumber = 12;
+    private global::Google.Protobuf.WellKnownTypes.Timestamp expiredAt_;
+    /// <summary>
+    /// Set once retention deleted the retained output (30 days after the job
+    /// finished). Sizes remain.
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::Google.Protobuf.WellKnownTypes.Timestamp ExpiredAt {
+      get { return expiredAt_; }
+      set {
+        expiredAt_ = value;
+      }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as OutputSummary);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(OutputSummary other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if (!object.Equals(Capture, other.Capture)) return false;
+      if (Complete != other.Complete) return false;
+      if (Records != other.Records) return false;
+      if (RawBytes != other.RawBytes) return false;
+      if (Lines != other.Lines) return false;
+      if (CompressedBytes != other.CompressedBytes) return false;
+      if (StoredBytes != other.StoredBytes) return false;
+      if (SkippedFromIndex != other.SkippedFromIndex) return false;
+      if (SkippedRecords != other.SkippedRecords) return false;
+      if (SkippedBytes != other.SkippedBytes) return false;
+      if (SkippedLines != other.SkippedLines) return false;
+      if (!object.Equals(ExpiredAt, other.ExpiredAt)) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (capture_ != null) hash ^= Capture.GetHashCode();
+      if (Complete != false) hash ^= Complete.GetHashCode();
+      if (Records != 0UL) hash ^= Records.GetHashCode();
+      if (RawBytes != 0L) hash ^= RawBytes.GetHashCode();
+      if (Lines != 0L) hash ^= Lines.GetHashCode();
+      if (CompressedBytes != 0L) hash ^= CompressedBytes.GetHashCode();
+      if (StoredBytes != 0L) hash ^= StoredBytes.GetHashCode();
+      if (SkippedFromIndex != 0UL) hash ^= SkippedFromIndex.GetHashCode();
+      if (SkippedRecords != 0UL) hash ^= SkippedRecords.GetHashCode();
+      if (SkippedBytes != 0L) hash ^= SkippedBytes.GetHashCode();
+      if (SkippedLines != 0L) hash ^= SkippedLines.GetHashCode();
+      if (expiredAt_ != null) hash ^= ExpiredAt.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (capture_ != null) {
+        output.WriteRawTag(10);
+        output.WriteMessage(Capture);
+      }
+      if (Complete != false) {
+        output.WriteRawTag(16);
+        output.WriteBool(Complete);
+      }
+      if (Records != 0UL) {
+        output.WriteRawTag(24);
+        output.WriteUInt64(Records);
+      }
+      if (RawBytes != 0L) {
+        output.WriteRawTag(32);
+        output.WriteInt64(RawBytes);
+      }
+      if (Lines != 0L) {
+        output.WriteRawTag(40);
+        output.WriteInt64(Lines);
+      }
+      if (CompressedBytes != 0L) {
+        output.WriteRawTag(48);
+        output.WriteInt64(CompressedBytes);
+      }
+      if (StoredBytes != 0L) {
+        output.WriteRawTag(56);
+        output.WriteInt64(StoredBytes);
+      }
+      if (SkippedFromIndex != 0UL) {
+        output.WriteRawTag(64);
+        output.WriteUInt64(SkippedFromIndex);
+      }
+      if (SkippedRecords != 0UL) {
+        output.WriteRawTag(72);
+        output.WriteUInt64(SkippedRecords);
+      }
+      if (SkippedBytes != 0L) {
+        output.WriteRawTag(80);
+        output.WriteInt64(SkippedBytes);
+      }
+      if (SkippedLines != 0L) {
+        output.WriteRawTag(88);
+        output.WriteInt64(SkippedLines);
+      }
+      if (expiredAt_ != null) {
+        output.WriteRawTag(98);
+        output.WriteMessage(ExpiredAt);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (capture_ != null) {
+        output.WriteRawTag(10);
+        output.WriteMessage(Capture);
+      }
+      if (Complete != false) {
+        output.WriteRawTag(16);
+        output.WriteBool(Complete);
+      }
+      if (Records != 0UL) {
+        output.WriteRawTag(24);
+        output.WriteUInt64(Records);
+      }
+      if (RawBytes != 0L) {
+        output.WriteRawTag(32);
+        output.WriteInt64(RawBytes);
+      }
+      if (Lines != 0L) {
+        output.WriteRawTag(40);
+        output.WriteInt64(Lines);
+      }
+      if (CompressedBytes != 0L) {
+        output.WriteRawTag(48);
+        output.WriteInt64(CompressedBytes);
+      }
+      if (StoredBytes != 0L) {
+        output.WriteRawTag(56);
+        output.WriteInt64(StoredBytes);
+      }
+      if (SkippedFromIndex != 0UL) {
+        output.WriteRawTag(64);
+        output.WriteUInt64(SkippedFromIndex);
+      }
+      if (SkippedRecords != 0UL) {
+        output.WriteRawTag(72);
+        output.WriteUInt64(SkippedRecords);
+      }
+      if (SkippedBytes != 0L) {
+        output.WriteRawTag(80);
+        output.WriteInt64(SkippedBytes);
+      }
+      if (SkippedLines != 0L) {
+        output.WriteRawTag(88);
+        output.WriteInt64(SkippedLines);
+      }
+      if (expiredAt_ != null) {
+        output.WriteRawTag(98);
+        output.WriteMessage(ExpiredAt);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (capture_ != null) {
+        size += 1 + pb::CodedOutputStream.ComputeMessageSize(Capture);
+      }
+      if (Complete != false) {
+        size += 1 + 1;
+      }
+      if (Records != 0UL) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt64Size(Records);
+      }
+      if (RawBytes != 0L) {
+        size += 1 + pb::CodedOutputStream.ComputeInt64Size(RawBytes);
+      }
+      if (Lines != 0L) {
+        size += 1 + pb::CodedOutputStream.ComputeInt64Size(Lines);
+      }
+      if (CompressedBytes != 0L) {
+        size += 1 + pb::CodedOutputStream.ComputeInt64Size(CompressedBytes);
+      }
+      if (StoredBytes != 0L) {
+        size += 1 + pb::CodedOutputStream.ComputeInt64Size(StoredBytes);
+      }
+      if (SkippedFromIndex != 0UL) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt64Size(SkippedFromIndex);
+      }
+      if (SkippedRecords != 0UL) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt64Size(SkippedRecords);
+      }
+      if (SkippedBytes != 0L) {
+        size += 1 + pb::CodedOutputStream.ComputeInt64Size(SkippedBytes);
+      }
+      if (SkippedLines != 0L) {
+        size += 1 + pb::CodedOutputStream.ComputeInt64Size(SkippedLines);
+      }
+      if (expiredAt_ != null) {
+        size += 1 + pb::CodedOutputStream.ComputeMessageSize(ExpiredAt);
+      }
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(OutputSummary other) {
+      if (other == null) {
+        return;
+      }
+      if (other.capture_ != null) {
+        if (capture_ == null) {
+          Capture = new global::Tuna.OutputCapture();
+        }
+        Capture.MergeFrom(other.Capture);
+      }
+      if (other.Complete != false) {
+        Complete = other.Complete;
+      }
+      if (other.Records != 0UL) {
+        Records = other.Records;
+      }
+      if (other.RawBytes != 0L) {
+        RawBytes = other.RawBytes;
+      }
+      if (other.Lines != 0L) {
+        Lines = other.Lines;
+      }
+      if (other.CompressedBytes != 0L) {
+        CompressedBytes = other.CompressedBytes;
+      }
+      if (other.StoredBytes != 0L) {
+        StoredBytes = other.StoredBytes;
+      }
+      if (other.SkippedFromIndex != 0UL) {
+        SkippedFromIndex = other.SkippedFromIndex;
+      }
+      if (other.SkippedRecords != 0UL) {
+        SkippedRecords = other.SkippedRecords;
+      }
+      if (other.SkippedBytes != 0L) {
+        SkippedBytes = other.SkippedBytes;
+      }
+      if (other.SkippedLines != 0L) {
+        SkippedLines = other.SkippedLines;
+      }
+      if (other.expiredAt_ != null) {
+        if (expiredAt_ == null) {
+          ExpiredAt = new global::Google.Protobuf.WellKnownTypes.Timestamp();
+        }
+        ExpiredAt.MergeFrom(other.ExpiredAt);
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 10: {
+            if (capture_ == null) {
+              Capture = new global::Tuna.OutputCapture();
+            }
+            input.ReadMessage(Capture);
+            break;
+          }
+          case 16: {
+            Complete = input.ReadBool();
+            break;
+          }
+          case 24: {
+            Records = input.ReadUInt64();
+            break;
+          }
+          case 32: {
+            RawBytes = input.ReadInt64();
+            break;
+          }
+          case 40: {
+            Lines = input.ReadInt64();
+            break;
+          }
+          case 48: {
+            CompressedBytes = input.ReadInt64();
+            break;
+          }
+          case 56: {
+            StoredBytes = input.ReadInt64();
+            break;
+          }
+          case 64: {
+            SkippedFromIndex = input.ReadUInt64();
+            break;
+          }
+          case 72: {
+            SkippedRecords = input.ReadUInt64();
+            break;
+          }
+          case 80: {
+            SkippedBytes = input.ReadInt64();
+            break;
+          }
+          case 88: {
+            SkippedLines = input.ReadInt64();
+            break;
+          }
+          case 98: {
+            if (expiredAt_ == null) {
+              ExpiredAt = new global::Google.Protobuf.WellKnownTypes.Timestamp();
+            }
+            input.ReadMessage(ExpiredAt);
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 10: {
+            if (capture_ == null) {
+              Capture = new global::Tuna.OutputCapture();
+            }
+            input.ReadMessage(Capture);
+            break;
+          }
+          case 16: {
+            Complete = input.ReadBool();
+            break;
+          }
+          case 24: {
+            Records = input.ReadUInt64();
+            break;
+          }
+          case 32: {
+            RawBytes = input.ReadInt64();
+            break;
+          }
+          case 40: {
+            Lines = input.ReadInt64();
+            break;
+          }
+          case 48: {
+            CompressedBytes = input.ReadInt64();
+            break;
+          }
+          case 56: {
+            StoredBytes = input.ReadInt64();
+            break;
+          }
+          case 64: {
+            SkippedFromIndex = input.ReadUInt64();
+            break;
+          }
+          case 72: {
+            SkippedRecords = input.ReadUInt64();
+            break;
+          }
+          case 80: {
+            SkippedBytes = input.ReadInt64();
+            break;
+          }
+          case 88: {
+            SkippedLines = input.ReadInt64();
+            break;
+          }
+          case 98: {
+            if (expiredAt_ == null) {
+              ExpiredAt = new global::Google.Protobuf.WellKnownTypes.Timestamp();
+            }
+            input.ReadMessage(ExpiredAt);
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
+  [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
+  public sealed partial class OutputLine : pb::IMessage<OutputLine>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<OutputLine> _parser = new pb::MessageParser<OutputLine>(() => new OutputLine());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<OutputLine> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[57]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public OutputLine() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public OutputLine(OutputLine other) : this() {
+      index_ = other.index_;
+      stream_ = other.stream_;
+      elapsed_ = other.elapsed_ != null ? other.elapsed_.Clone() : null;
+      at_ = other.at_ != null ? other.at_.Clone() : null;
+      text_ = other.text_;
+      newline_ = other.newline_;
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public OutputLine Clone() {
+      return new OutputLine(this);
+    }
+
+    /// <summary>Field number for the "index" field.</summary>
+    public const int IndexFieldNumber = 1;
+    private ulong index_;
+    /// <summary>
+    /// record index; skipped records count
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public ulong Index {
+      get { return index_; }
+      set {
+        index_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "stream" field.</summary>
+    public const int StreamFieldNumber = 2;
+    private global::Tuna.OutputStream stream_ = global::Tuna.OutputStream.Unspecified;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::Tuna.OutputStream Stream {
+      get { return stream_; }
+      set {
+        stream_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "elapsed" field.</summary>
+    public const int ElapsedFieldNumber = 3;
+    private global::Google.Protobuf.WellKnownTypes.Duration elapsed_;
+    /// <summary>
+    /// since capture started
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::Google.Protobuf.WellKnownTypes.Duration Elapsed {
+      get { return elapsed_; }
+      set {
+        elapsed_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "at" field.</summary>
+    public const int AtFieldNumber = 4;
+    private global::Google.Protobuf.WellKnownTypes.Timestamp at_;
+    /// <summary>
+    /// started_at + elapsed
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::Google.Protobuf.WellKnownTypes.Timestamp At {
+      get { return at_; }
+      set {
+        at_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "text" field.</summary>
+    public const int TextFieldNumber = 5;
+    private string text_ = "";
+    /// <summary>
+    /// invalid UTF-8 replaced by U+FFFD
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public string Text {
+      get { return text_; }
+      set {
+        text_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    /// <summary>Field number for the "newline" field.</summary>
+    public const int NewlineFieldNumber = 6;
+    private bool newline_;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Newline {
+      get { return newline_; }
+      set {
+        newline_ = value;
+      }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as OutputLine);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(OutputLine other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if (Index != other.Index) return false;
+      if (Stream != other.Stream) return false;
+      if (!object.Equals(Elapsed, other.Elapsed)) return false;
+      if (!object.Equals(At, other.At)) return false;
+      if (Text != other.Text) return false;
+      if (Newline != other.Newline) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (Index != 0UL) hash ^= Index.GetHashCode();
+      if (Stream != global::Tuna.OutputStream.Unspecified) hash ^= Stream.GetHashCode();
+      if (elapsed_ != null) hash ^= Elapsed.GetHashCode();
+      if (at_ != null) hash ^= At.GetHashCode();
+      if (Text.Length != 0) hash ^= Text.GetHashCode();
+      if (Newline != false) hash ^= Newline.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (Index != 0UL) {
+        output.WriteRawTag(8);
+        output.WriteUInt64(Index);
+      }
+      if (Stream != global::Tuna.OutputStream.Unspecified) {
+        output.WriteRawTag(16);
+        output.WriteEnum((int) Stream);
+      }
+      if (elapsed_ != null) {
+        output.WriteRawTag(26);
+        output.WriteMessage(Elapsed);
+      }
+      if (at_ != null) {
+        output.WriteRawTag(34);
+        output.WriteMessage(At);
+      }
+      if (Text.Length != 0) {
+        output.WriteRawTag(42);
+        output.WriteString(Text);
+      }
+      if (Newline != false) {
+        output.WriteRawTag(48);
+        output.WriteBool(Newline);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (Index != 0UL) {
+        output.WriteRawTag(8);
+        output.WriteUInt64(Index);
+      }
+      if (Stream != global::Tuna.OutputStream.Unspecified) {
+        output.WriteRawTag(16);
+        output.WriteEnum((int) Stream);
+      }
+      if (elapsed_ != null) {
+        output.WriteRawTag(26);
+        output.WriteMessage(Elapsed);
+      }
+      if (at_ != null) {
+        output.WriteRawTag(34);
+        output.WriteMessage(At);
+      }
+      if (Text.Length != 0) {
+        output.WriteRawTag(42);
+        output.WriteString(Text);
+      }
+      if (Newline != false) {
+        output.WriteRawTag(48);
+        output.WriteBool(Newline);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (Index != 0UL) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt64Size(Index);
+      }
+      if (Stream != global::Tuna.OutputStream.Unspecified) {
+        size += 1 + pb::CodedOutputStream.ComputeEnumSize((int) Stream);
+      }
+      if (elapsed_ != null) {
+        size += 1 + pb::CodedOutputStream.ComputeMessageSize(Elapsed);
+      }
+      if (at_ != null) {
+        size += 1 + pb::CodedOutputStream.ComputeMessageSize(At);
+      }
+      if (Text.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeStringSize(Text);
+      }
+      if (Newline != false) {
+        size += 1 + 1;
+      }
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(OutputLine other) {
+      if (other == null) {
+        return;
+      }
+      if (other.Index != 0UL) {
+        Index = other.Index;
+      }
+      if (other.Stream != global::Tuna.OutputStream.Unspecified) {
+        Stream = other.Stream;
+      }
+      if (other.elapsed_ != null) {
+        if (elapsed_ == null) {
+          Elapsed = new global::Google.Protobuf.WellKnownTypes.Duration();
+        }
+        Elapsed.MergeFrom(other.Elapsed);
+      }
+      if (other.at_ != null) {
+        if (at_ == null) {
+          At = new global::Google.Protobuf.WellKnownTypes.Timestamp();
+        }
+        At.MergeFrom(other.At);
+      }
+      if (other.Text.Length != 0) {
+        Text = other.Text;
+      }
+      if (other.Newline != false) {
+        Newline = other.Newline;
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 8: {
+            Index = input.ReadUInt64();
+            break;
+          }
+          case 16: {
+            Stream = (global::Tuna.OutputStream) input.ReadEnum();
+            break;
+          }
+          case 26: {
+            if (elapsed_ == null) {
+              Elapsed = new global::Google.Protobuf.WellKnownTypes.Duration();
+            }
+            input.ReadMessage(Elapsed);
+            break;
+          }
+          case 34: {
+            if (at_ == null) {
+              At = new global::Google.Protobuf.WellKnownTypes.Timestamp();
+            }
+            input.ReadMessage(At);
+            break;
+          }
+          case 42: {
+            Text = input.ReadString();
+            break;
+          }
+          case 48: {
+            Newline = input.ReadBool();
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 8: {
+            Index = input.ReadUInt64();
+            break;
+          }
+          case 16: {
+            Stream = (global::Tuna.OutputStream) input.ReadEnum();
+            break;
+          }
+          case 26: {
+            if (elapsed_ == null) {
+              Elapsed = new global::Google.Protobuf.WellKnownTypes.Duration();
+            }
+            input.ReadMessage(Elapsed);
+            break;
+          }
+          case 34: {
+            if (at_ == null) {
+              At = new global::Google.Protobuf.WellKnownTypes.Timestamp();
+            }
+            input.ReadMessage(At);
+            break;
+          }
+          case 42: {
+            Text = input.ReadString();
+            break;
+          }
+          case 48: {
+            Newline = input.ReadBool();
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
+  [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
+  public sealed partial class GetJobOutputResponse : pb::IMessage<GetJobOutputResponse>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<GetJobOutputResponse> _parser = new pb::MessageParser<GetJobOutputResponse>(() => new GetJobOutputResponse());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<GetJobOutputResponse> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[58]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public GetJobOutputResponse() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public GetJobOutputResponse(GetJobOutputResponse other) : this() {
+      summary_ = other.summary_ != null ? other.summary_.Clone() : null;
+      lines_ = other.lines_.Clone();
+      nextIndex_ = other.nextIndex_;
+      more_ = other.more_;
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public GetJobOutputResponse Clone() {
+      return new GetJobOutputResponse(this);
+    }
+
+    /// <summary>Field number for the "summary" field.</summary>
+    public const int SummaryFieldNumber = 1;
+    private global::Tuna.OutputSummary summary_;
+    /// <summary>
+    /// Absent when no capture was recorded, e.g. a job run by an older runner
+    /// or one whose runner failed before its first frame was accepted.
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::Tuna.OutputSummary Summary {
+      get { return summary_; }
+      set {
+        summary_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "lines" field.</summary>
+    public const int LinesFieldNumber = 2;
+    private static readonly pb::FieldCodec<global::Tuna.OutputLine> _repeated_lines_codec
+        = pb::FieldCodec.ForMessage(18, global::Tuna.OutputLine.Parser);
+    private readonly pbc::RepeatedField<global::Tuna.OutputLine> lines_ = new pbc::RepeatedField<global::Tuna.OutputLine>();
+    /// <summary>
+    /// ascending index
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public pbc::RepeatedField<global::Tuna.OutputLine> Lines {
+      get { return lines_; }
+    }
+
+    /// <summary>Field number for the "next_index" field.</summary>
+    public const int NextIndexFieldNumber = 3;
+    private ulong nextIndex_;
+    /// <summary>
+    /// Forward paging: the start_index for the next page; meaningful when more.
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public ulong NextIndex {
+      get { return nextIndex_; }
+      set {
+        nextIndex_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "more" field.</summary>
+    public const int MoreFieldNumber = 4;
+    private bool more_;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool More {
+      get { return more_; }
+      set {
+        more_ = value;
+      }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as GetJobOutputResponse);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(GetJobOutputResponse other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if (!object.Equals(Summary, other.Summary)) return false;
+      if(!lines_.Equals(other.lines_)) return false;
+      if (NextIndex != other.NextIndex) return false;
+      if (More != other.More) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (summary_ != null) hash ^= Summary.GetHashCode();
+      hash ^= lines_.GetHashCode();
+      if (NextIndex != 0UL) hash ^= NextIndex.GetHashCode();
+      if (More != false) hash ^= More.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (summary_ != null) {
+        output.WriteRawTag(10);
+        output.WriteMessage(Summary);
+      }
+      lines_.WriteTo(output, _repeated_lines_codec);
+      if (NextIndex != 0UL) {
+        output.WriteRawTag(24);
+        output.WriteUInt64(NextIndex);
+      }
+      if (More != false) {
+        output.WriteRawTag(32);
+        output.WriteBool(More);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (summary_ != null) {
+        output.WriteRawTag(10);
+        output.WriteMessage(Summary);
+      }
+      lines_.WriteTo(ref output, _repeated_lines_codec);
+      if (NextIndex != 0UL) {
+        output.WriteRawTag(24);
+        output.WriteUInt64(NextIndex);
+      }
+      if (More != false) {
+        output.WriteRawTag(32);
+        output.WriteBool(More);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (summary_ != null) {
+        size += 1 + pb::CodedOutputStream.ComputeMessageSize(Summary);
+      }
+      size += lines_.CalculateSize(_repeated_lines_codec);
+      if (NextIndex != 0UL) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt64Size(NextIndex);
+      }
+      if (More != false) {
+        size += 1 + 1;
+      }
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(GetJobOutputResponse other) {
+      if (other == null) {
+        return;
+      }
+      if (other.summary_ != null) {
+        if (summary_ == null) {
+          Summary = new global::Tuna.OutputSummary();
+        }
+        Summary.MergeFrom(other.Summary);
+      }
+      lines_.Add(other.lines_);
+      if (other.NextIndex != 0UL) {
+        NextIndex = other.NextIndex;
+      }
+      if (other.More != false) {
+        More = other.More;
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 10: {
+            if (summary_ == null) {
+              Summary = new global::Tuna.OutputSummary();
+            }
+            input.ReadMessage(Summary);
+            break;
+          }
+          case 18: {
+            lines_.AddEntriesFrom(input, _repeated_lines_codec);
+            break;
+          }
+          case 24: {
+            NextIndex = input.ReadUInt64();
+            break;
+          }
+          case 32: {
+            More = input.ReadBool();
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 10: {
+            if (summary_ == null) {
+              Summary = new global::Tuna.OutputSummary();
+            }
+            input.ReadMessage(Summary);
+            break;
+          }
+          case 18: {
+            lines_.AddEntriesFrom(ref input, _repeated_lines_codec);
+            break;
+          }
+          case 24: {
+            NextIndex = input.ReadUInt64();
+            break;
+          }
+          case 32: {
+            More = input.ReadBool();
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class WatchEventsRequest : pb::IMessage<WatchEventsRequest>
   #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
@@ -20189,7 +23517,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[50]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[59]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -20396,7 +23724,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[51]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[60]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -20993,7 +24321,7 @@ namespace Tuna {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[52]; }
+      get { return global::Tuna.TunaReflection.Descriptor.MessageTypes[61]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]

@@ -53,6 +53,7 @@ type attempt struct {
 	// announced records a maintenance or shutdown notice from the broker.
 	announced bool
 	cmd       *exec.Cmd
+	capture   *capture
 	proc      *pb.ProcessIdentity
 	exited    chan childExit
 	reports   chan reportResult
@@ -460,9 +461,11 @@ func (a *attempt) claimCompleted(ctx context.Context, claim claimResult) (result
 func (a *attempt) spawn(ctx context.Context) (result, bool) {
 	a.fenced = true
 	cmd := newCommand(a.r.o, withMarker(a.r.o.Env, a.jobID))
+	capture := newCapture(a.r, a.jobID, a.grant.GetGrantId(), cmd)
 	a.r.mu.Lock()
 	if a.r.signal != 0 {
 		a.r.mu.Unlock()
+		capture.abort()
 		return a.abandon(ctx), true
 	}
 	err := cmd.Err
@@ -486,11 +489,13 @@ func (a *attempt) spawn(ctx context.Context) (result, bool) {
 	a.r.mu.Unlock()
 	if err != nil {
 		_ = closeCommand(cmd)
+		capture.abort()
 		a.r.logf("launch failed: %v", err)
 		a.reportNoLaunch(ctx, a.r.o.ReconnectWindow, false, err.Error())
 		return result{code: launchExitCode(err), jobID: a.jobID}, true
 	}
-	a.running, a.cmd = true, cmd
+	a.running, a.cmd, a.capture = true, cmd, capture
+	capture.started(ctx)
 	// Observe the root before it can be reaped, so its identity is exact.
 	proc, perr := commandIdentity(cmd)
 	go func() {
@@ -636,12 +641,14 @@ func (a *attempt) childExited(exit childExit) (result, bool) {
 	a.finishPending = true
 	a.retryEligible = a.r.o.Retries > 0 && code != 0 && outcome.GetKind() == pb.OutcomeKind_OUTCOME_KIND_EXITED &&
 		!a.grant.GetForced()
-	jobID, grant, proc, r := a.jobID, a.grant.GetGrantId(), a.proc, a.r
+	jobID, grant, proc, r, capture := a.jobID, a.grant.GetGrantId(), a.proc, a.r, a.capture
 	a.report("finish", func() (*pb.Job, error) {
 		// A runner signal bounds, but does not immediately drop, delivery
 		// of the known outcome.
 		ctx, cancel := r.finishContext()
 		defer cancel()
+		// The output is complete before the outcome is reported.
+		capture.finish(ctx)
 		return retry(ctx, r.o.ReconnectWindow, func(c context.Context) (*pb.Job, error) {
 			return r.client.ReportFinished(commandContext(c, a.cmd), &pb.ReportFinishedRequest{
 				JobId: jobID, GrantId: grant, Outcome: outcome, Runner: r.inc, Process: proc,

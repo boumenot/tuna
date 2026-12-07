@@ -101,6 +101,10 @@ namespace Tuna {
     static readonly grpc::Marshaller<global::Tuna.ReportCancelFailedRequest> __Marshaller_tuna_ReportCancelFailedRequest = grpc::Marshallers.Create(__Helper_SerializeMessage, context => __Helper_DeserializeMessage(context, global::Tuna.ReportCancelFailedRequest.Parser));
     [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
     static readonly grpc::Marshaller<global::Tuna.ReportFinishedRequest> __Marshaller_tuna_ReportFinishedRequest = grpc::Marshallers.Create(__Helper_SerializeMessage, context => __Helper_DeserializeMessage(context, global::Tuna.ReportFinishedRequest.Parser));
+    [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+    static readonly grpc::Marshaller<global::Tuna.AppendOutputRequest> __Marshaller_tuna_AppendOutputRequest = grpc::Marshallers.Create(__Helper_SerializeMessage, context => __Helper_DeserializeMessage(context, global::Tuna.AppendOutputRequest.Parser));
+    [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+    static readonly grpc::Marshaller<global::Tuna.AppendOutputResponse> __Marshaller_tuna_AppendOutputResponse = grpc::Marshallers.Create(__Helper_SerializeMessage, context => __Helper_DeserializeMessage(context, global::Tuna.AppendOutputResponse.Parser));
 
     [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
     static readonly grpc::Method<global::Tuna.SubmitJobRequest, global::Tuna.SubmitJobResponse> __Method_SubmitJob = new grpc::Method<global::Tuna.SubmitJobRequest, global::Tuna.SubmitJobResponse>(
@@ -189,6 +193,14 @@ namespace Tuna {
         "ReportFinished",
         __Marshaller_tuna_ReportFinishedRequest,
         __Marshaller_tuna_Job);
+
+    [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+    static readonly grpc::Method<global::Tuna.AppendOutputRequest, global::Tuna.AppendOutputResponse> __Method_AppendOutput = new grpc::Method<global::Tuna.AppendOutputRequest, global::Tuna.AppendOutputResponse>(
+        grpc::MethodType.Unary,
+        __ServiceName,
+        "AppendOutput",
+        __Marshaller_tuna_AppendOutputRequest,
+        __Marshaller_tuna_AppendOutputResponse);
 
     /// <summary>Service descriptor</summary>
     public static global::Google.Protobuf.Reflection.ServiceDescriptor Descriptor
@@ -1003,6 +1015,94 @@ namespace Tuna {
       {
         return CallInvoker.AsyncUnaryCall(__Method_ReportFinished, null, options, request);
       }
+      /// <summary>
+      /// Append one frame of the job's captured output (since API 2.3). Only the
+      /// grant's assigned incarnation is accepted, in any state after the claim,
+      /// including after the job finished; a deleted job is NOT_FOUND. Frames
+      /// are numbered contiguously from 0: a sequence already stored is an
+      /// idempotent success without comparing contents, a gap or a frame after
+      /// the final one fails with FAILED_PRECONDITION / REPORT_CONFLICT, and an
+      /// undecodable frame fails with INVALID_ARGUMENT_FIELD. The broker stores
+      /// at most 5 MiB of compressed frames per job, keeping a prefix of about
+      /// 1 MiB and evicting the oldest later frames; raw, compressed and skipped
+      /// totals keep counting. Capture never changes the job's outcome. Older
+      /// brokers answer UNIMPLEMENTED; the runner then continues without capture.
+      /// </summary>
+      /// <param name="request">The request to send to the server.</param>
+      /// <param name="headers">The initial metadata to send with the call. This parameter is optional.</param>
+      /// <param name="deadline">An optional deadline for the call. The call will be cancelled if deadline is hit.</param>
+      /// <param name="cancellationToken">An optional token for canceling the call.</param>
+      /// <returns>The response received from the server.</returns>
+      [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+      public virtual global::Tuna.AppendOutputResponse AppendOutput(global::Tuna.AppendOutputRequest request, grpc::Metadata headers = null, global::System.DateTime? deadline = null, global::System.Threading.CancellationToken cancellationToken = default(global::System.Threading.CancellationToken))
+      {
+        return AppendOutput(request, new grpc::CallOptions(headers, deadline, cancellationToken));
+      }
+      /// <summary>
+      /// Append one frame of the job's captured output (since API 2.3). Only the
+      /// grant's assigned incarnation is accepted, in any state after the claim,
+      /// including after the job finished; a deleted job is NOT_FOUND. Frames
+      /// are numbered contiguously from 0: a sequence already stored is an
+      /// idempotent success without comparing contents, a gap or a frame after
+      /// the final one fails with FAILED_PRECONDITION / REPORT_CONFLICT, and an
+      /// undecodable frame fails with INVALID_ARGUMENT_FIELD. The broker stores
+      /// at most 5 MiB of compressed frames per job, keeping a prefix of about
+      /// 1 MiB and evicting the oldest later frames; raw, compressed and skipped
+      /// totals keep counting. Capture never changes the job's outcome. Older
+      /// brokers answer UNIMPLEMENTED; the runner then continues without capture.
+      /// </summary>
+      /// <param name="request">The request to send to the server.</param>
+      /// <param name="options">The options for the call.</param>
+      /// <returns>The response received from the server.</returns>
+      [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+      public virtual global::Tuna.AppendOutputResponse AppendOutput(global::Tuna.AppendOutputRequest request, grpc::CallOptions options)
+      {
+        return CallInvoker.BlockingUnaryCall(__Method_AppendOutput, null, options, request);
+      }
+      /// <summary>
+      /// Append one frame of the job's captured output (since API 2.3). Only the
+      /// grant's assigned incarnation is accepted, in any state after the claim,
+      /// including after the job finished; a deleted job is NOT_FOUND. Frames
+      /// are numbered contiguously from 0: a sequence already stored is an
+      /// idempotent success without comparing contents, a gap or a frame after
+      /// the final one fails with FAILED_PRECONDITION / REPORT_CONFLICT, and an
+      /// undecodable frame fails with INVALID_ARGUMENT_FIELD. The broker stores
+      /// at most 5 MiB of compressed frames per job, keeping a prefix of about
+      /// 1 MiB and evicting the oldest later frames; raw, compressed and skipped
+      /// totals keep counting. Capture never changes the job's outcome. Older
+      /// brokers answer UNIMPLEMENTED; the runner then continues without capture.
+      /// </summary>
+      /// <param name="request">The request to send to the server.</param>
+      /// <param name="headers">The initial metadata to send with the call. This parameter is optional.</param>
+      /// <param name="deadline">An optional deadline for the call. The call will be cancelled if deadline is hit.</param>
+      /// <param name="cancellationToken">An optional token for canceling the call.</param>
+      /// <returns>The call object.</returns>
+      [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+      public virtual grpc::AsyncUnaryCall<global::Tuna.AppendOutputResponse> AppendOutputAsync(global::Tuna.AppendOutputRequest request, grpc::Metadata headers = null, global::System.DateTime? deadline = null, global::System.Threading.CancellationToken cancellationToken = default(global::System.Threading.CancellationToken))
+      {
+        return AppendOutputAsync(request, new grpc::CallOptions(headers, deadline, cancellationToken));
+      }
+      /// <summary>
+      /// Append one frame of the job's captured output (since API 2.3). Only the
+      /// grant's assigned incarnation is accepted, in any state after the claim,
+      /// including after the job finished; a deleted job is NOT_FOUND. Frames
+      /// are numbered contiguously from 0: a sequence already stored is an
+      /// idempotent success without comparing contents, a gap or a frame after
+      /// the final one fails with FAILED_PRECONDITION / REPORT_CONFLICT, and an
+      /// undecodable frame fails with INVALID_ARGUMENT_FIELD. The broker stores
+      /// at most 5 MiB of compressed frames per job, keeping a prefix of about
+      /// 1 MiB and evicting the oldest later frames; raw, compressed and skipped
+      /// totals keep counting. Capture never changes the job's outcome. Older
+      /// brokers answer UNIMPLEMENTED; the runner then continues without capture.
+      /// </summary>
+      /// <param name="request">The request to send to the server.</param>
+      /// <param name="options">The options for the call.</param>
+      /// <returns>The call object.</returns>
+      [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+      public virtual grpc::AsyncUnaryCall<global::Tuna.AppendOutputResponse> AppendOutputAsync(global::Tuna.AppendOutputRequest request, grpc::CallOptions options)
+      {
+        return CallInvoker.AsyncUnaryCall(__Method_AppendOutput, null, options, request);
+      }
       /// <summary>Creates a new instance of client from given <c>ClientBaseConfiguration</c>.</summary>
       [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
       protected override RunnerServiceClient NewInstance(ClientBaseConfiguration configuration)
@@ -1106,6 +1206,10 @@ namespace Tuna {
     static readonly grpc::Marshaller<global::Tuna.GetJobAnalyticsRequest> __Marshaller_tuna_GetJobAnalyticsRequest = grpc::Marshallers.Create(__Helper_SerializeMessage, context => __Helper_DeserializeMessage(context, global::Tuna.GetJobAnalyticsRequest.Parser));
     [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
     static readonly grpc::Marshaller<global::Tuna.GetJobAnalyticsResponse> __Marshaller_tuna_GetJobAnalyticsResponse = grpc::Marshallers.Create(__Helper_SerializeMessage, context => __Helper_DeserializeMessage(context, global::Tuna.GetJobAnalyticsResponse.Parser));
+    [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+    static readonly grpc::Marshaller<global::Tuna.GetJobOutputRequest> __Marshaller_tuna_GetJobOutputRequest = grpc::Marshallers.Create(__Helper_SerializeMessage, context => __Helper_DeserializeMessage(context, global::Tuna.GetJobOutputRequest.Parser));
+    [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+    static readonly grpc::Marshaller<global::Tuna.GetJobOutputResponse> __Marshaller_tuna_GetJobOutputResponse = grpc::Marshallers.Create(__Helper_SerializeMessage, context => __Helper_DeserializeMessage(context, global::Tuna.GetJobOutputResponse.Parser));
     [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
     static readonly grpc::Marshaller<global::Tuna.WatchEventsRequest> __Marshaller_tuna_WatchEventsRequest = grpc::Marshallers.Create(__Helper_SerializeMessage, context => __Helper_DeserializeMessage(context, global::Tuna.WatchEventsRequest.Parser));
     [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
@@ -1246,6 +1350,14 @@ namespace Tuna {
         "GetJobAnalytics",
         __Marshaller_tuna_GetJobAnalyticsRequest,
         __Marshaller_tuna_GetJobAnalyticsResponse);
+
+    [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+    static readonly grpc::Method<global::Tuna.GetJobOutputRequest, global::Tuna.GetJobOutputResponse> __Method_GetJobOutput = new grpc::Method<global::Tuna.GetJobOutputRequest, global::Tuna.GetJobOutputResponse>(
+        grpc::MethodType.Unary,
+        __ServiceName,
+        "GetJobOutput",
+        __Marshaller_tuna_GetJobOutputRequest,
+        __Marshaller_tuna_GetJobOutputResponse);
 
     [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
     static readonly grpc::Method<global::Tuna.WatchEventsRequest, global::Tuna.BrokerEvent> __Method_WatchEvents = new grpc::Method<global::Tuna.WatchEventsRequest, global::Tuna.BrokerEvent>(
@@ -2251,6 +2363,70 @@ namespace Tuna {
       public virtual grpc::AsyncUnaryCall<global::Tuna.GetJobAnalyticsResponse> GetJobAnalyticsAsync(global::Tuna.GetJobAnalyticsRequest request, grpc::CallOptions options)
       {
         return CallInvoker.AsyncUnaryCall(__Method_GetJobAnalytics, null, options, request);
+      }
+      /// <summary>
+      /// A job's captured output summary and a page of decompressed records
+      /// (since API 2.3). Retained output is plain text; the broker serves no
+      /// compressed data. NOT_FOUND / JOB_NOT_FOUND for an unknown job;
+      /// INVALID_ARGUMENT_FIELD for invalid paging. Older brokers answer
+      /// UNIMPLEMENTED; clients must handle that.
+      /// </summary>
+      /// <param name="request">The request to send to the server.</param>
+      /// <param name="headers">The initial metadata to send with the call. This parameter is optional.</param>
+      /// <param name="deadline">An optional deadline for the call. The call will be cancelled if deadline is hit.</param>
+      /// <param name="cancellationToken">An optional token for canceling the call.</param>
+      /// <returns>The response received from the server.</returns>
+      [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+      public virtual global::Tuna.GetJobOutputResponse GetJobOutput(global::Tuna.GetJobOutputRequest request, grpc::Metadata headers = null, global::System.DateTime? deadline = null, global::System.Threading.CancellationToken cancellationToken = default(global::System.Threading.CancellationToken))
+      {
+        return GetJobOutput(request, new grpc::CallOptions(headers, deadline, cancellationToken));
+      }
+      /// <summary>
+      /// A job's captured output summary and a page of decompressed records
+      /// (since API 2.3). Retained output is plain text; the broker serves no
+      /// compressed data. NOT_FOUND / JOB_NOT_FOUND for an unknown job;
+      /// INVALID_ARGUMENT_FIELD for invalid paging. Older brokers answer
+      /// UNIMPLEMENTED; clients must handle that.
+      /// </summary>
+      /// <param name="request">The request to send to the server.</param>
+      /// <param name="options">The options for the call.</param>
+      /// <returns>The response received from the server.</returns>
+      [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+      public virtual global::Tuna.GetJobOutputResponse GetJobOutput(global::Tuna.GetJobOutputRequest request, grpc::CallOptions options)
+      {
+        return CallInvoker.BlockingUnaryCall(__Method_GetJobOutput, null, options, request);
+      }
+      /// <summary>
+      /// A job's captured output summary and a page of decompressed records
+      /// (since API 2.3). Retained output is plain text; the broker serves no
+      /// compressed data. NOT_FOUND / JOB_NOT_FOUND for an unknown job;
+      /// INVALID_ARGUMENT_FIELD for invalid paging. Older brokers answer
+      /// UNIMPLEMENTED; clients must handle that.
+      /// </summary>
+      /// <param name="request">The request to send to the server.</param>
+      /// <param name="headers">The initial metadata to send with the call. This parameter is optional.</param>
+      /// <param name="deadline">An optional deadline for the call. The call will be cancelled if deadline is hit.</param>
+      /// <param name="cancellationToken">An optional token for canceling the call.</param>
+      /// <returns>The call object.</returns>
+      [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+      public virtual grpc::AsyncUnaryCall<global::Tuna.GetJobOutputResponse> GetJobOutputAsync(global::Tuna.GetJobOutputRequest request, grpc::Metadata headers = null, global::System.DateTime? deadline = null, global::System.Threading.CancellationToken cancellationToken = default(global::System.Threading.CancellationToken))
+      {
+        return GetJobOutputAsync(request, new grpc::CallOptions(headers, deadline, cancellationToken));
+      }
+      /// <summary>
+      /// A job's captured output summary and a page of decompressed records
+      /// (since API 2.3). Retained output is plain text; the broker serves no
+      /// compressed data. NOT_FOUND / JOB_NOT_FOUND for an unknown job;
+      /// INVALID_ARGUMENT_FIELD for invalid paging. Older brokers answer
+      /// UNIMPLEMENTED; clients must handle that.
+      /// </summary>
+      /// <param name="request">The request to send to the server.</param>
+      /// <param name="options">The options for the call.</param>
+      /// <returns>The call object.</returns>
+      [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+      public virtual grpc::AsyncUnaryCall<global::Tuna.GetJobOutputResponse> GetJobOutputAsync(global::Tuna.GetJobOutputRequest request, grpc::CallOptions options)
+      {
+        return CallInvoker.AsyncUnaryCall(__Method_GetJobOutput, null, options, request);
       }
       /// <summary>
       /// Server-streaming broker event feed for monitors. Resumable by sequence.

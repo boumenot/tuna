@@ -11,6 +11,7 @@ struct FinishedHistoryView<Details: View>: View {
     @State private var worklog: FinishedHistory.Worklog?
     @State private var selectedID: String?
     @State private var matrixOpen = false
+    private var revealOutput = false
     @FocusState private var focusedID: String?
 
     init(
@@ -24,6 +25,7 @@ struct FinishedHistoryView<Details: View>: View {
             self._outcome = State(initialValue: initial.outcome)
             self._selectedID = State(initialValue: initial.selectedJobID)
             self._matrixOpen = State(initialValue: initial.worklogExpanded)
+            self.revealOutput = initial.revealOutput
         }
     }
 
@@ -85,25 +87,30 @@ struct FinishedHistoryView<Details: View>: View {
                     VStack(alignment: .leading, spacing: 0) {
                         self.summary(history.summary)
                         Divider()
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 7) {
-                                Text("Selected job").font(.headline)
-                                if let selected {
-                                    Text(selected.id).font(.callout.monospaced()).foregroundStyle(.secondary)
-                                    Label(selected.outcome.title, systemImage: Self.symbol(selected.outcome))
-                                        .font(.headline)
-                                        .foregroundStyle(Self.color(selected.outcome))
-                                    self.details(selected.job)
-                                } else {
-                                    Text(history.entries.isEmpty
-                                        ? "Finished job details will appear here."
-                                        : "Choose another outcome or clear the worklog filter.")
-                                        .font(.callout)
-                                        .foregroundStyle(.secondary)
+                        ScrollViewReader { proxy in
+                            ScrollView {
+                                VStack(alignment: .leading, spacing: 7) {
+                                    Text("Selected job").font(.headline)
+                                    if let selected {
+                                        Text(selected.id).font(.callout.monospaced()).foregroundStyle(.secondary)
+                                        Label(selected.outcome.title, systemImage: Self.symbol(selected.outcome))
+                                            .font(.headline)
+                                            .foregroundStyle(Self.color(selected.outcome))
+                                        self.details(selected.job)
+                                    } else {
+                                        Text(history.entries.isEmpty
+                                            ? "Finished job details will appear here."
+                                            : "Choose another outcome or clear the worklog filter.")
+                                            .font(.callout)
+                                            .foregroundStyle(.secondary)
+                                    }
                                 }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(12)
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(12)
+                            .onAppear {
+                                if self.revealOutput { proxy.scrollTo(OutputPanelView.anchor, anchor: .bottom) }
+                            }
                         }
                     }
                     .frame(width: min(290, max(200, geometry.size.width * 0.3)))

@@ -61,10 +61,11 @@ func TestDispatch(t *testing.T) {
 		{name: "too many retries", args: []string{"--port", "1", "--retries", "4", "--", "echo"}, code: 64, wantError: "--retries"},
 		{name: "negative retries", args: []string{"--port", "1", "--retries=-1", "--", "echo"}, code: 64, wantError: "--retries"},
 		{name: "duplicate weight", args: []string{"--port", "1", "--weight", "1", "--weight=2", "--", "echo"}, code: 64, wantError: "once"},
+		{name: "duplicate no-capture", args: []string{"--port", "1", "--no-capture", "--no-capture", "--", "echo"}, code: 64, wantError: "once"},
 		{name: "duplicate no-wait", args: []string{"--port", "1", "--no-wait", "--no-wait", "--", "echo"}, code: 64, wantError: "once"},
 		{name: "missing value", args: []string{"--port", "1", "--weight", "--", "echo"}, code: 64, wantError: "--weight"},
-		{name: "version", args: []string{"version"}, code: 0, wantOutput: "schema 9"},
-		{name: "version json", args: []string{"version", "--json"}, code: 0, wantOutput: `"schema_version":9`},
+		{name: "version", args: []string{"version"}, code: 0, wantOutput: "schema 10"},
+		{name: "version json", args: []string{"version", "--json"}, code: 0, wantOutput: `"schema_version":10`},
 		{name: "version extra", args: []string{"version", "x"}, code: 64, wantError: "tuna version [--json]"},
 	}
 	for _, tt := range tests {
@@ -90,13 +91,13 @@ func TestDispatch(t *testing.T) {
 func TestDispatchRunnerOptions(t *testing.T) {
 	var r recorded
 	var stderr bytes.Buffer
-	args := []string{"--port=49790", "--weight", "light", "--worklog=13", "--repository", "github.com/boumenot/tuna", "--no-wait", "--retries", "3", "--", "make", "--", "-j"}
+	args := []string{"--port=49790", "--weight", "light", "--worklog=13", "--repository", "github.com/boumenot/tuna", "--no-wait", "--no-capture", "--retries", "3", "--", "make", "--", "-j"}
 	if got := dispatch(args, &bytes.Buffer{}, &stderr, r.launcher()); got != 0 {
 		t.Fatalf("exit code = %d; stderr = %q", got, stderr.String())
 	}
 	o := r.runner
 	if o == nil || o.Port != 49790 || o.Weight != runner.LightWeight || o.Attribution.Worklog == nil || o.Attribution.Worklog.String() != "13" ||
-		o.Attribution.Repository == nil || o.Attribution.Repository.String() != "github.com/boumenot/tuna" || !o.NoWait || o.Retries != 3 {
+		o.Attribution.Repository == nil || o.Attribution.Repository.String() != "github.com/boumenot/tuna" || !o.NoWait || !o.NoCapture || o.Retries != 3 {
 		t.Fatalf("options = %+v", o)
 	}
 	if !reflect.DeepEqual(o.Command, []string{"make", "--", "-j"}) {
@@ -115,7 +116,7 @@ func TestDispatchRunnerOptions(t *testing.T) {
 	if got := dispatch([]string{"--port", "1", "--", "echo"}, &bytes.Buffer{}, &stderr, r.launcher()); got != 0 {
 		t.Fatalf("exit code = %d", got)
 	}
-	if r.runner.Weight != runner.HeavyWeight || r.runner.Retries != 0 || r.runner.NoWait {
+	if r.runner.Weight != runner.HeavyWeight || r.runner.Retries != 0 || r.runner.NoWait || r.runner.NoCapture {
 		t.Fatalf("defaults = %+v; want heavy, no retries, queued", r.runner)
 	}
 }

@@ -1,4 +1,4 @@
--- Tuna SQLite schema (schema version 9).
+-- Tuna SQLite schema (schema version 10).
 --
 -- A new database is created at the current version and records every
 -- migration version it includes. Older databases are migrated in place by
@@ -480,6 +480,51 @@ CREATE TABLE host_samples (
 
 CREATE INDEX host_samples_at ON host_samples (machine_id, at_ns);
 
+-- Captured output (schema v10): one summary per job that reported capture.
+-- Sizes: raw bytes are uncompressed captured bytes including each newline;
+-- compressed and stored bytes are zstd frame bytes. Stored frames are capped
+-- at 5 MiB per job: a prefix of at most 1 MiB is kept (head frames) and the
+-- oldest later frames are evicted, contiguously, into the skipped counts.
+-- Totals keep counting every frame received. Retention deletes the frames
+-- 30 days after the job finished and sets expired_at_ns; sizes remain.
+-- Output is deleted with its job's history.
+CREATE TABLE job_output (
+  job_id              TEXT    PRIMARY KEY REFERENCES jobs (id),
+  stdout_mode         TEXT    NOT NULL CHECK (stdout_mode IN ('captured', 'terminal', 'opted_out')),
+  stderr_mode         TEXT    NOT NULL CHECK (stderr_mode IN ('captured', 'terminal', 'opted_out')),
+  started_at_ns       INTEGER NOT NULL,  -- wall time at elapsed zero
+  capture_error       TEXT    CHECK (length(capture_error) BETWEEN 1 AND 4096), -- first failure
+  next_seq            INTEGER NOT NULL CHECK (next_seq >= 1),
+  final               INTEGER NOT NULL CHECK (final IN (0, 1)),
+  records             INTEGER NOT NULL CHECK (records >= 0),
+  raw_bytes           INTEGER NOT NULL CHECK (raw_bytes >= 0),
+  lines               INTEGER NOT NULL CHECK (lines >= 0),
+  compressed_bytes    INTEGER NOT NULL CHECK (compressed_bytes >= 0),
+  stored_bytes        INTEGER NOT NULL CHECK (stored_bytes BETWEEN 0 AND 5242880),
+  head_bytes          INTEGER NOT NULL CHECK (head_bytes BETWEEN 0 AND 1048576),
+  head_closed         INTEGER NOT NULL CHECK (head_closed IN (0, 1)),
+  skipped_from_record INTEGER NOT NULL CHECK (skipped_from_record >= 0),
+  skipped_records     INTEGER NOT NULL CHECK (skipped_records >= 0),
+  skipped_bytes       INTEGER NOT NULL CHECK (skipped_bytes >= 0),
+  skipped_lines       INTEGER NOT NULL CHECK (skipped_lines >= 0),
+  expired_at_ns       INTEGER,
+  updated_at_ns       INTEGER NOT NULL
+) STRICT;
+
+-- Retained compressed frames; each is one independent zstd frame of a
+-- serialized OutputFrame holding records [first_record, first_record+records).
+CREATE TABLE job_output_frames (
+  job_id        TEXT    NOT NULL REFERENCES job_output (job_id),
+  seq           INTEGER NOT NULL CHECK (seq >= 0),
+  first_record  INTEGER NOT NULL CHECK (first_record >= 0),
+  records       INTEGER NOT NULL CHECK (records >= 1),
+  raw_bytes     INTEGER NOT NULL CHECK (raw_bytes >= 1),
+  lines         INTEGER NOT NULL CHECK (lines >= 0),
+  head          INTEGER NOT NULL CHECK (head IN (0, 1)),
+  data          BLOB    NOT NULL CHECK (length(data) BETWEEN 1 AND 4194304),
+  PRIMARY KEY (job_id, seq)
+) STRICT;
+
 -- Bounded log backing WatchEvents resume; configurable initial retention
 -- limits are 24 hours and the newest 100,000 events. seq is assigned from
 -- broker_state.last_event_seq + 1 in the same transaction as the change, so
@@ -524,7 +569,8 @@ INSERT INTO schema_migrations (version, applied_at_ns, description)
         UNION ALL SELECT 6, 'durable job containment'
         UNION ALL SELECT 7, 'maintenance mode and machine id'
         UNION ALL SELECT 8, 'process boot identity'
-        UNION ALL SELECT 9, 'workload analytics');
-PRAGMA user_version = 9;
+        UNION ALL SELECT 9, 'workload analytics'
+        UNION ALL SELECT 10, 'captured output');
+PRAGMA user_version = 10;
 
 COMMIT;

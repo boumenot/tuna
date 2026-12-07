@@ -180,6 +180,19 @@ public enum Tuna_RunnerService: Sendable {
                 type: .unary
             )
         }
+        /// Namespace for "AppendOutput" metadata.
+        public enum AppendOutput: Sendable {
+            /// Request type for "AppendOutput".
+            public typealias Input = Tuna_AppendOutputRequest
+            /// Response type for "AppendOutput".
+            public typealias Output = Tuna_AppendOutputResponse
+            /// Descriptor for "AppendOutput".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "tuna.RunnerService"),
+                method: "AppendOutput",
+                type: .unary
+            )
+        }
         /// Descriptors for all methods in the "tuna.RunnerService" service.
         public static let descriptors: [GRPCCore.MethodDescriptor] = [
             SubmitJob.descriptor,
@@ -192,7 +205,8 @@ public enum Tuna_RunnerService: Sendable {
             ReportLaunchFailed.descriptor,
             AcknowledgeCancel.descriptor,
             ReportCancelFailed.descriptor,
-            ReportFinished.descriptor
+            ReportFinished.descriptor,
+            AppendOutput.descriptor
         ]
     }
 }
@@ -568,6 +582,39 @@ extension Tuna_RunnerService {
             deserializer: some GRPCCore.MessageDeserializer<Tuna_Job>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Tuna_Job>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "AppendOutput" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Append one frame of the job's captured output (since API 2.3). Only the
+        /// > grant's assigned incarnation is accepted, in any state after the claim,
+        /// > including after the job finished; a deleted job is NOT_FOUND. Frames
+        /// > are numbered contiguously from 0: a sequence already stored is an
+        /// > idempotent success without comparing contents, a gap or a frame after
+        /// > the final one fails with FAILED_PRECONDITION / REPORT_CONFLICT, and an
+        /// > undecodable frame fails with INVALID_ARGUMENT_FIELD. The broker stores
+        /// > at most 5 MiB of compressed frames per job, keeping a prefix of about
+        /// > 1 MiB and evicting the oldest later frames; raw, compressed and skipped
+        /// > totals keep counting. Capture never changes the job's outcome. Older
+        /// > brokers answer UNIMPLEMENTED; the runner then continues without capture.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Tuna_AppendOutputRequest` message.
+        ///   - serializer: A serializer for `Tuna_AppendOutputRequest` messages.
+        ///   - deserializer: A deserializer for `Tuna_AppendOutputResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func appendOutput<Result>(
+            request: GRPCCore.ClientRequest<Tuna_AppendOutputRequest>,
+            serializer: some GRPCCore.MessageSerializer<Tuna_AppendOutputRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Tuna_AppendOutputResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Tuna_AppendOutputResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
     }
 
@@ -1061,6 +1108,50 @@ extension Tuna_RunnerService {
                 onResponse: handleResponse
             )
         }
+
+        /// Call the "AppendOutput" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Append one frame of the job's captured output (since API 2.3). Only the
+        /// > grant's assigned incarnation is accepted, in any state after the claim,
+        /// > including after the job finished; a deleted job is NOT_FOUND. Frames
+        /// > are numbered contiguously from 0: a sequence already stored is an
+        /// > idempotent success without comparing contents, a gap or a frame after
+        /// > the final one fails with FAILED_PRECONDITION / REPORT_CONFLICT, and an
+        /// > undecodable frame fails with INVALID_ARGUMENT_FIELD. The broker stores
+        /// > at most 5 MiB of compressed frames per job, keeping a prefix of about
+        /// > 1 MiB and evicting the oldest later frames; raw, compressed and skipped
+        /// > totals keep counting. Capture never changes the job's outcome. Older
+        /// > brokers answer UNIMPLEMENTED; the runner then continues without capture.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Tuna_AppendOutputRequest` message.
+        ///   - serializer: A serializer for `Tuna_AppendOutputRequest` messages.
+        ///   - deserializer: A deserializer for `Tuna_AppendOutputResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func appendOutput<Result>(
+            request: GRPCCore.ClientRequest<Tuna_AppendOutputRequest>,
+            serializer: some GRPCCore.MessageSerializer<Tuna_AppendOutputRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Tuna_AppendOutputResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Tuna_AppendOutputResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Tuna_RunnerService.Method.AppendOutput.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
     }
 }
 
@@ -1470,6 +1561,45 @@ extension Tuna_RunnerService.ClientProtocol {
             request: request,
             serializer: GRPCProtobuf.ProtobufSerializer<Tuna_ReportFinishedRequest>(),
             deserializer: GRPCProtobuf.ProtobufDeserializer<Tuna_Job>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "AppendOutput" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Append one frame of the job's captured output (since API 2.3). Only the
+    /// > grant's assigned incarnation is accepted, in any state after the claim,
+    /// > including after the job finished; a deleted job is NOT_FOUND. Frames
+    /// > are numbered contiguously from 0: a sequence already stored is an
+    /// > idempotent success without comparing contents, a gap or a frame after
+    /// > the final one fails with FAILED_PRECONDITION / REPORT_CONFLICT, and an
+    /// > undecodable frame fails with INVALID_ARGUMENT_FIELD. The broker stores
+    /// > at most 5 MiB of compressed frames per job, keeping a prefix of about
+    /// > 1 MiB and evicting the oldest later frames; raw, compressed and skipped
+    /// > totals keep counting. Capture never changes the job's outcome. Older
+    /// > brokers answer UNIMPLEMENTED; the runner then continues without capture.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Tuna_AppendOutputRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func appendOutput<Result>(
+        request: GRPCCore.ClientRequest<Tuna_AppendOutputRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Tuna_AppendOutputResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.appendOutput(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Tuna_AppendOutputRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Tuna_AppendOutputResponse>(),
             options: options,
             onResponse: handleResponse
         )
@@ -1930,6 +2060,49 @@ extension Tuna_RunnerService.ClientProtocol {
             onResponse: handleResponse
         )
     }
+
+    /// Call the "AppendOutput" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Append one frame of the job's captured output (since API 2.3). Only the
+    /// > grant's assigned incarnation is accepted, in any state after the claim,
+    /// > including after the job finished; a deleted job is NOT_FOUND. Frames
+    /// > are numbered contiguously from 0: a sequence already stored is an
+    /// > idempotent success without comparing contents, a gap or a frame after
+    /// > the final one fails with FAILED_PRECONDITION / REPORT_CONFLICT, and an
+    /// > undecodable frame fails with INVALID_ARGUMENT_FIELD. The broker stores
+    /// > at most 5 MiB of compressed frames per job, keeping a prefix of about
+    /// > 1 MiB and evicting the oldest later frames; raw, compressed and skipped
+    /// > totals keep counting. Capture never changes the job's outcome. Older
+    /// > brokers answer UNIMPLEMENTED; the runner then continues without capture.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func appendOutput<Result>(
+        _ message: Tuna_AppendOutputRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Tuna_AppendOutputResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Tuna_AppendOutputRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.appendOutput(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
 }
 
 // MARK: - tuna.ControlService
@@ -2162,6 +2335,19 @@ public enum Tuna_ControlService: Sendable {
                 type: .unary
             )
         }
+        /// Namespace for "GetJobOutput" metadata.
+        public enum GetJobOutput: Sendable {
+            /// Request type for "GetJobOutput".
+            public typealias Input = Tuna_GetJobOutputRequest
+            /// Response type for "GetJobOutput".
+            public typealias Output = Tuna_GetJobOutputResponse
+            /// Descriptor for "GetJobOutput".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "tuna.ControlService"),
+                method: "GetJobOutput",
+                type: .unary
+            )
+        }
         /// Namespace for "WatchEvents" metadata.
         public enum WatchEvents: Sendable {
             /// Request type for "WatchEvents".
@@ -2194,6 +2380,7 @@ public enum Tuna_ControlService: Sendable {
             DeleteJob.descriptor,
             DeleteHistory.descriptor,
             GetJobAnalytics.descriptor,
+            GetJobOutput.descriptor,
             WatchEvents.descriptor
         ]
     }
@@ -2666,6 +2853,33 @@ extension Tuna_ControlService {
             deserializer: some GRPCCore.MessageDeserializer<Tuna_GetJobAnalyticsResponse>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Tuna_GetJobAnalyticsResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "GetJobOutput" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > A job's captured output summary and a page of decompressed records
+        /// > (since API 2.3). Retained output is plain text; the broker serves no
+        /// > compressed data. NOT_FOUND / JOB_NOT_FOUND for an unknown job;
+        /// > INVALID_ARGUMENT_FIELD for invalid paging. Older brokers answer
+        /// > UNIMPLEMENTED; clients must handle that.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Tuna_GetJobOutputRequest` message.
+        ///   - serializer: A serializer for `Tuna_GetJobOutputRequest` messages.
+        ///   - deserializer: A deserializer for `Tuna_GetJobOutputResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func getJobOutput<Result>(
+            request: GRPCCore.ClientRequest<Tuna_GetJobOutputRequest>,
+            serializer: some GRPCCore.MessageSerializer<Tuna_GetJobOutputRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Tuna_GetJobOutputResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Tuna_GetJobOutputResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
 
         /// Call the "WatchEvents" method.
@@ -3353,6 +3567,44 @@ extension Tuna_ControlService {
             )
         }
 
+        /// Call the "GetJobOutput" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > A job's captured output summary and a page of decompressed records
+        /// > (since API 2.3). Retained output is plain text; the broker serves no
+        /// > compressed data. NOT_FOUND / JOB_NOT_FOUND for an unknown job;
+        /// > INVALID_ARGUMENT_FIELD for invalid paging. Older brokers answer
+        /// > UNIMPLEMENTED; clients must handle that.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Tuna_GetJobOutputRequest` message.
+        ///   - serializer: A serializer for `Tuna_GetJobOutputRequest` messages.
+        ///   - deserializer: A deserializer for `Tuna_GetJobOutputResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func getJobOutput<Result>(
+            request: GRPCCore.ClientRequest<Tuna_GetJobOutputRequest>,
+            serializer: some GRPCCore.MessageSerializer<Tuna_GetJobOutputRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Tuna_GetJobOutputResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Tuna_GetJobOutputResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Tuna_ControlService.Method.GetJobOutput.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
         /// Call the "WatchEvents" method.
         ///
         /// > Source IDL Documentation:
@@ -3937,6 +4189,39 @@ extension Tuna_ControlService.ClientProtocol {
             request: request,
             serializer: GRPCProtobuf.ProtobufSerializer<Tuna_GetJobAnalyticsRequest>(),
             deserializer: GRPCProtobuf.ProtobufDeserializer<Tuna_GetJobAnalyticsResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "GetJobOutput" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > A job's captured output summary and a page of decompressed records
+    /// > (since API 2.3). Retained output is plain text; the broker serves no
+    /// > compressed data. NOT_FOUND / JOB_NOT_FOUND for an unknown job;
+    /// > INVALID_ARGUMENT_FIELD for invalid paging. Older brokers answer
+    /// > UNIMPLEMENTED; clients must handle that.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Tuna_GetJobOutputRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func getJobOutput<Result>(
+        request: GRPCCore.ClientRequest<Tuna_GetJobOutputRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Tuna_GetJobOutputResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.getJobOutput(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Tuna_GetJobOutputRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Tuna_GetJobOutputResponse>(),
             options: options,
             onResponse: handleResponse
         )
@@ -4587,6 +4872,43 @@ extension Tuna_ControlService.ClientProtocol {
             metadata: metadata
         )
         return try await self.getJobAnalytics(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "GetJobOutput" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > A job's captured output summary and a page of decompressed records
+    /// > (since API 2.3). Retained output is plain text; the broker serves no
+    /// > compressed data. NOT_FOUND / JOB_NOT_FOUND for an unknown job;
+    /// > INVALID_ARGUMENT_FIELD for invalid paging. Older brokers answer
+    /// > UNIMPLEMENTED; clients must handle that.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func getJobOutput<Result>(
+        _ message: Tuna_GetJobOutputRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Tuna_GetJobOutputResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Tuna_GetJobOutputRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.getJobOutput(
             request: request,
             options: options,
             onResponse: handleResponse

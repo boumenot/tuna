@@ -297,9 +297,13 @@ func (c *Control) DeleteHistory(ctx context.Context, req *pb.DeleteHistoryReques
 }
 
 // Maintain is run by the broker's existing maintenance loop; retention is
-// independent of listeners and never deletes job history.
+// independent of listeners and never deletes job history; captured output
+// expires OutputRetention after its job finished.
 func (c *Control) Maintain(ctx context.Context) error {
-	return controlError(c.s.PruneEvents(ctx, c.opts.EventMaxAge, c.opts.EventMaxCount))
+	if err := c.s.PruneEvents(ctx, c.opts.EventMaxAge, c.opts.EventMaxCount); err != nil {
+		return controlError(err)
+	}
+	return controlError(c.s.ExpireOutput(ctx, time.Now().Add(-OutputRetention).UnixNano()))
 }
 
 func (c *Control) WatchEvents(req *pb.WatchEventsRequest, stream grpc.ServerStreamingServer[pb.BrokerEvent]) error {

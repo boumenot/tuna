@@ -202,6 +202,8 @@ func (tx *Tx) DeleteJob(id string) error {
 		 FROM (SELECT finished_at_ns FROM jobs WHERE id=?1) AS j WHERE broker_state.id=1`,
 		"DELETE FROM reservations WHERE job_id=?",
 		"DELETE FROM job_processes WHERE job_id=?",
+		"DELETE FROM job_output_frames WHERE job_id=?",
+		"DELETE FROM job_output WHERE job_id=?",
 		"DELETE FROM jobs WHERE id=?",
 	} {
 		if err := tx.exec(statement, id); err != nil {

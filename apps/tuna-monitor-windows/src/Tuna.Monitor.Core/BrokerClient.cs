@@ -22,6 +22,9 @@ public interface IBrokerClient
 
     /// <summary>Job and host analytics; brokers older than the call fail <c>unimplemented</c>.</summary>
     Task<GetJobAnalyticsResponse> JobAnalyticsAsync(GetJobAnalyticsRequest request, CancellationToken cancellationToken);
+
+    /// <summary>A job's captured output; brokers older than the call fail <c>unimplemented</c>.</summary>
+    Task<GetJobOutputResponse> JobOutputAsync(GetJobOutputRequest request, CancellationToken cancellationToken);
 }
 
 public sealed record FinishedHistoryPage(long EventSeq, IReadOnlyList<Job> Jobs);
@@ -50,6 +53,9 @@ public sealed class UnavailableBrokerClient(string message) : IBrokerClient
 
     public Task<GetJobAnalyticsResponse> JobAnalyticsAsync(GetJobAnalyticsRequest request, CancellationToken cancellationToken) =>
         Task.FromException<GetJobAnalyticsResponse>(this.Failure());
+
+    public Task<GetJobOutputResponse> JobOutputAsync(GetJobOutputRequest request, CancellationToken cancellationToken) =>
+        Task.FromException<GetJobOutputResponse>(this.Failure());
 
     private BrokerFailure Failure() => new("error", null, message);
 }
@@ -163,6 +169,9 @@ public sealed class GrpcBrokerClient : IBrokerClient, IDisposable
 
     public Task<GetJobAnalyticsResponse> JobAnalyticsAsync(GetJobAnalyticsRequest request, CancellationToken cancellationToken) =>
         this.CallAsync(async options => await this.control.GetJobAnalyticsAsync(request, options), cancellationToken);
+
+    public Task<GetJobOutputResponse> JobOutputAsync(GetJobOutputRequest request, CancellationToken cancellationToken) =>
+        this.CallAsync(async options => await this.control.GetJobOutputAsync(request, options), cancellationToken);
 
     public Task PerformAsync(ControlAction action, CancellationToken cancellationToken)
     {

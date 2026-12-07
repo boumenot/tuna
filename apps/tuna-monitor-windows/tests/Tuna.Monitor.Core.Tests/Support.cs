@@ -17,6 +17,8 @@ internal sealed class FakeBroker : IBrokerClient
     private readonly List<GetJobAnalyticsRequest> analyticsRequests = [];
     private Func<GetJobAnalyticsResponse> analytics = () =>
         throw new BrokerFailure("unimplemented", null, "unknown method GetJobAnalytics");
+    private readonly List<GetJobOutputRequest> outputRequests = [];
+    private readonly Queue<GetJobOutputResponse> outputs = new();
     private Func<Health> health;
     private FinishedHistoryPage recent = new(0, []);
     private BrokerFailure? performFailure;
@@ -178,6 +180,40 @@ internal sealed class FakeBroker : IBrokerClient
             {
                 return Task.FromException<GetJobAnalyticsResponse>(failure);
             }
+        }
+    }
+
+    public IReadOnlyList<GetJobOutputRequest> OutputRequests
+    {
+        get
+        {
+            lock (this.gate)
+            {
+                return [.. this.outputRequests];
+            }
+        }
+    }
+
+    /// <summary>Queues responses for successive output requests; with none queued the call is unimplemented.</summary>
+    public void QueueOutput(params GetJobOutputResponse[] responses)
+    {
+        lock (this.gate)
+        {
+            foreach (var response in responses)
+            {
+                this.outputs.Enqueue(response);
+            }
+        }
+    }
+
+    public Task<GetJobOutputResponse> JobOutputAsync(GetJobOutputRequest request, CancellationToken cancellationToken)
+    {
+        lock (this.gate)
+        {
+            this.outputRequests.Add(request);
+            return this.outputs.TryDequeue(out var response)
+                ? Task.FromResult(response)
+                : Task.FromException<GetJobOutputResponse>(new BrokerFailure("unimplemented", null, "unknown method GetJobOutput"));
         }
     }
 

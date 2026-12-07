@@ -24,7 +24,9 @@ internal sealed class FinishedHistoryView
     private static readonly FinishedOutcome[] Outcomes = [FinishedOutcome.Succeeded, FinishedOutcome.Failed, FinishedOutcome.Cancelled, FinishedOutcome.Unknown];
     private static readonly SolidColorBrush Selection = MainWindow.Tint(MainWindow.Blue, 0.15);
 
+    private readonly MonitorSession session;
     private readonly string home;
+    private readonly bool live;
     private readonly ComboBox limit = new() { Width = 65, Margin = new Thickness(6, 0, 6, 0) };
     private readonly TextBlock retained = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock historyStatus = new() { Foreground = MainWindow.Orange, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(12, 0, 12, 6) };
@@ -53,10 +55,16 @@ internal sealed class FinishedHistoryView
     private string? rowsKey;
     private string? summaryKey;
     private string? selectedKey;
+    private string? outputRequested;
+    private readonly ScrollViewer inspectorScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    private FrameworkElement? outputPanel;
+    private bool revealOutput;
 
-    public FinishedHistoryView(string home)
+    public FinishedHistoryView(MonitorSession session, string home, bool live)
     {
+        this.session = session;
         this.home = home;
+        this.live = live;
         this.limit.ItemsSource = FinishedHistory.AvailableLimits;
         this.limit.SelectedItem = FinishedHistory.DefaultLimit;
         this.limit.SelectionChanged += (_, _) => this.Refresh();
@@ -123,7 +131,9 @@ internal sealed class FinishedHistoryView
         var summaryBorder = Ruled(this.summary);
         DockPanel.SetDock(summaryBorder, Dock.Top);
         inspector.Children.Add(summaryBorder);
-        inspector.Children.Add(new ScrollViewer { Content = selectedPanel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        this.inspectorScroll.Content = selectedPanel;
+        this.inspectorScroll.LayoutUpdated += (_, _) => this.RevealOutput();
+        inspector.Children.Add(this.inspectorScroll);
         var inspectorBorder = new Border
         {
             Width = 290,
@@ -179,6 +189,7 @@ internal sealed class FinishedHistoryView
         this.limit.SelectedItem = view.FinishedLimit;
         this.selectedJobId = view.SelectedJobId;
         this.matrix.IsExpanded = view.WorklogExpanded;
+        this.revealOutput = view.RevealOutput;
     }
 
     public void Update(MonitorState state)
@@ -653,20 +664,28 @@ internal sealed class FinishedHistoryView
             return;
         }
         var row = Presentation.Row(entry.Job, state.Status?.Capacity, MainWindow.Clock(), this.home);
-        var key = $"{entry.Job}|{entry.Outcome}|{string.Join(",", row.Details)}|{string.Join(",", row.Warnings)}";
+        if (this.live && this.outputRequested != entry.Job.JobId)
+        {
+            this.outputRequested = entry.Job.JobId;
+            _ = this.session.LoadOutputAsync(entry.Job.JobId, CancellationToken.None);
+        }
+        var panel = JobOutput.Panel(state, entry.Job);
+        var output = panel is null ? "" : $"{panel.Subtitle}|{string.Join(",", panel.Status)}|{panel.Button}|{panel.Lines.Count}|{panel.Lines.LastOrDefault()?.Id}";
+        var key = $"{entry.Job}|{entry.Outcome}|{string.Join(",", row.Details)}|{string.Join(",", row.Warnings)}|{output}";
         if (key == this.selectedKey || this.selected.IsKeyboardFocusWithin)
         {
             return;
         }
         this.selectedKey = key;
-        this.ShowDetails(entry, row);
+        this.ShowDetails(entry, row, panel);
     }
 
-    private void ShowDetails(FinishedHistoryEntry entry, JobRow row)
+    private void ShowDetails(FinishedHistoryEntry entry, JobRow row, OutputPanel? panel)
     {
         var job = entry.Job;
         var details = this.selected.Children;
         details.Clear();
+        this.outputPanel = null;
         details.Add(new TextBlock { Text = job.JobId, FontFamily = MainWindow.Mono, Foreground = MainWindow.Secondary, Margin = new Thickness(0, 0, 0, 4) });
         details.Add(new TextBlock
         {
@@ -737,6 +756,15 @@ internal sealed class FinishedHistoryView
                 details.Add(Secondary("A request does not establish what caused the signal."));
             }
         }
+        if (OutputViews.Context(JobOutput.Context(job)) is { } context)
+        {
+            details.Add(context);
+        }
+        if (panel is not null)
+        {
+            this.outputPanel = OutputViews.Panel(panel, () => this.ShowOutput(entry, row));
+            details.Add(this.outputPanel);
+        }
         if (row.Worklog is { } worklog)
         {
             var line = Line(null);
@@ -767,10 +795,6 @@ internal sealed class FinishedHistoryView
         }
         if (job.Attribution is { } attribution)
         {
-            if (attribution.HasPurpose)
-            {
-                details.Add(Line($"Purpose: {attribution.Purpose}"));
-            }
             if (attribution.HasBuildTarget)
             {
                 details.Add(Line($"Target: {attribution.BuildTarget}"));
@@ -786,6 +810,30 @@ internal sealed class FinishedHistoryView
             var line = Line($"⚠ {warning}");
             line.Foreground = MainWindow.Orange;
             details.Add(line);
+        }
+    }
+
+    // Fixtures can scroll the inspector so the output panel's end is visible.
+    private void RevealOutput()
+    {
+        if (!this.revealOutput || this.outputPanel is not { Visibility: Visibility.Visible, ActualHeight: > 0 } panel
+            || this.inspectorScroll.Content is not Visual content || !panel.IsDescendantOf(content))
+        {
+            return;
+        }
+        var bottom = panel.TransformToAncestor(content).Transform(new Point(0, panel.ActualHeight)).Y;
+        var offset = Math.Max(0, bottom - this.inspectorScroll.ViewportHeight);
+        if (Math.Abs(this.inspectorScroll.VerticalOffset - offset) > 0.5)
+        {
+            this.inspectorScroll.ScrollToVerticalOffset(offset);
+        }
+    }
+
+    private void ShowOutput(FinishedHistoryEntry entry, JobRow row)
+    {
+        if (Window.GetWindow(this.Root) is { } owner)
+        {
+            new OutputWindow(owner, this.session, entry.Job, row.Command, entry.Reason?.Reason).Show();
         }
     }
 

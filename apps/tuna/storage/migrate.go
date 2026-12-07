@@ -10,7 +10,7 @@ import (
 
 // SchemaVersion is the version schema.sql creates and every opened database
 // is migrated to.
-const SchemaVersion = 9
+const SchemaVersion = 10
 
 // A migration upgrades a database from version-1 to version inside the
 // caller's transaction. expected holds the current schema's object
@@ -32,6 +32,7 @@ var migrations = []migration{
 	{version: 7, description: "maintenance mode and machine id", apply: migrateMaintenance},
 	{version: 8, description: "process boot identity", apply: migrateProcessBoot},
 	{version: 9, description: "workload analytics", apply: migrateWorkloadAnalytics},
+	{version: 10, description: "captured output", apply: migrateCapturedOutput},
 }
 
 // newMachineID is a SQL expression for a random lowercase UUIDv4, matching
@@ -229,4 +230,17 @@ func migrateWorkloadAnalytics(ctx context.Context, conn *sql.Conn, expected map[
 		WHERE history_deleted_through_ns IS NULL AND EXISTS (SELECT 1 FROM deleted_idempotency_keys)`,
 		time.Now().UnixNano())
 	return err
+}
+
+func migrateCapturedOutput(ctx context.Context, conn *sql.Conn, expected map[string]string) error {
+	for _, name := range []string{"job_output", "job_output_frames"} {
+		definition, ok := expected[name]
+		if !ok {
+			return fmt.Errorf("schema has no %s", name)
+		}
+		if _, err := conn.ExecContext(ctx, definition); err != nil {
+			return err
+		}
+	}
+	return nil
 }

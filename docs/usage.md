@@ -11,7 +11,7 @@ tuna service [--port 49783] [--data-dir DIR] [--capacity N] [--backfill-limit K]
   [--cancel-ack-timeout 5s] [--cancel-completion-timeout 30s]  # per-user broker; one per user
 tuna supervise --log ABSOLUTE_PATH [service options]  # Windows: restart the broker after exit
 tuna --port 49783 [--weight heavy|light|N] [--priority N] [--repository [HOST/]OWNER/NAME] \
-  [--worklog N|[HOST/]OWNER/NAME#N] [--no-wait] [--retries 0-3] \
+  [--worklog N|[HOST/]OWNER/NAME#N] [--no-wait] [--retries 0-3] [--no-capture] \
   -- <command> [arguments...]
 ```
 
@@ -55,6 +55,11 @@ The runner:
   SIGTERM/SIGHUP are forwarded to the command; SIGINT is left to the
   terminal's process group. A signal before launch exits 128+N and the
   command never starts.
+- captures the command's stdout and stderr for the broker while still
+  passing every byte through, unless `--no-capture` is given. A stream that
+  is a terminal passes straight through and is not captured; stdin is
+  unchanged. Capture failures are recorded but never change the job's
+  outcome or exit status. See [captured output](#captured-output).
 - retries an eligible nonzero exit (not a signal, cancellation or
   force-start) only with `--retries`, immediately, linking each attempt to
   the previous job.
@@ -173,7 +178,8 @@ tuna status --port 49783
 tuna queue --json
 tuna jobs --page-size 50                    # newest-first history and live jobs
 tuna jobs --page-token TOKEN                # next page, with unchanged filters
-tuna job --job JOB_UUID
+tuna job JOB_UUID                           # or --job JOB_UUID; adds capture and last 10 lines
+tuna logs JOB_UUID [--streams] [--timestamps[=elapsed|wall]] [--tail N] [--stdout|--stderr]
 tuna pause
 tuna resume
 tuna reorder --job JOB_UUID --front         # or --back/--before UUID/--after UUID
@@ -213,7 +219,7 @@ confirmation, including cancel and force-start; monitor confirmations
 remain the monitor's responsibility.
 
 Unary REST routes are `/health`, `/status`, `/queue`, `/jobs`,
-`/jobs/{job_id}` and `/submissions/{idempotency_key}` for inspection;
+`/jobs/{job_id}`, `/jobs/{job_id}/output` and `/submissions/{idempotency_key}` for inspection;
 POST `/queue/pause`, `/queue/resume`, `/queue/maintenance/begin`,
 `/queue/maintenance/end`,
 `/jobs/{job_id}/move`, `/priority`, `/cancel` and `/force-start` invoke controls;
@@ -237,6 +243,33 @@ order remains `(queued_at, job_id)` descending. Each page includes the
 event sequence read atomically with that page. Cursors are keyset-based, not
 cross-page snapshots, and completion timestamps are wall-clock observations
 that can move backwards.
+
+### Captured output
+
+The broker keeps up to 5 MiB of zstd-compressed output per job: about the
+first 1 MiB and the newest output, skipping the middle. The cap is on
+compressed bytes; raw and skipped sizes are uncompressed. Output is deleted
+30 days after the job finished ("Output expired"; its sizes remain) and
+with the job's history. Timestamps are stored in nanoseconds and shown in
+microseconds; OS clocks are not guaranteed to be accurate to 1 µs.
+
+`tuna logs JOB` prints the retained output as the terminal showed it:
+stdout to stdout, stderr to stderr. `--streams` prefixes each line with
+`out │ ` or `err │ ` on stdout; `--timestamps` prefixes the elapsed time
+since the command started (`+0:02.531207`), and `--timestamps=wall` the
+local wall time (`15:41:04.531207`). `--tail N` (at most 10,000) prints the
+last N lines; `--stdout` or `--stderr` selects one stream. A skipped middle
+prints `··· 38.2 MiB, 412,903 lines skipped ···`. A job without captured
+output, or whose output expired, prints a note on stderr and exits 0.
+`--json` is not supported. `tuna job` adds a `Capture:` line such as
+`Truncated · 81.4 MiB raw · 5.0 MiB stored · 38.2 MiB skipped` and the last
+10 lines.
+
+`GET /jobs/{job_id}/output` returns the same plain text with its summary.
+Query `startIndex` and `limit` (default 1,000, at most 10,000) page forward,
+`tail` returns the last records instead, and `stream=stdout|stderr` filters.
+Brokers older than this RPC return gRPC `UNIMPLEMENTED` (REST: 404 route not
+found); a runner whose broker is older continues without capture.
 
 To follow broker events without polling:
 

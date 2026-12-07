@@ -92,6 +92,15 @@ failed commit still makes the outcome unavailable and requires reconciliation.
   completion-order pages; the page and its event sequence share one read
   transaction. Keyset cursors are not cross-page snapshots. Completion
   timestamps are wall-clock observations and may move backwards.
+- Captured output (`AppendOutput`) accepts frames only from the job's
+  claimed runner incarnation, contiguously from sequence 0; an already
+  stored sequence is a duplicate, a gap or a frame after the final one is a
+  conflict. Each frame is validated before any write. Frames are kept while
+  their compressed bytes fit 5 MiB: the first ~1 MiB stays, and the oldest
+  later frames are evicted before inserting a new one, extending one
+  contiguous skipped range whose raw bytes and lines are counted. Expiry
+  deletes the frames of jobs finished 30 days earlier and keeps the summary;
+  deleting a job deletes its output.
 
 Reader returns durable fields only. Policy-derived fields (capacity, blocked
 reasons, grace remaining, launch timeout, recovery status) must be computed by
@@ -137,7 +146,8 @@ cgroup reference `reservations.containment_ref`, version 7 the
 `maintenance` queue mode and durable `broker_state.machine_id`, version 8
 boot identity beside each persisted PID/start pair, and version 9 the
 workload-analytics `host_samples` table, `jobs_started` index and
-history-deletion watermark) and refuses newer ones.
+history-deletion watermark, and version 10 the captured-output tables
+`job_output` and `job_output_frames`) and refuses newer ones.
 Version 8 rebuilds `job_processes` with boot identity in its primary key;
 old identities keep an empty, unknown boot rather than inheriting the
 current boot. The v5

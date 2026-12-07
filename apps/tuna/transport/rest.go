@@ -123,6 +123,13 @@ func newRESTHandler(broker Broker) http.Handler {
 			return broker.DeleteJob(r.Context(), &tunapb.DeleteJobRequest{JobId: r.PathValue("job_id")})
 		}},
 	})
+	register("/jobs/{job_id}/output", map[string]endpoint{http.MethodGet: {allowQuery: true, call: func(r *http.Request) (proto.Message, error) {
+		request, err := jobOutputRequest(r)
+		if err != nil {
+			return nil, err
+		}
+		return broker.GetJobOutput(r.Context(), request)
+	}}})
 	register("/submissions/{idempotency_key}", map[string]endpoint{http.MethodGet: {call: func(r *http.Request) (proto.Message, error) {
 		return broker.GetSubmission(r.Context(), &tunapb.GetSubmissionRequest{IdempotencyKey: r.PathValue("idempotency_key")})
 	}}})
@@ -346,6 +353,39 @@ func jobAnalyticsRequest(r *http.Request) (*tunapb.GetJobAnalyticsRequest, error
 		case "false":
 		default:
 			return nil, invalidField("includeHostCpu", "includeHostCpu must be true or false")
+		}
+	}
+	return request, nil
+}
+
+func jobOutputRequest(r *http.Request) (*tunapb.GetJobOutputRequest, error) {
+	query, err := parseQuery(r, map[string]bool{"startIndex": false, "limit": false, "tail": false, "stream": false})
+	if err != nil {
+		return nil, err
+	}
+	request := &tunapb.GetJobOutputRequest{JobId: r.PathValue("job_id")}
+	if value, ok := query["startIndex"]; ok {
+		if request.StartIndex, err = strconv.ParseUint(value[0], 10, 64); err != nil {
+			return nil, invalidField("startIndex", "startIndex must be a nonnegative integer")
+		}
+	}
+	for field, target := range map[string]*uint32{"limit": &request.Limit, "tail": &request.Tail} {
+		if value, ok := query[field]; ok {
+			n, err := strconv.ParseUint(value[0], 10, 32)
+			if err != nil {
+				return nil, invalidField(field, field+" must be a nonnegative integer")
+			}
+			*target = uint32(n)
+		}
+	}
+	if value, ok := query["stream"]; ok {
+		switch value[0] {
+		case "stdout":
+			request.Stream = tunapb.OutputStream_OUTPUT_STREAM_STDOUT
+		case "stderr":
+			request.Stream = tunapb.OutputStream_OUTPUT_STREAM_STDERR
+		default:
+			return nil, invalidField("stream", "stream must be stdout or stderr")
 		}
 	}
 	return request, nil

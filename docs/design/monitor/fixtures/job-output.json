@@ -1,0 +1,1612 @@
+{
+  "description": "A failed job selected in Recently finished, showing its job context and the last 20 lines of truncated captured output with the capture status (C20).",
+  "now": "2026-12-04T14:30:00Z",
+  "window": {
+    "width": 1080,
+    "height": 760
+  },
+  "port": 49783,
+  "home": "/Users/dev",
+  "health": {
+    "live": true,
+    "ready": true,
+    "serviceVersion": "2.4.0",
+    "startedAt": "2026-12-03T12:30:00Z",
+    "schemaVersion": "10",
+    "serviceIdentity": "tuna",
+    "protocolVersion": 3,
+    "minProtocolVersion": 3
+  },
+  "events": [
+    {
+      "eventSeq": "1200",
+      "at": "2026-12-04T14:30:00Z",
+      "snapshot": {
+        "status": {
+          "capacity": 8,
+          "occupied": 8,
+          "queuedJobs": 4,
+          "runningJobs": 3,
+          "headBlockedReason": "BLOCKED_REASON_INSUFFICIENT_SLOTS",
+          "freeMemoryBytes": "25232932864",
+          "loadAverage1m": 3.42,
+          "loadAverage5m": 2.87,
+          "loadAverage15m": 2.15,
+          "backfillLimit": 3,
+          "queueMode": "QUEUE_MODE_ENABLED",
+          "queueState": "QUEUE_STATE_BLOCKED",
+          "machineId": "6f1d2c3b-4a5e-4f60-8a71-92b3c4d5e6f7"
+        },
+        "queue": {
+          "jobs": [
+            {
+              "jobId": "01JF0000000000000000000004",
+              "idempotencyKey": "00000000-0000-4000-8000-000000000004",
+              "state": "JOB_STATE_QUEUED",
+              "command": "swift test --parallel",
+              "weight": 2,
+              "forced": false,
+              "client": {
+                "name": "tuna",
+                "version": "2.4.0",
+                "os": "CLIENT_OS_MACOS",
+                "architecture": "CLIENT_ARCHITECTURE_ARM64",
+                "osVersion": "26.1"
+              },
+              "serviceVersion": "2.4.0",
+              "queuedAt": "2026-12-04T14:25:00Z",
+              "runnerConnected": true,
+              "priority": 100,
+              "attempt": 1,
+              "cwd": "/Users/dev/src/tuna",
+              "attribution": {
+                "repository": "boumenot/tuna",
+                "worklog": "#88"
+              },
+              "queuePosition": 0,
+              "blockedReason": "BLOCKED_REASON_INSUFFICIENT_SLOTS"
+            },
+            {
+              "jobId": "01JF0000000000000000000005",
+              "idempotencyKey": "00000000-0000-4000-8000-000000000005",
+              "state": "JOB_STATE_QUEUED",
+              "command": "dart tool/dev.dart check all",
+              "weight": 4,
+              "forced": false,
+              "client": {
+                "name": "tuna",
+                "version": "2.4.0",
+                "os": "CLIENT_OS_MACOS",
+                "architecture": "CLIENT_ARCHITECTURE_ARM64",
+                "osVersion": "26.1"
+              },
+              "serviceVersion": "2.4.0",
+              "queuedAt": "2026-12-04T14:26:00Z",
+              "runnerConnected": true,
+              "priority": 1337,
+              "attempt": 1,
+              "cwd": "/Users/dev/src/tuna",
+              "attribution": {
+                "repository": "boumenot/tuna",
+                "worklog": "#91"
+              },
+              "queuePosition": 1
+            },
+            {
+              "jobId": "01JF0000000000000000000006",
+              "idempotencyKey": "00000000-0000-4000-8000-000000000006",
+              "state": "JOB_STATE_QUEUED",
+              "command": "npm run e2e",
+              "weight": 1,
+              "forced": false,
+              "client": {
+                "name": "tuna",
+                "version": "2.4.0",
+                "os": "CLIENT_OS_MACOS",
+                "architecture": "CLIENT_ARCHITECTURE_ARM64",
+                "osVersion": "26.1"
+              },
+              "serviceVersion": "2.4.0",
+              "queuedAt": "2026-12-04T14:28:00Z",
+              "runnerConnected": false,
+              "priority": 1337,
+              "attempt": 1,
+              "cwd": "/Users/dev/src/storefront",
+              "attribution": {
+                "repository": "acme/storefront",
+                "worklog": "#415"
+              },
+              "queuePosition": 2,
+              "graceRemaining": "42s"
+            },
+            {
+              "jobId": "01JF0000000000000000000007",
+              "idempotencyKey": "00000000-0000-4000-8000-000000000007",
+              "state": "JOB_STATE_QUEUED",
+              "command": "cargo build --release",
+              "weight": 12,
+              "forced": false,
+              "client": {
+                "name": "tuna",
+                "version": "2.4.0",
+                "os": "CLIENT_OS_MACOS",
+                "architecture": "CLIENT_ARCHITECTURE_ARM64",
+                "osVersion": "26.1"
+              },
+              "serviceVersion": "2.4.0",
+              "queuedAt": "2026-12-04T14:29:00Z",
+              "runnerConnected": true,
+              "priority": 1337,
+              "attempt": 1,
+              "cwd": "/Users/dev/scratch/ray",
+              "queuePosition": 3
+            }
+          ],
+          "headBlockedReason": "BLOCKED_REASON_INSUFFICIENT_SLOTS",
+          "queueState": "QUEUE_STATE_BLOCKED"
+        },
+        "activeJobs": [
+          {
+            "jobId": "01JF0000000000000000000001",
+            "idempotencyKey": "00000000-0000-4000-8000-000000000001",
+            "state": "JOB_STATE_RUNNING",
+            "command": "dart tool/dev.dart check tuna-monitor-macos",
+            "weight": 4,
+            "forced": false,
+            "client": {
+              "name": "tuna",
+              "version": "2.4.0",
+              "os": "CLIENT_OS_MACOS",
+              "architecture": "CLIENT_ARCHITECTURE_ARM64",
+              "osVersion": "26.1"
+            },
+            "serviceVersion": "2.4.0",
+            "queuedAt": "2026-12-04T14:11:00Z",
+            "runnerConnected": true,
+            "priority": 1337,
+            "attempt": 1,
+            "cwd": "/Users/dev/src/tuna",
+            "attribution": {
+              "repository": "boumenot/tuna",
+              "worklog": "#91",
+              "branch": "boumenot-monitor-ui-convergence"
+            },
+            "admittedAt": "2026-12-04T14:12:00Z",
+            "grant": {
+              "grantId": "g-1",
+              "weight": 4,
+              "forced": false,
+              "grantedAt": "2026-12-04T14:12:00Z"
+            },
+            "startedAt": "2026-12-04T14:12:00Z",
+            "process": {
+              "pid": "40001",
+              "startTime": "2026-12-04T14:12:00Z"
+            }
+          },
+          {
+            "jobId": "01JF0000000000000000000002",
+            "idempotencyKey": "00000000-0000-4000-8000-000000000002",
+            "state": "JOB_STATE_RUNNING",
+            "command": "npm run test -- --runInBand",
+            "weight": 2,
+            "forced": false,
+            "client": {
+              "name": "tuna",
+              "version": "2.4.0",
+              "os": "CLIENT_OS_MACOS",
+              "architecture": "CLIENT_ARCHITECTURE_ARM64",
+              "osVersion": "26.1"
+            },
+            "serviceVersion": "2.4.0",
+            "queuedAt": "2026-12-04T14:21:00Z",
+            "runnerConnected": true,
+            "priority": 1337,
+            "attempt": 1,
+            "cwd": "/Users/dev/src/storefront",
+            "attribution": {
+              "repository": "acme/storefront",
+              "worklog": "#412"
+            },
+            "admittedAt": "2026-12-04T14:24:00Z",
+            "grant": {
+              "grantId": "g-2",
+              "weight": 2,
+              "forced": false,
+              "grantedAt": "2026-12-04T14:24:00Z"
+            },
+            "startedAt": "2026-12-04T14:24:00Z",
+            "process": {
+              "pid": "40002",
+              "startTime": "2026-12-04T14:24:00Z"
+            }
+          },
+          {
+            "jobId": "01JF0000000000000000000003",
+            "idempotencyKey": "00000000-0000-4000-8000-000000000003",
+            "state": "JOB_STATE_RUNNING",
+            "command": "go test -race ./apps/tuna/...",
+            "weight": 2,
+            "forced": true,
+            "client": {
+              "name": "tuna",
+              "version": "2.4.0",
+              "os": "CLIENT_OS_MACOS",
+              "architecture": "CLIENT_ARCHITECTURE_ARM64",
+              "osVersion": "26.1"
+            },
+            "serviceVersion": "2.4.0",
+            "queuedAt": "2026-12-04T14:27:00Z",
+            "runnerConnected": true,
+            "priority": 1337,
+            "attempt": 1,
+            "cwd": "/Users/dev/src/tuna",
+            "attribution": {
+              "repository": "boumenot/tuna",
+              "worklog": "#90"
+            },
+            "admittedAt": "2026-12-04T14:28:00Z",
+            "grant": {
+              "grantId": "g-3",
+              "weight": 2,
+              "forced": true,
+              "grantedAt": "2026-12-04T14:28:00Z"
+            },
+            "startedAt": "2026-12-04T14:28:00Z",
+            "process": {
+              "pid": "40003",
+              "startTime": "2026-12-04T14:28:00Z"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "recent": {
+    "eventSeq": "1200",
+    "jobs": [
+      {
+        "jobId": "01JF0000000000000000000101",
+        "idempotencyKey": "00000000-0000-4000-8000-000000000101",
+        "state": "JOB_STATE_FINISHED",
+        "command": "dart tool/dev.dart check tuna",
+        "weight": 1,
+        "forced": false,
+        "client": {
+          "name": "tuna",
+          "version": "2.4.0",
+          "os": "CLIENT_OS_MACOS",
+          "architecture": "CLIENT_ARCHITECTURE_ARM64",
+          "osVersion": "26.1"
+        },
+        "serviceVersion": "2.4.0",
+        "queuedAt": "2026-12-04T14:20:00Z",
+        "runnerConnected": true,
+        "priority": 1337,
+        "attempt": 1,
+        "cwd": "/Users/dev/src/tuna",
+        "attribution": {
+          "repository": "boumenot/tuna",
+          "worklog": "#91"
+        },
+        "admittedAt": "2026-12-04T14:21:00Z",
+        "grant": {
+          "grantId": "g-101",
+          "weight": 1,
+          "forced": false,
+          "grantedAt": "2026-12-04T14:21:00Z"
+        },
+        "startedAt": "2026-12-04T14:21:00Z",
+        "process": {
+          "pid": "40101",
+          "startTime": "2026-12-04T14:21:00Z"
+        },
+        "finishedAt": "2026-12-04T14:27:00Z",
+        "outcome": {
+          "kind": "OUTCOME_KIND_EXITED",
+          "exitCode": "0"
+        },
+        "resources": {
+          "elapsed": "312.4s",
+          "sampleCount": 12,
+          "completeness": "MEASUREMENT_COMPLETENESS_COMPLETE",
+          "cpuTime": "968.44s",
+          "peakCombinedRssBytes": "5636515430"
+        }
+      },
+      {
+        "jobId": "01JF0000000000000000000102",
+        "idempotencyKey": "00000000-0000-4000-8000-000000000102",
+        "state": "JOB_STATE_FINISHED",
+        "command": "go test -race -v ./...",
+        "weight": 1,
+        "forced": false,
+        "client": {
+          "name": "tuna",
+          "version": "2.4.0",
+          "os": "CLIENT_OS_MACOS",
+          "architecture": "CLIENT_ARCHITECTURE_ARM64",
+          "osVersion": "26.1"
+        },
+        "serviceVersion": "2.4.0",
+        "queuedAt": "2026-12-04T14:21:00Z",
+        "runnerConnected": true,
+        "priority": 1337,
+        "attempt": 1,
+        "cwd": "/Users/dev/src/tuna/apps/tuna",
+        "attribution": {
+          "repository": "boumenot/tuna",
+          "branch": "output-capture",
+          "worklog": "#145",
+          "agentSession": "9f404b3e-3375-4461-a9a5-103cf5918654",
+          "commitSha": "dd8bb19bdcab47a75e2974386210d616169bb9f6",
+          "purpose": "Verify output-capture failure context"
+        },
+        "admittedAt": "2026-12-04T14:22:00Z",
+        "grant": {
+          "grantId": "g-102",
+          "weight": 1,
+          "forced": false,
+          "grantedAt": "2026-12-04T14:22:00Z"
+        },
+        "startedAt": "2026-12-04T14:22:00Z",
+        "process": {
+          "pid": "40102",
+          "startTime": "2026-12-04T14:22:00Z"
+        },
+        "finishedAt": "2026-12-04T14:25:49Z",
+        "outcome": {
+          "kind": "OUTCOME_KIND_EXITED",
+          "exitCode": "1"
+        },
+        "resources": {
+          "elapsed": "229.362s",
+          "sampleCount": 12,
+          "completeness": "MEASUREMENT_COMPLETENESS_COMPLETE",
+          "cpuTime": "149.42s",
+          "peakCombinedRssBytes": "5675312742"
+        }
+      },
+      {
+        "jobId": "01JF0000000000000000000103",
+        "idempotencyKey": "00000000-0000-4000-8000-000000000103",
+        "state": "JOB_STATE_FINISHED",
+        "command": "swift build -c release",
+        "weight": 1,
+        "forced": false,
+        "client": {
+          "name": "tuna",
+          "version": "2.4.0",
+          "os": "CLIENT_OS_MACOS",
+          "architecture": "CLIENT_ARCHITECTURE_ARM64",
+          "osVersion": "26.1"
+        },
+        "serviceVersion": "2.4.0",
+        "queuedAt": "2026-12-04T14:13:00Z",
+        "runnerConnected": true,
+        "priority": 1337,
+        "attempt": 1,
+        "cwd": "/Users/dev/src/tuna",
+        "attribution": {
+          "repository": "boumenot/tuna",
+          "worklog": "#88"
+        },
+        "admittedAt": "2026-12-04T14:14:00Z",
+        "grant": {
+          "grantId": "g-103",
+          "weight": 1,
+          "forced": false,
+          "grantedAt": "2026-12-04T14:14:00Z"
+        },
+        "startedAt": "2026-12-04T14:14:00Z",
+        "process": {
+          "pid": "40103",
+          "startTime": "2026-12-04T14:14:00Z"
+        },
+        "finishedAt": "2026-12-04T14:18:00Z",
+        "outcome": {
+          "kind": "OUTCOME_KIND_EXITED",
+          "exitCode": "0"
+        },
+        "resources": {
+          "elapsed": "184s",
+          "sampleCount": 12,
+          "completeness": "MEASUREMENT_COMPLETENESS_COMPLETE",
+          "cpuTime": "570.40s",
+          "peakCombinedRssBytes": "5714110054"
+        }
+      },
+      {
+        "jobId": "01JF0000000000000000000104",
+        "idempotencyKey": "00000000-0000-4000-8000-000000000104",
+        "state": "JOB_STATE_FINISHED",
+        "command": "npm run build",
+        "weight": 1,
+        "forced": false,
+        "client": {
+          "name": "tuna",
+          "version": "2.4.0",
+          "os": "CLIENT_OS_MACOS",
+          "architecture": "CLIENT_ARCHITECTURE_ARM64",
+          "osVersion": "26.1"
+        },
+        "serviceVersion": "2.4.0",
+        "queuedAt": "2026-12-04T14:12:00Z",
+        "runnerConnected": true,
+        "priority": 1337,
+        "attempt": 1,
+        "cwd": "/Users/dev/src/storefront",
+        "attribution": {
+          "repository": "acme/storefront",
+          "worklog": "#412"
+        },
+        "admittedAt": "2026-12-04T14:13:00Z",
+        "grant": {
+          "grantId": "g-104",
+          "weight": 1,
+          "forced": false,
+          "grantedAt": "2026-12-04T14:13:00Z"
+        },
+        "startedAt": "2026-12-04T14:13:00Z",
+        "process": {
+          "pid": "40104",
+          "startTime": "2026-12-04T14:13:00Z"
+        },
+        "finishedAt": "2026-12-04T14:15:00Z",
+        "outcome": {
+          "kind": "OUTCOME_KIND_EXITED",
+          "exitCode": "0"
+        },
+        "resources": {
+          "elapsed": "73.9s",
+          "sampleCount": 12,
+          "completeness": "MEASUREMENT_COMPLETENESS_COMPLETE",
+          "cpuTime": "229.09s",
+          "peakCombinedRssBytes": "5752907366"
+        }
+      },
+      {
+        "jobId": "01JF0000000000000000000105",
+        "idempotencyKey": "00000000-0000-4000-8000-000000000105",
+        "state": "JOB_STATE_FINISHED",
+        "command": "dotnet test",
+        "weight": 1,
+        "forced": false,
+        "client": {
+          "name": "tuna",
+          "version": "2.4.0",
+          "os": "CLIENT_OS_MACOS",
+          "architecture": "CLIENT_ARCHITECTURE_ARM64",
+          "osVersion": "26.1"
+        },
+        "serviceVersion": "2.4.0",
+        "queuedAt": "2026-12-04T14:11:00Z",
+        "runnerConnected": true,
+        "priority": 1337,
+        "attempt": 1,
+        "cwd": "/Users/dev/src/tuna",
+        "attribution": {
+          "repository": "boumenot/tuna",
+          "worklog": "#74"
+        },
+        "finishedAt": "2026-12-04T14:12:00Z",
+        "outcome": {
+          "kind": "OUTCOME_KIND_CANCELLED_BEFORE_START",
+          "detail": "cancelled from tuna monitor"
+        },
+        "cancelReason": "superseded by a newer run"
+      },
+      {
+        "jobId": "01JF0000000000000000000106",
+        "idempotencyKey": "00000000-0000-4000-8000-000000000106",
+        "state": "JOB_STATE_FINISHED",
+        "command": "npm test",
+        "weight": 1,
+        "forced": false,
+        "client": {
+          "name": "tuna",
+          "version": "2.4.0",
+          "os": "CLIENT_OS_MACOS",
+          "architecture": "CLIENT_ARCHITECTURE_ARM64",
+          "osVersion": "26.1"
+        },
+        "serviceVersion": "2.4.0",
+        "queuedAt": "2026-12-04T14:06:00Z",
+        "runnerConnected": true,
+        "priority": 1337,
+        "attempt": 1,
+        "cwd": "/Users/dev/src/storefront",
+        "attribution": {
+          "repository": "acme/storefront",
+          "worklog": "#412"
+        },
+        "admittedAt": "2026-12-04T14:07:00Z",
+        "grant": {
+          "grantId": "g-106",
+          "weight": 1,
+          "forced": false,
+          "grantedAt": "2026-12-04T14:07:00Z"
+        },
+        "startedAt": "2026-12-04T14:07:00Z",
+        "process": {
+          "pid": "40106",
+          "startTime": "2026-12-04T14:07:00Z"
+        },
+        "finishedAt": "2026-12-04T14:08:00Z",
+        "outcome": {
+          "kind": "OUTCOME_KIND_REMOVED_DISCONNECTED"
+        },
+        "resources": {
+          "elapsed": "35.0s",
+          "sampleCount": 12,
+          "completeness": "MEASUREMENT_COMPLETENESS_COMPLETE",
+          "cpuTime": "108.50s",
+          "peakCombinedRssBytes": "5830501990"
+        }
+      },
+      {
+        "jobId": "01JF0000000000000000000107",
+        "idempotencyKey": "00000000-0000-4000-8000-000000000107",
+        "state": "JOB_STATE_FINISHED",
+        "command": "go vet ./...",
+        "weight": 1,
+        "forced": false,
+        "client": {
+          "name": "tuna",
+          "version": "2.4.0",
+          "os": "CLIENT_OS_MACOS",
+          "architecture": "CLIENT_ARCHITECTURE_ARM64",
+          "osVersion": "26.1"
+        },
+        "serviceVersion": "2.4.0",
+        "queuedAt": "2026-12-04T14:03:00Z",
+        "runnerConnected": true,
+        "priority": 1337,
+        "attempt": 1,
+        "cwd": "/Users/dev/src/tuna",
+        "attribution": {
+          "repository": "boumenot/tuna",
+          "worklog": "#91"
+        },
+        "admittedAt": "2026-12-04T14:04:00Z",
+        "grant": {
+          "grantId": "g-107",
+          "weight": 1,
+          "forced": false,
+          "grantedAt": "2026-12-04T14:04:00Z"
+        },
+        "startedAt": "2026-12-04T14:04:00Z",
+        "process": {
+          "pid": "40107",
+          "startTime": "2026-12-04T14:04:00Z"
+        },
+        "finishedAt": "2026-12-04T14:05:00Z",
+        "outcome": {
+          "kind": "OUTCOME_KIND_EXITED",
+          "exitCode": "0"
+        },
+        "resources": {
+          "elapsed": "0.05s",
+          "sampleCount": 12,
+          "completeness": "MEASUREMENT_COMPLETENESS_COMPLETE",
+          "cpuTime": "0.16s",
+          "peakCombinedRssBytes": "5869299302"
+        }
+      },
+      {
+        "jobId": "01JF0000000000000000000108",
+        "idempotencyKey": "00000000-0000-4000-8000-000000000108",
+        "state": "JOB_STATE_FINISHED",
+        "command": "xcodebuild -scheme TunaMonitor test",
+        "weight": 1,
+        "forced": false,
+        "client": {
+          "name": "tuna",
+          "version": "2.4.0",
+          "os": "CLIENT_OS_MACOS",
+          "architecture": "CLIENT_ARCHITECTURE_ARM64",
+          "osVersion": "26.1"
+        },
+        "serviceVersion": "2.4.0",
+        "queuedAt": "2026-12-04T13:47:00Z",
+        "runnerConnected": true,
+        "priority": 1337,
+        "attempt": 1,
+        "cwd": "/Users/dev/src/tuna",
+        "attribution": {
+          "repository": "boumenot/tuna",
+          "worklog": "#88"
+        },
+        "admittedAt": "2026-12-04T13:48:00Z",
+        "grant": {
+          "grantId": "g-108",
+          "weight": 1,
+          "forced": false,
+          "grantedAt": "2026-12-04T13:48:00Z"
+        },
+        "startedAt": "2026-12-04T13:48:00Z",
+        "process": {
+          "pid": "40108",
+          "startTime": "2026-12-04T13:48:00Z"
+        },
+        "finishedAt": "2026-12-04T13:59:00Z",
+        "outcome": {
+          "kind": "OUTCOME_KIND_SIGNALED",
+          "signalNumber": 15,
+          "signalName": "SIGTERM"
+        },
+        "resources": {
+          "elapsed": "601s",
+          "sampleCount": 12,
+          "completeness": "MEASUREMENT_COMPLETENESS_COMPLETE",
+          "cpuTime": "1863.10s",
+          "peakCombinedRssBytes": "5908096614"
+        },
+        "brokerTermination": {
+          "startedAt": "2026-12-04T13:58:30Z",
+          "reason": "REASON_RUNNER_DEAD"
+        }
+      },
+      {
+        "jobId": "01JF0000000000000000000109",
+        "idempotencyKey": "00000000-0000-4000-8000-000000000109",
+        "state": "JOB_STATE_FINISHED",
+        "command": "cargo build --release",
+        "weight": 1,
+        "forced": false,
+        "client": {
+          "name": "tuna",
+          "version": "2.4.0",
+          "os": "CLIENT_OS_MACOS",
+          "architecture": "CLIENT_ARCHITECTURE_ARM64",
+          "osVersion": "26.1"
+        },
+        "serviceVersion": "2.4.0",
+        "queuedAt": "2026-12-04T13:50:00Z",
+        "runnerConnected": true,
+        "priority": 1337,
+        "attempt": 1,
+        "cwd": "/Users/dev/scratch/ray",
+        "admittedAt": "2026-12-04T13:51:00Z",
+        "grant": {
+          "grantId": "g-109",
+          "weight": 1,
+          "forced": false,
+          "grantedAt": "2026-12-04T13:51:00Z"
+        },
+        "startedAt": "2026-12-04T13:51:00Z",
+        "process": {
+          "pid": "40109",
+          "startTime": "2026-12-04T13:51:00Z"
+        },
+        "finishedAt": "2026-12-04T13:54:00Z",
+        "outcome": {
+          "kind": "OUTCOME_KIND_EXITED",
+          "exitCode": "0"
+        },
+        "resources": {
+          "elapsed": "122.7s",
+          "sampleCount": 12,
+          "completeness": "MEASUREMENT_COMPLETENESS_COMPLETE",
+          "cpuTime": "380.37s",
+          "peakCombinedRssBytes": "5946893926"
+        }
+      },
+      {
+        "jobId": "01JF0000000000000000000110",
+        "idempotencyKey": "00000000-0000-4000-8000-000000000110",
+        "state": "JOB_STATE_FINISHED",
+        "command": "dart tool/dev.dart test tuna",
+        "weight": 1,
+        "forced": false,
+        "client": {
+          "name": "tuna",
+          "version": "2.4.0",
+          "os": "CLIENT_OS_MACOS",
+          "architecture": "CLIENT_ARCHITECTURE_ARM64",
+          "osVersion": "26.1"
+        },
+        "serviceVersion": "2.4.0",
+        "queuedAt": "2026-12-04T13:44:00Z",
+        "runnerConnected": true,
+        "priority": 1337,
+        "attempt": 1,
+        "cwd": "/Users/dev/src/tuna",
+        "attribution": {
+          "repository": "boumenot/tuna",
+          "worklog": "#91"
+        },
+        "admittedAt": "2026-12-04T13:45:00Z",
+        "grant": {
+          "grantId": "g-110",
+          "weight": 1,
+          "forced": false,
+          "grantedAt": "2026-12-04T13:45:00Z"
+        },
+        "startedAt": "2026-12-04T13:45:00Z",
+        "process": {
+          "pid": "40110",
+          "startTime": "2026-12-04T13:45:00Z"
+        },
+        "finishedAt": "2026-12-04T13:49:00Z",
+        "outcome": {
+          "kind": "OUTCOME_KIND_EXITED",
+          "exitCode": "0"
+        },
+        "resources": {
+          "elapsed": "205.1s",
+          "sampleCount": 12,
+          "completeness": "MEASUREMENT_COMPLETENESS_COMPLETE",
+          "cpuTime": "635.81s",
+          "peakCombinedRssBytes": "5985691238"
+        }
+      },
+      {
+        "jobId": "01JF0000000000000000000111",
+        "idempotencyKey": "00000000-0000-4000-8000-000000000111",
+        "state": "JOB_STATE_FINISHED",
+        "command": "npm run lint",
+        "weight": 1,
+        "forced": false,
+        "client": {
+          "name": "tuna",
+          "version": "2.4.0",
+          "os": "CLIENT_OS_MACOS",
+          "architecture": "CLIENT_ARCHITECTURE_ARM64",
+          "osVersion": "26.1"
+        },
+        "serviceVersion": "2.4.0",
+        "queuedAt": "2026-12-04T13:44:00Z",
+        "runnerConnected": true,
+        "priority": 1337,
+        "attempt": 1,
+        "cwd": "/Users/dev/src/storefront",
+        "attribution": {
+          "repository": "acme/storefront",
+          "worklog": "#412"
+        },
+        "admittedAt": "2026-12-04T13:45:00Z",
+        "grant": {
+          "grantId": "g-111",
+          "weight": 1,
+          "forced": false,
+          "grantedAt": "2026-12-04T13:45:00Z"
+        },
+        "startedAt": "2026-12-04T13:45:00Z",
+        "process": {
+          "pid": "40111",
+          "startTime": "2026-12-04T13:45:00Z"
+        },
+        "finishedAt": "2026-12-04T13:46:00Z",
+        "outcome": {
+          "kind": "OUTCOME_KIND_EXITED",
+          "exitCode": "0"
+        },
+        "resources": {
+          "elapsed": "12.4s",
+          "sampleCount": 12,
+          "completeness": "MEASUREMENT_COMPLETENESS_COMPLETE",
+          "cpuTime": "38.44s",
+          "peakCombinedRssBytes": "6024488550"
+        }
+      },
+      {
+        "jobId": "01JF0000000000000000000112",
+        "idempotencyKey": "00000000-0000-4000-8000-000000000112",
+        "state": "JOB_STATE_FINISHED",
+        "command": "go test -race ./...",
+        "weight": 1,
+        "forced": false,
+        "client": {
+          "name": "tuna",
+          "version": "2.4.0",
+          "os": "CLIENT_OS_MACOS",
+          "architecture": "CLIENT_ARCHITECTURE_ARM64",
+          "osVersion": "26.1"
+        },
+        "serviceVersion": "2.4.0",
+        "queuedAt": "2026-12-04T13:37:00Z",
+        "runnerConnected": true,
+        "priority": 1337,
+        "attempt": 1,
+        "cwd": "/Users/dev/src/tuna",
+        "attribution": {
+          "repository": "boumenot/tuna",
+          "worklog": "#90"
+        },
+        "finishedAt": "2026-12-04T13:38:00Z",
+        "outcome": {
+          "kind": "OUTCOME_KIND_UNKNOWN",
+          "detail": "the broker restarted while the job was running"
+        }
+      },
+      {
+        "jobId": "01JF0000000000000000000113",
+        "idempotencyKey": "00000000-0000-4000-8000-000000000113",
+        "state": "JOB_STATE_FINISHED",
+        "command": "swift test",
+        "weight": 1,
+        "forced": false,
+        "client": {
+          "name": "tuna",
+          "version": "2.4.0",
+          "os": "CLIENT_OS_MACOS",
+          "architecture": "CLIENT_ARCHITECTURE_ARM64",
+          "osVersion": "26.1"
+        },
+        "serviceVersion": "2.4.0",
+        "queuedAt": "2026-12-04T13:29:00Z",
+        "runnerConnected": true,
+        "priority": 1337,
+        "attempt": 1,
+        "cwd": "/Users/dev/src/tuna",
+        "attribution": {
+          "repository": "boumenot/tuna",
+          "worklog": "#88"
+        },
+        "admittedAt": "2026-12-04T13:30:00Z",
+        "grant": {
+          "grantId": "g-113",
+          "weight": 1,
+          "forced": false,
+          "grantedAt": "2026-12-04T13:30:00Z"
+        },
+        "startedAt": "2026-12-04T13:30:00Z",
+        "process": {
+          "pid": "40113",
+          "startTime": "2026-12-04T13:30:00Z"
+        },
+        "finishedAt": "2026-12-04T13:32:00Z",
+        "outcome": {
+          "kind": "OUTCOME_KIND_EXITED",
+          "exitCode": "0"
+        },
+        "resources": {
+          "elapsed": "96.3s",
+          "sampleCount": 12,
+          "completeness": "MEASUREMENT_COMPLETENESS_COMPLETE",
+          "cpuTime": "298.53s",
+          "peakCombinedRssBytes": "6102083174"
+        }
+      },
+      {
+        "jobId": "01JF0000000000000000000114",
+        "idempotencyKey": "00000000-0000-4000-8000-000000000114",
+        "state": "JOB_STATE_FINISHED",
+        "command": "npm run e2e",
+        "weight": 1,
+        "forced": false,
+        "client": {
+          "name": "tuna",
+          "version": "2.4.0",
+          "os": "CLIENT_OS_MACOS",
+          "architecture": "CLIENT_ARCHITECTURE_ARM64",
+          "osVersion": "26.1"
+        },
+        "serviceVersion": "2.4.0",
+        "queuedAt": "2026-12-04T13:19:00Z",
+        "runnerConnected": true,
+        "priority": 1337,
+        "attempt": 1,
+        "cwd": "/Users/dev/src/storefront",
+        "attribution": {
+          "repository": "acme/storefront",
+          "worklog": "#415"
+        },
+        "admittedAt": "2026-12-04T13:20:00Z",
+        "grant": {
+          "grantId": "g-114",
+          "weight": 1,
+          "forced": false,
+          "grantedAt": "2026-12-04T13:20:00Z"
+        },
+        "startedAt": "2026-12-04T13:20:00Z",
+        "process": {
+          "pid": "40114",
+          "startTime": "2026-12-04T13:20:00Z"
+        },
+        "finishedAt": "2026-12-04T13:27:00Z",
+        "outcome": {
+          "kind": "OUTCOME_KIND_EXITED",
+          "exitCode": "127"
+        },
+        "resources": {
+          "elapsed": "418s",
+          "sampleCount": 12,
+          "completeness": "MEASUREMENT_COMPLETENESS_COMPLETE",
+          "cpuTime": "1295.80s",
+          "peakCombinedRssBytes": "6140880486"
+        }
+      },
+      {
+        "jobId": "01JF0000000000000000000115",
+        "idempotencyKey": "00000000-0000-4000-8000-000000000115",
+        "state": "JOB_STATE_FINISHED",
+        "command": "dart analyze",
+        "weight": 1,
+        "forced": false,
+        "client": {
+          "name": "tuna",
+          "version": "2.4.0",
+          "os": "CLIENT_OS_MACOS",
+          "architecture": "CLIENT_ARCHITECTURE_ARM64",
+          "osVersion": "26.1"
+        },
+        "serviceVersion": "2.4.0",
+        "queuedAt": "2026-12-04T13:22:00Z",
+        "runnerConnected": true,
+        "priority": 1337,
+        "attempt": 1,
+        "cwd": "/Users/dev/src/tuna",
+        "attribution": {
+          "repository": "boumenot/tuna",
+          "worklog": "#91"
+        },
+        "admittedAt": "2026-12-04T13:23:00Z",
+        "grant": {
+          "grantId": "g-115",
+          "weight": 1,
+          "forced": false,
+          "grantedAt": "2026-12-04T13:23:00Z"
+        },
+        "startedAt": "2026-12-04T13:23:00Z",
+        "process": {
+          "pid": "40115",
+          "startTime": "2026-12-04T13:23:00Z"
+        },
+        "finishedAt": "2026-12-04T13:24:00Z",
+        "outcome": {
+          "kind": "OUTCOME_KIND_EXITED",
+          "exitCode": "0"
+        },
+        "resources": {
+          "elapsed": "9.8s",
+          "sampleCount": 12,
+          "completeness": "MEASUREMENT_COMPLETENESS_COMPLETE",
+          "cpuTime": "30.38s",
+          "peakCombinedRssBytes": "6179677798"
+        }
+      },
+      {
+        "jobId": "01JF0000000000000000000116",
+        "idempotencyKey": "00000000-0000-4000-8000-000000000116",
+        "state": "JOB_STATE_FINISHED",
+        "command": "go build ./...",
+        "weight": 1,
+        "forced": false,
+        "client": {
+          "name": "tuna",
+          "version": "2.4.0",
+          "os": "CLIENT_OS_MACOS",
+          "architecture": "CLIENT_ARCHITECTURE_ARM64",
+          "osVersion": "26.1"
+        },
+        "serviceVersion": "2.4.0",
+        "queuedAt": "2026-12-04T13:17:00Z",
+        "runnerConnected": true,
+        "priority": 1337,
+        "attempt": 1,
+        "cwd": "/Users/dev/src/tuna",
+        "attribution": {
+          "repository": "boumenot/tuna",
+          "worklog": "#90"
+        },
+        "admittedAt": "2026-12-04T13:18:00Z",
+        "grant": {
+          "grantId": "g-116",
+          "weight": 1,
+          "forced": false,
+          "grantedAt": "2026-12-04T13:18:00Z"
+        },
+        "startedAt": "2026-12-04T13:18:00Z",
+        "process": {
+          "pid": "40116",
+          "startTime": "2026-12-04T13:18:00Z"
+        },
+        "finishedAt": "2026-12-04T13:19:00Z",
+        "outcome": {
+          "kind": "OUTCOME_KIND_EXITED",
+          "exitCode": "0"
+        },
+        "resources": {
+          "elapsed": "21.6s",
+          "sampleCount": 12,
+          "completeness": "MEASUREMENT_COMPLETENESS_COMPLETE",
+          "cpuTime": "66.96s",
+          "peakCombinedRssBytes": "6218475110"
+        }
+      },
+      {
+        "jobId": "01JF0000000000000000000117",
+        "idempotencyKey": "00000000-0000-4000-8000-000000000117",
+        "state": "JOB_STATE_FINISHED",
+        "command": "make docs",
+        "weight": 1,
+        "forced": false,
+        "client": {
+          "name": "tuna",
+          "version": "2.4.0",
+          "os": "CLIENT_OS_MACOS",
+          "architecture": "CLIENT_ARCHITECTURE_ARM64",
+          "osVersion": "26.1"
+        },
+        "serviceVersion": "2.4.0",
+        "queuedAt": "2026-12-04T13:10:00Z",
+        "runnerConnected": true,
+        "priority": 1337,
+        "attempt": 1,
+        "cwd": "/Users/dev/src/tuna",
+        "attribution": {
+          "repository": "boumenot/tuna",
+          "worklog": "docs refresh"
+        },
+        "admittedAt": "2026-12-04T13:11:00Z",
+        "grant": {
+          "grantId": "g-117",
+          "weight": 1,
+          "forced": false,
+          "grantedAt": "2026-12-04T13:11:00Z"
+        },
+        "startedAt": "2026-12-04T13:11:00Z",
+        "process": {
+          "pid": "40117",
+          "startTime": "2026-12-04T13:11:00Z"
+        },
+        "finishedAt": "2026-12-04T13:12:00Z",
+        "outcome": {
+          "kind": "OUTCOME_KIND_EXITED",
+          "exitCode": "0"
+        },
+        "resources": {
+          "elapsed": "4.2s",
+          "sampleCount": 12,
+          "completeness": "MEASUREMENT_COMPLETENESS_COMPLETE",
+          "cpuTime": "13.02s",
+          "peakCombinedRssBytes": "6257272422"
+        }
+      },
+      {
+        "jobId": "01JF0000000000000000000118",
+        "idempotencyKey": "00000000-0000-4000-8000-000000000118",
+        "state": "JOB_STATE_FINISHED",
+        "command": "dotnet build -c Release",
+        "weight": 1,
+        "forced": false,
+        "client": {
+          "name": "tuna",
+          "version": "2.4.0",
+          "os": "CLIENT_OS_MACOS",
+          "architecture": "CLIENT_ARCHITECTURE_ARM64",
+          "osVersion": "26.1"
+        },
+        "serviceVersion": "2.4.0",
+        "queuedAt": "2026-12-04T13:06:00Z",
+        "runnerConnected": true,
+        "priority": 1337,
+        "attempt": 1,
+        "cwd": "/Users/dev/src/tuna",
+        "attribution": {
+          "repository": "boumenot/tuna",
+          "worklog": "#74"
+        },
+        "finishedAt": "2026-12-04T13:07:00Z",
+        "outcome": {
+          "kind": "OUTCOME_KIND_LAUNCH_FAILED",
+          "detail": "exec: \"dotnet\": executable file not found in $PATH"
+        }
+      },
+      {
+        "jobId": "01JF0000000000000000000119",
+        "idempotencyKey": "00000000-0000-4000-8000-000000000119",
+        "state": "JOB_STATE_FINISHED",
+        "command": "pytest -q",
+        "weight": 1,
+        "forced": false,
+        "client": {
+          "name": "tuna",
+          "version": "2.4.0",
+          "os": "CLIENT_OS_MACOS",
+          "architecture": "CLIENT_ARCHITECTURE_ARM64",
+          "osVersion": "26.1"
+        },
+        "serviceVersion": "2.4.0",
+        "queuedAt": "2026-12-04T12:57:00Z",
+        "runnerConnected": true,
+        "priority": 1337,
+        "attempt": 1,
+        "cwd": "/Users/dev/scratch/notes",
+        "admittedAt": "2026-12-04T12:58:00Z",
+        "grant": {
+          "grantId": "g-119",
+          "weight": 1,
+          "forced": false,
+          "grantedAt": "2026-12-04T12:58:00Z"
+        },
+        "startedAt": "2026-12-04T12:58:00Z",
+        "process": {
+          "pid": "40119",
+          "startTime": "2026-12-04T12:58:00Z"
+        },
+        "finishedAt": "2026-12-04T13:00:00Z",
+        "outcome": {
+          "kind": "OUTCOME_KIND_EXITED",
+          "exitCode": "0"
+        },
+        "resources": {
+          "elapsed": "64.0s",
+          "sampleCount": 12,
+          "completeness": "MEASUREMENT_COMPLETENESS_COMPLETE",
+          "cpuTime": "198.40s",
+          "peakCombinedRssBytes": "6334867046"
+        }
+      },
+      {
+        "jobId": "01JF0000000000000000000120",
+        "idempotencyKey": "00000000-0000-4000-8000-000000000120",
+        "state": "JOB_STATE_FINISHED",
+        "command": "npm run build",
+        "weight": 1,
+        "forced": false,
+        "client": {
+          "name": "tuna",
+          "version": "2.4.0",
+          "os": "CLIENT_OS_MACOS",
+          "architecture": "CLIENT_ARCHITECTURE_ARM64",
+          "osVersion": "26.1"
+        },
+        "serviceVersion": "2.4.0",
+        "queuedAt": "2026-12-04T12:51:00Z",
+        "runnerConnected": true,
+        "priority": 1337,
+        "attempt": 1,
+        "cwd": "/Users/dev/src/storefront",
+        "attribution": {
+          "repository": "acme/storefront",
+          "worklog": "#415"
+        },
+        "admittedAt": "2026-12-04T12:52:00Z",
+        "grant": {
+          "grantId": "g-120",
+          "weight": 1,
+          "forced": false,
+          "grantedAt": "2026-12-04T12:52:00Z"
+        },
+        "startedAt": "2026-12-04T12:52:00Z",
+        "process": {
+          "pid": "40120",
+          "startTime": "2026-12-04T12:52:00Z"
+        },
+        "finishedAt": "2026-12-04T12:54:00Z",
+        "outcome": {
+          "kind": "OUTCOME_KIND_EXITED",
+          "exitCode": "0"
+        },
+        "resources": {
+          "elapsed": "70.2s",
+          "sampleCount": 12,
+          "completeness": "MEASUREMENT_COMPLETENESS_COMPLETE",
+          "cpuTime": "217.62s",
+          "peakCombinedRssBytes": "6373664358"
+        }
+      },
+      {
+        "jobId": "01JF0000000000000000000121",
+        "idempotencyKey": "00000000-0000-4000-8000-000000000121",
+        "state": "JOB_STATE_FINISHED",
+        "command": "go test ./apps/tuna/...",
+        "weight": 1,
+        "forced": false,
+        "client": {
+          "name": "tuna",
+          "version": "2.4.0",
+          "os": "CLIENT_OS_MACOS",
+          "architecture": "CLIENT_ARCHITECTURE_ARM64",
+          "osVersion": "26.1"
+        },
+        "serviceVersion": "2.4.0",
+        "queuedAt": "2026-12-04T12:44:00Z",
+        "runnerConnected": true,
+        "priority": 1337,
+        "attempt": 1,
+        "cwd": "/Users/dev/src/tuna",
+        "attribution": {
+          "repository": "boumenot/tuna",
+          "worklog": "#90"
+        },
+        "admittedAt": "2026-12-04T12:45:00Z",
+        "grant": {
+          "grantId": "g-121",
+          "weight": 1,
+          "forced": false,
+          "grantedAt": "2026-12-04T12:45:00Z"
+        },
+        "startedAt": "2026-12-04T12:45:00Z",
+        "process": {
+          "pid": "40121",
+          "startTime": "2026-12-04T12:45:00Z"
+        },
+        "finishedAt": "2026-12-04T12:46:00Z",
+        "outcome": {
+          "kind": "OUTCOME_KIND_EXITED",
+          "exitCode": "0"
+        },
+        "resources": {
+          "elapsed": "55.5s",
+          "sampleCount": 12,
+          "completeness": "MEASUREMENT_COMPLETENESS_COMPLETE",
+          "cpuTime": "172.05s",
+          "peakCombinedRssBytes": "6412461670"
+        }
+      },
+      {
+        "jobId": "01JF0000000000000000000122",
+        "idempotencyKey": "00000000-0000-4000-8000-000000000122",
+        "state": "JOB_STATE_FINISHED",
+        "command": "swift build",
+        "weight": 1,
+        "forced": false,
+        "client": {
+          "name": "tuna",
+          "version": "2.4.0",
+          "os": "CLIENT_OS_MACOS",
+          "architecture": "CLIENT_ARCHITECTURE_ARM64",
+          "osVersion": "26.1"
+        },
+        "serviceVersion": "2.4.0",
+        "queuedAt": "2026-12-04T12:37:00Z",
+        "runnerConnected": true,
+        "priority": 1337,
+        "attempt": 1,
+        "cwd": "/Users/dev/src/tuna",
+        "attribution": {
+          "repository": "boumenot/tuna",
+          "worklog": "#88"
+        },
+        "admittedAt": "2026-12-04T12:38:00Z",
+        "grant": {
+          "grantId": "g-122",
+          "weight": 1,
+          "forced": false,
+          "grantedAt": "2026-12-04T12:38:00Z"
+        },
+        "startedAt": "2026-12-04T12:38:00Z",
+        "process": {
+          "pid": "40122",
+          "startTime": "2026-12-04T12:38:00Z"
+        },
+        "finishedAt": "2026-12-04T12:39:00Z",
+        "outcome": {
+          "kind": "OUTCOME_KIND_EXITED",
+          "exitCode": "0"
+        },
+        "resources": {
+          "elapsed": "38.0s",
+          "sampleCount": 12,
+          "completeness": "MEASUREMENT_COMPLETENESS_COMPLETE",
+          "cpuTime": "117.80s",
+          "peakCombinedRssBytes": "6451258982"
+        }
+      },
+      {
+        "jobId": "01JF0000000000000000000123",
+        "idempotencyKey": "00000000-0000-4000-8000-000000000123",
+        "state": "JOB_STATE_FINISHED",
+        "command": "dart tool/dev.dart build tuna",
+        "weight": 1,
+        "forced": false,
+        "client": {
+          "name": "tuna",
+          "version": "2.4.0",
+          "os": "CLIENT_OS_MACOS",
+          "architecture": "CLIENT_ARCHITECTURE_ARM64",
+          "osVersion": "26.1"
+        },
+        "serviceVersion": "2.4.0",
+        "queuedAt": "2026-12-04T12:26:00Z",
+        "runnerConnected": true,
+        "priority": 1337,
+        "attempt": 1,
+        "cwd": "/Users/dev/src/tuna",
+        "attribution": {
+          "repository": "boumenot/tuna",
+          "worklog": "#87"
+        },
+        "admittedAt": "2026-12-04T12:27:00Z",
+        "grant": {
+          "grantId": "g-123",
+          "weight": 1,
+          "forced": false,
+          "grantedAt": "2026-12-04T12:27:00Z"
+        },
+        "startedAt": "2026-12-04T12:27:00Z",
+        "process": {
+          "pid": "40123",
+          "startTime": "2026-12-04T12:27:00Z"
+        },
+        "finishedAt": "2026-12-04T12:30:00Z",
+        "outcome": {
+          "kind": "OUTCOME_KIND_EXITED",
+          "exitCode": "0"
+        },
+        "resources": {
+          "elapsed": "143.3s",
+          "sampleCount": 12,
+          "completeness": "MEASUREMENT_COMPLETENESS_COMPLETE",
+          "cpuTime": "444.23s",
+          "peakCombinedRssBytes": "6490056294"
+        }
+      },
+      {
+        "jobId": "01JF0000000000000000000124",
+        "idempotencyKey": "00000000-0000-4000-8000-000000000124",
+        "state": "JOB_STATE_FINISHED",
+        "command": "npm ci",
+        "weight": 1,
+        "forced": false,
+        "client": {
+          "name": "tuna",
+          "version": "2.4.0",
+          "os": "CLIENT_OS_MACOS",
+          "architecture": "CLIENT_ARCHITECTURE_ARM64",
+          "osVersion": "26.1"
+        },
+        "serviceVersion": "2.4.0",
+        "queuedAt": "2026-12-04T12:17:00Z",
+        "runnerConnected": true,
+        "priority": 1337,
+        "attempt": 1,
+        "cwd": "/Users/dev/src/storefront",
+        "attribution": {
+          "repository": "acme/storefront",
+          "worklog": "#412"
+        },
+        "admittedAt": "2026-12-04T12:18:00Z",
+        "grant": {
+          "grantId": "g-124",
+          "weight": 1,
+          "forced": false,
+          "grantedAt": "2026-12-04T12:18:00Z"
+        },
+        "startedAt": "2026-12-04T12:18:00Z",
+        "process": {
+          "pid": "40124",
+          "startTime": "2026-12-04T12:18:00Z"
+        },
+        "finishedAt": "2026-12-04T12:19:00Z",
+        "outcome": {
+          "kind": "OUTCOME_KIND_EXITED",
+          "exitCode": "0"
+        },
+        "resources": {
+          "elapsed": "27.7s",
+          "sampleCount": 12,
+          "completeness": "MEASUREMENT_COMPLETENESS_COMPLETE",
+          "cpuTime": "85.87s",
+          "peakCombinedRssBytes": "6528853606"
+        }
+      }
+    ]
+  },
+  "view": {
+    "page": "finished",
+    "finishedLimit": 50,
+    "outcome": "failed",
+    "selectedJobId": "01JF0000000000000000000102",
+    "revealOutput": true
+  },
+  "output": {
+    "summary": {
+      "capture": {
+        "stdout": "OUTPUT_CAPTURE_MODE_CAPTURED",
+        "stderr": "OUTPUT_CAPTURE_MODE_CAPTURED",
+        "startedAt": "2026-12-04T14:22:00Z"
+      },
+      "complete": true,
+      "records": "412932",
+      "rawBytes": "85354086",
+      "lines": "412932",
+      "compressedBytes": "5245184",
+      "storedBytes": "5242880",
+      "skippedFromIndex": "7",
+      "skippedRecords": "412903",
+      "skippedBytes": "40055603",
+      "skippedLines": "412903"
+    },
+    "lines": [
+      {
+        "index": "412912",
+        "stream": "OUTPUT_STREAM_STDERR",
+        "elapsed": "229.287604s",
+        "text": "==================",
+        "newline": true
+      },
+      {
+        "index": "412913",
+        "stream": "OUTPUT_STREAM_STDERR",
+        "elapsed": "229.287647s",
+        "text": "WARNING: DATA RACE",
+        "newline": true
+      },
+      {
+        "index": "412914",
+        "stream": "OUTPUT_STREAM_STDERR",
+        "elapsed": "229.287690s",
+        "text": "Read at 0x00c0001a4210 by goroutine 412:",
+        "newline": true
+      },
+      {
+        "index": "412915",
+        "stream": "OUTPUT_STREAM_STDERR",
+        "elapsed": "229.287733s",
+        "text": "  example.org/buildqueue/admission.(*Queue).Head()",
+        "newline": true
+      },
+      {
+        "index": "412916",
+        "stream": "OUTPUT_STREAM_STDERR",
+        "elapsed": "229.287776s",
+        "text": "      queue.go:42 +0x58",
+        "newline": true
+      },
+      {
+        "index": "412917",
+        "stream": "OUTPUT_STREAM_STDERR",
+        "elapsed": "229.287819s",
+        "text": "  example.org/buildqueue/admission.TestConcurrentAdmission.func1()",
+        "newline": true
+      },
+      {
+        "index": "412918",
+        "stream": "OUTPUT_STREAM_STDERR",
+        "elapsed": "229.287862s",
+        "text": "      admission_test.go:81 +0x64",
+        "newline": true
+      },
+      {
+        "index": "412919",
+        "stream": "OUTPUT_STREAM_STDERR",
+        "elapsed": "229.287905s",
+        "text": "Previous write at 0x00c0001a4210 by goroutine 413:",
+        "newline": true
+      },
+      {
+        "index": "412920",
+        "stream": "OUTPUT_STREAM_STDERR",
+        "elapsed": "229.287948s",
+        "text": "  example.org/buildqueue/admission.(*Queue).Admit()",
+        "newline": true
+      },
+      {
+        "index": "412921",
+        "stream": "OUTPUT_STREAM_STDERR",
+        "elapsed": "229.287991s",
+        "text": "      queue.go:63 +0x92",
+        "newline": true
+      },
+      {
+        "index": "412922",
+        "stream": "OUTPUT_STREAM_STDERR",
+        "elapsed": "229.288034s",
+        "text": "      admission_test.go:88 +0x125",
+        "newline": true
+      },
+      {
+        "index": "412923",
+        "stream": "OUTPUT_STREAM_STDERR",
+        "elapsed": "229.288077s",
+        "text": "Goroutine 412 (running) created at:",
+        "newline": true
+      },
+      {
+        "index": "412924",
+        "stream": "OUTPUT_STREAM_STDERR",
+        "elapsed": "229.288120s",
+        "text": "  example.org/buildqueue/admission.TestConcurrentAdmission()",
+        "newline": true
+      },
+      {
+        "index": "412925",
+        "stream": "OUTPUT_STREAM_STDERR",
+        "elapsed": "229.288163s",
+        "text": "      admission_test.go:72 +0x184",
+        "newline": true
+      },
+      {
+        "index": "412926",
+        "stream": "OUTPUT_STREAM_STDERR",
+        "elapsed": "229.288206s",
+        "text": "==================",
+        "newline": true
+      },
+      {
+        "index": "412927",
+        "stream": "OUTPUT_STREAM_STDOUT",
+        "elapsed": "229.303911s",
+        "text": "    testing.go:1399: race detected during execution of test",
+        "newline": true
+      },
+      {
+        "index": "412928",
+        "stream": "OUTPUT_STREAM_STDOUT",
+        "elapsed": "229.304377s",
+        "text": "--- FAIL: TestConcurrentAdmission (227.46s)",
+        "newline": true
+      },
+      {
+        "index": "412929",
+        "stream": "OUTPUT_STREAM_STDOUT",
+        "elapsed": "229.304402s",
+        "text": "FAIL",
+        "newline": true
+      },
+      {
+        "index": "412930",
+        "stream": "OUTPUT_STREAM_STDOUT",
+        "elapsed": "229.318226s",
+        "text": "FAIL    example.org/buildqueue/admission    227.512s",
+        "newline": true
+      },
+      {
+        "index": "412931",
+        "stream": "OUTPUT_STREAM_STDOUT",
+        "elapsed": "229.361870s",
+        "text": "FAIL",
+        "newline": true
+      }
+    ]
+  },
+  "expect": {
+    "selected": {
+      "id": "01JF0000000000000000000102",
+      "command": "go test -race -v ./...",
+      "summary": "Finished · weight 1",
+      "warnings": [],
+      "cwd": "~/src/tuna/apps/tuna",
+      "actions": [],
+      "headline": null,
+      "reason": "Exited with code 1",
+      "detail": null,
+      "context": [
+        "Cwd: /Users/dev/src/tuna/apps/tuna",
+        "Repository: boumenot/tuna",
+        "Branch: output-capture",
+        "Worklog: boumenot/tuna#145",
+        "Agent session: 9f404b3e-3375-4461-a9a5-103cf5918654",
+        "Commit: dd8bb19bdcab47a75e2974386210d616169bb9f6",
+        "Purpose: Verify output-capture failure context"
+      ],
+      "output": {
+        "subtitle": "Last 20 lines",
+        "lines": [
+          "err ==================",
+          "err WARNING: DATA RACE",
+          "err Read at 0x00c0001a4210 by goroutine 412:",
+          "err   example.org/buildqueue/admission.(*Queue).Head()",
+          "err       queue.go:42 +0x58",
+          "err   example.org/buildqueue/admission.TestConcurrentAdmission.func1()",
+          "err       admission_test.go:81 +0x64",
+          "err Previous write at 0x00c0001a4210 by goroutine 413:",
+          "err   example.org/buildqueue/admission.(*Queue).Admit()",
+          "err       queue.go:63 +0x92",
+          "err       admission_test.go:88 +0x125",
+          "err Goroutine 412 (running) created at:",
+          "err   example.org/buildqueue/admission.TestConcurrentAdmission()",
+          "err       admission_test.go:72 +0x184",
+          "err ==================",
+          "    testing.go:1399: race detected during execution of test",
+          "--- FAIL: TestConcurrentAdmission (227.46s)",
+          "FAIL",
+          "FAIL    example.org/buildqueue/admission    227.512s",
+          "FAIL"
+        ],
+        "status": [
+          "Truncated",
+          "81.4 MiB raw · 5.0 MiB stored · 38.2 MiB skipped"
+        ],
+        "button": "Show full output",
+        "enabled": true,
+        "note": "stdout and stderr captured. Retained for 30 days. Cross-stream order is approximate."
+      }
+    }
+  }
+}
