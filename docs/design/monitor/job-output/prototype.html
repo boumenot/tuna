@@ -107,7 +107,7 @@ a { color:#1b50b4; text-decoration:none; } a:hover { text-decoration:underline; 
 </div>
 </div>
 <div class="viewer-log" id="full-log" tabindex="0" aria-label="Scrollable retained output"></div>
-<div class="viewer-foot">43.2 MiB raw · 5.0 MiB stored · Truncated: 38 MiB skipped<br>Times are elapsed receive times, not program write times. Cross-stream order is approximate. The skipped marker describes all omitted output, even when filtering.</div>
+<div class="viewer-foot">Truncated · 81.4 MiB raw · 5.0 MiB stored · 38.2 MiB skipped<br>Times are elapsed receive times, not program write times. Cross-stream order is approximate. The skipped marker describes all omitted output, even when filtering.</div>
 </div>
 <p class="annotation">Timestamps are <b>off by default</b>. Enable them to reveal the narrow grey elapsed-time column (+0:01.851279). Times are stored at nanosecond precision and displayed to microseconds; OS clock accuracy is not guaranteed to 1 µs. Filters keep the original receive order. “Full” means all retained output, not recovery of the skipped middle.</p>
 </section>
@@ -117,7 +117,7 @@ a { color:#1b50b4; text-decoration:none; } a:hover { text-decoration:underline; 
 <thead><tr><th>Recorded state</th><th>Inspector status and content</th><th>Availability / meaning</th></tr></thead>
 <tbody>
 <tr><td>Captured</td><td><div class="state-title">12.3 MiB raw · 1.1 MiB stored</div><div class="state-detail">Last 20 lines</div></td><td><button data-view="viewer">Show full output</button><p class="state-detail">Both non-terminal streams captured. Stored size is compressed zstd; viewer serves plain text.</p></td></tr>
-<tr><td>Truncated</td><td><div class="state-title">Truncated: 38 MiB skipped</div><div class="state-detail">43.2 MiB raw · 5.0 MiB stored<br>Last 20 retained lines</div></td><td><button data-view="viewer">Show full output</button><p class="state-detail">About first 1 MiB and last 4 MiB compressed retained. Viewer marker: ··· 38.2 MiB, 412,903 lines skipped ···</p></td></tr>
+<tr><td>Truncated</td><td><div class="state-title">Truncated</div><div class="state-detail">81.4 MiB raw · 5.0 MiB stored · 38.2 MiB skipped<br>Last 20 retained lines</div></td><td><button data-view="viewer">Show full output</button><p class="state-detail">About first 1 MiB and last 4 MiB compressed retained. Viewer marker: ··· 38.2 MiB, 412,903 lines skipped ···</p></td></tr>
 <tr><td>Both streams terminal</td><td><div class="state-title">Not captured (terminal)</div><div class="state-detail">No output preview</div></td><td><button disabled>Show full output</button><p class="state-detail">stdout and stderr were forwarded directly to their terminals.</p></td></tr>
 <tr><td>Per-job opt-out</td><td><div class="state-title">Output not captured (opted out)</div><div class="state-detail">No output preview</div></td><td><button disabled>Show full output</button><p class="state-detail">Job used --no-capture. Outcome and context still recorded.</p></td></tr>
 <tr><td>Older than 30 days</td><td><div class="state-title">Output expired</div><div class="state-detail">30-day retention<br>12.3 MiB raw · 1.1 MiB stored (at capture)</div></td><td><button disabled>Show full output</button><p class="state-detail">No output preview. Job, outcome and original size statistics remain; output is also removed when job history is deleted.</p></td></tr>
@@ -192,7 +192,7 @@ FAIL
   Agent session: 9f404b3e-3375-4461-a9a5-103cf5918654
   Commit: dd8bb19bdcab47a75e2974386210d616169bb9f6
   Purpose: Verify output-capture failure context
-  Capture: Truncated: 38 MiB skipped · 43.2 MiB raw · 5.0 MiB stored
+  Capture: Truncated · 81.4 MiB raw · 5.0 MiB stored · 38.2 MiB skipped
   Output (last 10 lines):
         admission_test.go:88 +0x125
   Goroutine 412 (running) created at:
@@ -266,7 +266,7 @@ function monitor(windows = false, tail = false) {
  <dt>Purpose</dt><dd>Verify output-capture failure context</dd></dl>
  <div class="output-title"><h3>Output</h3><span>Last 20 lines</span></div>
  <div class="tail" tabindex="0" aria-label="Last 20 output lines">${lines(samples.slice(-20))}</div>
- <div class="capture">Truncated: 38 MiB skipped<br>43.2 MiB raw · 5.0 MiB stored</div>
+ <div class="capture">Truncated<br>81.4 MiB raw · 5.0 MiB stored · 38.2 MiB skipped</div>
  <button class="full" data-view="viewer">Show full output</button>
  <div class="receive-note">stdout and stderr captured. Retained for 30 days. Cross-stream order is approximate.</div>`;
  const table = rows.map(([time,mark,cmd,outcome,reason,elapsed,color],i) => `<div class="row ${reason ? 'two' : ''} ${i === 1 ? 'sel' : ''}"><span class="time">${windows ? time.replace('15:','3:') + ' PM' : time}</span><span class="mark ${color}">${mark}</span><div class="command"><div class="code">${cmd}</div>${reason ? `<div class="reason ${color}" title="${reason}"><b>${reason}</b>${i === 2 ? '<span> · exit code 127</span>' : i === 3 ? '<span> · SIGTERM · superseded by a newer run</span>' : ''}</div>` : ''}</div><span class="${color}">${outcome}</span><span class="bar"><i style="width:${elapsed === '—' ? 0 : i === 1 ? 86 : 50}%;background:${color === 'success' ? '#7c8aa5' : color === 'cancelled' ? '#a86500' : '#c0392b'}"></i></span><span class="elapsed">${elapsed}</span></div>`).join('');

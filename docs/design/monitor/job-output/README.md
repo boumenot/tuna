@@ -35,6 +35,9 @@ All PNGs are rendered at 2x scale.
 
 Stored sizes are compressed zstd; raw sizes describe captured streams.
 The 5 MiB cap retains about the first 1 MiB and last 4 MiB compressed.
+The cap counts stored compressed bytes; raw and skipped sizes are uncompressed
+bytes. The sample's 81.4 MiB raw keeps about 43 MiB raw in 5.0 MiB stored
+(roughly 8.6x log compression) and skips 38.2 MiB raw.
 The viewer's exact raw skipped byte/line marker supplements the shorter
 inspector status. Output older than 30 days expires independently of job
 history; context, outcome and original size statistics remain.
