@@ -200,6 +200,27 @@ than a minute in this session and require the gate.
 [`benchmark.md`](benchmark.md) measures fixed-duration TLC resource use
 across JVM heap sizes and records the latest `Safety` comparison.
 
+### Time budget in `test tuna`
+
+`dart tool/dev.dart test tuna` (and so `check all`) passes `--timeout 180`
+to `check.py` (`modelCaseTimeoutSeconds` in `tool/lib/dev.dart`). The
+budget is per case and measured as wall-clock time around the whole TLC
+process, including JVM start-up, so it exceeds TLC's own `Finished in` time;
+`check.py` prints each case's `wall` time. The budget is a backstop that
+turns a hung or runaway search into a failure, not a performance gate.
+
+Rule: at least four times the slowest case's measured wall time while the
+broker ran nothing else, so a loaded machine cannot fail a correct search.
+Measured on Windows x64 on 2026-12-06 (TLC 2.19, one worker,
+`-Xmx256m`), the 101 cases took 1,106 s in total. The slowest were
+`ReleasePublicationSafe` 33.6 s, `QueuePriorityRestart` 28.0 s,
+`FinishedHistorySafe` 25.9 s and `VolatileFence` 24.7 s. During a brokered
+`check all` alongside another job, the same cases took up to about twice as long:
+`ReleasePublicationSafe` and `VolatileFence` exceeded the previous 45 s
+budget although TLC reported 44 s and 42 s. 180 s is 5.4 times the slowest
+case. Re-measure and revise the budget when a model change makes a case
+slower than 45 s.
+
 ## Modeled boundaries and choices
 
 `db` and `queue` represent committed SQLite rows and explicit queue order.

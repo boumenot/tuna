@@ -319,18 +319,32 @@ public sealed class MonitorSessionTests
     [TestMethod]
     public async Task HeartbeatsKeepTheBrokerLive()
     {
+        // Session time moves only when the test advances it, so scheduling
+        // delays under load cannot expire the deadline; heartbeats spanning
+        // several timeouts keep the session live only if each one resets it.
+        var time = new ManualTime();
         var broker = new FakeBroker();
         var stream = broker.OpenStream();
-        var session = this.Track(new MonitorSession(broker, TimeSpan.FromSeconds(60), TimeSpan.FromMilliseconds(200)));
+        var session = this.Track(new MonitorSession(broker, TimeSpan.FromSeconds(60), TimeSpan.FromMilliseconds(200), time));
+        var changes = 0;
+        session.Changed += (_, _) => Interlocked.Increment(ref changes);
         session.Start();
         await stream.WriteAsync(Snapshot(1));
         Assert.IsTrue(await Eventually(() => session.State.IsLive));
         for (var index = 0; index < 8; index++)
         {
-            await Task.Delay(75);
+            var seen = Volatile.Read(ref changes);
             await stream.WriteAsync(Heartbeat(1));
+            Assert.IsTrue(await Eventually(() => Volatile.Read(ref changes) > seen), $"heartbeat {index} was not received");
+            time.Advance(TimeSpan.FromMilliseconds(150));
+            var reads = time.Reads;
+            Assert.IsTrue(await Eventually(() => time.Reads > reads || !session.State.IsLive), "the heartbeat watchdog did not check the deadline");
+            Assert.IsTrue(session.State.IsLive, $"heartbeat {index} did not keep the broker live");
         }
-        Assert.IsTrue(session.State.IsLive);
+        Assert.AreEqual(1, broker.Watches.Count);
+        time.Advance(TimeSpan.FromMilliseconds(100));
+        Assert.IsTrue(await Eventually(() => session.State.Connection is { Kind: ConnectionKind.Unavailable } connection
+            && connection.Message.Contains("no heartbeat", StringComparison.Ordinal)));
     }
 
     [TestMethod]

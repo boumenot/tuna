@@ -254,6 +254,7 @@ def main():
                     ),
                 ])
                 try:
+                    began = time.monotonic()
                     result = subprocess.run(
                         command,
                         cwd=Path(__file__).resolve().parent,
@@ -262,6 +263,7 @@ def main():
                         check=False,
                         timeout=args.timeout,
                     )
+                    wall = time.monotonic() - began
                 except subprocess.TimeoutExpired:
                     raise SystemExit(f"{case}: exceeded {args.timeout}s; log: {log}")
                 except FileNotFoundError as error:
@@ -287,7 +289,7 @@ def main():
                 and violation is not None
                 and violation.group(1) == expected
             )
-        print(f"{case}: exit {result.returncode}; log: {log}", flush=True)
+        print(f"{case}: exit {result.returncode}; wall {wall:.1f}s; log: {log}", flush=True)
         for line in text.splitlines():
             if (
                 "states generated," in line
