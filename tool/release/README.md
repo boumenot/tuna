@@ -47,8 +47,9 @@ then.
   do not bypass the broker. Windows and WPF development checks have been
   performed, but they do not prove final-release acceptance on Windows 10
   and Windows 11. The WPF monitor requires .NET 10 Desktop Runtime (x64)
-  and is not self-contained. Launch it with
-  `%LOCALAPPDATA%\Tuna\Monitor\TunaMonitor.exe` after the broker is ready.
+  and is not self-contained. Launch it from the Start menu (**Tuna Monitor**)
+  or with `%LOCALAPPDATA%\Tuna\Monitor\TunaMonitor.exe` after the broker is
+  ready; `install` creates that per-user shortcut and `uninstall` removes it.
 
 Then install the verified `tuna` skill from `tuna-skill-{{version}}.tar` as
 described in

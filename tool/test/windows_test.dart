@@ -333,6 +333,36 @@ class FakeServices implements WindowsServices {
     return present ? this.paths.add(directory) : this.paths.remove(directory);
   }
 
+  /// Start menu shortcuts by name: target and AppUserModelID.
+  final shortcuts = <String, (String, String)>{};
+
+  @override
+  Future<String> startMenuShortcut(
+    String name,
+    String target,
+    String appUserModelId, {
+    String? directory,
+  }) async {
+    this.events.add('shortcut+');
+    this.shortcuts[name] = (target, appUserModelId);
+    return 'Programs\\$name.lnk';
+  }
+
+  @override
+  Future<(ShortcutRemoval, String)> removeStartMenuShortcut(
+    String name,
+    String target, {
+    String? directory,
+  }) async {
+    final path = 'Programs\\$name.lnk';
+    final existing = this.shortcuts[name];
+    if (existing == null) return (ShortcutRemoval.absent, path);
+    if (existing.$1 != target) return (ShortcutRemoval.foreign, path);
+    this.events.add('shortcut-');
+    this.shortcuts.remove(name);
+    return (ShortcutRemoval.removed, path);
+  }
+
   @override
   Future<void> pause(Duration duration) async {}
 }
@@ -771,7 +801,13 @@ void main() {
     () async {
       expect(await dev(['check', 'all']), 0, reason: '$err');
       expect(await dev(['install', 'all']), 0, reason: '$err');
-      expect(services.events, ['path+', 'register', 'enable', 'start']);
+      expect(services.events, [
+        'path+',
+        'register',
+        'enable',
+        'start',
+        'shortcut+',
+      ]);
       expect(services.paths, [
         '${temporary.path}\\local-app-data\\Tuna\\bin'.replaceAll('/', '\\'),
       ]);
@@ -784,6 +820,119 @@ void main() {
       expect('$out', contains('Broker ready on 127.0.0.1:49783'));
       expect('$out', contains('to the user PATH'));
     },
+  );
+
+  test(
+    'Windows install keeps one Start menu shortcut and uninstall removes it',
+    () async {
+      final monitor =
+          '${temporary.path}/local-app-data/Tuna/Monitor/'
+          '${WindowsMonitorApp.executable}';
+      services.shortcuts[windowsMonitorShortcut] = (r'C:\stale.exe', 'old');
+      expect(await dev(['check', 'all']), 0, reason: '$err');
+      expect(await dev(['install', 'all']), 0, reason: '$err');
+      expect(await dev(['install', 'all']), 0, reason: '$err');
+      expect(services.shortcuts, {
+        windowsMonitorShortcut: (monitor, windowsMonitorAppUserModelId),
+      });
+      expect('$out', contains('Installed the Start menu shortcut'));
+
+      services.shortcuts['Other'] = (r'C:\other.exe', 'x');
+      expect(await dev(['uninstall', 'all']), 0, reason: '$err');
+      expect(services.shortcuts.keys, ['Other']);
+      expect('$out', contains('Removed the Start menu shortcut'));
+    },
+  );
+
+  test(
+    'Windows uninstall keeps a shortcut that launches something else',
+    () async {
+      services.shortcuts[windowsMonitorShortcut] = (r'C:\other.exe', 'x');
+      expect(await dev(['uninstall', 'all']), 0, reason: '$err');
+      expect(services.shortcuts, contains(windowsMonitorShortcut));
+      expect('$out', contains('Kept the Start menu shortcut'));
+    },
+  );
+
+  test('Start menu shortcut ID matches the monitor runtime ID', () async {
+    var repo = Directory.current;
+    while (!await File('${repo.path}/flake.nix').exists()) {
+      repo = repo.parent;
+    }
+    final program = await File(
+      '${repo.path}/apps/tuna-monitor-windows/src/Tuna.Monitor/Program.cs',
+    ).readAsString();
+    expect(
+      program,
+      contains(
+        'SetCurrentProcessExplicitAppUserModelID("$windowsMonitorAppUserModelId")',
+      ),
+    );
+  });
+
+  test(
+    'PowerShell creates, replaces and removes a Start menu shortcut',
+    () async {
+      const services = PowerShellWindowsServices(ProcessShell());
+      final directory = '${temporary.path}/Programs';
+      final target = Platform.resolvedExecutable;
+      final path = await services.startMenuShortcut(
+        'Tuna Test',
+        r'C:\stale.exe',
+        'stale',
+        directory: directory,
+      );
+      expect(
+        await services.startMenuShortcut(
+          'Tuna Test',
+          target,
+          windowsMonitorAppUserModelId,
+          directory: directory,
+        ),
+        path,
+      );
+      expect(Directory(directory).listSync().map((e) => e.path), hasLength(1));
+      final read = await Process.run('powershell.exe', [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        "\$f = (New-Object -ComObject Shell.Application).NameSpace("
+            "'${directory.replaceAll('/', '\\')}').ParseName('Tuna Test.lnk'); "
+            "\$f.ExtendedProperty('System.AppUserModel.ID'); "
+            "(New-Object -ComObject WScript.Shell).CreateShortcut(\$f.Path).TargetPath",
+      ]);
+      expect((read.stdout as String).trim().split(RegExp(r'\r?\n')), [
+        windowsMonitorAppUserModelId,
+        target,
+      ], reason: '${read.stderr}');
+      expect(
+        await services.removeStartMenuShortcut(
+          'Tuna Test',
+          r'C:\other.exe',
+          directory: directory,
+        ),
+        (ShortcutRemoval.foreign, path),
+      );
+      expect(
+        await services.removeStartMenuShortcut(
+          'Tuna Test',
+          target,
+          directory: directory,
+        ),
+        (ShortcutRemoval.removed, path),
+      );
+      expect(
+        await services.removeStartMenuShortcut(
+          'Tuna Test',
+          target,
+          directory: directory,
+        ),
+        (ShortcutRemoval.absent, path),
+      );
+      expect(Directory(directory).listSync(), isEmpty);
+    },
+    skip: !Platform.isWindows ? 'requires Windows PowerShell' : false,
+    timeout: const Timeout(Duration(minutes: 2)),
   );
 
   test('Windows accepts readiness during task registration', () async {
@@ -805,7 +954,14 @@ void main() {
     out.clear();
     expect(await dev(['install', 'all']), 0, reason: '$err');
     // The existing task is kept, the PATH is unchanged and the broker restarts.
-    expect(services.events, ['disable', 'stop', 'path+', 'enable', 'start']);
+    expect(services.events, [
+      'disable',
+      'stop',
+      'path+',
+      'enable',
+      'start',
+      'shortcut+',
+    ]);
     expect(services.installedAtStop, previous);
     expect(await installed.readAsBytes(), await built.readAsBytes());
     expect('$out', isNot(contains('to the user PATH')));
@@ -851,7 +1007,14 @@ void main() {
       shell.protocol = (_) => (2, 2);
       out.clear();
       expect(await dev(['install', 'all']), 0, reason: '$err');
-      expect(services.events, ['disable', 'stop', 'path+', 'enable', 'start']);
+      expect(services.events, [
+        'disable',
+        'stop',
+        'path+',
+        'enable',
+        'start',
+        'shortcut+',
+      ]);
       expect(await installed.readAsBytes(), await built.readAsBytes());
       expect('$out', contains('tuna maintenance end'));
       expect(
@@ -884,7 +1047,13 @@ void main() {
       services.running = [];
       services.events.clear();
       expect(await dev(['install', 'all']), 0, reason: '$err');
-      expect(services.events, ['disable', 'path+', 'enable', 'start']);
+      expect(services.events, [
+        'disable',
+        'path+',
+        'enable',
+        'start',
+        'shortcut+',
+      ]);
 
       services.running = [];
       services.events.clear();
@@ -933,7 +1102,13 @@ void main() {
       expect(await dev(['install', 'all']), 0, reason: '$err');
       services.events.clear();
       expect(await dev(['uninstall', 'all']), 0, reason: '$err');
-      expect(services.events, ['disable', 'stop', 'path-', 'unregister']);
+      expect(services.events, [
+        'disable',
+        'stop',
+        'path-',
+        'unregister',
+        'shortcut-',
+      ]);
       expect(services.tasks, isEmpty);
       expect(services.paths, isEmpty);
       expect(await File(services.exe).exists(), isFalse);
@@ -1158,6 +1333,11 @@ function Get-ScheduledTask {
       await services.unregisterTask(taskName);
       expect(await services.userPath(r"C:\it's\bin", present: true), isTrue);
       await services.userPath(r'C:\bin', present: false);
+      await services.startMenuShortcut(
+        windowsMonitorShortcut,
+        r"C:\it's\TunaMonitor.exe",
+        windowsMonitorAppUserModelId,
+      );
       final encoded = recorder.scripts
           .map((script) => "'${base64Encode(utf8.encode(script))}'")
           .join(',');
@@ -1172,7 +1352,7 @@ function Get-ScheduledTask {
             'exit 1 } }; exit 0',
       ]);
       expect(parsed.exitCode, 0, reason: '${parsed.stdout}${parsed.stderr}');
-      expect(recorder.scripts, hasLength(8));
+      expect(recorder.scripts, hasLength(9));
     },
     skip: !Platform.isWindows ? 'requires Windows PowerShell' : false,
     timeout: const Timeout(Duration(minutes: 2)),

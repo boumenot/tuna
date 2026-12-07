@@ -151,8 +151,10 @@ not process-tree cancellation or recovery.
 running `tuna service` on Windows x64, framework-dependent on the pinned
 .NET 10 runtime. `install all` installs it as
 `%LOCALAPPDATA%\Tuna\Monitor\TunaMonitor.exe` (see
-[installation](supervision.md#validated-app-installer)); it is not started at login and
-adds no shortcut. A build can also be launched directly:
+[installation](supervision.md#validated-app-installer)); it is not started at
+login. Install adds a per-user **Tuna Monitor** Start menu shortcut with the
+monitor's AppUserModelID, and uninstall removes it. A build can also be
+launched directly:
 
 ```powershell
 & "$env:LOCALAPPDATA\Tuna\bin\tuna.exe" --port 49783 -- dart .\tool\dev.dart build monitor-windows

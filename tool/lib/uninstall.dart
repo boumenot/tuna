@@ -86,6 +86,26 @@ Future<void> _requireUninstallable(DevContext context, String uid) async {
   }
 }
 
+/// Removes the Start menu shortcut that launches the installed monitor; one
+/// that launches anything else is reported and kept.
+Future<void> _removeWindowsShortcut(DevContext context, String home) async {
+  final (outcome, path) = await context.windowsServices.removeStartMenuShortcut(
+    windowsMonitorShortcut,
+    '${_windowsMonitorPath(home)}/${WindowsMonitorApp.executable}',
+  );
+  switch (outcome) {
+    case ShortcutRemoval.removed:
+      context.out.writeln('Removed the Start menu shortcut $path.');
+    case ShortcutRemoval.foreign:
+      context.out.writeln(
+        'Kept the Start menu shortcut $path: it does not launch the installed '
+        'monitor.',
+      );
+    case ShortcutRemoval.absent:
+      break;
+  }
+}
+
 Future<int> _uninstall(DevContext context, String target) async {
   if (target != 'all') {
     return _rejectSingleTarget(context, target, 'uninstall');
@@ -269,6 +289,7 @@ Future<int> _uninstall(DevContext context, String target) async {
             : 'Tuna runner, monitor and launch agent are not installed; '
                   'nothing to remove.',
       );
+      if (windows) await _removeWindowsShortcut(context, home);
       result = 0;
     } else {
       for (final removal in removals) {
@@ -370,6 +391,7 @@ Future<int> _uninstall(DevContext context, String target) async {
             'Removed ${_windowsPath(binPath)} from the user PATH.',
           );
         }
+        await _removeWindowsShortcut(context, home);
         context.out.writeln(
           'Preserved: broker data, logs and the singleton lock under $state '
           'and any $runner.previous backup. Reinstall with check all and '
