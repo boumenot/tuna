@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 
 namespace Tuna.Monitor;
@@ -16,7 +15,8 @@ public sealed class MonitorSession : IDisposable
     private readonly IBrokerClient client;
     private readonly TimeSpan reconnectDelay;
     private readonly TimeSpan minimumHeartbeatTimeout;
-    private readonly Stopwatch clock = Stopwatch.StartNew();
+    private readonly TimeProvider time;
+    private readonly long started;
     private readonly MonitorState state;
     private readonly HashSet<ControlAction> inFlight = [];
     private int analyticsGeneration;
@@ -29,18 +29,29 @@ public sealed class MonitorSession : IDisposable
     private TimeSpan? timedOut;
 
     public MonitorSession(IBrokerClient client, TimeSpan? reconnectDelay = null, TimeSpan? minimumHeartbeatTimeout = null)
-        : this(client, new MonitorState(), reconnectDelay, minimumHeartbeatTimeout)
+        : this(client, new MonitorState(), reconnectDelay, minimumHeartbeatTimeout, TimeProvider.System)
     {
     }
 
-    private MonitorSession(IBrokerClient client, MonitorState state, TimeSpan? reconnectDelay, TimeSpan? minimumHeartbeatTimeout)
+    /// <summary>A session whose heartbeat deadline is measured by <paramref name="time"/>.</summary>
+    internal MonitorSession(IBrokerClient client, TimeSpan? reconnectDelay, TimeSpan? minimumHeartbeatTimeout, TimeProvider time)
+        : this(client, new MonitorState(), reconnectDelay, minimumHeartbeatTimeout, time)
+    {
+    }
+
+    private MonitorSession(IBrokerClient client, MonitorState state, TimeSpan? reconnectDelay, TimeSpan? minimumHeartbeatTimeout, TimeProvider time)
     {
         ArgumentNullException.ThrowIfNull(client);
+        ArgumentNullException.ThrowIfNull(time);
         this.client = client;
         this.state = state;
         this.reconnectDelay = reconnectDelay ?? TimeSpan.FromSeconds(2);
         this.minimumHeartbeatTimeout = minimumHeartbeatTimeout ?? TimeSpan.FromSeconds(15);
+        this.time = time;
+        this.started = time.GetTimestamp();
     }
+
+    private TimeSpan Elapsed => this.time.GetElapsedTime(this.started);
 
     /// <summary>
     /// A session that shows <paramref name="state"/> without contacting a
@@ -50,7 +61,7 @@ public sealed class MonitorSession : IDisposable
     public static MonitorSession Showing(MonitorState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        return new MonitorSession(new UnavailableBrokerClient("fixture render"), state.Clone(), null, null);
+        return new MonitorSession(new UnavailableBrokerClient("fixture render"), state.Clone(), null, null, TimeProvider.System);
     }
 
     public event EventHandler? Changed;
@@ -351,7 +362,7 @@ public sealed class MonitorSession : IDisposable
         lock (this.gate)
         {
             after = this.state.LastEventSeq;
-            this.lastMessage = this.clock.Elapsed;
+            this.lastMessage = this.Elapsed;
             this.timedOut = null;
         }
         using var watch = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -370,7 +381,7 @@ public sealed class MonitorSession : IDisposable
                 lock (this.gate)
                 {
                     var timeout = this.HeartbeatTimeout;
-                    if (this.clock.Elapsed - this.lastMessage > timeout)
+                    if (this.Elapsed - this.lastMessage > timeout)
                     {
                         this.timedOut = timeout;
                     }
@@ -420,7 +431,7 @@ public sealed class MonitorSession : IDisposable
     {
         lock (this.gate)
         {
-            this.lastMessage = this.clock.Elapsed;
+            this.lastMessage = this.Elapsed;
         }
         if (brokerEvent.EventCase == BrokerEvent.EventOneofCase.Heartbeat
             && brokerEvent.Heartbeat.HeartbeatInterval is { } interval)

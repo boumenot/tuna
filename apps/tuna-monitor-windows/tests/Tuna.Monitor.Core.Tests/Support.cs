@@ -5,6 +5,28 @@ using System.Threading.Channels;
 namespace Tuna.Monitor.Tests;
 
 /// <summary>
+/// A clock that only moves when the test advances it, counting every read so
+/// a test can wait until the session has observed the current time.
+/// </summary>
+internal sealed class ManualTime : TimeProvider
+{
+    private long ticks;
+    private int reads;
+
+    public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+    public int Reads => Volatile.Read(ref this.reads);
+
+    public override long GetTimestamp()
+    {
+        Interlocked.Increment(ref this.reads);
+        return Interlocked.Read(ref this.ticks);
+    }
+
+    public void Advance(TimeSpan by) => Interlocked.Add(ref this.ticks, by.Ticks);
+}
+
+/// <summary>
 /// A scripted broker: each <see cref="EventsAsync"/> call gets the next stream
 /// the test opened with <see cref="OpenStream"/>, and every request is recorded.
 /// </summary>

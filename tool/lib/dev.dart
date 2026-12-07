@@ -16,6 +16,10 @@ part 'release.dart';
 const usageExitCode = 64;
 const unavailableExitCode = 69;
 
+/// Per-case wall-clock budget for the lifecycle models in `test tuna`: a
+/// hang backstop, not a performance gate. See docs/model/README.md.
+const modelCaseTimeoutSeconds = 180;
+
 const _usage = '''
 Usage: dart tool/dev.dart <command> [arguments]
 
@@ -557,7 +561,7 @@ class TunaApp extends App {
         'MaintenanceUpgradeRollbackRestart',
         'MaintenanceUpgradeSwapReached',
         '--timeout',
-        '45',
+        '$modelCaseTimeoutSeconds',
         '--logs',
         '${context.buildRoot}/tuna-model',
       ],

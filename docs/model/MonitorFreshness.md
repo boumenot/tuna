@@ -185,7 +185,8 @@ individual budget and leaves its log for diagnosis:
 ```
 
 `dart tool/dev.dart test tuna` runs the fast positive configurations and
-key negative/reachability witnesses with the same per-case time bound.
+key negative/reachability witnesses with its own per-case
+[backstop](README.md#time-budget-in-test-tuna).
 The fuller fair and additional reachability witnesses remain available in
 the command above. The scripted Swift regressions can be run with:
 
