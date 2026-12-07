@@ -64,7 +64,7 @@ a { color:#1b50b4; text-decoration:none; } a:hover { text-decoration:underline; 
 .tools { display:flex; align-items:center; gap:6px; margin-top:12px; } .tools label { margin-left:14px; font-size:12px; display:flex; align-items:center; gap:5px; }
 .viewer-log { height:399px; overflow:auto; background:#fafbfc; padding-block:7px; }
 .viewer-log .logline { min-height:23px; font-size:12px; line-height:23px; } .viewer-log .line-text { padding-right:16px; }
-.timestamp { display:none; width:94px; text-align:right; color:#66707c; background:#f0f2f5; padding:0 10px 0 6px; flex-shrink:0; }
+.timestamp { display:none; width:118px; text-align:right; color:#66707c; background:#f0f2f5; padding:0 10px 0 6px; flex-shrink:0; }
 .with-times .timestamp { display:block; } .skipped { color:#57606a; background:#e9edf2; padding:9px 12px; text-align:center; font:12px ui-monospace,Menlo,monospace; border-block:1px solid #d5dae1; }
 .viewer-foot { padding:10px 16px; color:var(--grey); font-size:11px; line-height:1.5; border-top:1px solid #d8dde3; }
 .viewer-close { position:absolute; right:12px; font-size:12px; } .annotation { width:1080px; color:var(--grey); line-height:1.5; margin:10px 0 18px; }
@@ -109,7 +109,7 @@ a { color:#1b50b4; text-decoration:none; } a:hover { text-decoration:underline; 
 <div class="viewer-log" id="full-log" tabindex="0" aria-label="Scrollable retained output"></div>
 <div class="viewer-foot">43.2 MiB raw · 5.0 MiB stored · Truncated: 38 MiB skipped<br>Times are elapsed receive times, not program write times. Cross-stream order is approximate. The skipped marker describes all omitted output, even when filtering.</div>
 </div>
-<p class="annotation">Timestamps are <b>off by default</b>. Enable them to reveal the narrow grey elapsed-time column (+0:02.531). Filters keep the original receive order. “Full” means all retained output, not recovery of the skipped middle.</p>
+<p class="annotation">Timestamps are <b>off by default</b>. Enable them to reveal the narrow grey elapsed-time column (+0:02.531764). Times are stored at nanosecond precision and displayed to microseconds; OS clock accuracy is not guaranteed to 1 µs. Filters keep the original receive order. “Full” means all retained output, not recovery of the skipped middle.</p>
 </section>
 <section id="states" class="page" hidden>
 <h2>Output block · capture-status variants</h2>
@@ -148,12 +148,12 @@ out │ === RUN   TestConcurrentAdmission
 err │ WARNING: DATA RACE
 
 <span class="prompt">$</span> tuna logs 01KBS8N7J6R4H2V9M5T0Q3W145 --timestamps
-+0:00.021 === RUN   TestConcurrentAdmission
-+0:02.531 WARNING: DATA RACE
++0:00.021408 === RUN   TestConcurrentAdmission
++0:02.531764 WARNING: DATA RACE
 
 <span class="prompt">$</span> tuna logs 01KBS8N7J6R4H2V9M5T0Q3W145 --timestamps=wall --streams
-15:41:02.021 out │ === RUN   TestConcurrentAdmission
-15:41:04.531 err │ WARNING: DATA RACE</pre>
+15:41:02.021408 out │ === RUN   TestConcurrentAdmission
+15:41:04.531764 err │ WARNING: DATA RACE</pre>
 <div class="cli-label">Tail and individual streams</div>
 <pre class="cli"><span class="prompt">$</span> tuna logs 01KBS8N7J6R4H2V9M5T0Q3W145 --tail 3
 --- FAIL: TestConcurrentAdmission (2.51s)
@@ -192,33 +192,33 @@ FAIL
   --- FAIL: TestConcurrentAdmission (2.51s)
   FAIL    example.org/buildqueue/admission    2.531s
   FAIL</pre>
-<p class="annotation">CLI marker reports skipped raw bytes and line count. Wall times use local time. Per-line receive times may bunch due to child buffering; original terminal destinations remain uncaptured in this version. This is a presentation proposal, not a command implementation.</p>
+<p class="annotation">CLI marker reports skipped raw bytes and line count. Wall times use local time. Both timestamp styles show six fractional digits (microseconds); storage keeps nanosecond precision, and OS clock accuracy is not guaranteed to 1 µs. Per-line receive times may bunch due to child buffering; original terminal destinations remain uncaptured in this version. This is a presentation proposal, not a command implementation.</p>
 </section>
 </main>
 <script>
 const job = '01KBS8N7J6R4H2V9M5T0Q3W145';
 const samples = [
- ['out','+0:00.021','=== RUN   TestConcurrentAdmission'],
- ['err','+0:02.531','=================='],
- ['err','+0:02.531','WARNING: DATA RACE'],
- ['err','+0:02.531','Read at 0x00c000128090 by goroutine 18:'],
- ['err','+0:02.531','  example.org/buildqueue/admission.(*Queue).Head()'],
- ['err','+0:02.531','      queue.go:42 +0x58'],
- ['err','+0:02.531','  example.org/buildqueue/admission.TestConcurrentAdmission.func1()'],
- ['err','+0:02.531','      admission_test.go:81 +0x64'],
- ['err','+0:02.531','Previous write at 0x00c000128090 by goroutine 19:'],
- ['err','+0:02.531','  example.org/buildqueue/admission.(*Queue).Admit()'],
- ['err','+0:02.531','      queue.go:63 +0x92'],
- ['err','+0:02.531','      admission_test.go:88 +0x125'],
- ['err','+0:02.531','Goroutine 18 (running) created at:'],
- ['err','+0:02.531','  example.org/buildqueue/admission.TestConcurrentAdmission()'],
- ['err','+0:02.531','      admission_test.go:72 +0x184'],
- ['err','+0:02.531','=================='],
- ['err','+0:02.531','=================='],
- ['out','+0:02.532','    testing.go:1399: race detected during execution of test'],
- ['out','+0:02.532','--- FAIL: TestConcurrentAdmission (2.51s)'],
- ['out','+0:02.533','FAIL    example.org/buildqueue/admission    2.531s'],
- ['out','+0:02.534','FAIL']
+ ['out','+0:00.021408','=== RUN   TestConcurrentAdmission'],
+ ['err','+0:02.531721','=================='],
+ ['err','+0:02.531764','WARNING: DATA RACE'],
+ ['err','+0:02.531807','Read at 0x00c000128090 by goroutine 18:'],
+ ['err','+0:02.531850','  example.org/buildqueue/admission.(*Queue).Head()'],
+ ['err','+0:02.531893','      queue.go:42 +0x58'],
+ ['err','+0:02.531936','  example.org/buildqueue/admission.TestConcurrentAdmission.func1()'],
+ ['err','+0:02.531979','      admission_test.go:81 +0x64'],
+ ['err','+0:02.532022','Previous write at 0x00c000128090 by goroutine 19:'],
+ ['err','+0:02.532065','  example.org/buildqueue/admission.(*Queue).Admit()'],
+ ['err','+0:02.532108','      queue.go:63 +0x92'],
+ ['err','+0:02.532151','      admission_test.go:88 +0x125'],
+ ['err','+0:02.532194','Goroutine 18 (running) created at:'],
+ ['err','+0:02.532237','  example.org/buildqueue/admission.TestConcurrentAdmission()'],
+ ['err','+0:02.532280','      admission_test.go:72 +0x184'],
+ ['err','+0:02.532323','=================='],
+ ['err','+0:02.532366','=================='],
+ ['out','+0:02.532977','    testing.go:1399: race detected during execution of test'],
+ ['out','+0:02.533588','--- FAIL: TestConcurrentAdmission (2.51s)'],
+ ['out','+0:02.534199','FAIL    example.org/buildqueue/admission    2.531s'],
+ ['out','+0:02.534810','FAIL']
 ];
 function escapeText(value) { return value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'); }
 function lines(entries, timestamps = false) {

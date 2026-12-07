@@ -36,6 +36,10 @@ inspector status. Output older than 30 days expires independently of job
 history; context, outcome and original size statistics remain.
 
 Per-line timestamps are runner receive times, not program write times.
+They are stored at nanosecond precision and displayed with six fractional
+digits (microseconds): elapsed `+0:02.531764`, wall `15:41:04.531764`.
+OS clock accuracy is not guaranteed to 1 µs, so the last digits indicate
+ordering resolution rather than measured accuracy.
 Separate pipes make cross-stream order approximate. The illustrative
 external Go package emits race-detector output on stderr and Go test
 summaries on stdout; it does not imply a race in Tuna.
@@ -60,6 +64,8 @@ and paired native implementation described in
 ## Mockup validation
 
 The five PNGs were rendered locally from this HTML and visually reviewed.
+The full-output and CLI PNGs were re-rendered with headless Chrome after the
+microsecond timestamp revision.
 JavaScript syntax and required content were checked. Live browser interaction
 checks were not run: browser access approval was denied. The controls are
 included for user review, but their click behaviour is not independently
