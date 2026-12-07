@@ -13,6 +13,10 @@ approved references, which remain authoritative for their sections:
   on finished rows that did not succeed, in the selected-job panel and in
   the CLI ([#144](https://github.com/boumenot/tuna/issues/144)), approved on
   2026-12-06.
+- [Job output](job-output/README.md): the selected finished job's context,
+  captured output tail, capture status and full-output viewer
+  ([#145](https://github.com/boumenot/tuna/issues/145)), approved on
+  2026-12-06.
 
 Where this document and a reference differ, this document records the later,
 approved decision. A UI change to either monitor must keep this contract,
@@ -71,8 +75,10 @@ Both monitors have one 1080×760 window with:
    line. On the right, `Last N finished jobs` with outcome counts,
    mean/median, longest/measured and `Root wall-clock elapsed · not CPU`,
    then the **Selected job**, which shows the reason and full detail in a
-   box tinted with the outcome colour, after the command. A footer explains that elapsed is root-command
-   wall-clock time and `—` means not recorded.
+   box tinted with the outcome colour, after the command, then the summary,
+   **Job context** and **Output** (C20). A footer explains that elapsed is
+   root-command wall-clock time and `—` means not recorded. Failed rows stay
+   compact; output is never shown in the list.
 5. **Workload** ([#30](https://github.com/boumenot/tuna/issues/30)), from
    the broker's `GetJobAnalytics`: `Last [24 hours|7 days|30 days]` with
    1-hour, 6-hour or 1-day buckets aligned to UTC (the default is 24 hours
@@ -128,6 +134,7 @@ them on both platforms.
 | C16 | Workload bucket labels use the short local time for 1-hour buckets, `MMM d` plus the short local time for 6-hour buckets and the UTC date (`MMM d`) for 1-day buckets. |
 | C17 | Workload values round half away from zero: percentages to whole numbers (`87%`) and capacity units to one decimal (`2.5`). Durations use C8 and memory C7. |
 | C18 | Missing workload data is never shown as 0: unmeasured metrics read `not recorded` with their coverage, and buckets without host samples are chart gaps. |
+| C20 | A selected finished job shows **Job context** (`Cwd`, `Repository`, `Branch`, `Worklog`, `Agent session`, `Commit`, `Purpose`; missing values omitted) and **Output**: the last 20 lines (`Last N lines`) in a monospaced box, stderr tinted red with an `err` badge, the capture status from the rules in [Job output](#job-output), `Show full output` (or `Show retained output`) and the receive note. The full-output viewer has a stream filter (`All streams`, `stdout`, `stderr`; streams not captured are disabled), a `Timestamps` toggle (off by default) showing elapsed receive time as `+M:SS.ffffff` in a narrow grey column, and the skipped marker where the middle was dropped. |
 | C19 | A finished job that did not succeed has a plain-language reason and optional detail, from the rules in [Failure reasons](#failure-reasons), shown under its command, in the selected-job panel (replacing the summary's raw `exit N`) and by the CLI. Successful jobs have none. |
 
 ### Failure reasons
@@ -172,6 +179,35 @@ drift apart. The rules, in order:
 6. Finally the outcome's recorded detail. Detail parts are joined with
    ` · `, and repeated parts are dropped.
 
+### Job output
+
+[`output-status.json`](output-status.json) lists output summaries with the
+capture status, button, note and skipped marker each must produce, and
+elapsed and byte formatting cases. Both Core tests and the CLI's Go tests
+check every case. The rules:
+
+1. **Expired** (after 30 days): `Output expired`, `30-day retention` and
+   the sizes `(at capture)`; the button is disabled.
+2. **Neither stream captured:** `Output not captured (opted out)` when
+   either stream was opted out with `--no-capture`, otherwise `Not captured
+   (terminal)`; the button is disabled.
+3. Otherwise the parts are `Capture incomplete` (with the capture error)
+   when capture failed or a finished job's final frame is missing, else
+   `Truncated` when the middle was skipped; `Partial capture: stdout only`
+   (or stderr) and `stderr not captured (terminal)` (or `opted out`) when
+   only one stream was captured; and the sizes, `81.4 MiB raw · 5.0 MiB
+   stored · 38.2 MiB skipped`. The cap is on stored (compressed) bytes; raw
+   and skipped sizes are uncompressed. An incomplete capture's button reads
+   `Show retained output`.
+4. The skipped marker reads `··· 38.2 MiB, 412,903 lines skipped ···` and
+   stays when the viewer filters by stream.
+5. Times are elapsed receive times truncated to microseconds; storage keeps
+   nanoseconds. A broker without `GetJobOutput` (UNIMPLEMENTED) shows
+   `Output not available` and `This broker does not record job output`.
+
+The monitor shows the text as captured; it does not interpret terminal
+escape sequences.
+
 **Attention** includes a queued job whose runner disconnected, whose weight
 exceeds capacity or which is blocked because capacity or storage is
 unavailable; an unfinished job with a requested cancellation or broker
@@ -194,6 +230,7 @@ These are deliberate; screenshots are not expected to match pixel for pixel.
 | Confirmations | SwiftUI alerts | `MessageBox` dialogs |
 | Context menus | SwiftUI `contextMenu` | WPF `ContextMenu` |
 | Workload charts | Swift Charts, with its axes and legends | Drawn on a WPF `Canvas` with the same series, colours and axis labels |
+| Full-output viewer | A sheet over the window | An owned window centred on the monitor |
 
 ## Differences from the mockup
 
@@ -219,12 +256,18 @@ both monitors. Each JSON file records:
 - optionally `analytics`, a `GetJobAnalyticsResponse` (protobuf JSON) for
   the Workload page, or `analyticsLoad` (`unsupported`, `loading` or
   `unavailable` with `analyticsError`);
+- optionally `output`, the selected job's `GetJobOutputResponse` tail, or
+  `outputLoad` (`unsupported`, `loading` or `unavailable` with
+  `outputError`), and `fullOutput`, the response the viewer shows;
 - the `view` to show: page, tab, selected job, finished window, outcome
-  filter, whether the matrix is expanded and the `workloadWindow` (`24h`,
-  `7d` or `30d`);
+  filter, whether the matrix is expanded, the `workloadWindow` (`24h`,
+  `7d` or `30d`), `revealOutput` to scroll the inspector to the output
+  panel and, for the viewer, `outputViewer`, `outputFilter` and
+  `timestamps`;
 - `expect`, the presentation the Core must produce: banner, status line,
   indicator, tab counts, rows, queue chips, activity matrix, selected job and
-  its actions, the finished history and the `workload` presentation.
+  its actions, context and output, the finished history, the `workload`
+  presentation and the `viewer` rows.
 
 Loading a fixture replays its events through the same state paths as a live
 broker. `MonitorFixtureTests` in both Core test suites load every fixture

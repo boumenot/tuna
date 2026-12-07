@@ -97,9 +97,11 @@ type Options struct {
 	// the rest of a job's attribution is detected at submission.
 	Attribution attribution.Options
 	NoWait      bool
-	Retries     int
-	Command     []string
-	Version     string
+	// NoCapture passes output through without recording it.
+	NoCapture bool
+	Retries   int
+	Command   []string
+	Version   string
 
 	// Child standard streams; nil inherits the runner's.
 	Stdin          io.Reader

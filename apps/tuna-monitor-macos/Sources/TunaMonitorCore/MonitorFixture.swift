@@ -21,6 +21,12 @@ public struct MonitorFixture {
         public var outcome: FinishedHistory.Outcome?
         public var worklogExpanded: Bool
         public var workloadWindow: WorkloadWindow
+        /// Shows the full-output viewer for the selected job instead of the window.
+        public var outputViewer: Bool
+        public var outputFilter: JobOutput.Filter
+        public var timestamps: Bool
+        /// Scrolls the inspector so the selected job's output panel is visible.
+        public var revealOutput: Bool
     }
 
     public enum LoadError: Error, CustomStringConvertible {
@@ -44,6 +50,8 @@ public struct MonitorFixture {
     public var view: View
     /// The fixture's expectations, as parsed JSON, for tests.
     public var expect: [String: Any]
+    /// The selected job's retained output for the viewer.
+    public var fullOutput: JobOutput.Full?
 
     public static let fixedWidth = 1080
     public static let fixedHeight = 760
@@ -116,8 +124,28 @@ public struct MonitorFixture {
         case "unavailable": state.analyticsLoad = .unavailable(analyticsError)
         case let other?: throw LoadError.invalid("\(name): unknown analyticsLoad \(other)")
         }
+        if let output = root["output"] {
+            state.output = try Self.message(Tuna_GetJobOutputResponse.self, output, "output", name)
+            state.outputJobID = view["selectedJobId"] as? String
+            state.outputLoad = .available
+        }
+        switch root["outputLoad"] as? String {
+        case nil: break
+        case "loading": state.outputLoad = .loading
+        case "unsupported": state.outputLoad = .unsupported
+        case "unavailable": state.outputLoad = .unavailable(root["outputError"] as? String ?? "")
+        case let other?: throw LoadError.invalid("\(name): unknown outputLoad \(other)")
+        }
+        if root["outputLoad"] != nil { state.outputJobID = view["selectedJobId"] as? String }
+        if let full = root["fullOutput"] {
+            let response = try Self.message(Tuna_GetJobOutputResponse.self, full, "fullOutput", name)
+            self.fullOutput = JobOutput.Full(summary: response.hasSummary ? response.summary : nil, lines: response.lines)
+        }
         self.state = state
 
+        guard let filter = JobOutput.Filter(rawValue: view["outputFilter"] as? String ?? "all") else {
+            throw LoadError.invalid("\(name): unknown outputFilter")
+        }
         guard let page = View.Page(rawValue: view["page"] as? String ?? "active"),
             let tab = ActiveTab(rawValue: view["tab"] as? String ?? "active")
         else { throw LoadError.invalid("\(name): unknown view page or tab") }
@@ -134,7 +162,9 @@ public struct MonitorFixture {
         self.view = View(
             page: page, tab: tab, selectedJobID: view["selectedJobId"] as? String, finishedLimit: limit,
             outcome: outcome, worklogExpanded: view["worklogExpanded"] as? Bool ?? false,
-            workloadWindow: workloadWindow)
+            workloadWindow: workloadWindow, outputViewer: view["outputViewer"] as? Bool ?? false,
+            outputFilter: filter, timestamps: view["timestamps"] as? Bool ?? false,
+            revealOutput: view["revealOutput"] as? Bool ?? false)
         self.expect = root["expect"] as? [String: Any] ?? [:]
     }
 

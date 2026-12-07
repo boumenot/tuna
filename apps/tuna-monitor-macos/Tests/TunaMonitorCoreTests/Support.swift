@@ -12,6 +12,7 @@ final class FakeBroker: BrokerClient {
         var healthChecks = 0
         var recentRequests = 0
         var analyticsRequests: [Tuna_GetJobAnalyticsRequest] = []
+        var outputRequests: [Tuna_GetJobOutputRequest] = []
     }
 
     typealias Stream = AsyncThrowingStream<Tuna_BrokerEvent, any Error>
@@ -24,6 +25,11 @@ final class FakeBroker: BrokerClient {
     private let performFailure = Mutex<BrokerFailure?>(nil)
     private let analyticsResult = Mutex<Result<Tuna_GetJobAnalyticsResponse, BrokerFailure>>(
         .failure(BrokerFailure(code: "unimplemented", message: "unknown method GetJobAnalytics")))
+
+    /// Responses for successive output requests; the last repeats.
+    private let outputResults = Mutex<[Result<Tuna_GetJobOutputResponse, BrokerFailure>]>([
+        .failure(BrokerFailure(code: "unimplemented", message: "unknown method GetJobOutput"))
+    ])
 
     init(health: Tuna_Health = FakeBroker.liveHealth()) {
         self.healthResult = Mutex(.success(health))
@@ -79,6 +85,15 @@ final class FakeBroker: BrokerClient {
     func jobAnalytics(_ request: Tuna_GetJobAnalyticsRequest) async throws -> Tuna_GetJobAnalyticsResponse {
         self.recorded.withLock { $0.analyticsRequests.append(request) }
         return try self.analyticsResult.withLock { $0 }.get()
+    }
+
+    func setOutput(_ results: [Result<Tuna_GetJobOutputResponse, BrokerFailure>]) {
+        self.outputResults.withLock { $0 = results }
+    }
+
+    func jobOutput(_ request: Tuna_GetJobOutputRequest) async throws -> Tuna_GetJobOutputResponse {
+        self.recorded.withLock { $0.outputRequests.append(request) }
+        return try self.outputResults.withLock { $0.count > 1 ? $0.removeFirst() : $0[0] }.get()
     }
 
     func health() async throws -> Tuna_Health {

@@ -1,10 +1,13 @@
-# Job output: proposal for approval
+# Job output: approved reference
 
-The self-contained [HTML mockup](prototype.html) proposes the selected-job
-inspector and full-output viewer for
-[#145](https://github.com/boumenot/tuna/issues/145). Open it locally; its
-navigation, output filters and timestamp toggle work with illustrative data.
-It is not implemented app behaviour and is not an approved UI contract.
+The self-contained [HTML mockup](prototype.html) records the selected-job
+inspector, full-output viewer and CLI presentation the user approved on
+2026-12-06 for [#145](https://github.com/boumenot/tuna/issues/145). Open it
+locally; its navigation, output filters and timestamp toggle work with
+illustrative data. The rules are shared choice C20 in the
+[monitor UI contract](../README.md), and
+[`output-status.json`](../output-status.json) holds the cases both monitors
+and the CLI must reproduce.
 
 The design preserves the [#144 reference](../failure-reasons/README.md):
 compact rows, their plain-language reason line, outcome colours and selection.
@@ -57,30 +60,17 @@ Separate pipes make cross-stream order approximate. The illustrative
 external Go package emits race-detector output on stderr and Go test
 summaries on stdout; it does not imply a race in Tuna.
 
-## Review questions
+## Decisions at approval
 
-1. Does the 290-point scrolling inspector provide enough immediate failure
-   context, or should context become collapsible in a subsequent proposal?
-   This mockup keeps every context field visible and adds no disclosure.
-2. **Capture incomplete** is proposed wording, not a selected schema or
-   error policy. Implementation must expose capture failures separately from
-   job outcomes and identify what output and size totals are trustworthy.
-3. Missing terminal streams must be labelled unavailable in a partial
-   capture's full viewer. Its unavailable stream filter should be disabled;
-   this mockup's interactive viewer illustrates the both-streams case only.
-
-No runtime, schema, generated binding, Core, app or fixture changes belong
-to this proposal. Approval must precede the shared contract/fixture changes
-and paired native implementation described in
-[Changing the monitor UI](../README.md#changing-the-monitor-ui).
+1. Every context field stays visible in the scrolling inspector; there is
+   no disclosure.
+2. **Capture incomplete** is the wording for a capture error or a finished
+   job whose final capture frame is missing. Capture failures are recorded
+   separately from the job's outcome and never change it.
+3. A stream that was not captured is disabled in the viewer's filter.
 
 ## Mockup validation
 
-The five PNGs were rendered locally from this HTML and visually reviewed.
-All PNGs and close-ups were re-rendered at 2x with headless Chrome after the
-microsecond timestamp and sample-timeline revisions.
-JavaScript syntax and required content were checked. Live browser interaction
-checks were not run: browser access approval was denied. The controls are
-included for user review, but their click behaviour is not independently
-verified. Native application tests and CI are not applicable to this
-mockup-only change.
+The PNGs were rendered at 2x with headless Chrome from this HTML and
+visually reviewed. They are illustrations; the apps' fixture renders
+(`job-output` and `job-output-viewer`) are the implemented presentation.

@@ -101,3 +101,34 @@ func (s *Scheduler) PruneEvents(ctx context.Context, age time.Duration, count in
 	})
 	return err
 }
+
+// AppendOutput stores one captured-output frame. Output is observational:
+// it publishes no events and never changes the job's lifecycle.
+func (s *Scheduler) AppendOutput(ctx context.Context, id, grant string, runner *pb.RunnerIncarnation, frame storage.OutputFrame) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.usable(false); err != nil {
+		return false, err
+	}
+	var duplicate bool
+	_, err := s.write(ctx, func(tx *storage.Tx) error {
+		var err error
+		duplicate, err = tx.AppendOutput(id, grant, runner, frame)
+		return err
+	})
+	return duplicate, err
+}
+
+// ExpireOutput deletes the captured output of jobs finished before cutoff.
+func (s *Scheduler) ExpireOutput(ctx context.Context, cutoff int64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.usable(false); err != nil {
+		return err
+	}
+	_, err := s.write(ctx, func(tx *storage.Tx) error {
+		_, err := tx.ExpireOutput(cutoff)
+		return err
+	})
+	return err
+}

@@ -60,6 +60,7 @@ const (
 		"  --worklog <issue>      attribute the job to worklog N or [HOST/]OWNER/NAME#N;\n" +
 		"                         N belongs to the job's repository\n" +
 		"  --no-wait              exit 75 instead of queueing when not admitted\n" +
+		"  --no-capture           pass output through without recording it\n" +
 		"  --retries <n>          retry an eligible nonzero exit up to n (0-3) times\n\n" +
 		"The command runs without a shell. The broker must already be running;\n" +
 		"an unreachable broker exits 69.\n\n" + serviceUsage + "\n" + superviseUsage + "\n" + cli.Usage
@@ -156,11 +157,16 @@ func dispatch(args []string, stdout, stderr io.Writer, l launcher) int {
 	o := runner.Options{Command: args[sep+1:], Version: version, Log: stderr, Weight: runner.HeavyWeight}
 	seen := map[string]bool{}
 	for i := 0; i < sep; i++ {
-		if args[i] == "--no-wait" {
+		if args[i] == "--no-wait" || args[i] == "--no-capture" {
 			if seen[args[i]] {
-				return usageError(stderr, "--no-wait may be given once")
+				return usageError(stderr, "%s may be given once", args[i])
 			}
-			seen[args[i]], o.NoWait = true, true
+			seen[args[i]] = true
+			if args[i] == "--no-wait" {
+				o.NoWait = true
+			} else {
+				o.NoCapture = true
+			}
 			continue
 		}
 		name, value, ok, err := option(args[:sep], &i, seen)

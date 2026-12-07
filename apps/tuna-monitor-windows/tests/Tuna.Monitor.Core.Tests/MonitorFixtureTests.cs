@@ -193,7 +193,36 @@ public sealed class MonitorFixtureTests
                 ["headline"] = selected.State == JobState.Finished ? null : ActiveWork.Headline(selected, state, now),
                 ["reason"] = reason?.Reason,
                 ["detail"] = reason?.Detail,
+                ["context"] = new JsonArray([.. JobOutput.Context(selected).Select(item => (JsonNode)$"{item.Label}: {item.Value}")]),
+                ["output"] = (selected.State == JobState.Finished ? JobOutput.Panel(state, selected) : null) is { } panel
+                    ? new JsonObject
+                    {
+                        ["subtitle"] = panel.Subtitle,
+                        ["lines"] = new JsonArray([.. panel.Lines.Select(line => (JsonNode)((line.Stderr ? "err " : "") + line.Text))]),
+                        ["status"] = new JsonArray([.. panel.Status.Select(part => (JsonNode)part)]),
+                        ["button"] = panel.Button,
+                        ["enabled"] = panel.Enabled,
+                        ["note"] = panel.Note,
+                    }
+                    : null,
             };
+        }
+        if (fixture.FullOutput is { } full)
+        {
+            var view = fixture.View;
+            result["viewer"] = new JsonObject
+            {
+                ["filter"] = JobOutput.Name(view.OutputFilter),
+                ["streams"] = new JsonObject(Enum.GetValues<OutputFilter>().Select(filter =>
+                    KeyValuePair.Create(JobOutput.Name(filter), (JsonNode?)JobOutput.StreamAvailable(full.Summary, filter)))),
+                ["rows"] = new JsonArray([.. JobOutput.Rows(full, view.OutputFilter).Select(row => (JsonNode)(row.Line is { } line
+                    ? (view.Timestamps ? line.Elapsed + " " : "") + (line.Stderr ? "err " : "") + line.Text
+                    : row.Skipped!))]),
+            };
+        }
+        else
+        {
+            result["viewer"] = null;
         }
         return result;
     }

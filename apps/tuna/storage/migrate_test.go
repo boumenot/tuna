@@ -34,6 +34,9 @@ var schemaV7 string
 //go:embed testdata/schema_v8.sql
 var schemaV8 string
 
+//go:embed testdata/schema_v9.sql
+var schemaV9 string
+
 // v1Database creates a database exactly as the version-1 broker did and
 // applies setup to it.
 func v1Database(t *testing.T, setup string) string {
@@ -294,6 +297,32 @@ func TestMigrateV8AddsWorkloadAnalytics(t *testing.T) {
 			}
 			var samples int64
 			return r.scan("SELECT count(*) FROM host_samples", nil, &samples)
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := store.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestMigrateV9AddsCapturedOutput(t *testing.T) {
+	path := oldDatabase(t, schemaV9, "UPDATE broker_state SET next_queue_seq=7")
+	for range 2 {
+		store, err := Open(context.Background(), path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = store.View(context.Background(), func(r *Reader) error {
+			var next, outputs, frames int64
+			if err := r.scan("SELECT next_queue_seq FROM broker_state", nil, &next); err != nil {
+				return err
+			}
+			if next != 7 {
+				t.Errorf("next_queue_seq = %d", next)
+			}
+			return r.scan("SELECT (SELECT count(*) FROM job_output), (SELECT count(*) FROM job_output_frames)", nil, &outputs, &frames)
 		})
 		if err != nil {
 			t.Fatal(err)

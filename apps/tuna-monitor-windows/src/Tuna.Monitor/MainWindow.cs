@@ -58,7 +58,7 @@ internal sealed class MainWindow : Window
         this.Port = port;
         this.home = fixture?.Home ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         this.active = new ActiveWorkView(session, this.home);
-        this.finished = new FinishedHistoryView(this.home);
+        this.finished = new FinishedHistoryView(session, this.home, live: fixture is null);
         this.workload = new WorkloadView(session, live: fixture is null);
         this.Title = "Tuna monitor";
         this.Width = 1080;

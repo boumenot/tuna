@@ -109,6 +109,11 @@ func (b *recordingBroker) GetJobAnalytics(_ context.Context, r *tunapb.GetJobAna
 	return &tunapb.GetJobAnalyticsResponse{}, nil
 }
 
+func (b *recordingBroker) GetJobOutput(_ context.Context, r *tunapb.GetJobOutputRequest) (*tunapb.GetJobOutputResponse, error) {
+	b.record("GetJobOutput", r)
+	return &tunapb.GetJobOutputResponse{}, nil
+}
+
 func TestRESTUnaryMappings(t *testing.T) {
 	tests := []struct {
 		method  string
@@ -132,6 +137,8 @@ func TestRESTUnaryMappings(t *testing.T) {
 			}},
 		{http.MethodGet, "/jobs?orderByFinishedAt=false", "", "ListJobs", &tunapb.ListJobsRequest{}},
 		{http.MethodGet, "/jobs/job-1", "", "GetJob", &tunapb.GetJobRequest{JobId: "job-1"}},
+		{http.MethodGet, "/jobs/job-1/output?startIndex=7&limit=50&stream=stderr", "", "GetJobOutput",
+			&tunapb.GetJobOutputRequest{JobId: "job-1", StartIndex: 7, Limit: 50, Stream: tunapb.OutputStream_OUTPUT_STREAM_STDERR}},
 		{http.MethodGet, "/submissions/key-1", "", "GetSubmission", &tunapb.GetSubmissionRequest{IdempotencyKey: "key-1"}},
 		{http.MethodPost, "/jobs/job-1/cancel", `{"reason":"stop"}`, "CancelJob", &tunapb.CancelJobRequest{JobId: "job-1", Reason: proto.String("stop")}},
 		{http.MethodPost, "/jobs/job-1/move", `{"toFront":true}`, "MoveJob", &tunapb.MoveJobRequest{JobId: "job-1", Target: &tunapb.MoveJobRequest_ToFront{ToFront: true}}},

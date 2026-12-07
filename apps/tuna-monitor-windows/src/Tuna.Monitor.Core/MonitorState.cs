@@ -129,6 +129,16 @@ public sealed class MonitorState
 
     public string? AnalyticsError { get; set; }
 
+    /// <summary>The selected finished job whose output tail <see cref="Output"/> holds.</summary>
+    public string? OutputJobId { get; set; }
+
+    /// <summary>The last output tail for <see cref="OutputJobId"/>.</summary>
+    public GetJobOutputResponse? Output { get; set; }
+
+    public OutputLoad OutputLoad { get; set; } = OutputLoad.Idle;
+
+    public string? OutputError { get; set; }
+
     public bool IsLive => this.Connection.Kind == ConnectionKind.Live;
 
     /// <summary>
@@ -175,6 +185,10 @@ public sealed class MonitorState
         AnalyticsWindow = this.AnalyticsWindow,
         AnalyticsLoad = this.AnalyticsLoad,
         AnalyticsError = this.AnalyticsError,
+        OutputJobId = this.OutputJobId,
+        Output = this.Output,
+        OutputLoad = this.OutputLoad,
+        OutputError = this.OutputError,
     };
 
     /// <summary>

@@ -63,6 +63,13 @@ internal static class FixtureRenderer
         window.Content = null;
         window.AllowClose();
         window.Close();
+        if (fixture.View.OutputViewer && fixture.State.Recent.FirstOrDefault(job => job.JobId == fixture.View.SelectedJobId) is { } job)
+        {
+            var row = Presentation.Row(job, fixture.State.Status?.Capacity, fixture.Now, fixture.Home);
+            var viewer = new OutputViewer(job, row.Command, FailureReason.Of(job)?.Reason, fixture.View.OutputFilter, fixture.View.Timestamps, () => { });
+            viewer.Show(fixture.FullOutput ?? new FullOutput(null, []));
+            content = viewer.Root;
+        }
 
         var page = new System.Windows.Controls.Border
         {

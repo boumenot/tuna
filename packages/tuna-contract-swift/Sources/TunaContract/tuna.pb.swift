@@ -25,6 +25,11 @@
 /// - Compatibility is decided by Health's protocol range, not by the
 ///   service or prerelease version strings.
 
+#if canImport(FoundationEssentials)
+import FoundationEssentials
+#else
+import Foundation
+#endif
 import SwiftProtobuf
 
 // If the compiler emits an error on this type, it is because this file
@@ -788,6 +793,96 @@ public nonisolated enum Tuna_BrokerNoticeKind: SwiftProtobuf.Enum, Swift.CaseIte
     .unspecified,
     .maintenance,
     .shutdown,
+  ]
+
+}
+
+public nonisolated enum Tuna_OutputStream: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+
+  /// in a request: both streams
+  case unspecified // = 0
+  case stdout // = 1
+  case stderr // = 2
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .stdout
+    case 2: self = .stderr
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .stdout: return 1
+    case .stderr: return 2
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Tuna_OutputStream] = [
+    .unspecified,
+    .stdout,
+    .stderr,
+  ]
+
+}
+
+public nonisolated enum Tuna_OutputCaptureMode: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+
+  /// unknown
+  case unspecified // = 0
+
+  /// a pipe copied to capture and forwarded
+  case captured // = 1
+
+  /// passed straight through to a terminal
+  case terminal // = 2
+
+  /// the job ran with --no-capture
+  case optedOut // = 3
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .captured
+    case 2: self = .terminal
+    case 3: self = .optedOut
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .captured: return 1
+    case .terminal: return 2
+    case .optedOut: return 3
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Tuna_OutputCaptureMode] = [
+    .unspecified,
+    .captured,
+    .terminal,
+    .optedOut,
   ]
 
 }
@@ -2180,6 +2275,144 @@ public nonisolated struct Tuna_ReportFinishedRequest: @unchecked Sendable {
   fileprivate var _storage = _StorageClass.defaultInstance
 }
 
+/// The runner's capture of one job. Every frame repeats it; the broker keeps
+/// the latest. Streams that are terminals or opted out are never captured.
+public nonisolated struct Tuna_OutputCapture: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var stdout: Tuna_OutputCaptureMode = .unspecified
+
+  public var stderr: Tuna_OutputCaptureMode = .unspecified
+
+  /// Wall time at elapsed zero, just before the command was spawned.
+  public var startedAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_startedAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_startedAt = newValue}
+  }
+  /// Returns true if `startedAt` has been explicitly set.
+  public var hasStartedAt: Bool {self._startedAt != nil}
+  /// Clears the value of `startedAt`. Subsequent reads from it will return its default value.
+  public mutating func clearStartedAt() {self._startedAt = nil}
+
+  /// The first capture failure, e.g. an upload that could not be delivered.
+  /// Output after it may be missing; forwarding and the outcome are unaffected.
+  public var error: String {
+    get {_error ?? String()}
+    set {_error = newValue}
+  }
+  /// Returns true if `error` has been explicitly set.
+  public var hasError: Bool {self._error != nil}
+  /// Clears the value of `error`. Subsequent reads from it will return its default value.
+  public mutating func clearError() {self._error = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _startedAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+  fileprivate var _error: String? = nil
+}
+
+/// One captured record: a line, or part of one when newline is false (a
+/// line longer than 64 KiB, or pending output flushed before its newline).
+/// Records of both streams are interleaved in runner receive order; the
+/// streams are separate pipes, so cross-stream order is approximate.
+public nonisolated struct Tuna_OutputRecord: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var stream: Tuna_OutputStream = .unspecified
+
+  /// Runner receive time of the record's first byte, in nanoseconds on the
+  /// runner's monotonic clock since OutputCapture.started_at.
+  public var elapsedNs: Int64 = 0
+
+  /// without the terminating "\n"
+  public var data: Data = Data()
+
+  /// data was followed by "\n"
+  public var newline: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// The uncompressed content of one AppendOutputRequest frame.
+public nonisolated struct Tuna_OutputFrame: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var records: [Tuna_OutputRecord] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Tuna_AppendOutputRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var jobID: String = String()
+
+  public var grantID: String = String()
+
+  public var runner: Tuna_RunnerIncarnation {
+    get {_runner ?? Tuna_RunnerIncarnation()}
+    set {_runner = newValue}
+  }
+  /// Returns true if `runner` has been explicitly set.
+  public var hasRunner: Bool {self._runner != nil}
+  /// Clears the value of `runner`. Subsequent reads from it will return its default value.
+  public mutating func clearRunner() {self._runner = nil}
+
+  /// 0, 1, 2, ... per job
+  public var sequence: UInt64 = 0
+
+  /// One independent zstd frame of a serialized OutputFrame, or empty. At
+  /// most 4 MiB compressed and 4 MiB decompressed. Runners flush a frame at
+  /// about 1 MiB of raw output or every few seconds.
+  public var data: Data = Data()
+
+  public var capture: Tuna_OutputCapture {
+    get {_capture ?? Tuna_OutputCapture()}
+    set {_capture = newValue}
+  }
+  /// Returns true if `capture` has been explicitly set.
+  public var hasCapture: Bool {self._capture != nil}
+  /// Clears the value of `capture`. Subsequent reads from it will return its default value.
+  public mutating func clearCapture() {self._capture = nil}
+
+  /// no frames follow
+  public var final: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _runner: Tuna_RunnerIncarnation? = nil
+  fileprivate var _capture: Tuna_OutputCapture? = nil
+}
+
+public nonisolated struct Tuna_AppendOutputResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// the sequence was already stored
+  public var duplicate: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 public nonisolated struct Tuna_GetHealthRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -3197,6 +3430,199 @@ public nonisolated struct Tuna_GetJobAnalyticsResponse: Sendable {
   fileprivate var _historyCoverageFrom: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
 }
 
+/// Forward paging returns records with index >= start_index (skipping the
+/// evicted middle); tail returns the last records instead and ignores
+/// start_index. The stream filter applies before limit and tail.
+public nonisolated struct Tuna_GetJobOutputRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var jobID: String = String()
+
+  public var startIndex: UInt64 = 0
+
+  /// default 1000, maximum 10000
+  public var limit: UInt32 = 0
+
+  /// when nonzero, at most 10000
+  public var tail: UInt32 = 0
+
+  /// UNSPECIFIED means both
+  public var stream: Tuna_OutputStream = .unspecified
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// Sizes: raw bytes are uncompressed captured bytes, including each "\n";
+/// compressed and stored bytes are zstd frame bytes. The 5 MiB cap counts
+/// stored bytes. Totals include output that was later skipped.
+public nonisolated struct Tuna_OutputSummary: @unchecked Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var capture: Tuna_OutputCapture {
+    get {_storage._capture ?? Tuna_OutputCapture()}
+    set {_uniqueStorage()._capture = newValue}
+  }
+  /// Returns true if `capture` has been explicitly set.
+  public var hasCapture: Bool {_storage._capture != nil}
+  /// Clears the value of `capture`. Subsequent reads from it will return its default value.
+  public mutating func clearCapture() {_uniqueStorage()._capture = nil}
+
+  /// The runner sent its final frame and reported no capture error.
+  public var complete: Bool {
+    get {_storage._complete}
+    set {_uniqueStorage()._complete = newValue}
+  }
+
+  /// all records ever captured
+  public var records: UInt64 {
+    get {_storage._records}
+    set {_uniqueStorage()._records = newValue}
+  }
+
+  public var rawBytes: Int64 {
+    get {_storage._rawBytes}
+    set {_uniqueStorage()._rawBytes = newValue}
+  }
+
+  /// newline-terminated lines
+  public var lines: Int64 {
+    get {_storage._lines}
+    set {_uniqueStorage()._lines = newValue}
+  }
+
+  /// all frames received
+  public var compressedBytes: Int64 {
+    get {_storage._compressedBytes}
+    set {_uniqueStorage()._compressedBytes = newValue}
+  }
+
+  /// Compressed bytes retained; after expiry, those retained at expiry.
+  public var storedBytes: Int64 {
+    get {_storage._storedBytes}
+    set {_uniqueStorage()._storedBytes = newValue}
+  }
+
+  /// The evicted middle: records [skipped_from_index,
+  /// skipped_from_index + skipped_records). Zero records means none.
+  public var skippedFromIndex: UInt64 {
+    get {_storage._skippedFromIndex}
+    set {_uniqueStorage()._skippedFromIndex = newValue}
+  }
+
+  public var skippedRecords: UInt64 {
+    get {_storage._skippedRecords}
+    set {_uniqueStorage()._skippedRecords = newValue}
+  }
+
+  /// raw
+  public var skippedBytes: Int64 {
+    get {_storage._skippedBytes}
+    set {_uniqueStorage()._skippedBytes = newValue}
+  }
+
+  public var skippedLines: Int64 {
+    get {_storage._skippedLines}
+    set {_uniqueStorage()._skippedLines = newValue}
+  }
+
+  /// Set once retention deleted the retained output (30 days after the job
+  /// finished). Sizes remain.
+  public var expiredAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_storage._expiredAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_uniqueStorage()._expiredAt = newValue}
+  }
+  /// Returns true if `expiredAt` has been explicitly set.
+  public var hasExpiredAt: Bool {_storage._expiredAt != nil}
+  /// Clears the value of `expiredAt`. Subsequent reads from it will return its default value.
+  public mutating func clearExpiredAt() {_uniqueStorage()._expiredAt = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _storage = _StorageClass.defaultInstance
+}
+
+public nonisolated struct Tuna_OutputLine: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// record index; skipped records count
+  public var index: UInt64 = 0
+
+  public var stream: Tuna_OutputStream = .unspecified
+
+  /// since capture started
+  public var elapsed: SwiftProtobuf.Google_Protobuf_Duration {
+    get {_elapsed ?? SwiftProtobuf.Google_Protobuf_Duration()}
+    set {_elapsed = newValue}
+  }
+  /// Returns true if `elapsed` has been explicitly set.
+  public var hasElapsed: Bool {self._elapsed != nil}
+  /// Clears the value of `elapsed`. Subsequent reads from it will return its default value.
+  public mutating func clearElapsed() {self._elapsed = nil}
+
+  /// started_at + elapsed
+  public var at: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_at ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_at = newValue}
+  }
+  /// Returns true if `at` has been explicitly set.
+  public var hasAt: Bool {self._at != nil}
+  /// Clears the value of `at`. Subsequent reads from it will return its default value.
+  public mutating func clearAt() {self._at = nil}
+
+  /// invalid UTF-8 replaced by U+FFFD
+  public var text: String = String()
+
+  public var newline: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _elapsed: SwiftProtobuf.Google_Protobuf_Duration? = nil
+  fileprivate var _at: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+}
+
+public nonisolated struct Tuna_GetJobOutputResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Absent when no capture was recorded, e.g. a job run by an older runner
+  /// or one whose runner failed before its first frame was accepted.
+  public var summary: Tuna_OutputSummary {
+    get {_summary ?? Tuna_OutputSummary()}
+    set {_summary = newValue}
+  }
+  /// Returns true if `summary` has been explicitly set.
+  public var hasSummary: Bool {self._summary != nil}
+  /// Clears the value of `summary`. Subsequent reads from it will return its default value.
+  public mutating func clearSummary() {self._summary = nil}
+
+  /// ascending index
+  public var lines: [Tuna_OutputLine] = []
+
+  /// Forward paging: the start_index for the next page; meaningful when more.
+  public var nextIndex: UInt64 = 0
+
+  public var more: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _summary: Tuna_OutputSummary? = nil
+}
+
 public nonisolated struct Tuna_WatchEventsRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -3383,6 +3809,14 @@ nonisolated extension Tuna_ErrorReason: SwiftProtobuf._ProtoNameProviding {
 
 nonisolated extension Tuna_BrokerNoticeKind: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0BROKER_NOTICE_KIND_UNSPECIFIED\0\u{1}BROKER_NOTICE_KIND_MAINTENANCE\0\u{1}BROKER_NOTICE_KIND_SHUTDOWN\0")
+}
+
+nonisolated extension Tuna_OutputStream: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0OUTPUT_STREAM_UNSPECIFIED\0\u{1}OUTPUT_STREAM_STDOUT\0\u{1}OUTPUT_STREAM_STDERR\0")
+}
+
+nonisolated extension Tuna_OutputCaptureMode: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0OUTPUT_CAPTURE_MODE_UNSPECIFIED\0\u{1}OUTPUT_CAPTURE_MODE_CAPTURED\0\u{1}OUTPUT_CAPTURE_MODE_TERMINAL\0\u{1}OUTPUT_CAPTURE_MODE_OPTED_OUT\0")
 }
 
 nonisolated extension Tuna_AnalyticsOutcome: SwiftProtobuf._ProtoNameProviding {
@@ -5102,6 +5536,224 @@ nonisolated extension Tuna_ReportFinishedRequest: SwiftProtobuf.Message, SwiftPr
   }
 }
 
+nonisolated extension Tuna_OutputCapture: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".OutputCapture"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}stdout\0\u{1}stderr\0\u{3}started_at\0\u{1}error\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularEnumField(value: &self.stdout) }()
+      case 2: try { try decoder.decodeSingularEnumField(value: &self.stderr) }()
+      case 3: try { try decoder.decodeSingularMessageField(value: &self._startedAt) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self._error) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.stdout != .unspecified {
+      try visitor.visitSingularEnumField(value: self.stdout, fieldNumber: 1)
+    }
+    if self.stderr != .unspecified {
+      try visitor.visitSingularEnumField(value: self.stderr, fieldNumber: 2)
+    }
+    try { if let v = self._startedAt {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+    } }()
+    try { if let v = self._error {
+      try visitor.visitSingularStringField(value: v, fieldNumber: 4)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Tuna_OutputCapture, rhs: Tuna_OutputCapture) -> Bool {
+    if lhs.stdout != rhs.stdout {return false}
+    if lhs.stderr != rhs.stderr {return false}
+    if lhs._startedAt != rhs._startedAt {return false}
+    if lhs._error != rhs._error {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Tuna_OutputRecord: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".OutputRecord"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}stream\0\u{3}elapsed_ns\0\u{1}data\0\u{1}newline\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularEnumField(value: &self.stream) }()
+      case 2: try { try decoder.decodeSingularInt64Field(value: &self.elapsedNs) }()
+      case 3: try { try decoder.decodeSingularBytesField(value: &self.data) }()
+      case 4: try { try decoder.decodeSingularBoolField(value: &self.newline) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.stream != .unspecified {
+      try visitor.visitSingularEnumField(value: self.stream, fieldNumber: 1)
+    }
+    if self.elapsedNs != 0 {
+      try visitor.visitSingularInt64Field(value: self.elapsedNs, fieldNumber: 2)
+    }
+    if !self.data.isEmpty {
+      try visitor.visitSingularBytesField(value: self.data, fieldNumber: 3)
+    }
+    if self.newline != false {
+      try visitor.visitSingularBoolField(value: self.newline, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Tuna_OutputRecord, rhs: Tuna_OutputRecord) -> Bool {
+    if lhs.stream != rhs.stream {return false}
+    if lhs.elapsedNs != rhs.elapsedNs {return false}
+    if lhs.data != rhs.data {return false}
+    if lhs.newline != rhs.newline {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Tuna_OutputFrame: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".OutputFrame"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}records\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.records) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.records.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.records, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Tuna_OutputFrame, rhs: Tuna_OutputFrame) -> Bool {
+    if lhs.records != rhs.records {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Tuna_AppendOutputRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".AppendOutputRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}job_id\0\u{3}grant_id\0\u{1}runner\0\u{1}sequence\0\u{1}data\0\u{1}capture\0\u{1}final\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.jobID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.grantID) }()
+      case 3: try { try decoder.decodeSingularMessageField(value: &self._runner) }()
+      case 4: try { try decoder.decodeSingularUInt64Field(value: &self.sequence) }()
+      case 5: try { try decoder.decodeSingularBytesField(value: &self.data) }()
+      case 6: try { try decoder.decodeSingularMessageField(value: &self._capture) }()
+      case 7: try { try decoder.decodeSingularBoolField(value: &self.final) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.jobID.isEmpty {
+      try visitor.visitSingularStringField(value: self.jobID, fieldNumber: 1)
+    }
+    if !self.grantID.isEmpty {
+      try visitor.visitSingularStringField(value: self.grantID, fieldNumber: 2)
+    }
+    try { if let v = self._runner {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+    } }()
+    if self.sequence != 0 {
+      try visitor.visitSingularUInt64Field(value: self.sequence, fieldNumber: 4)
+    }
+    if !self.data.isEmpty {
+      try visitor.visitSingularBytesField(value: self.data, fieldNumber: 5)
+    }
+    try { if let v = self._capture {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
+    } }()
+    if self.final != false {
+      try visitor.visitSingularBoolField(value: self.final, fieldNumber: 7)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Tuna_AppendOutputRequest, rhs: Tuna_AppendOutputRequest) -> Bool {
+    if lhs.jobID != rhs.jobID {return false}
+    if lhs.grantID != rhs.grantID {return false}
+    if lhs._runner != rhs._runner {return false}
+    if lhs.sequence != rhs.sequence {return false}
+    if lhs.data != rhs.data {return false}
+    if lhs._capture != rhs._capture {return false}
+    if lhs.final != rhs.final {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Tuna_AppendOutputResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".AppendOutputResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}duplicate\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.duplicate) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.duplicate != false {
+      try visitor.visitSingularBoolField(value: self.duplicate, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Tuna_AppendOutputResponse, rhs: Tuna_AppendOutputResponse) -> Bool {
+    if lhs.duplicate != rhs.duplicate {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
 nonisolated extension Tuna_GetHealthRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".GetHealthRequest"
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
@@ -6494,6 +7146,311 @@ nonisolated extension Tuna_GetJobAnalyticsResponse.Summary: SwiftProtobuf.Messag
   public static func ==(lhs: Tuna_GetJobAnalyticsResponse.Summary, rhs: Tuna_GetJobAnalyticsResponse.Summary) -> Bool {
     if lhs._all != rhs._all {return false}
     if lhs.byOutcome != rhs.byOutcome {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Tuna_GetJobOutputRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".GetJobOutputRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}job_id\0\u{3}start_index\0\u{1}limit\0\u{1}tail\0\u{1}stream\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.jobID) }()
+      case 2: try { try decoder.decodeSingularUInt64Field(value: &self.startIndex) }()
+      case 3: try { try decoder.decodeSingularUInt32Field(value: &self.limit) }()
+      case 4: try { try decoder.decodeSingularUInt32Field(value: &self.tail) }()
+      case 5: try { try decoder.decodeSingularEnumField(value: &self.stream) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.jobID.isEmpty {
+      try visitor.visitSingularStringField(value: self.jobID, fieldNumber: 1)
+    }
+    if self.startIndex != 0 {
+      try visitor.visitSingularUInt64Field(value: self.startIndex, fieldNumber: 2)
+    }
+    if self.limit != 0 {
+      try visitor.visitSingularUInt32Field(value: self.limit, fieldNumber: 3)
+    }
+    if self.tail != 0 {
+      try visitor.visitSingularUInt32Field(value: self.tail, fieldNumber: 4)
+    }
+    if self.stream != .unspecified {
+      try visitor.visitSingularEnumField(value: self.stream, fieldNumber: 5)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Tuna_GetJobOutputRequest, rhs: Tuna_GetJobOutputRequest) -> Bool {
+    if lhs.jobID != rhs.jobID {return false}
+    if lhs.startIndex != rhs.startIndex {return false}
+    if lhs.limit != rhs.limit {return false}
+    if lhs.tail != rhs.tail {return false}
+    if lhs.stream != rhs.stream {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Tuna_OutputSummary: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".OutputSummary"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}capture\0\u{1}complete\0\u{1}records\0\u{3}raw_bytes\0\u{1}lines\0\u{3}compressed_bytes\0\u{3}stored_bytes\0\u{3}skipped_from_index\0\u{3}skipped_records\0\u{3}skipped_bytes\0\u{3}skipped_lines\0\u{3}expired_at\0")
+
+  fileprivate class _StorageClass {
+    var _capture: Tuna_OutputCapture? = nil
+    var _complete: Bool = false
+    var _records: UInt64 = 0
+    var _rawBytes: Int64 = 0
+    var _lines: Int64 = 0
+    var _compressedBytes: Int64 = 0
+    var _storedBytes: Int64 = 0
+    var _skippedFromIndex: UInt64 = 0
+    var _skippedRecords: UInt64 = 0
+    var _skippedBytes: Int64 = 0
+    var _skippedLines: Int64 = 0
+    var _expiredAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _capture = source._capture
+      _complete = source._complete
+      _records = source._records
+      _rawBytes = source._rawBytes
+      _lines = source._lines
+      _compressedBytes = source._compressedBytes
+      _storedBytes = source._storedBytes
+      _skippedFromIndex = source._skippedFromIndex
+      _skippedRecords = source._skippedRecords
+      _skippedBytes = source._skippedBytes
+      _skippedLines = source._skippedLines
+      _expiredAt = source._expiredAt
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularMessageField(value: &_storage._capture) }()
+        case 2: try { try decoder.decodeSingularBoolField(value: &_storage._complete) }()
+        case 3: try { try decoder.decodeSingularUInt64Field(value: &_storage._records) }()
+        case 4: try { try decoder.decodeSingularInt64Field(value: &_storage._rawBytes) }()
+        case 5: try { try decoder.decodeSingularInt64Field(value: &_storage._lines) }()
+        case 6: try { try decoder.decodeSingularInt64Field(value: &_storage._compressedBytes) }()
+        case 7: try { try decoder.decodeSingularInt64Field(value: &_storage._storedBytes) }()
+        case 8: try { try decoder.decodeSingularUInt64Field(value: &_storage._skippedFromIndex) }()
+        case 9: try { try decoder.decodeSingularUInt64Field(value: &_storage._skippedRecords) }()
+        case 10: try { try decoder.decodeSingularInt64Field(value: &_storage._skippedBytes) }()
+        case 11: try { try decoder.decodeSingularInt64Field(value: &_storage._skippedLines) }()
+        case 12: try { try decoder.decodeSingularMessageField(value: &_storage._expiredAt) }()
+        default: break
+        }
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      try { if let v = _storage._capture {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+      } }()
+      if _storage._complete != false {
+        try visitor.visitSingularBoolField(value: _storage._complete, fieldNumber: 2)
+      }
+      if _storage._records != 0 {
+        try visitor.visitSingularUInt64Field(value: _storage._records, fieldNumber: 3)
+      }
+      if _storage._rawBytes != 0 {
+        try visitor.visitSingularInt64Field(value: _storage._rawBytes, fieldNumber: 4)
+      }
+      if _storage._lines != 0 {
+        try visitor.visitSingularInt64Field(value: _storage._lines, fieldNumber: 5)
+      }
+      if _storage._compressedBytes != 0 {
+        try visitor.visitSingularInt64Field(value: _storage._compressedBytes, fieldNumber: 6)
+      }
+      if _storage._storedBytes != 0 {
+        try visitor.visitSingularInt64Field(value: _storage._storedBytes, fieldNumber: 7)
+      }
+      if _storage._skippedFromIndex != 0 {
+        try visitor.visitSingularUInt64Field(value: _storage._skippedFromIndex, fieldNumber: 8)
+      }
+      if _storage._skippedRecords != 0 {
+        try visitor.visitSingularUInt64Field(value: _storage._skippedRecords, fieldNumber: 9)
+      }
+      if _storage._skippedBytes != 0 {
+        try visitor.visitSingularInt64Field(value: _storage._skippedBytes, fieldNumber: 10)
+      }
+      if _storage._skippedLines != 0 {
+        try visitor.visitSingularInt64Field(value: _storage._skippedLines, fieldNumber: 11)
+      }
+      try { if let v = _storage._expiredAt {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 12)
+      } }()
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Tuna_OutputSummary, rhs: Tuna_OutputSummary) -> Bool {
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._capture != rhs_storage._capture {return false}
+        if _storage._complete != rhs_storage._complete {return false}
+        if _storage._records != rhs_storage._records {return false}
+        if _storage._rawBytes != rhs_storage._rawBytes {return false}
+        if _storage._lines != rhs_storage._lines {return false}
+        if _storage._compressedBytes != rhs_storage._compressedBytes {return false}
+        if _storage._storedBytes != rhs_storage._storedBytes {return false}
+        if _storage._skippedFromIndex != rhs_storage._skippedFromIndex {return false}
+        if _storage._skippedRecords != rhs_storage._skippedRecords {return false}
+        if _storage._skippedBytes != rhs_storage._skippedBytes {return false}
+        if _storage._skippedLines != rhs_storage._skippedLines {return false}
+        if _storage._expiredAt != rhs_storage._expiredAt {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Tuna_OutputLine: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".OutputLine"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}index\0\u{1}stream\0\u{1}elapsed\0\u{1}at\0\u{1}text\0\u{1}newline\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.index) }()
+      case 2: try { try decoder.decodeSingularEnumField(value: &self.stream) }()
+      case 3: try { try decoder.decodeSingularMessageField(value: &self._elapsed) }()
+      case 4: try { try decoder.decodeSingularMessageField(value: &self._at) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.text) }()
+      case 6: try { try decoder.decodeSingularBoolField(value: &self.newline) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.index != 0 {
+      try visitor.visitSingularUInt64Field(value: self.index, fieldNumber: 1)
+    }
+    if self.stream != .unspecified {
+      try visitor.visitSingularEnumField(value: self.stream, fieldNumber: 2)
+    }
+    try { if let v = self._elapsed {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+    } }()
+    try { if let v = self._at {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+    } }()
+    if !self.text.isEmpty {
+      try visitor.visitSingularStringField(value: self.text, fieldNumber: 5)
+    }
+    if self.newline != false {
+      try visitor.visitSingularBoolField(value: self.newline, fieldNumber: 6)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Tuna_OutputLine, rhs: Tuna_OutputLine) -> Bool {
+    if lhs.index != rhs.index {return false}
+    if lhs.stream != rhs.stream {return false}
+    if lhs._elapsed != rhs._elapsed {return false}
+    if lhs._at != rhs._at {return false}
+    if lhs.text != rhs.text {return false}
+    if lhs.newline != rhs.newline {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Tuna_GetJobOutputResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".GetJobOutputResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}summary\0\u{1}lines\0\u{3}next_index\0\u{1}more\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._summary) }()
+      case 2: try { try decoder.decodeRepeatedMessageField(value: &self.lines) }()
+      case 3: try { try decoder.decodeSingularUInt64Field(value: &self.nextIndex) }()
+      case 4: try { try decoder.decodeSingularBoolField(value: &self.more) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._summary {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    if !self.lines.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.lines, fieldNumber: 2)
+    }
+    if self.nextIndex != 0 {
+      try visitor.visitSingularUInt64Field(value: self.nextIndex, fieldNumber: 3)
+    }
+    if self.more != false {
+      try visitor.visitSingularBoolField(value: self.more, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Tuna_GetJobOutputResponse, rhs: Tuna_GetJobOutputResponse) -> Bool {
+    if lhs._summary != rhs._summary {return false}
+    if lhs.lines != rhs.lines {return false}
+    if lhs.nextIndex != rhs.nextIndex {return false}
+    if lhs.more != rhs.more {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

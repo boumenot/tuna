@@ -325,7 +325,7 @@
             pname = "tuna";
             version = "0.0.0";
             src = ./apps/tuna;
-            vendorHash = "sha256-pqR/LhyPj9V2QKtFOTC+p4TQsjaKcU5Ls1NZj4v7mjg=";
+            vendorHash = "sha256-KlOqqkJ2bk6cT6BgjoZ7TLy5MICUfaZW5YPoaZ1srEE=";
             env.CGO_ENABLED = 0;
             # Tests run through `dart tool/dev.dart test tuna`.
             doCheck = false;

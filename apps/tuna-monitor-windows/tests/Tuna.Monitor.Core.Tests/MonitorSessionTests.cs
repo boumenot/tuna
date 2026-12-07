@@ -452,6 +452,36 @@ public sealed class MonitorSessionTests
     }
 
     [TestMethod]
+    public async Task OutputFromAnOlderBrokerIsUnsupported()
+    {
+        var broker = new FakeBroker();
+        var session = this.Track(new MonitorSession(broker));
+        await session.LoadOutputAsync("job-1", CancellationToken.None);
+        Assert.AreEqual(OutputLoad.Unsupported, session.State.OutputLoad);
+        CollectionAssert.AreEqual(new[] { JobOutput.TailLines }, broker.OutputRequests.Select(request => request.Tail).ToArray());
+        var job = new Job { JobId = "job-1", State = JobState.Finished };
+        CollectionAssert.AreEqual(
+            new[] { "Output not available", "This broker does not record job output" },
+            JobOutput.Panel(session.State, job)!.Status.ToArray());
+    }
+
+    [TestMethod]
+    public async Task FullOutputFollowsPages()
+    {
+        var broker = new FakeBroker();
+        var first = new GetJobOutputResponse { More = true, NextIndex = 1 };
+        first.Lines.Add(new OutputLine { Index = 0, Stream = OutputStream.Stdout, Text = "a", Newline = true });
+        var second = new GetJobOutputResponse { Summary = new OutputSummary() };
+        second.Lines.Add(new OutputLine { Index = 1, Stream = OutputStream.Stderr, Text = "b", Newline = true });
+        broker.QueueOutput(first, second);
+        var session = this.Track(new MonitorSession(broker));
+        var full = await session.FullOutputAsync("job-1", CancellationToken.None);
+        CollectionAssert.AreEqual(new[] { "a", "b" }, full.Lines.Select(line => line.Text).ToArray());
+        CollectionAssert.AreEqual(new ulong[] { 0, 1 }, broker.OutputRequests.Select(request => request.StartIndex).ToArray());
+        Assert.IsTrue(broker.OutputRequests.All(request => request.Limit == JobOutput.PageLimit && request.Tail == 0));
+    }
+
+    [TestMethod]
     public async Task FailedRefreshKeepsThePreviousResultForTheSameWindowOnly()
     {
         var broker = new FakeBroker();

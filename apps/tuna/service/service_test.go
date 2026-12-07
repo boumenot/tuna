@@ -24,6 +24,7 @@ import (
 	"github.com/boumenot/tuna/apps/tuna/broker"
 	"github.com/boumenot/tuna/apps/tuna/contract"
 	pb "github.com/boumenot/tuna/apps/tuna/gen/tunapb"
+	"github.com/boumenot/tuna/apps/tuna/output"
 	"github.com/boumenot/tuna/apps/tuna/procid"
 	"github.com/boumenot/tuna/apps/tuna/runner"
 	"github.com/boumenot/tuna/apps/tuna/scheduler"
@@ -373,6 +374,51 @@ func TestLiveDescendantRemainsReservedAfterRootExit(t *testing.T) {
 		}
 	}
 	t.Fatal("finished job lost its known descendant")
+}
+
+func TestRunnerCapturesOutputBeforeFinishing(t *testing.T) {
+	b := startBroker(t, 2)
+	code, inv := b.run(t, nil, "/bin/sh", "-c", "echo built; echo FAIL >&2; exit 1")
+	if code != 1 || inv.stdout.String() != "built\n" || !strings.Contains(inv.log.String(), "FAIL\n") {
+		t.Fatalf("exit %d, stdout %q; log:\n%s", code, inv.stdout.String(), inv.log.String())
+	}
+	id := inv.log.jobID(t)
+	b.waitState(t, id, pb.JobState_JOB_STATE_FINISHED)
+	var summary *pb.OutputSummary
+	var text []string
+	if err := b.store.View(context.Background(), func(r *storage.Reader) error {
+		var err error
+		if summary, err = r.OutputSummary(id); err != nil {
+			return err
+		}
+		frames, err := r.OutputFrameIndex(id)
+		if err != nil {
+			return err
+		}
+		for _, f := range frames {
+			data, err := r.OutputFrameData(id, f.Seq)
+			if err != nil {
+				return err
+			}
+			records, _, err := output.Decode(data)
+			if err != nil {
+				return err
+			}
+			for _, rec := range records {
+				text = append(text, rec.GetStream().String()+" "+string(rec.GetData()))
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !summary.GetComplete() || summary.GetCapture().GetStdout() != pb.OutputCaptureMode_OUTPUT_CAPTURE_MODE_CAPTURED ||
+		summary.GetLines() != 2 || summary.GetRawBytes() != int64(len("built\nFAIL\n")) {
+		t.Fatalf("summary = %v", summary)
+	}
+	if strings.Join(text, ",") != "OUTPUT_STREAM_STDOUT built,OUTPUT_STREAM_STDERR FAIL" {
+		t.Fatalf("records = %q", text)
+	}
 }
 
 func TestFinishedJobRetainsRuntimeAndDeclaredMetadata(t *testing.T) {

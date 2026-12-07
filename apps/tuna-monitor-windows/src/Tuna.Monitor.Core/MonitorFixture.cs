@@ -20,7 +20,11 @@ public sealed record MonitorFixtureView(
     int FinishedLimit,
     FinishedOutcome? Outcome,
     bool WorklogExpanded,
-    WorkloadWindow WorkloadWindow);
+    WorkloadWindow WorkloadWindow,
+    bool OutputViewer = false,
+    OutputFilter OutputFilter = OutputFilter.All,
+    bool Timestamps = false,
+    bool RevealOutput = false);
 
 /// <summary>
 /// A named, broker-independent monitor scenario from
@@ -113,8 +117,42 @@ public sealed class MonitorFixture
             case var other:
                 throw Invalid(name, $"unknown analyticsLoad {other}");
         }
+        if (root["output"] is { } output)
+        {
+            state.Output = Message<GetJobOutputResponse>(output, "output", name);
+            state.OutputJobId = view?["selectedJobId"]?.GetValue<string>();
+            state.OutputLoad = OutputLoad.Available;
+        }
+        switch (root["outputLoad"]?.GetValue<string>())
+        {
+            case null:
+                break;
+            case "loading":
+                state.OutputLoad = OutputLoad.Loading;
+                break;
+            case "unsupported":
+                state.OutputLoad = OutputLoad.Unsupported;
+                break;
+            case "unavailable":
+                state.OutputLoad = OutputLoad.Unavailable;
+                state.OutputError = root["outputError"]?.GetValue<string>() ?? "";
+                break;
+            case var other:
+                throw Invalid(name, $"unknown outputLoad {other}");
+        }
+        if (root["outputLoad"] is not null)
+        {
+            state.OutputJobId = view?["selectedJobId"]?.GetValue<string>();
+        }
+        if (root["fullOutput"] is { } full)
+        {
+            var response = Message<GetJobOutputResponse>(full, "fullOutput", name);
+            this.FullOutput = new FullOutput(response.Summary, [.. response.Lines]);
+        }
         this.State = state;
 
+        var filter = JobOutput.ParseFilter(view?["outputFilter"]?.GetValue<string>() ?? "all")
+            ?? throw Invalid(name, "unknown outputFilter");
         var page = (view?["page"]?.GetValue<string>() ?? "active") switch
         {
             "active" => MonitorPage.Active,
@@ -151,7 +189,11 @@ public sealed class MonitorFixture
             limit,
             outcome,
             view?["worklogExpanded"]?.GetValue<bool>() ?? false,
-            workloadWindow);
+            workloadWindow,
+            view?["outputViewer"]?.GetValue<bool>() ?? false,
+            filter,
+            view?["timestamps"]?.GetValue<bool>() ?? false,
+            view?["revealOutput"]?.GetValue<bool>() ?? false);
         this.Expect = root["expect"] as JsonObject ?? [];
     }
 
@@ -175,6 +217,9 @@ public sealed class MonitorFixture
 
     /// <summary>The fixture's expectations, for tests.</summary>
     public JsonObject Expect { get; }
+
+    /// <summary>The selected job's retained output for the viewer.</summary>
+    public FullOutput? FullOutput { get; }
 
     /// <summary>The observation time for ages: <see cref="Now"/> while live, otherwise frozen.</summary>
     public DateTimeOffset? ObservedAt => Presentation.ObservationTime(this.State, this.Now);

@@ -47,6 +47,7 @@ const (
 	RunnerService_AcknowledgeCancel_FullMethodName  = "/tuna.RunnerService/AcknowledgeCancel"
 	RunnerService_ReportCancelFailed_FullMethodName = "/tuna.RunnerService/ReportCancelFailed"
 	RunnerService_ReportFinished_FullMethodName     = "/tuna.RunnerService/ReportFinished"
+	RunnerService_AppendOutput_FullMethodName       = "/tuna.RunnerService/AppendOutput"
 )
 
 // RunnerServiceClient is the client API for RunnerService service.
@@ -178,6 +179,18 @@ type RunnerServiceClient interface {
 	// Deletion wins over a late report: a deleted job is NOT_FOUND.
 	// Capacity remains held until the agreed release checks pass.
 	ReportFinished(ctx context.Context, in *ReportFinishedRequest, opts ...grpc.CallOption) (*Job, error)
+	// Append one frame of the job's captured output (since API 2.3). Only the
+	// grant's assigned incarnation is accepted, in any state after the claim,
+	// including after the job finished; a deleted job is NOT_FOUND. Frames
+	// are numbered contiguously from 0: a sequence already stored is an
+	// idempotent success without comparing contents, a gap or a frame after
+	// the final one fails with FAILED_PRECONDITION / REPORT_CONFLICT, and an
+	// undecodable frame fails with INVALID_ARGUMENT_FIELD. The broker stores
+	// at most 5 MiB of compressed frames per job, keeping a prefix of about
+	// 1 MiB and evicting the oldest later frames; raw, compressed and skipped
+	// totals keep counting. Capture never changes the job's outcome. Older
+	// brokers answer UNIMPLEMENTED; the runner then continues without capture.
+	AppendOutput(ctx context.Context, in *AppendOutputRequest, opts ...grpc.CallOption) (*AppendOutputResponse, error)
 }
 
 type runnerServiceClient struct {
@@ -316,6 +329,16 @@ func (c *runnerServiceClient) ReportFinished(ctx context.Context, in *ReportFini
 	return out, nil
 }
 
+func (c *runnerServiceClient) AppendOutput(ctx context.Context, in *AppendOutputRequest, opts ...grpc.CallOption) (*AppendOutputResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AppendOutputResponse)
+	err := c.cc.Invoke(ctx, RunnerService_AppendOutput_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // RunnerServiceServer is the server API for RunnerService service.
 // All implementations must embed UnimplementedRunnerServiceServer
 // for forward compatibility.
@@ -445,6 +468,18 @@ type RunnerServiceServer interface {
 	// Deletion wins over a late report: a deleted job is NOT_FOUND.
 	// Capacity remains held until the agreed release checks pass.
 	ReportFinished(context.Context, *ReportFinishedRequest) (*Job, error)
+	// Append one frame of the job's captured output (since API 2.3). Only the
+	// grant's assigned incarnation is accepted, in any state after the claim,
+	// including after the job finished; a deleted job is NOT_FOUND. Frames
+	// are numbered contiguously from 0: a sequence already stored is an
+	// idempotent success without comparing contents, a gap or a frame after
+	// the final one fails with FAILED_PRECONDITION / REPORT_CONFLICT, and an
+	// undecodable frame fails with INVALID_ARGUMENT_FIELD. The broker stores
+	// at most 5 MiB of compressed frames per job, keeping a prefix of about
+	// 1 MiB and evicting the oldest later frames; raw, compressed and skipped
+	// totals keep counting. Capture never changes the job's outcome. Older
+	// brokers answer UNIMPLEMENTED; the runner then continues without capture.
+	AppendOutput(context.Context, *AppendOutputRequest) (*AppendOutputResponse, error)
 	mustEmbedUnimplementedRunnerServiceServer()
 }
 
@@ -487,6 +522,9 @@ func (UnimplementedRunnerServiceServer) ReportCancelFailed(context.Context, *Rep
 }
 func (UnimplementedRunnerServiceServer) ReportFinished(context.Context, *ReportFinishedRequest) (*Job, error) {
 	return nil, status.Error(codes.Unimplemented, "method ReportFinished not implemented")
+}
+func (UnimplementedRunnerServiceServer) AppendOutput(context.Context, *AppendOutputRequest) (*AppendOutputResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method AppendOutput not implemented")
 }
 func (UnimplementedRunnerServiceServer) mustEmbedUnimplementedRunnerServiceServer() {}
 func (UnimplementedRunnerServiceServer) testEmbeddedByValue()                       {}
@@ -693,6 +731,24 @@ func _RunnerService_ReportFinished_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RunnerService_AppendOutput_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AppendOutputRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RunnerServiceServer).AppendOutput(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RunnerService_AppendOutput_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RunnerServiceServer).AppendOutput(ctx, req.(*AppendOutputRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // RunnerService_ServiceDesc is the grpc.ServiceDesc for RunnerService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -736,6 +792,10 @@ var RunnerService_ServiceDesc = grpc.ServiceDesc{
 			MethodName: "ReportFinished",
 			Handler:    _RunnerService_ReportFinished_Handler,
 		},
+		{
+			MethodName: "AppendOutput",
+			Handler:    _RunnerService_AppendOutput_Handler,
+		},
 	},
 	Streams: []grpc.StreamDesc{
 		{
@@ -770,6 +830,7 @@ const (
 	ControlService_DeleteJob_FullMethodName        = "/tuna.ControlService/DeleteJob"
 	ControlService_DeleteHistory_FullMethodName    = "/tuna.ControlService/DeleteHistory"
 	ControlService_GetJobAnalytics_FullMethodName  = "/tuna.ControlService/GetJobAnalytics"
+	ControlService_GetJobOutput_FullMethodName     = "/tuna.ControlService/GetJobOutput"
 	ControlService_WatchEvents_FullMethodName      = "/tuna.ControlService/WatchEvents"
 )
 
@@ -890,6 +951,12 @@ type ControlServiceClient interface {
 	// buckets (the message suggests a coarser bucket). Older brokers answer
 	// UNIMPLEMENTED; clients must handle that.
 	GetJobAnalytics(ctx context.Context, in *GetJobAnalyticsRequest, opts ...grpc.CallOption) (*GetJobAnalyticsResponse, error)
+	// A job's captured output summary and a page of decompressed records
+	// (since API 2.3). Retained output is plain text; the broker serves no
+	// compressed data. NOT_FOUND / JOB_NOT_FOUND for an unknown job;
+	// INVALID_ARGUMENT_FIELD for invalid paging. Older brokers answer
+	// UNIMPLEMENTED; clients must handle that.
+	GetJobOutput(ctx context.Context, in *GetJobOutputRequest, opts ...grpc.CallOption) (*GetJobOutputResponse, error)
 	// Server-streaming broker event feed for monitors. Resumable by sequence.
 	// Before announcing ready after a restart, commit status_changed and
 	// queue_changed events with the current capacity and recomputed blocked
@@ -1076,6 +1143,16 @@ func (c *controlServiceClient) GetJobAnalytics(ctx context.Context, in *GetJobAn
 	return out, nil
 }
 
+func (c *controlServiceClient) GetJobOutput(ctx context.Context, in *GetJobOutputRequest, opts ...grpc.CallOption) (*GetJobOutputResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetJobOutputResponse)
+	err := c.cc.Invoke(ctx, ControlService_GetJobOutput_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *controlServiceClient) WatchEvents(ctx context.Context, in *WatchEventsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[BrokerEvent], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	stream, err := c.cc.NewStream(ctx, &ControlService_ServiceDesc.Streams[0], ControlService_WatchEvents_FullMethodName, cOpts...)
@@ -1212,6 +1289,12 @@ type ControlServiceServer interface {
 	// buckets (the message suggests a coarser bucket). Older brokers answer
 	// UNIMPLEMENTED; clients must handle that.
 	GetJobAnalytics(context.Context, *GetJobAnalyticsRequest) (*GetJobAnalyticsResponse, error)
+	// A job's captured output summary and a page of decompressed records
+	// (since API 2.3). Retained output is plain text; the broker serves no
+	// compressed data. NOT_FOUND / JOB_NOT_FOUND for an unknown job;
+	// INVALID_ARGUMENT_FIELD for invalid paging. Older brokers answer
+	// UNIMPLEMENTED; clients must handle that.
+	GetJobOutput(context.Context, *GetJobOutputRequest) (*GetJobOutputResponse, error)
 	// Server-streaming broker event feed for monitors. Resumable by sequence.
 	// Before announcing ready after a restart, commit status_changed and
 	// queue_changed events with the current capacity and recomputed blocked
@@ -1278,6 +1361,9 @@ func (UnimplementedControlServiceServer) DeleteHistory(context.Context, *DeleteH
 }
 func (UnimplementedControlServiceServer) GetJobAnalytics(context.Context, *GetJobAnalyticsRequest) (*GetJobAnalyticsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetJobAnalytics not implemented")
+}
+func (UnimplementedControlServiceServer) GetJobOutput(context.Context, *GetJobOutputRequest) (*GetJobOutputResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetJobOutput not implemented")
 }
 func (UnimplementedControlServiceServer) WatchEvents(*WatchEventsRequest, grpc.ServerStreamingServer[BrokerEvent]) error {
 	return status.Error(codes.Unimplemented, "method WatchEvents not implemented")
@@ -1609,6 +1695,24 @@ func _ControlService_GetJobAnalytics_Handler(srv interface{}, ctx context.Contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ControlService_GetJobOutput_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetJobOutputRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ControlServiceServer).GetJobOutput(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ControlService_GetJobOutput_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ControlServiceServer).GetJobOutput(ctx, req.(*GetJobOutputRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _ControlService_WatchEvents_Handler(srv interface{}, stream grpc.ServerStream) error {
 	m := new(WatchEventsRequest)
 	if err := stream.RecvMsg(m); err != nil {
@@ -1694,6 +1798,10 @@ var ControlService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetJobAnalytics",
 			Handler:    _ControlService_GetJobAnalytics_Handler,
+		},
+		{
+			MethodName: "GetJobOutput",
+			Handler:    _ControlService_GetJobOutput_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

@@ -103,6 +103,7 @@ choices are explicit user decisions.
 | History deletion | Available through REST and gRPC; not a monitor control |
 | Command and outcome | Full command plus arguments as a human-readable string; exit code |
 | Other recorded fields | Client name/version, service version, free memory at admission, termination signal when available, measurement completeness, queue/admission timestamps, explicitly supplied commit/target/configuration |
+| Job output | The runner captures non-terminal stdout/stderr (unless `--no-capture`) into zstd frames on the broker: 5 MiB compressed per job, keeping the first ~1 MiB and the newest output, 30-day retention; capture never changes the outcome (#145) |
 | Attribution | Client-supplied values; the tuna runner reports its checkout and agent session (#33); missing stays unknown |
 | Scheduling from history | Not in current scope |
 | Service telemetry library | Deferred; job sampling and SQLite summaries are not deferred |
@@ -2265,6 +2266,43 @@ API. WAL handling and disk-growth management remain implementation
 questions; backup policy is deferred until active development. Redaction or
 finite retention would require a new user decision.
 
+**User decision: captured job output (#145).** So a failed job can be
+diagnosed after the fact, the runner captures the command's output while
+still showing it:
+
+- Each of stdout and stderr is captured separately unless it is a terminal,
+  which passes through untouched (no pseudo-terminal is allocated). Stdin is
+  unchanged. `--no-capture` opts a job out. The capture modes are recorded
+  so clients can say "Not captured (terminal)", "Output not captured (opted
+  out)" or "Partial capture".
+- The runner forwards every byte to its own stdout/stderr first, then
+  splits it into records (a line, or up to 64 KiB of one) tagged with the
+  stream and the elapsed time since spawn, in one interleaved sequence.
+  Cross-stream order is approximate because the streams are separate pipes.
+  Timestamps are stored in nanoseconds and displayed in microseconds; OS
+  clocks are not guaranteed to be accurate to 1 µs.
+- About every 1 MiB of raw output or every 2 seconds, the runner sends one
+  zstd frame through `AppendOutput`, with contiguous sequence numbers and
+  retries within the reconnect window. It writes no log files. Once the
+  command exits, readers are drained for at most 5 seconds (descendants may
+  hold the pipes open) and a final frame is sent before the finish report.
+- A capture failure (an undeliverable frame, a full queue or an old broker)
+  is recorded and shown but never changes the job's outcome.
+- The broker stores at most 5 MiB of compressed frames per job: a prefix of
+  about 1 MiB and the newest frames, evicting the oldest middle frames. The
+  cap is on compressed bytes; raw and skipped sizes are uncompressed. The
+  summary keeps the totals and the skipped middle, shown as
+  `··· 38.2 MiB, 412,903 lines skipped ···`.
+- Frames are deleted 30 days after the job finished ("Output expired"); the
+  summary remains until the job's history is deleted.
+- `GetJobOutput` (`GET /jobs/{job_id}/output`) serves plain text pages or a
+  tail; `tuna logs` and `tuna job` print it. The monitors show the job's
+  context, the last 20 lines and a full-output viewer
+  ([mockup](design/monitor/job-output/README.md)).
+
+Captured output can contain secrets and is exposed through the same
+unauthenticated loopback API as the rest of the history.
+
 ## 8. Service telemetry versus job sampling
 
 **User decision.** Defer choosing a dedicated service telemetry library.
@@ -2489,11 +2527,11 @@ The proto defines two services on the shared loopback port:
 - **`RunnerService`** carries the runner's job lifecycle: `SubmitJob`,
   `TrySubmitAndWatch`, `WatchJob`, `RejoinJob`, `ClaimLaunch`, `SealLaunch`, `ReportStarted`,
   `ReportLaunchFailed`, `AcknowledgeCancel`, `ReportCancelFailed` and
-  `ReportFinished`.
+  `ReportFinished`, plus `AppendOutput` for captured output.
 - **`ControlService`** carries broker operations shared by runners, the
   monitor and other clients: health, status, queue, listing, detail,
-  read-only submission-key diagnosis, controls, history deletion and
-  `WatchEvents`.
+  read-only submission-key diagnosis, captured output (`GetJobOutput`),
+  controls, history deletion and `WatchEvents`.
 
 The runner executes the command; the broker never launches it.
 
@@ -2819,6 +2857,19 @@ service RunnerService {
   // Deletion wins over a late report: a deleted job is NOT_FOUND.
   // Capacity remains held until the agreed release checks pass.
   rpc ReportFinished(ReportFinishedRequest) returns (Job);
+
+  // Append one frame of the job's captured output (since API 2.3). Only the
+  // grant's assigned incarnation is accepted, in any state after the claim,
+  // including after the job finished; a deleted job is NOT_FOUND. Frames
+  // are numbered contiguously from 0: a sequence already stored is an
+  // idempotent success without comparing contents, a gap or a frame after
+  // the final one fails with FAILED_PRECONDITION / REPORT_CONFLICT, and an
+  // undecodable frame fails with INVALID_ARGUMENT_FIELD. The broker stores
+  // at most 5 MiB of compressed frames per job, keeping a prefix of about
+  // 1 MiB and evicting the oldest later frames; raw, compressed and skipped
+  // totals keep counting. Capture never changes the job's outcome. Older
+  // brokers answer UNIMPLEMENTED; the runner then continues without capture.
+  rpc AppendOutput(AppendOutputRequest) returns (AppendOutputResponse);
 }
 
 // ControlService carries broker operations shared by runners, the monitor
@@ -2945,6 +2996,13 @@ service ControlService {
   // buckets (the message suggests a coarser bucket). Older brokers answer
   // UNIMPLEMENTED; clients must handle that.
   rpc GetJobAnalytics(GetJobAnalyticsRequest) returns (GetJobAnalyticsResponse);
+
+  // A job's captured output summary and a page of decompressed records
+  // (since API 2.3). Retained output is plain text; the broker serves no
+  // compressed data. NOT_FOUND / JOB_NOT_FOUND for an unknown job;
+  // INVALID_ARGUMENT_FIELD for invalid paging. Older brokers answer
+  // UNIMPLEMENTED; clients must handle that.
+  rpc GetJobOutput(GetJobOutputRequest) returns (GetJobOutputResponse);
 
   // Server-streaming broker event feed for monitors. Resumable by sequence.
   // Before announcing ready after a restart, commit status_changed and
@@ -3383,6 +3441,68 @@ message ReportFinishedRequest {
   google.protobuf.Duration root_cpu_time = 7;
 }
 
+// ---------------------------------------------------------------- output
+
+enum OutputStream {
+  OUTPUT_STREAM_UNSPECIFIED = 0;   // in a request: both streams
+  OUTPUT_STREAM_STDOUT = 1;
+  OUTPUT_STREAM_STDERR = 2;
+}
+
+enum OutputCaptureMode {
+  OUTPUT_CAPTURE_MODE_UNSPECIFIED = 0; // unknown
+  OUTPUT_CAPTURE_MODE_CAPTURED = 1;    // a pipe copied to capture and forwarded
+  OUTPUT_CAPTURE_MODE_TERMINAL = 2;    // passed straight through to a terminal
+  OUTPUT_CAPTURE_MODE_OPTED_OUT = 3;   // the job ran with --no-capture
+}
+
+// The runner's capture of one job. Every frame repeats it; the broker keeps
+// the latest. Streams that are terminals or opted out are never captured.
+message OutputCapture {
+  OutputCaptureMode stdout = 1;
+  OutputCaptureMode stderr = 2;
+  // Wall time at elapsed zero, just before the command was spawned.
+  google.protobuf.Timestamp started_at = 3;
+  // The first capture failure, e.g. an upload that could not be delivered.
+  // Output after it may be missing; forwarding and the outcome are unaffected.
+  optional string error = 4;
+}
+
+// One captured record: a line, or part of one when newline is false (a
+// line longer than 64 KiB, or pending output flushed before its newline).
+// Records of both streams are interleaved in runner receive order; the
+// streams are separate pipes, so cross-stream order is approximate.
+message OutputRecord {
+  OutputStream stream = 1;
+  // Runner receive time of the record's first byte, in nanoseconds on the
+  // runner's monotonic clock since OutputCapture.started_at.
+  int64 elapsed_ns = 2;
+  bytes data = 3;                  // without the terminating "\n"
+  bool newline = 4;                // data was followed by "\n"
+}
+
+// The uncompressed content of one AppendOutputRequest frame.
+message OutputFrame {
+  repeated OutputRecord records = 1;
+}
+
+message AppendOutputRequest {
+  string job_id = 1;
+  string grant_id = 2;
+  RunnerIncarnation runner = 3;
+  uint64 sequence = 4;             // 0, 1, 2, ... per job
+  // One independent zstd frame of a serialized OutputFrame, or empty. At
+  // most 4 MiB compressed and 4 MiB decompressed. Runners flush a frame at
+  // about 1 MiB of raw output or every few seconds.
+  bytes data = 5;
+  OutputCapture capture = 6;
+  bool final = 7;                  // no frames follow
+}
+
+message AppendOutputResponse {
+  bool duplicate = 1;              // the sequence was already stored
+}
+
 // ---------------------------------------------------------------- control
 
 message GetHealthRequest {}
@@ -3629,6 +3749,60 @@ enum AnalyticsOutcome {
   ANALYTICS_OUTCOME_UNKNOWN = 7;
 }
 
+// Forward paging returns records with index >= start_index (skipping the
+// evicted middle); tail returns the last records instead and ignores
+// start_index. The stream filter applies before limit and tail.
+message GetJobOutputRequest {
+  string job_id = 1;
+  uint64 start_index = 2;
+  uint32 limit = 3;                // default 1000, maximum 10000
+  uint32 tail = 4;                 // when nonzero, at most 10000
+  OutputStream stream = 5;         // UNSPECIFIED means both
+}
+
+// Sizes: raw bytes are uncompressed captured bytes, including each "\n";
+// compressed and stored bytes are zstd frame bytes. The 5 MiB cap counts
+// stored bytes. Totals include output that was later skipped.
+message OutputSummary {
+  OutputCapture capture = 1;
+  // The runner sent its final frame and reported no capture error.
+  bool complete = 2;
+  uint64 records = 3;              // all records ever captured
+  int64 raw_bytes = 4;
+  int64 lines = 5;                 // newline-terminated lines
+  int64 compressed_bytes = 6;      // all frames received
+  // Compressed bytes retained; after expiry, those retained at expiry.
+  int64 stored_bytes = 7;
+  // The evicted middle: records [skipped_from_index,
+  // skipped_from_index + skipped_records). Zero records means none.
+  uint64 skipped_from_index = 8;
+  uint64 skipped_records = 9;
+  int64 skipped_bytes = 10;        // raw
+  int64 skipped_lines = 11;
+  // Set once retention deleted the retained output (30 days after the job
+  // finished). Sizes remain.
+  google.protobuf.Timestamp expired_at = 12;
+}
+
+message OutputLine {
+  uint64 index = 1;                // record index; skipped records count
+  OutputStream stream = 2;
+  google.protobuf.Duration elapsed = 3;  // since capture started
+  google.protobuf.Timestamp at = 4;      // started_at + elapsed
+  string text = 5;                 // invalid UTF-8 replaced by U+FFFD
+  bool newline = 6;
+}
+
+message GetJobOutputResponse {
+  // Absent when no capture was recorded, e.g. a job run by an older runner
+  // or one whose runner failed before its first frame was accepted.
+  optional OutputSummary summary = 1;
+  repeated OutputLine lines = 2;   // ascending index
+  // Forward paging: the start_index for the next page; meaningful when more.
+  uint64 next_index = 3;
+  bool more = 4;
+}
+
 message WatchEventsRequest {
   // 0 means start with a snapshot. Otherwise resume after this sequence.
   // Replay defaults to at most 24 hours and the newest 100,000 events.
@@ -3701,6 +3875,7 @@ lexically first such key is reported.
 | `GET` | `/queue` | `GetQueue` | Waiting jobs in queue order, head first |
 | `GET` | `/jobs` | `ListJobs` | Query: `states` (repeatable), `repository`, `clientName`, `queuedAfter`, `queuedBefore`, `pageSize`, `pageToken`, `orderByFinishedAt` |
 | `GET` | `/jobs/{job_id}` | `GetJob` | Full job record |
+| `GET` | `/jobs/{job_id}/output` | `GetJobOutput` | Query: `startIndex`, `limit` (default 1000, at most 10,000), `tail` (at most 10,000; overrides `startIndex`), `stream` (`stdout` or `stderr`). Plain-text captured output and its summary |
 | `GET` | `/submissions/{idempotency_key}` | `GetSubmission` | Diagnose a job or durable no-wait/deleted key; absent is only point-in-time |
 | `POST` | `/jobs/{job_id}/cancel` | `CancelJob` | Body: optional `reason`. Monitor confirmation is a UI step, not enforced by the API |
 | `POST` | `/jobs/{job_id}/move` | `MoveJob` | Body: one of `toFront`, `toBack`, `beforeJobId`, `afterJobId` |
@@ -3853,7 +4028,7 @@ replace `NOT NULL`, `CHECK`, enabled foreign keys or broker-side
 validation; the schema uses all of them.
 
 ```sql
--- Tuna SQLite schema (schema version 9).
+-- Tuna SQLite schema (schema version 10).
 --
 -- A new database is created at the current version and records every
 -- migration version it includes. Older databases are migrated in place by
@@ -4335,6 +4510,51 @@ CREATE TABLE host_samples (
 
 CREATE INDEX host_samples_at ON host_samples (machine_id, at_ns);
 
+-- Captured output (schema v10): one summary per job that reported capture.
+-- Sizes: raw bytes are uncompressed captured bytes including each newline;
+-- compressed and stored bytes are zstd frame bytes. Stored frames are capped
+-- at 5 MiB per job: a prefix of at most 1 MiB is kept (head frames) and the
+-- oldest later frames are evicted, contiguously, into the skipped counts.
+-- Totals keep counting every frame received. Retention deletes the frames
+-- 30 days after the job finished and sets expired_at_ns; sizes remain.
+-- Output is deleted with its job's history.
+CREATE TABLE job_output (
+  job_id              TEXT    PRIMARY KEY REFERENCES jobs (id),
+  stdout_mode         TEXT    NOT NULL CHECK (stdout_mode IN ('captured', 'terminal', 'opted_out')),
+  stderr_mode         TEXT    NOT NULL CHECK (stderr_mode IN ('captured', 'terminal', 'opted_out')),
+  started_at_ns       INTEGER NOT NULL,  -- wall time at elapsed zero
+  capture_error       TEXT    CHECK (length(capture_error) BETWEEN 1 AND 4096), -- first failure
+  next_seq            INTEGER NOT NULL CHECK (next_seq >= 1),
+  final               INTEGER NOT NULL CHECK (final IN (0, 1)),
+  records             INTEGER NOT NULL CHECK (records >= 0),
+  raw_bytes           INTEGER NOT NULL CHECK (raw_bytes >= 0),
+  lines               INTEGER NOT NULL CHECK (lines >= 0),
+  compressed_bytes    INTEGER NOT NULL CHECK (compressed_bytes >= 0),
+  stored_bytes        INTEGER NOT NULL CHECK (stored_bytes BETWEEN 0 AND 5242880),
+  head_bytes          INTEGER NOT NULL CHECK (head_bytes BETWEEN 0 AND 1048576),
+  head_closed         INTEGER NOT NULL CHECK (head_closed IN (0, 1)),
+  skipped_from_record INTEGER NOT NULL CHECK (skipped_from_record >= 0),
+  skipped_records     INTEGER NOT NULL CHECK (skipped_records >= 0),
+  skipped_bytes       INTEGER NOT NULL CHECK (skipped_bytes >= 0),
+  skipped_lines       INTEGER NOT NULL CHECK (skipped_lines >= 0),
+  expired_at_ns       INTEGER,
+  updated_at_ns       INTEGER NOT NULL
+) STRICT;
+
+-- Retained compressed frames; each is one independent zstd frame of a
+-- serialized OutputFrame holding records [first_record, first_record+records).
+CREATE TABLE job_output_frames (
+  job_id        TEXT    NOT NULL REFERENCES job_output (job_id),
+  seq           INTEGER NOT NULL CHECK (seq >= 0),
+  first_record  INTEGER NOT NULL CHECK (first_record >= 0),
+  records       INTEGER NOT NULL CHECK (records >= 1),
+  raw_bytes     INTEGER NOT NULL CHECK (raw_bytes >= 1),
+  lines         INTEGER NOT NULL CHECK (lines >= 0),
+  head          INTEGER NOT NULL CHECK (head IN (0, 1)),
+  data          BLOB    NOT NULL CHECK (length(data) BETWEEN 1 AND 4194304),
+  PRIMARY KEY (job_id, seq)
+) STRICT;
+
 -- Bounded log backing WatchEvents resume; configurable initial retention
 -- limits are 24 hours and the newest 100,000 events. seq is assigned from
 -- broker_state.last_event_seq + 1 in the same transaction as the change, so
@@ -4379,8 +4599,9 @@ INSERT INTO schema_migrations (version, applied_at_ns, description)
         UNION ALL SELECT 6, 'durable job containment'
         UNION ALL SELECT 7, 'maintenance mode and machine id'
         UNION ALL SELECT 8, 'process boot identity'
-        UNION ALL SELECT 9, 'workload analytics');
-PRAGMA user_version = 9;
+        UNION ALL SELECT 9, 'workload analytics'
+        UNION ALL SELECT 10, 'captured output');
+PRAGMA user_version = 10;
 
 COMMIT;
 ```
@@ -4752,6 +4973,11 @@ watermark; the migration sets it to the migration time when earlier
 deletions are recorded in `deleted_idempotency_keys`, because their finish
 times are unknown. `GetJobAnalytics` reports history coverage from the later
 of database creation and the watermark.
+
+Schema version 10 (#145) adds captured output: `job_output` holds one
+summary per job (capture modes, totals, the skipped middle and expiry) and
+`job_output_frames` the retained zstd frames. Both are new tables, so the
+step only creates them; deleting a job deletes its output.
 
 Before migrating an existing database, the broker copies it with
 `VACUUM INTO` to `<db>.backup-v<from>-to-v<to>-<UTC time>` under the

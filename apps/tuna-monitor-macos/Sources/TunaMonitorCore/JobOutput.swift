@@ -1,0 +1,294 @@
+import Foundation
+import SwiftProtobuf
+import TunaContract
+
+/// A finished job's context and captured output (C20), shared with the
+/// Windows monitor and the CLI through `docs/design/monitor/output-status.json`.
+public enum JobOutput {
+    /// How many trailing records the inspector requests.
+    public static let tailLines: UInt32 = 20
+    /// The largest page the broker serves.
+    public static let pageLimit: UInt32 = 10_000
+
+    public static let viewerNote =
+        "Times are elapsed receive times, not program write times. Cross-stream order is approximate. "
+        + "The skipped marker describes all omitted output, even when filtering."
+
+    public enum Load: Equatable, Sendable {
+        case idle
+        case loading
+        case available
+        /// The broker predates `GetJobOutput`.
+        case unsupported
+        case unavailable(String)
+    }
+
+    public enum Filter: String, CaseIterable, Sendable {
+        case all
+        case stdout
+        case stderr
+
+        public var title: String {
+            switch self {
+            case .all: "All streams"
+            case .stdout: "stdout"
+            case .stderr: "stderr"
+            }
+        }
+    }
+
+    public struct ContextItem: Equatable, Sendable {
+        public let label: String
+        public let value: String
+    }
+
+    /// One output line: consecutive records of a stream that did not end
+    /// their line are joined.
+    public struct Line: Equatable, Identifiable, Sendable {
+        public let id: UInt64
+        public let stderr: Bool
+        public let elapsed: String
+        public let text: String
+    }
+
+    public enum Row: Equatable, Identifiable, Sendable {
+        case line(Line)
+        case skipped(String)
+
+        public var id: String {
+            switch self {
+            case .line(let line): "\(line.id)"
+            case .skipped: "skipped"
+            }
+        }
+    }
+
+    /// The inspector's output block.
+    public struct Panel: Equatable, Sendable {
+        public let subtitle: String?
+        public let lines: [Line]
+        /// The first part is the headline; the rest are details.
+        public let status: [String]
+        public let button: String?
+        public let enabled: Bool
+        public let note: String?
+    }
+
+    /// A finished job's retained output, loaded for the viewer.
+    public struct Full: Sendable {
+        public let summary: Tuna_OutputSummary?
+        public let lines: [Tuna_OutputLine]
+
+        public init(summary: Tuna_OutputSummary?, lines: [Tuna_OutputLine]) {
+            self.summary = summary
+            self.lines = lines
+        }
+    }
+
+    // MARK: Context
+
+    public static func context(_ job: Tuna_Job) -> [ContextItem] {
+        let attribution = job.attribution
+        var items: [ContextItem] = []
+        func add(_ label: String, _ value: String?) {
+            guard let value, !value.isEmpty else { return }
+            items.append(ContextItem(label: label, value: value))
+        }
+        add("Cwd", job.hasCwd ? job.cwd : nil)
+        add("Repository", attribution.hasRepository ? attribution.repository : nil)
+        add("Branch", attribution.hasBranch ? attribution.branch : nil)
+        add(
+            "Worklog",
+            WorklogReference(job)?.qualifiedLabel ?? (attribution.hasWorklog ? attribution.worklog : nil))
+        add("Agent session", attribution.hasAgentSession ? attribution.agentSession : nil)
+        add("Commit", attribution.hasCommitSha ? attribution.commitSha : nil)
+        add("Purpose", attribution.hasPurpose ? attribution.purpose : nil)
+        return items
+    }
+
+    // MARK: Status
+
+    /// The capture status, mirroring the CLI's `CaptureStatus`.
+    public static func status(_ summary: Tuna_OutputSummary, finished: Bool) -> [String] {
+        let capture = summary.capture
+        let (out, err) = (capture.stdout, capture.stderr)
+        if summary.hasExpiredAt {
+            return ["Output expired", "30-day retention", Self.sizes(summary) + " (at capture)"]
+        }
+        if out != .captured, err != .captured {
+            return [out == .optedOut || err == .optedOut ? "Output not captured (opted out)" : "Not captured (terminal)"]
+        }
+        var parts: [String] = []
+        if capture.hasError || (finished && !summary.complete) {
+            parts.append("Capture incomplete")
+            if capture.hasError { parts.append(capture.error) }
+        } else if summary.skippedRecords > 0 {
+            parts.append("Truncated")
+        }
+        if (out == .captured) != (err == .captured) {
+            let (have, missing, mode) = err == .captured ? ("stderr", "stdout", out) : ("stdout", "stderr", err)
+            parts.append("Partial capture: \(have) only")
+            parts.append("\(missing) not captured (\(mode == .optedOut ? "opted out" : "terminal"))")
+        }
+        parts.append(Self.sizes(summary))
+        return parts
+    }
+
+    public static func hasOutput(_ summary: Tuna_OutputSummary) -> Bool {
+        !summary.hasExpiredAt && (summary.capture.stdout == .captured || summary.capture.stderr == .captured)
+    }
+
+    public static func isIncomplete(_ summary: Tuna_OutputSummary, finished: Bool) -> Bool {
+        summary.capture.hasError || (finished && !summary.complete)
+    }
+
+    public static func button(_ summary: Tuna_OutputSummary, finished: Bool) -> (title: String, enabled: Bool) {
+        guard Self.hasOutput(summary) else { return ("Show full output", false) }
+        return (Self.isIncomplete(summary, finished: finished) ? "Show retained output" : "Show full output", true)
+    }
+
+    public static func note(_ summary: Tuna_OutputSummary) -> String? {
+        guard Self.hasOutput(summary) else { return nil }
+        switch (summary.capture.stdout == .captured, summary.capture.stderr == .captured) {
+        case (true, true): return "stdout and stderr captured. Retained for 30 days. Cross-stream order is approximate."
+        case (true, false): return "stdout captured. Retained for 30 days."
+        default: return "stderr captured. Retained for 30 days."
+        }
+    }
+
+    public static func skippedMarker(_ summary: Tuna_OutputSummary) -> String {
+        "··· \(Self.bytes(summary.skippedBytes)), \(Self.grouped(summary.skippedLines)) lines skipped ···"
+    }
+
+    public static func streamAvailable(_ summary: Tuna_OutputSummary?, _ filter: Filter) -> Bool {
+        guard let summary, Self.hasOutput(summary) else { return false }
+        switch filter {
+        case .all: return true
+        case .stdout: return summary.capture.stdout == .captured
+        case .stderr: return summary.capture.stderr == .captured
+        }
+    }
+
+    /// The inspector's output block for a finished job, or nil before a load starts.
+    public static func panel(_ state: MonitorState, job: Tuna_Job) -> Panel? {
+        guard state.outputJobID == job.jobID else { return nil }
+        switch state.outputLoad {
+        case .idle:
+            return nil
+        case .loading:
+            return Panel(subtitle: nil, lines: [], status: ["Loading output…"], button: nil, enabled: false, note: nil)
+        case .unsupported:
+            return Panel(
+                subtitle: nil, lines: [], status: ["Output not available", "This broker does not record job output"],
+                button: nil, enabled: false, note: nil)
+        case .unavailable(let message):
+            return Panel(
+                subtitle: nil, lines: [], status: ["Output unavailable", message], button: nil, enabled: false,
+                note: nil)
+        case .available:
+            guard let response = state.output, response.hasSummary else {
+                return Panel(
+                    subtitle: nil, lines: [], status: ["No output recorded"], button: nil, enabled: false, note: nil)
+            }
+            let summary = response.summary
+            let finished = job.state == .finished
+            let lines = Self.hasOutput(summary) ? Self.lines(response.lines).suffix(Int(Self.tailLines)) : []
+            let button = Self.button(summary, finished: finished)
+            return Panel(
+                subtitle: lines.isEmpty ? nil : lines.count == 1 ? "Last line" : "Last \(lines.count) lines",
+                lines: Array(lines), status: Self.status(summary, finished: finished), button: button.title,
+                enabled: button.enabled, note: Self.note(summary))
+        }
+    }
+
+    // MARK: Lines
+
+    /// Joins records that continue a line into lines, in index order.
+    public static func lines(_ records: [Tuna_OutputLine]) -> [Line] {
+        var result: [Line] = []
+        var open: (first: Tuna_OutputLine, last: UInt64, text: String)?
+        func close() {
+            if let open {
+                result.append(
+                    Line(
+                        id: open.first.index, stderr: open.first.stream == .stderr,
+                        elapsed: Self.elapsed(open.first.elapsed), text: open.text))
+            }
+            open = nil
+        }
+        for record in records {
+            if let current = open, current.first.stream != record.stream || record.index != current.last + 1 {
+                close()
+            }
+            if let current = open {
+                open = (current.first, record.index, current.text + record.text)
+            } else {
+                open = (record, record.index, record.text)
+            }
+            if record.newline { close() }
+        }
+        close()
+        return result
+    }
+
+    /// The viewer's rows: retained lines with the skipped marker where the
+    /// evicted middle was, filtered by stream. The marker always remains.
+    public static func rows(_ full: Full, filter: Filter) -> [Row] {
+        let lines = Self.lines(full.lines)
+        var rows: [Row] = []
+        let summary = full.summary
+        let gapEnd = (summary?.skippedFromIndex ?? 0) + (summary?.skippedRecords ?? 0)
+        var marked = summary.map { $0.skippedRecords == 0 } ?? true
+        for line in lines {
+            if !marked, line.id >= gapEnd, let summary {
+                rows.append(.skipped(Self.skippedMarker(summary)))
+                marked = true
+            }
+            switch filter {
+            case .all: rows.append(.line(line))
+            case .stdout: if !line.stderr { rows.append(.line(line)) }
+            case .stderr: if line.stderr { rows.append(.line(line)) }
+            }
+        }
+        return rows
+    }
+
+    // MARK: Formatting
+
+    /// `+M:SS.ffffff`, or `+H:MM:SS.ffffff` from an hour; microseconds are truncated.
+    public static func elapsed(_ duration: Google_Protobuf_Duration) -> String {
+        let micros = max(0, duration.seconds * 1_000_000 + Int64(duration.nanos / 1_000))
+        let (hours, minutes, seconds, fraction) =
+            (micros / 3_600_000_000, micros / 60_000_000 % 60, micros / 1_000_000 % 60, micros % 1_000_000)
+        let tail = String(format: "%02lld.%06lld", seconds, fraction)
+        if hours > 0 { return String(format: "+%lld:%02lld:", hours, minutes) + tail }
+        return "+\(minutes):" + tail
+    }
+
+    /// Bytes, whole KiB, or MiB and GiB to one decimal.
+    public static func bytes(_ count: Int64) -> String {
+        let value = Double(count)
+        switch count {
+        case ..<1024: return "\(count) B"
+        case ..<(1024 * 1024): return String(format: "%.0f KiB", value / 1024)
+        case ..<(1024 * 1024 * 1024): return String(format: "%.1f MiB", value / 1_048_576)
+        default: return String(format: "%.1f GiB", value / 1_073_741_824)
+        }
+    }
+
+    private static func sizes(_ summary: Tuna_OutputSummary) -> String {
+        var text = "\(Self.bytes(summary.rawBytes)) raw · \(Self.bytes(summary.storedBytes)) stored"
+        if summary.skippedRecords > 0 { text += " · \(Self.bytes(summary.skippedBytes)) skipped" }
+        return text
+    }
+
+    private static func grouped(_ count: Int64) -> String {
+        let digits = String(count)
+        var result = ""
+        for (offset, character) in digits.enumerated() {
+            if offset > 0, (digits.count - offset) % 3 == 0, character != "-", result.last != "-" { result += "," }
+            result.append(character)
+        }
+        return result
+    }
+}

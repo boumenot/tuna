@@ -1,0 +1,104 @@
+{
+  "description": "Shared captured-output cases (C20). Each summary is protobuf JSON for a tuna.v1.OutputSummary; status is the capture status, one part per line (the CLI joins the parts with ' · '); button and enabled describe the inspector's viewer button; note is the receive note. elapsed and bytes cases check the shared formatting. The CLI and both monitor Core libraries must produce these.",
+  "cases": [
+    {
+      "name": "captured",
+      "finished": true,
+      "summary": {"capture": {"stdout": "OUTPUT_CAPTURE_MODE_CAPTURED", "stderr": "OUTPUT_CAPTURE_MODE_CAPTURED", "startedAt": "2026-12-04T15:41:02Z"}, "complete": true, "records": "120000", "rawBytes": "12897485", "lines": "120000", "compressedBytes": "1153434", "storedBytes": "1153434"},
+      "status": ["12.3 MiB raw · 1.1 MiB stored"],
+      "button": "Show full output", "enabled": true,
+      "note": "stdout and stderr captured. Retained for 30 days. Cross-stream order is approximate."
+    },
+    {
+      "name": "truncated",
+      "finished": true,
+      "summary": {"capture": {"stdout": "OUTPUT_CAPTURE_MODE_CAPTURED", "stderr": "OUTPUT_CAPTURE_MODE_CAPTURED", "startedAt": "2026-12-04T15:41:02Z"}, "complete": true, "records": "872310", "rawBytes": "85355725", "lines": "872310", "compressedBytes": "9912000", "storedBytes": "5242000", "skippedFromIndex": "9310", "skippedRecords": "412903", "skippedBytes": "40055603", "skippedLines": "412903"},
+      "status": ["Truncated", "81.4 MiB raw · 5.0 MiB stored · 38.2 MiB skipped"],
+      "button": "Show full output", "enabled": true,
+      "note": "stdout and stderr captured. Retained for 30 days. Cross-stream order is approximate.",
+      "marker": "··· 38.2 MiB, 412,903 lines skipped ···"
+    },
+    {
+      "name": "both streams terminal",
+      "finished": true,
+      "summary": {"capture": {"stdout": "OUTPUT_CAPTURE_MODE_TERMINAL", "stderr": "OUTPUT_CAPTURE_MODE_TERMINAL", "startedAt": "2026-12-04T15:41:02Z"}, "complete": true},
+      "status": ["Not captured (terminal)"],
+      "button": "Show full output", "enabled": false,
+      "note": null
+    },
+    {
+      "name": "opted out",
+      "finished": true,
+      "summary": {"capture": {"stdout": "OUTPUT_CAPTURE_MODE_OPTED_OUT", "stderr": "OUTPUT_CAPTURE_MODE_OPTED_OUT", "startedAt": "2026-12-04T15:41:02Z"}, "complete": true},
+      "status": ["Output not captured (opted out)"],
+      "button": "Show full output", "enabled": false,
+      "note": null
+    },
+    {
+      "name": "expired",
+      "finished": true,
+      "summary": {"capture": {"stdout": "OUTPUT_CAPTURE_MODE_CAPTURED", "stderr": "OUTPUT_CAPTURE_MODE_CAPTURED", "startedAt": "2026-11-01T15:41:02Z"}, "complete": true, "records": "120000", "rawBytes": "12897485", "lines": "120000", "compressedBytes": "1153434", "storedBytes": "1153434", "expiredAt": "2026-12-01T15:45:00Z"},
+      "status": ["Output expired", "30-day retention", "12.3 MiB raw · 1.1 MiB stored (at capture)"],
+      "button": "Show full output", "enabled": false,
+      "note": null
+    },
+    {
+      "name": "stdout terminal",
+      "finished": true,
+      "summary": {"capture": {"stdout": "OUTPUT_CAPTURE_MODE_TERMINAL", "stderr": "OUTPUT_CAPTURE_MODE_CAPTURED", "startedAt": "2026-12-04T15:41:02Z"}, "complete": true, "records": "3100", "rawBytes": "290816", "lines": "3100", "compressedBytes": "43008", "storedBytes": "43008"},
+      "status": ["Partial capture: stderr only", "stdout not captured (terminal)", "284 KiB raw · 42 KiB stored"],
+      "button": "Show full output", "enabled": true,
+      "note": "stderr captured. Retained for 30 days."
+    },
+    {
+      "name": "stderr terminal",
+      "finished": true,
+      "summary": {"capture": {"stdout": "OUTPUT_CAPTURE_MODE_CAPTURED", "stderr": "OUTPUT_CAPTURE_MODE_TERMINAL", "startedAt": "2026-12-04T15:41:02Z"}, "complete": true, "records": "118000", "rawBytes": "12582912", "lines": "118000", "compressedBytes": "1048576", "storedBytes": "1048576"},
+      "status": ["Partial capture: stdout only", "stderr not captured (terminal)", "12.0 MiB raw · 1.0 MiB stored"],
+      "button": "Show full output", "enabled": true,
+      "note": "stdout captured. Retained for 30 days."
+    },
+    {
+      "name": "capture error",
+      "finished": true,
+      "summary": {"capture": {"stdout": "OUTPUT_CAPTURE_MODE_CAPTURED", "stderr": "OUTPUT_CAPTURE_MODE_CAPTURED", "startedAt": "2026-12-04T15:41:02Z", "error": "broker stopped accepting output"}, "complete": false, "records": "2000", "rawBytes": "204800", "lines": "2000", "compressedBytes": "30720", "storedBytes": "30720"},
+      "status": ["Capture incomplete", "broker stopped accepting output", "200 KiB raw · 30 KiB stored"],
+      "button": "Show retained output", "enabled": true,
+      "note": "stdout and stderr captured. Retained for 30 days. Cross-stream order is approximate."
+    },
+    {
+      "name": "finished without the final frame",
+      "finished": true,
+      "summary": {"capture": {"stdout": "OUTPUT_CAPTURE_MODE_CAPTURED", "stderr": "OUTPUT_CAPTURE_MODE_CAPTURED", "startedAt": "2026-12-04T15:41:02Z"}, "complete": false, "records": "10", "rawBytes": "900", "lines": "10", "compressedBytes": "300", "storedBytes": "300"},
+      "status": ["Capture incomplete", "900 B raw · 300 B stored"],
+      "button": "Show retained output", "enabled": true,
+      "note": "stdout and stderr captured. Retained for 30 days. Cross-stream order is approximate."
+    },
+    {
+      "name": "still running",
+      "finished": false,
+      "summary": {"capture": {"stdout": "OUTPUT_CAPTURE_MODE_CAPTURED", "stderr": "OUTPUT_CAPTURE_MODE_OPTED_OUT", "startedAt": "2026-12-04T15:41:02Z"}, "complete": false, "records": "10", "rawBytes": "900", "lines": "10", "compressedBytes": "300", "storedBytes": "300"},
+      "status": ["Partial capture: stdout only", "stderr not captured (opted out)", "900 B raw · 300 B stored"],
+      "button": "Show full output", "enabled": true,
+      "note": "stdout captured. Retained for 30 days."
+    }
+  ],
+  "elapsed": [
+    {"elapsed": "0s", "text": "+0:00.000000"},
+    {"elapsed": "1.851279s", "text": "+0:01.851279"},
+    {"elapsed": "0.000000999s", "text": "+0:00.000000"},
+    {"elapsed": "229.304377123s", "text": "+3:49.304377"},
+    {"elapsed": "3723.5s", "text": "+1:02:03.500000"}
+  ],
+  "bytes": [
+    {"bytes": "0", "text": "0 B"},
+    {"bytes": "1023", "text": "1023 B"},
+    {"bytes": "1024", "text": "1 KiB"},
+    {"bytes": "290816", "text": "284 KiB"},
+    {"bytes": "1048575", "text": "1024 KiB"},
+    {"bytes": "1048576", "text": "1.0 MiB"},
+    {"bytes": "85355725", "text": "81.4 MiB"},
+    {"bytes": "5242000", "text": "5.0 MiB"},
+    {"bytes": "1610612736", "text": "1.5 GiB"}
+  ]
+}

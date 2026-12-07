@@ -11,6 +11,8 @@ struct MonitorView: View {
     var fixture: MonitorFixture?
     @State private var dockTile = DockTileView(frame: NSRect(x: 0, y: 0, width: 128, height: 128))
     @State private var page: MonitorFixture.View.Page
+    /// The job whose full output the viewer sheet shows.
+    @State private var viewerJob: Tuna_Job?
 
     init(
         session: MonitorSession, port: Int, diagnostics: DiagnosticsHost.Status, metadata: JobMetadata,
@@ -93,6 +95,21 @@ struct MonitorView: View {
                 set: { self.session.suppressPendingConfirmation = $0 }
             )
         )
+        .sheet(
+            isPresented: Binding(get: { self.viewerJob != nil }, set: { if !$0 { self.viewerJob = nil } })
+        ) {
+            if let job = self.viewerJob {
+                self.outputViewer(job).frame(minWidth: 760, idealWidth: 900, minHeight: 480, idealHeight: 640)
+            }
+        }
+        .overlay {
+            if let fixture = self.fixture, fixture.view.outputViewer,
+                let job = state.recent.first(where: { $0.jobID == fixture.view.selectedJobID })
+            {
+                self.outputViewer(job, initial: fixture.fullOutput ?? JobOutput.Full(summary: nil, lines: []))
+                    .background(Color(nsColor: .windowBackgroundColor))
+            }
+        }
         .onChange(of: Presentation.dockTile(state), initial: true) { _, tile in
             if self.fixture == nil { self.dockTile.show(tile) }
         }
@@ -218,11 +235,14 @@ struct MonitorView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            JobContextView(items: JobOutput.context(job))
+            if let panel = JobOutput.panel(state, job: job) {
+                OutputPanelView(panel: panel) { self.viewerJob = job }
+            }
             if let worklog = row.worklog { self.worklogLink(worklog, cwd: row.cwd) }
             if let session = row.session { Self.sessionLink(session) }
             if let cwd = row.cwd { self.checkoutLink(cwd, display: row.cwdDisplay ?? cwd) }
             ForEach(row.details, id: \.self) { Text($0).font(.callout).foregroundStyle(.secondary) }
-            if job.attribution.hasPurpose { Text("Purpose: \(job.attribution.purpose)").font(.callout) }
             if job.attribution.hasBuildTarget { Text("Target: \(job.attribution.buildTarget)").font(.callout) }
             if job.attribution.hasBuildConfiguration {
                 Text("Configuration: \(job.attribution.buildConfiguration)").font(.callout)
@@ -235,6 +255,22 @@ struct MonitorView: View {
             }
         }
         .textSelection(.enabled)
+        .task(id: job.jobID) {
+            if self.fixture == nil { await self.session.loadOutput(job.jobID) }
+        }
+    }
+
+    /// The full-output viewer, as a sheet over the window or, for a fixture
+    /// render, in place of it.
+    @ViewBuilder
+    private func outputViewer(_ job: Tuna_Job, initial: JobOutput.Full? = nil) -> some View {
+        let session = self.session
+        let jobID = job.jobID
+        OutputViewer(
+            job: job, reason: FailureReason.of(job)?.reason, initial: initial,
+            filter: self.fixture?.view.outputFilter ?? .all, timestamps: self.fixture?.view.timestamps ?? false,
+            load: { try await session.fullOutput(jobID) },
+            close: { self.viewerJob = nil })
     }
 
     @ViewBuilder

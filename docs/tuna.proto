@@ -158,6 +158,19 @@ service RunnerService {
   // Deletion wins over a late report: a deleted job is NOT_FOUND.
   // Capacity remains held until the agreed release checks pass.
   rpc ReportFinished(ReportFinishedRequest) returns (Job);
+
+  // Append one frame of the job's captured output (since API 2.3). Only the
+  // grant's assigned incarnation is accepted, in any state after the claim,
+  // including after the job finished; a deleted job is NOT_FOUND. Frames
+  // are numbered contiguously from 0: a sequence already stored is an
+  // idempotent success without comparing contents, a gap or a frame after
+  // the final one fails with FAILED_PRECONDITION / REPORT_CONFLICT, and an
+  // undecodable frame fails with INVALID_ARGUMENT_FIELD. The broker stores
+  // at most 5 MiB of compressed frames per job, keeping a prefix of about
+  // 1 MiB and evicting the oldest later frames; raw, compressed and skipped
+  // totals keep counting. Capture never changes the job's outcome. Older
+  // brokers answer UNIMPLEMENTED; the runner then continues without capture.
+  rpc AppendOutput(AppendOutputRequest) returns (AppendOutputResponse);
 }
 
 // ControlService carries broker operations shared by runners, the monitor
@@ -283,6 +296,13 @@ service ControlService {
   // buckets (the message suggests a coarser bucket). Older brokers answer
   // UNIMPLEMENTED; clients must handle that.
   rpc GetJobAnalytics(GetJobAnalyticsRequest) returns (GetJobAnalyticsResponse);
+
+  // A job's captured output summary and a page of decompressed records
+  // (since API 2.3). Retained output is plain text; the broker serves no
+  // compressed data. NOT_FOUND / JOB_NOT_FOUND for an unknown job;
+  // INVALID_ARGUMENT_FIELD for invalid paging. Older brokers answer
+  // UNIMPLEMENTED; clients must handle that.
+  rpc GetJobOutput(GetJobOutputRequest) returns (GetJobOutputResponse);
 
   // Server-streaming broker event feed for monitors. Resumable by sequence.
   // Before announcing ready after a restart, commit status_changed and
@@ -721,6 +741,68 @@ message ReportFinishedRequest {
   google.protobuf.Duration root_cpu_time = 7;
 }
 
+// ---------------------------------------------------------------- output
+
+enum OutputStream {
+  OUTPUT_STREAM_UNSPECIFIED = 0;   // in a request: both streams
+  OUTPUT_STREAM_STDOUT = 1;
+  OUTPUT_STREAM_STDERR = 2;
+}
+
+enum OutputCaptureMode {
+  OUTPUT_CAPTURE_MODE_UNSPECIFIED = 0; // unknown
+  OUTPUT_CAPTURE_MODE_CAPTURED = 1;    // a pipe copied to capture and forwarded
+  OUTPUT_CAPTURE_MODE_TERMINAL = 2;    // passed straight through to a terminal
+  OUTPUT_CAPTURE_MODE_OPTED_OUT = 3;   // the job ran with --no-capture
+}
+
+// The runner's capture of one job. Every frame repeats it; the broker keeps
+// the latest. Streams that are terminals or opted out are never captured.
+message OutputCapture {
+  OutputCaptureMode stdout = 1;
+  OutputCaptureMode stderr = 2;
+  // Wall time at elapsed zero, just before the command was spawned.
+  google.protobuf.Timestamp started_at = 3;
+  // The first capture failure, e.g. an upload that could not be delivered.
+  // Output after it may be missing; forwarding and the outcome are unaffected.
+  optional string error = 4;
+}
+
+// One captured record: a line, or part of one when newline is false (a
+// line longer than 64 KiB, or pending output flushed before its newline).
+// Records of both streams are interleaved in runner receive order; the
+// streams are separate pipes, so cross-stream order is approximate.
+message OutputRecord {
+  OutputStream stream = 1;
+  // Runner receive time of the record's first byte, in nanoseconds on the
+  // runner's monotonic clock since OutputCapture.started_at.
+  int64 elapsed_ns = 2;
+  bytes data = 3;                  // without the terminating "\n"
+  bool newline = 4;                // data was followed by "\n"
+}
+
+// The uncompressed content of one AppendOutputRequest frame.
+message OutputFrame {
+  repeated OutputRecord records = 1;
+}
+
+message AppendOutputRequest {
+  string job_id = 1;
+  string grant_id = 2;
+  RunnerIncarnation runner = 3;
+  uint64 sequence = 4;             // 0, 1, 2, ... per job
+  // One independent zstd frame of a serialized OutputFrame, or empty. At
+  // most 4 MiB compressed and 4 MiB decompressed. Runners flush a frame at
+  // about 1 MiB of raw output or every few seconds.
+  bytes data = 5;
+  OutputCapture capture = 6;
+  bool final = 7;                  // no frames follow
+}
+
+message AppendOutputResponse {
+  bool duplicate = 1;              // the sequence was already stored
+}
+
 // ---------------------------------------------------------------- control
 
 message GetHealthRequest {}
@@ -965,6 +1047,60 @@ enum AnalyticsOutcome {
   ANALYTICS_OUTCOME_REMOVED_DISCONNECTED = 5;
   ANALYTICS_OUTCOME_LAUNCH_FAILED = 6;
   ANALYTICS_OUTCOME_UNKNOWN = 7;
+}
+
+// Forward paging returns records with index >= start_index (skipping the
+// evicted middle); tail returns the last records instead and ignores
+// start_index. The stream filter applies before limit and tail.
+message GetJobOutputRequest {
+  string job_id = 1;
+  uint64 start_index = 2;
+  uint32 limit = 3;                // default 1000, maximum 10000
+  uint32 tail = 4;                 // when nonzero, at most 10000
+  OutputStream stream = 5;         // UNSPECIFIED means both
+}
+
+// Sizes: raw bytes are uncompressed captured bytes, including each "\n";
+// compressed and stored bytes are zstd frame bytes. The 5 MiB cap counts
+// stored bytes. Totals include output that was later skipped.
+message OutputSummary {
+  OutputCapture capture = 1;
+  // The runner sent its final frame and reported no capture error.
+  bool complete = 2;
+  uint64 records = 3;              // all records ever captured
+  int64 raw_bytes = 4;
+  int64 lines = 5;                 // newline-terminated lines
+  int64 compressed_bytes = 6;      // all frames received
+  // Compressed bytes retained; after expiry, those retained at expiry.
+  int64 stored_bytes = 7;
+  // The evicted middle: records [skipped_from_index,
+  // skipped_from_index + skipped_records). Zero records means none.
+  uint64 skipped_from_index = 8;
+  uint64 skipped_records = 9;
+  int64 skipped_bytes = 10;        // raw
+  int64 skipped_lines = 11;
+  // Set once retention deleted the retained output (30 days after the job
+  // finished). Sizes remain.
+  google.protobuf.Timestamp expired_at = 12;
+}
+
+message OutputLine {
+  uint64 index = 1;                // record index; skipped records count
+  OutputStream stream = 2;
+  google.protobuf.Duration elapsed = 3;  // since capture started
+  google.protobuf.Timestamp at = 4;      // started_at + elapsed
+  string text = 5;                 // invalid UTF-8 replaced by U+FFFD
+  bool newline = 6;
+}
+
+message GetJobOutputResponse {
+  // Absent when no capture was recorded, e.g. a job run by an older runner
+  // or one whose runner failed before its first frame was accepted.
+  optional OutputSummary summary = 1;
+  repeated OutputLine lines = 2;   // ascending index
+  // Forward paging: the start_index for the next page; meaningful when more.
+  uint64 next_index = 3;
+  bool more = 4;
 }
 
 message WatchEventsRequest {

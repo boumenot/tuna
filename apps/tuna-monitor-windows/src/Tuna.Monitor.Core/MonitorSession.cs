@@ -20,6 +20,7 @@ public sealed class MonitorSession : IDisposable
     private readonly MonitorState state;
     private readonly HashSet<ControlAction> inFlight = [];
     private int analyticsGeneration;
+    private int outputGeneration;
     private CancellationTokenSource? cancellation;
     private Task? task;
     private Task lastControl = Task.CompletedTask;
@@ -550,6 +551,94 @@ public sealed class MonitorSession : IDisposable
                 }
             });
         }
+    }
+
+    /// <summary>
+    /// Loads the selected finished job's output tail. Selecting another job
+    /// supersedes an older request.
+    /// </summary>
+    public async Task LoadOutputAsync(string jobId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(jobId);
+        int generation;
+        lock (this.gate)
+        {
+            generation = ++this.outputGeneration;
+        }
+        this.Mutate(state =>
+        {
+            if (state.OutputJobId != jobId)
+            {
+                state.OutputJobId = jobId;
+                state.Output = null;
+            }
+            if (state.Output is null)
+            {
+                state.OutputLoad = OutputLoad.Loading;
+                state.OutputError = null;
+            }
+        });
+        try
+        {
+            var request = new GetJobOutputRequest { JobId = jobId, Tail = JobOutput.TailLines };
+            var response = await this.client.JobOutputAsync(request, cancellationToken).ConfigureAwait(false);
+            this.MutateIfOutputCurrent(generation, state =>
+            {
+                state.Output = response;
+                state.OutputLoad = OutputLoad.Available;
+                state.OutputError = null;
+            });
+        }
+        catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            var failure = BrokerFailure.From(error);
+            this.MutateIfOutputCurrent(generation, state =>
+            {
+                if (failure.Code == "unimplemented")
+                {
+                    state.Output = null;
+                    state.OutputLoad = OutputLoad.Unsupported;
+                    state.OutputError = null;
+                }
+                else
+                {
+                    state.OutputLoad = OutputLoad.Unavailable;
+                    state.OutputError = failure.ToString();
+                }
+            });
+        }
+    }
+
+    /// <summary>All of a job's retained output, page by page, for the viewer.</summary>
+    public async Task<FullOutput> FullOutputAsync(string jobId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(jobId);
+        var request = new GetJobOutputRequest { JobId = jobId, Limit = JobOutput.PageLimit };
+        var lines = new List<OutputLine>();
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var response = await this.client.JobOutputAsync(request, cancellationToken).ConfigureAwait(false);
+            lines.AddRange(response.Lines);
+            if (!response.More || response.NextIndex <= request.StartIndex)
+            {
+                return new FullOutput(response.Summary, lines);
+            }
+            request = new GetJobOutputRequest { JobId = jobId, Limit = JobOutput.PageLimit, StartIndex = response.NextIndex };
+        }
+    }
+
+    private void MutateIfOutputCurrent(int generation, Action<MonitorState> change)
+    {
+        lock (this.gate)
+        {
+            if (generation != this.outputGeneration)
+            {
+                return;
+            }
+            change(this.state);
+        }
+        this.OnChanged();
     }
 
     private void MutateIfCurrent(int generation, Action<MonitorState> change)
