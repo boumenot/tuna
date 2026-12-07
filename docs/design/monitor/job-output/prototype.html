@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tuna · job output mockup (#145)</title>
+<style>
+:root { --red:#c0392b; --orange:#965900; --green:#1e7e34; --grey:#57606a; --blue:#2563eb; }
+* { box-sizing:border-box; }
+body { margin:0; padding:24px 28px 32px; background:#eceef1; font:13px -apple-system,"Segoe UI",system-ui,sans-serif; color:#1f2328; }
+h1 { font-size:22px; margin:0 0 6px; } h2 { font-size:15px; margin:22px 0 8px; }
+p { line-height:1.5; } .intro { max-width:1080px; color:var(--grey); margin:0 0 12px; }
+nav { display:flex; gap:6px; margin-bottom:18px; }
+button,.tab { font:inherit; border:1px solid #c5cbd2; background:#fff; border-radius:5px; padding:4px 9px; color:inherit; }
+button { cursor:pointer; } button:hover { background:#f0f5ff; } button:focus-visible,a:focus-visible,input:focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
+button:disabled { cursor:default; color:#68717c; background:#f3f4f6; }
+.chosen,.tab.sel { background:#e7f0ff; border-color:#9ec1ff; color:#1b50b4; }
+.win { width:1080px; height:760px; background:#fff; border:1px solid #c9ccd1; border-radius:10px; box-shadow:0 8px 24px rgba(0,0,0,.12); overflow:hidden; }
+.windows { border-radius:0; border-color:#9aa0a6; font-family:"Segoe UI",-apple-system,sans-serif; }
+.titlebar { height:30px; display:flex; align-items:center; justify-content:center; background:#ececec; border-bottom:1px solid #d0d0d0; font-size:12px; color:#444; position:relative; }
+.dots { position:absolute; left:12px; display:flex; gap:7px; } .dots i { width:12px; height:12px; border-radius:50%; background:#ff5f57; } .dots i:nth-child(2) { background:#febc2e; } .dots i:nth-child(3) { background:#28c840; }
+.windows .titlebar { justify-content:flex-start; padding-left:12px; background:#fff; } .caps { position:absolute; right:14px; letter-spacing:18px; }
+.header { height:113px; padding:12px; border-bottom:1px solid #e3e5e8; }
+.switch { display:flex; gap:6px; margin-bottom:12px; } .switch .tab { font-size:12px; }
+.headline { display:flex; align-items:center; justify-content:space-between; font-weight:600; font-size:15px; }
+.status { margin-top:7px; font-size:12px; color:var(--grey); } .live { color:var(--green); }
+.body { height:calc(100% - 143px); display:flex; }
+.main { flex:1; min-width:0; padding-top:10px; border-right:1px solid #e3e5e8; }
+.window-size { margin:0 12px 10px; color:var(--grey); font-size:12px; }
+.ribbon { display:flex; gap:3px; margin:8px 12px 12px; height:14px; } .ribbon i { flex:1; background:#c0392b; border-radius:2px; } .ribbon i:nth-child(3n) { background:#1e7e34; } .ribbon i:nth-child(4) { background:#a86500; }
+.tabs { display:flex; gap:6px; padding:0 12px 10px; } .tab { font-size:12px; padding:3px 9px; }
+.matrix { margin:0 12px 10px; color:var(--grey); font-size:12px; }
+.thead,.row { display:grid; grid-template-columns:64px 22px minmax(0,1fr) 72px 62px 58px; align-items:center; gap:4px; padding:0 12px; }
+.thead { height:28px; font-size:11px; color:var(--grey); border-block:1px solid #e3e5e8; background:#fafbfc; }
+.row { min-height:30px; border-bottom:1px solid #f0f1f3; font-size:12px; } .row.two { min-height:44px; }
+.row.sel { background:rgba(37,99,235,.13); box-shadow:inset 3px 0 0 var(--blue); }
+.time,.elapsed { font-variant-numeric:tabular-nums; color:var(--grey); } .elapsed { text-align:right; color:#1f2328; }
+.mark { font-weight:700; text-align:center; } .command { min-width:0; } .code { font:12px ui-monospace,"SF Mono",Menlo,monospace; overflow-wrap:anywhere; }
+.windows .code { font-family:"Cascadia Mono",Consolas,monospace; }
+.command .code,.reason { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; } .reason { margin-top:2px; font-size:11.5px; }
+.failed { color:var(--red); } .success { color:var(--green); } .cancelled { color:var(--orange); } .unknown,.muted { color:var(--grey); }
+.reason b { font-weight:600; } .reason span { color:var(--grey); } .bar { height:6px; background:#e8eaee; border-radius:3px; } .bar i { display:block; height:100%; width:65%; background:#c0392b; border-radius:3px; }
+.footer { margin:14px 12px; font-size:11px; color:var(--grey); }
+.side { width:290px; flex-shrink:0; overflow-y:auto; padding:12px 14px; font-size:12px; scrollbar-gutter:stable; }
+.side h3 { font-size:13px; margin:0 0 7px; } .summary { border-bottom:1px solid #e3e5e8; padding-bottom:12px; margin-bottom:14px; line-height:1.7; }
+.jobid { font-size:10px; color:var(--grey); margin:4px 0 8px; }
+.reasonbox { border:1px solid #f3c9c4; background:#fdf1f0; padding:7px 8px; margin:8px 0; border-radius:3px; color:var(--red); font-weight:600; }
+.section-title { margin:16px 0 7px; font-weight:600; font-size:12px; }
+dl { margin:0; } dt { color:var(--grey); font-size:11px; margin-top:7px; } dd { margin:2px 0 0; line-height:1.35; overflow-wrap:anywhere; }
+a { color:#1b50b4; text-decoration:none; } a:hover { text-decoration:underline; }
+.output-title { display:flex; justify-content:space-between; align-items:baseline; margin-top:18px; border-top:1px solid #e3e5e8; padding-top:12px; }
+.output-title h3 { margin:0; } .output-title span { color:var(--grey); font-size:10px; }
+.tail { margin:8px 0; border:1px solid #d8dde3; border-radius:3px; overflow-x:auto; background:#fafbfc; }
+.logline { display:flex; align-items:baseline; min-height:18px; font:11px/18px ui-monospace,"SF Mono",Menlo,monospace; white-space:pre; }
+.line-text { padding:0 6px; } .logline.err { background:#fdf1f0; color:#9e3025; }
+.badge { width:26px; margin:0 2px 0 4px; font-size:9px; line-height:13px; text-align:center; border-radius:3px; background:#f6dcd8; color:#9e3025; flex-shrink:0; }
+.logline:not(.err) .badge { background:transparent; color:transparent; }
+.capture { line-height:1.45; font-size:11px; color:var(--grey); margin:7px 0; }
+.full { width:100%; font-size:12px; }
+.receive-note { margin-top:8px; line-height:1.45; font-size:10px; color:var(--grey); }
+.viewer { height:600px; }
+.viewer-head { height:110px; padding:12px 16px; border-bottom:1px solid #d8dde3; }
+.viewer-head h3 { margin:0 0 7px; font-size:14px; } .viewer-meta { color:var(--grey); font-size:12px; }
+.tools { display:flex; align-items:center; gap:6px; margin-top:12px; } .tools label { margin-left:14px; font-size:12px; display:flex; align-items:center; gap:5px; }
+.viewer-log { height:399px; overflow:auto; background:#fafbfc; padding-block:7px; }
+.viewer-log .logline { min-height:23px; font-size:12px; line-height:23px; } .viewer-log .line-text { padding-right:16px; }
+.timestamp { display:none; width:94px; text-align:right; color:#66707c; background:#f0f2f5; padding:0 10px 0 6px; flex-shrink:0; }
+.with-times .timestamp { display:block; } .skipped { color:#57606a; background:#e9edf2; padding:9px 12px; text-align:center; font:12px ui-monospace,Menlo,monospace; border-block:1px solid #d5dae1; }
+.viewer-foot { padding:10px 16px; color:var(--grey); font-size:11px; line-height:1.5; border-top:1px solid #d8dde3; }
+.viewer-close { position:absolute; right:12px; font-size:12px; } .annotation { width:1080px; color:var(--grey); line-height:1.5; margin:10px 0 18px; }
+.state-table { width:1080px; border-collapse:collapse; background:#fff; font-size:12px; }
+.state-table td,.state-table th { border:1px solid #d0d7de; padding:12px; text-align:left; vertical-align:top; }
+.state-table th { background:#f6f8fa; } .state-table td:first-child { width:175px; font-weight:600; } .state-table td:nth-child(2) { width:350px; }
+.state-title { font-weight:600; margin-bottom:5px; } .state-detail { color:var(--grey); line-height:1.5; }
+.cli { width:1080px; background:#0f1419; color:#e6e6e6; padding:14px 16px; border-radius:8px; font:12px/1.6 ui-monospace,Menlo,monospace; white-space:pre-wrap; overflow-wrap:anywhere; margin:8px 0 18px; }
+.prompt { color:#7ee787; } .clierr { color:#ffb4ab; }
+.cli-label { margin:18px 0 6px; font-weight:600; } [hidden] { display:none !important; }
+@media (max-width:700px) { body { padding:16px; } nav { flex-wrap:wrap; } }
+</style>
+</head>
+<body>
+<h1>Job output · failure context (#145)</h1>
+<p class="intro">Mockup for approval · illustrative jobs, not native app renders. The #144 reason line is unchanged. Output lives in the selected-job inspector and a separate viewer, never inline in the list.</p>
+<nav aria-label="Mockup views">
+<button data-view="monitor">Monitor</button><button data-view="tail">Inspector output</button><button data-view="viewer">Full output</button><button data-view="states">Capture states</button><button data-view="cli">CLI examples</button>
+</nav>
+<main>
+<section id="monitor" class="page">
+<h2>macOS · Recently finished</h2><div id="mac-monitor"></div>
+<h2>Windows · Recently finished</h2><div id="windows-monitor"></div>
+<p class="annotation">Both previews use the current 1080 × 760 window and 290-point inspector. Scroll the inspector to reach all ~20 lines; the next view shows that scroll position. Native typography and window chrome differ; information and controls do not.</p>
+</section>
+<section id="tail" class="page" hidden>
+<h2>Selected-job inspector · scrolled to output</h2><div id="tail-monitor"></div>
+<p class="annotation">The context block remains above the output in the same scrollable inspector. Lines do not wrap: horizontal scrolling preserves indentation and long diagnostic paths. No timestamps in the tail; stderr has both a tint and an <b>err</b> badge.</p>
+</section>
+<section id="viewer" class="page" hidden>
+<h2>Show full output · retained start and end</h2>
+<div class="win viewer">
+<div class="titlebar">Output · go test -race ./... <button class="viewer-close" id="close-viewer">Back to selected job</button></div>
+<div class="viewer-head">
+<h3>go test -race ./... <span class="failed">· Exited with code 1</span></h3>
+<div class="viewer-meta">01KBS8N7J6R4H2V9M5T0Q3W145 · boumenot/tuna#145 · output retained, middle omitted</div>
+<div class="tools" aria-label="Output filters">
+<button data-stream="all" class="chosen" aria-pressed="true">All streams</button><button data-stream="out" aria-pressed="false">stdout</button><button data-stream="err" aria-pressed="false">stderr</button>
+<label><input id="timestamps" type="checkbox">Timestamps</label>
+</div>
+</div>
+<div class="viewer-log" id="full-log" tabindex="0" aria-label="Scrollable retained output"></div>
+<div class="viewer-foot">43.2 MiB raw · 5.0 MiB stored · Truncated: 38 MiB skipped<br>Times are elapsed receive times, not program write times. Cross-stream order is approximate. The skipped marker describes all omitted output, even when filtering.</div>
+</div>
+<p class="annotation">Timestamps are <b>off by default</b>. Enable them to reveal the narrow grey elapsed-time column (+0:02.531). Filters keep the original receive order. “Full” means all retained output, not recovery of the skipped middle.</p>
+</section>
+<section id="states" class="page" hidden>
+<h2>Output block · capture-status variants</h2>
+<table class="state-table">
+<thead><tr><th>Recorded state</th><th>Inspector status and content</th><th>Availability / meaning</th></tr></thead>
+<tbody>
+<tr><td>Captured</td><td><div class="state-title">12.3 MiB raw · 1.1 MiB stored</div><div class="state-detail">Last 20 lines</div></td><td><button data-view="viewer">Show full output</button><p class="state-detail">Both non-terminal streams captured. Stored size is compressed zstd; viewer serves plain text.</p></td></tr>
+<tr><td>Truncated</td><td><div class="state-title">Truncated: 38 MiB skipped</div><div class="state-detail">43.2 MiB raw · 5.0 MiB stored<br>Last 20 retained lines</div></td><td><button data-view="viewer">Show full output</button><p class="state-detail">About first 1 MiB and last 4 MiB compressed retained. Viewer marker: ··· 38.2 MiB, 412,903 lines skipped ···</p></td></tr>
+<tr><td>Both streams terminal</td><td><div class="state-title">Not captured (terminal)</div><div class="state-detail">No output preview</div></td><td><button disabled>Show full output</button><p class="state-detail">stdout and stderr were forwarded directly to their terminals.</p></td></tr>
+<tr><td>Per-job opt-out</td><td><div class="state-title">Output not captured (opted out)</div><div class="state-detail">No output preview</div></td><td><button disabled>Show full output</button><p class="state-detail">Job used --no-capture. Outcome and context still recorded.</p></td></tr>
+<tr><td>Older than 30 days</td><td><div class="state-title">Output expired</div><div class="state-detail">30-day retention<br>12.3 MiB raw · 1.1 MiB stored (at capture)</div></td><td><button disabled>Show full output</button><p class="state-detail">No output preview. Job, outcome and original size statistics remain; output is also removed when job history is deleted.</p></td></tr>
+<tr><td>stdout terminal</td><td><div class="state-title">Partial capture: stderr only</div><div class="state-detail">stdout not captured (terminal)<br>284 KiB raw · 42 KiB stored<br>Last 20 captured stderr lines</div></td><td><button data-view="viewer">Show full output</button><p class="state-detail">Only stderr is available. Viewer identifies stdout as unavailable, not an empty captured stream.</p></td></tr>
+<tr><td>stderr terminal</td><td><div class="state-title">Partial capture: stdout only</div><div class="state-detail">stderr not captured (terminal)<br>12.0 MiB raw · 1.0 MiB stored<br>Last 20 captured stdout lines</div></td><td><button data-view="viewer">Show full output</button><p class="state-detail">Only stdout is available; missing stderr may contain the failure explanation. Do not imply a complete log.</p></td></tr>
+<tr><td>Capture interrupted<br>(proposed wording)</td><td><div class="state-title">Capture incomplete</div><div class="state-detail">Broker stopped accepting output<br>Last retained lines shown</div></td><td><button data-view="viewer">Show retained output</button><p class="state-detail">Separate capture failure from the job outcome. Exact error and byte-count wording require implementation design; never label incomplete capture as complete.</p></td></tr>
+</tbody>
+</table>
+<p class="annotation">Capture applies to successful jobs too. Sizes describe the captured streams only; “stored” is the retained compressed size. Partial capture and truncation can coexist. These mockup states do not define schema fields.</p>
+</section>
+<section id="cli" class="page" hidden>
+<h2>CLI · the same evidence, without changing forwarded output</h2>
+<p class="intro">Illustrative command output. No timestamps or stream prefixes by default; stderr is tinted only when displaying on a terminal. Go's test failure diagnostics are stdout here; the race detector's warning and stack are stderr.</p>
+<div class="cli-label">Default · output as the terminal showed it</div>
+<pre class="cli"><span class="prompt">$</span> tuna logs 01KBS8N7J6R4H2V9M5T0Q3W145
+=== RUN   TestConcurrentAdmission
+<span class="clierr">WARNING: DATA RACE</span>
+<span class="clierr">Read at 0x00c000128090 by goroutine 18:</span>
+<span class="clierr">  example.org/buildqueue/admission.(*Queue).Head()</span>
+··· 38.2 MiB, 412,903 lines skipped ···
+    testing.go:1399: race detected during execution of test
+--- FAIL: TestConcurrentAdmission (2.51s)
+FAIL    example.org/buildqueue/admission    2.531s
+FAIL</pre>
+<div class="cli-label">Stream prefixes and elapsed timestamps</div>
+<pre class="cli"><span class="prompt">$</span> tuna logs 01KBS8N7J6R4H2V9M5T0Q3W145 --streams
+out │ === RUN   TestConcurrentAdmission
+err │ WARNING: DATA RACE
+
+<span class="prompt">$</span> tuna logs 01KBS8N7J6R4H2V9M5T0Q3W145 --timestamps
++0:00.021 === RUN   TestConcurrentAdmission
++0:02.531 WARNING: DATA RACE
+
+<span class="prompt">$</span> tuna logs 01KBS8N7J6R4H2V9M5T0Q3W145 --timestamps=wall --streams
+15:41:02.021 out │ === RUN   TestConcurrentAdmission
+15:41:04.531 err │ WARNING: DATA RACE</pre>
+<div class="cli-label">Tail and individual streams</div>
+<pre class="cli"><span class="prompt">$</span> tuna logs 01KBS8N7J6R4H2V9M5T0Q3W145 --tail 3
+--- FAIL: TestConcurrentAdmission (2.51s)
+FAIL    example.org/buildqueue/admission    2.531s
+FAIL
+
+<span class="prompt">$</span> tuna logs 01KBS8N7J6R4H2V9M5T0Q3W145 --stdout --tail 3
+--- FAIL: TestConcurrentAdmission (2.51s)
+FAIL    example.org/buildqueue/admission    2.531s
+FAIL
+
+<span class="prompt">$</span> tuna logs 01KBS8N7J6R4H2V9M5T0Q3W145 --stderr --tail 2
+==================
+==================</pre>
+<div class="cli-label">Job detail · context, capture status and last 10 lines</div>
+<pre class="cli"><span class="prompt">$</span> tuna job 01KBS8N7J6R4H2V9M5T0Q3W145
+01KBS8N7J6R4H2V9M5T0Q3W145 FINISHED outcome=failed
+  Command: go test -race ./...
+  Reason: Exited with code 1
+  Cwd: /Users/dev/src/tuna/apps/tuna
+  Repository: github.com/boumenot/tuna
+  Branch: output-capture
+  Worklog: boumenot/tuna#145
+  Agent session: 9f404b3e-3375-4461-a9a5-103cf5918654
+  Commit: dd8bb19bdcab47a75e2974386210d616169bb9f6a
+  Purpose: Verify output-capture failure context
+  Capture: 12.3 MiB raw · 1.1 MiB stored
+  Output (last 10 lines):
+      admission_test.go:88 +0x125
+  Goroutine 18 (running) created at:
+    example.org/buildqueue/admission.TestConcurrentAdmission()
+      admission_test.go:72 +0x184
+  ==================
+  ==================
+      testing.go:1399: race detected during execution of test
+  --- FAIL: TestConcurrentAdmission (2.51s)
+  FAIL    example.org/buildqueue/admission    2.531s
+  FAIL</pre>
+<p class="annotation">CLI marker reports skipped raw bytes and line count. Wall times use local time. Per-line receive times may bunch due to child buffering; original terminal destinations remain uncaptured in this version. This is a presentation proposal, not a command implementation.</p>
+</section>
+</main>
+<script>
+const job = '01KBS8N7J6R4H2V9M5T0Q3W145';
+const samples = [
+ ['out','+0:00.021','=== RUN   TestConcurrentAdmission'],
+ ['err','+0:02.531','=================='],
+ ['err','+0:02.531','WARNING: DATA RACE'],
+ ['err','+0:02.531','Read at 0x00c000128090 by goroutine 18:'],
+ ['err','+0:02.531','  example.org/buildqueue/admission.(*Queue).Head()'],
+ ['err','+0:02.531','      queue.go:42 +0x58'],
+ ['err','+0:02.531','  example.org/buildqueue/admission.TestConcurrentAdmission.func1()'],
+ ['err','+0:02.531','      admission_test.go:81 +0x64'],
+ ['err','+0:02.531','Previous write at 0x00c000128090 by goroutine 19:'],
+ ['err','+0:02.531','  example.org/buildqueue/admission.(*Queue).Admit()'],
+ ['err','+0:02.531','      queue.go:63 +0x92'],
+ ['err','+0:02.531','      admission_test.go:88 +0x125'],
+ ['err','+0:02.531','Goroutine 18 (running) created at:'],
+ ['err','+0:02.531','  example.org/buildqueue/admission.TestConcurrentAdmission()'],
+ ['err','+0:02.531','      admission_test.go:72 +0x184'],
+ ['err','+0:02.531','=================='],
+ ['err','+0:02.531','=================='],
+ ['out','+0:02.532','    testing.go:1399: race detected during execution of test'],
+ ['out','+0:02.532','--- FAIL: TestConcurrentAdmission (2.51s)'],
+ ['out','+0:02.533','FAIL    example.org/buildqueue/admission    2.531s'],
+ ['out','+0:02.534','FAIL']
+];
+function escapeText(value) { return value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'); }
+function lines(entries, timestamps = false) {
+ return entries.map(([stream,time,value]) => `<div class="logline ${stream}" data-stream-line="${stream}">${timestamps ? `<span class="timestamp">${time}</span>` : ''}<span class="badge">${stream === 'err' ? 'err' : ''}</span><span class="line-text">${escapeText(value)}</span></div>`).join('');
+}
+const rows = [
+ ['15:43','✓','swift test --parallel','Success','','2m 12s','success'],
+ ['15:41','✕','go test -race ./...','Failed','Exited with code 1','2.5s','failed'],
+ ['15:38','✕','npm run e2e','Failed','Command not found','1.2s','failed'],
+ ['15:35','–','xcodebuild -scheme TunaMonitor test','Cancelled','Terminated (cancelled)','6m 58s','cancelled'],
+ ['15:30','✕','cargo build --release','Failed','Runner disconnected (session or terminal closed)','—','failed'],
+ ['15:28','?','go test ./...','Unknown','Outcome unknown','—','unknown']
+];
+function monitor(windows = false, tail = false) {
+ const detail = `<div class="summary"><h3>Last 20 finished jobs</h3>12 success · 5 failed · 2 cancelled · 1 unknown<br>Mean 2m 18s · median 48.2s<br><span class="muted">Root wall-clock elapsed · not CPU</span></div>
+ <h3>Selected job</h3><div class="jobid code">${job}</div><div class="code">go test -race ./...</div>
+ <div class="reasonbox">✕ Exited with code 1</div><div class="muted">Finished · weight 1 · ran 2.5s</div>
+ <div class="section-title">Job context</div><dl>
+ <dt>Cwd</dt><dd class="code">${windows ? 'C:\\src\\tuna\\apps\\tuna' : '/Users/dev/src/tuna/apps/tuna'}</dd>
+ <dt>Repository</dt><dd>github.com/boumenot/tuna</dd>
+ <dt>Branch</dt><dd class="code">output-capture</dd>
+ <dt>Worklog</dt><dd><a href="https://github.com/boumenot/tuna/issues/145">boumenot/tuna#145</a></dd>
+ <dt>Agent session</dt><dd class="code">9f404b3e-3375-4461-a9a5-103cf5918654</dd>
+ <dt>Commit</dt><dd class="code" title="Illustrative commit SHA">dd8bb19bdcab47a75e2974386210d616169bb9f6a</dd>
+ <dt>Purpose</dt><dd>Verify output-capture failure context</dd></dl>
+ <div class="output-title"><h3>Output</h3><span>Last 20 lines</span></div>
+ <div class="tail" tabindex="0" aria-label="Last 20 output lines">${lines(samples.slice(-20))}</div>
+ <div class="capture">12.3 MiB raw · 1.1 MiB stored</div>
+ <button class="full" data-view="viewer">Show full output</button>
+ <div class="receive-note">stdout and stderr captured. Retained for 30 days. Cross-stream order is approximate.</div>`;
+ const table = rows.map(([time,mark,cmd,outcome,reason,elapsed,color],i) => `<div class="row ${reason ? 'two' : ''} ${i === 1 ? 'sel' : ''}"><span class="time">${windows ? time.replace('15:','3:') + ' PM' : time}</span><span class="mark ${color}">${mark}</span><div class="command"><div class="code">${cmd}</div>${reason ? `<div class="reason ${color}" title="${reason}"><b>${reason}</b>${i === 2 ? '<span> · exit code 127</span>' : i === 3 ? '<span> · SIGTERM · superseded by a newer run</span>' : ''}</div>` : ''}</div><span class="${color}">${outcome}</span><span class="bar"><i style="width:${elapsed === '—' ? 0 : i === 1 ? 3 : 50}%;background:${color === 'success' ? '#7c8aa5' : color === 'cancelled' ? '#a86500' : '#c0392b'}"></i></span><span class="elapsed">${elapsed}</span></div>`).join('');
+ const ribbon = ['#1e7e34','#c0392b','#c0392b','#a86500','#c0392b','#6b7280','#1e7e34','#1e7e34','#c0392b','#1e7e34','#1e7e34','#a86500','#1e7e34','#1e7e34','#c0392b','#1e7e34','#1e7e34','#1e7e34','#1e7e34','#1e7e34'].map(color => `<i style="background:${color}"></i>`).join('');
+ return `<div class="win ${windows ? 'windows' : ''}"><div class="titlebar">${windows ? '<span class="caps">— □ ✕</span>' : '<div class="dots"><i></i><i></i><i></i></div>'}Tuna Monitor</div>
+ <div class="header"><div class="switch"><span class="tab">Running &amp; queued</span><span class="tab sel">Recently finished</span><span class="tab">Workload</span></div><div class="headline"><span><span class="live">●</span> Live · broker 2.4.0</span><button disabled title="Illustrative mockup; no live broker">Pause Queue</button></div><div class="status">Capacity 8 · running 0 · queued 0 · queue open · free memory 18.4 GB · load 1.2</div></div>
+ <div class="body"><div class="main"><div class="window-size">Last <span class="tab">20 ▾</span> jobs · 124 retained</div><div class="window-size">Outcome ribbon · full window · newest → oldest</div><div class="ribbon">${ribbon}</div><div class="tabs"><span class="tab sel">All 20</span><span class="tab">Failed 5</span><span class="tab">Cancelled 2</span><span class="tab">Unknown 1</span><span class="tab">Success 12</span></div><div class="matrix">▸ Worklog outcome matrix · 4 groups · full window</div><div class="thead"><span>Finished</span><span></span><span>Command · 20/20</span><span>Outcome</span><span></span><span>Elapsed</span></div>${table}<div class="footer">Additional jobs below · list excerpt for this proposal<br>Elapsed is root-command wall-clock time · — not recorded</div></div><aside class="side ${tail ? 'tail-position' : ''}" aria-label="Selected job">${detail}</aside></div></div>`;
+}
+document.getElementById('mac-monitor').innerHTML = monitor();
+document.getElementById('windows-monitor').innerHTML = monitor(true);
+document.getElementById('tail-monitor').innerHTML = monitor(false,true);
+document.getElementById('full-log').innerHTML = lines(samples.slice(0,7),true) + '<div class="skipped">··· 38.2 MiB, 412,903 lines skipped ···</div>' + lines(samples.slice(7),true);
+function show(view) {
+ if (!['monitor','tail','viewer','states','cli'].includes(view)) view = 'monitor';
+ document.querySelectorAll('.page').forEach(section => { section.hidden = section.id !== view; });
+ document.querySelectorAll('nav button').forEach(button => { button.classList.toggle('chosen',button.dataset.view === view); button.setAttribute('aria-pressed',String(button.dataset.view === view)); });
+ if (view === 'tail') document.querySelector('.tail-position').scrollTop = 510;
+ window.scrollTo(0,0);
+}
+document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click',() => show(button.dataset.view)));
+document.getElementById('close-viewer').addEventListener('click',() => show('monitor'));
+document.querySelectorAll('[data-stream]').forEach(button => button.addEventListener('click',() => {
+ document.querySelectorAll('[data-stream]').forEach(item => { item.classList.toggle('chosen',item === button); item.setAttribute('aria-pressed',String(item === button)); });
+ document.querySelectorAll('#full-log [data-stream-line]').forEach(line => { line.hidden = button.dataset.stream !== 'all' && line.dataset.streamLine !== button.dataset.stream; });
+}));
+document.getElementById('timestamps').addEventListener('change',event => document.getElementById('full-log').classList.toggle('with-times',event.target.checked));
+const params = new URLSearchParams(location.search);
+show(params.get('view') || 'monitor');
+if (params.get('timestamps') === '1') { document.getElementById('timestamps').checked = true; document.getElementById('full-log').classList.add('with-times'); }
+</script>
+</body>
+</html>
