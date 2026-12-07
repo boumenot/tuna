@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -416,7 +417,9 @@ func TestRunnerCapturesOutputBeforeFinishing(t *testing.T) {
 		summary.GetLines() != 2 || summary.GetRawBytes() != int64(len("built\nFAIL\n")) {
 		t.Fatalf("summary = %v", summary)
 	}
-	if strings.Join(text, ",") != "OUTPUT_STREAM_STDOUT built,OUTPUT_STREAM_STDERR FAIL" {
+	// Cross-stream order is approximate, so compare the records as a set.
+	sort.Strings(text)
+	if strings.Join(text, ",") != "OUTPUT_STREAM_STDERR FAIL,OUTPUT_STREAM_STDOUT built" {
 		t.Fatalf("records = %q", text)
 	}
 }

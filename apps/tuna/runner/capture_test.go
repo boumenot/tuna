@@ -77,6 +77,9 @@ func runCaptured(t *testing.T, client *outputClient, mode string, noCapture bool
 		t.Fatal(err)
 	}
 	c.started(context.Background())
+	if err := resumeCommand(cmd, nil); err != nil {
+		t.Fatal(err)
+	}
 	exit = waitForCommand(cmd, start, func() {}, r.logf)
 	_ = closeCommand(cmd)
 	c.finish(context.Background())
