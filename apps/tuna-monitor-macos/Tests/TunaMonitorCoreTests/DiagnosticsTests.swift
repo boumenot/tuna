@@ -167,7 +167,8 @@ import Testing
         defer { first.stop() }
         #expect(port > 0)
 
-        let url = try #require(URL(string: "http://127.0.0.1:\(port)/diagnostics"))
+        let url = DiagnosticsServer.url(port: port)
+        #expect(DiagnosticsServer.url(port: 49918).absoluteString == "http://127.0.0.1:49918/diagnostics")
         let (body, response) = try await URLSession.shared.data(from: url)
         let http = try #require(response as? HTTPURLResponse)
         #expect(http.statusCode == 200)

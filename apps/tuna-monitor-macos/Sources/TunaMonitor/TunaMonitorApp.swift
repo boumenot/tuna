@@ -119,7 +119,7 @@ final class DiagnosticsHost {
         self.status = status
         let line: String? =
             switch status {
-            case .listening(let port): "Tuna Monitor diagnostics: http://127.0.0.1:\(port)\(DiagnosticsServer.path)"
+            case .listening(let port): "Tuna Monitor diagnostics: \(DiagnosticsServer.url(port: port).absoluteString)"
             case .failed(let message): "Tuna Monitor diagnostics unavailable: \(message)"
             default: nil
             }

@@ -14,6 +14,11 @@ public final class DiagnosticsServer: @unchecked Sendable {
     }
 
     public static let path = "/diagnostics"
+
+    /// The endpoint's loopback URL; the port is never locale-grouped.
+    public static func url(port: UInt16) -> URL {
+        URL(string: "http://127.0.0.1:\(String(port))\(path)")!
+    }
     static let maximumRequestBytes = 8192
     static let requestTimeout: DispatchTimeInterval = .seconds(5)
 

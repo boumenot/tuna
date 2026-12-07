@@ -101,7 +101,8 @@ Project reference yet.
 For integration tests the monitor can serve what it presents over an
 opt-in, read-only HTTP endpoint. It is off unless `--diagnostics-port N`
 or `TUNA_MONITOR_DIAGNOSTICS_PORT` is set, and binds only to
-`127.0.0.1:N`:
+`127.0.0.1:N`. While it listens, the window header shows its URL as a
+link that opens the JSON in the default browser:
 
 ```bash
 open -n "build/tuna-monitor-macos/Tuna Monitor.app" --args --port 49917 --diagnostics-port 49918
