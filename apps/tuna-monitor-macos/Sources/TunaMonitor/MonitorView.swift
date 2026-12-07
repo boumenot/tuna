@@ -129,10 +129,16 @@ struct MonitorView: View {
             switch self.diagnostics {
             case .off: EmptyView()
             case .starting(let port):
-                Text("Diagnostics starting on 127.0.0.1:\(port)…").font(.callout).foregroundStyle(.secondary)
-            case .listening(let port):
-                Text("Diagnostics: http://127.0.0.1:\(port)\(DiagnosticsServer.path)")
+                Text(verbatim: "Diagnostics starting on 127.0.0.1:\(String(port))…")
                     .font(.callout).foregroundStyle(.secondary)
+            case .listening(let port):
+                let url = DiagnosticsServer.url(port: port)
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text("Diagnostics:").foregroundStyle(.secondary)
+                    Link(url.absoluteString, destination: url)
+                        .help("Open the diagnostics JSON in the default browser")
+                }
+                .font(.callout)
             case .failed(let message):
                 Text("Diagnostics unavailable: \(message)").font(.callout).foregroundStyle(.red)
             }
