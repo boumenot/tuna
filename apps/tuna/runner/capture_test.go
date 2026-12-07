@@ -81,8 +81,9 @@ func runCaptured(t *testing.T, client *outputClient, mode string, noCapture bool
 		t.Fatal(err)
 	}
 	exit = waitForCommand(cmd, start, func() {}, r.logf)
-	_ = closeCommand(cmd)
+	// As in an attempt, output is drained before containment closes.
 	c.finish(context.Background())
+	_ = closeCommand(cmd)
 	return stdout, stderr, exit
 }
 
