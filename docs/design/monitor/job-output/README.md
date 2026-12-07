@@ -28,6 +28,10 @@ than wrapping diagnostic lines.
 - [CLI examples](cli.png): default output, stream prefixes, elapsed/wall
   timestamps, tail and stream filters, skipped-middle marker and job detail
   with the last 10 lines.
+- Close-ups for legibility: [viewer timestamps and `err` badges](viewer-closeup.png)
+  and [CLI elapsed/wall timestamps and stream tags](cli-closeup.png).
+
+All PNGs are rendered at 2x scale.
 
 Stored sizes are compressed zstd; raw sizes describe captured streams.
 The 5 MiB cap retains about the first 1 MiB and last 4 MiB compressed.
@@ -37,9 +41,15 @@ history; context, outcome and original size statistics remain.
 
 Per-line timestamps are runner receive times, not program write times.
 They are stored at nanosecond precision and displayed with six fractional
-digits (microseconds): elapsed `+0:02.531764`, wall `15:41:04.531764`.
+digits (microseconds): elapsed `+0:01.851279`, wall `15:41:03.851279`.
 OS clock accuracy is not guaranteed to 1 µs, so the last digits indicate
 ordering resolution rather than measured accuracy.
+The sample job is one consistent long, noisy run started at
+15:41:02.000000: `go test -race -v` streams verbose tick logs, reports its
+first race at `+0:01.851279`, keeps logging for about 412,000 lines (the
+skipped middle) and prints `--- FAIL: TestConcurrentAdmission (227.46s)` at
+`+3:49.304377` (15:44:51.304377). The monitor row and inspector therefore
+show it finishing at 15:44 after 3m 49s, truncated.
 Separate pipes make cross-stream order approximate. The illustrative
 external Go package emits race-detector output on stderr and Go test
 summaries on stdout; it does not imply a race in Tuna.
@@ -64,8 +74,8 @@ and paired native implementation described in
 ## Mockup validation
 
 The five PNGs were rendered locally from this HTML and visually reviewed.
-The full-output and CLI PNGs were re-rendered with headless Chrome after the
-microsecond timestamp revision.
+All PNGs and close-ups were re-rendered at 2x with headless Chrome after the
+microsecond timestamp and sample-timeline revisions.
 JavaScript syntax and required content were checked. Live browser interaction
 checks were not run: browser access approval was denied. The controls are
 included for user review, but their click behaviour is not independently
