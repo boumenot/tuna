@@ -9,6 +9,93 @@ const _pollInterval = Duration(milliseconds: 500);
 const _stopPolls = 60;
 const _readyPolls = 120;
 
+/// The AppUserModelID Tuna Monitor sets at runtime (see its Program.cs); the
+/// Start menu shortcut carries the same ID so taskbar grouping and pinning
+/// match the running monitor.
+const windowsMonitorAppUserModelId = 'Tuna.Monitor';
+
+/// The per-user Start menu shortcut name, without `.lnk`.
+const windowsMonitorShortcut = 'Tuna Monitor';
+
+/// The outcome of removing the Start menu shortcut.
+enum ShortcutRemoval { removed, absent, foreign }
+
+/// Defines Tuna.Shortcut.Save, which writes a shell link with an
+/// AppUserModelID; WScript.Shell cannot set that property.
+const _shortcutType = r'''
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
+using System.Text;
+namespace Tuna {
+  [ComImport, Guid("000214F9-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IShellLinkW {
+    void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder file, int size, IntPtr data, uint flags);
+    void GetIDList(out IntPtr idList);
+    void SetIDList(IntPtr idList);
+    void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder name, int size);
+    void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string name);
+    void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder directory, int size);
+    void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string directory);
+    void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder arguments, int size);
+    void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string arguments);
+    void GetHotkey(out short hotkey);
+    void SetHotkey(short hotkey);
+    void GetShowCmd(out int command);
+    void SetShowCmd(int command);
+    void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path, int size, out int index);
+    void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string path, int index);
+    void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string path, uint reserved);
+    void Resolve(IntPtr window, uint flags);
+    void SetPath([MarshalAs(UnmanagedType.LPWStr)] string file);
+  }
+  [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IPropertyStore {
+    void GetCount(out uint count);
+    void GetAt(uint index, out PropertyKey key);
+    void GetValue(ref PropertyKey key, IntPtr value);
+    void SetValue(ref PropertyKey key, IntPtr value);
+    void Commit();
+  }
+  [StructLayout(LayoutKind.Sequential, Pack = 4)]
+  struct PropertyKey { public Guid Format; public uint Id; }
+  [ComImport, Guid("00021401-0000-0000-C000-000000000046")]
+  class ShellLink {}
+  public static class Shortcut {
+    [DllImport("ole32.dll")]
+    static extern int PropVariantClear(IntPtr value);
+    public static void Save(string path, string target, string appId) {
+      var link = (IShellLinkW)new ShellLink();
+      try {
+        link.SetPath(target);
+        link.SetWorkingDirectory(System.IO.Path.GetDirectoryName(target));
+        link.SetIconLocation(target, 0);
+        link.SetDescription("Tuna Monitor");
+        // PKEY_AppUserModel_ID as a VT_LPWSTR PROPVARIANT.
+        var key = new PropertyKey { Format = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), Id = 5 };
+        var value = Marshal.AllocCoTaskMem(24);
+        try {
+          for (var offset = 0; offset < 24; offset += 8) Marshal.WriteInt64(value, offset, 0);
+          Marshal.WriteInt16(value, 0, 31);
+          Marshal.WriteIntPtr(value, 8, Marshal.StringToCoTaskMemUni(appId));
+          var store = (IPropertyStore)link;
+          store.SetValue(ref key, value);
+          store.Commit();
+        } finally {
+          PropVariantClear(value);
+          Marshal.FreeCoTaskMem(value);
+        }
+        ((IPersistFile)link).Save(path, true);
+      } finally {
+        Marshal.ReleaseComObject(link);
+      }
+    }
+  }
+}
+'@
+''';
+
 /// A `tuna.exe` process as reported by Windows.
 class WindowsProcess {
   const WindowsProcess({
@@ -54,6 +141,24 @@ abstract class WindowsServices {
 
   /// Adds or removes [directory] in the user PATH; returns whether it changed.
   Future<bool> userPath(String directory, {required bool present});
+
+  /// Creates or replaces the per-user Start menu shortcut [name].lnk that
+  /// launches [target] with [appUserModelId]; returns the shortcut path.
+  /// [directory] overrides the Start menu Programs folder in tests.
+  Future<String> startMenuShortcut(
+    String name,
+    String target,
+    String appUserModelId, {
+    String? directory,
+  });
+
+  /// Removes the per-user Start menu shortcut [name].lnk only when it
+  /// launches [target]; returns the outcome and the shortcut path.
+  Future<(ShortcutRemoval, String)> removeStartMenuShortcut(
+    String name,
+    String target, {
+    String? directory,
+  });
   Future<void> pause(Duration duration);
 }
 
@@ -203,6 +308,47 @@ Add-Type -Namespace Tuna -Name Native -MemberDefinition '[DllImport("user32.dll"
 'changed'
 ''');
     return result.endsWith('changed') && !result.endsWith('unchanged');
+  }
+
+  static String _shortcutPath(String name, String? directory) =>
+      '\$dir = ${directory == null ? "[Environment]::GetFolderPath('Programs')" : quote(_windowsPath(directory))}\n'
+      '\$path = Join-Path \$dir ${quote('$name.lnk')}\n';
+
+  @override
+  Future<String> startMenuShortcut(
+    String name,
+    String target,
+    String appUserModelId, {
+    String? directory,
+  }) => this._run('Creating the Start menu shortcut', '''
+${_shortcutPath(name, directory)}if (-not \$dir) { throw 'The Start menu Programs folder is unavailable' }
+[void](New-Item -ItemType Directory -Force -Path \$dir)
+$_shortcutType
+[Tuna.Shortcut]::Save(\$path, ${quote(_windowsPath(target))}, ${quote(appUserModelId)})
+\$path
+''');
+
+  @override
+  Future<(ShortcutRemoval, String)> removeStartMenuShortcut(
+    String name,
+    String target, {
+    String? directory,
+  }) async {
+    final result = await this._run('Removing the Start menu shortcut', '''
+${_shortcutPath(name, directory)}if (-not \$dir -or -not (Test-Path -LiteralPath \$path -PathType Leaf)) { "absent|\$path"; return }
+\$link = (New-Object -ComObject WScript.Shell).CreateShortcut(\$path)
+if (\$link.TargetPath -ine ${quote(_windowsPath(target))}) { "foreign|\$path"; return }
+Remove-Item -LiteralPath \$path -Force
+"removed|\$path"
+''');
+    final separator = result.indexOf('|');
+    final outcome = ShortcutRemoval.values.where(
+      (value) => separator > 0 && value.name == result.substring(0, separator),
+    );
+    if (outcome.isEmpty) {
+      throw FileSystemException('Unexpected shortcut removal result: $result');
+    }
+    return (outcome.single, result.substring(separator + 1));
   }
 
   @override

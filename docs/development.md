@@ -32,8 +32,8 @@ SDK-only Dart orchestrator, `tool/dev.dart`, with explicit application targets:
 | `dart tool/dev.dart build <app\|all>` | Compile into `build/<app>/`; runs no tests |
 | `dart tool/dev.dart test <app\|all>` | Run the application's tests; builds nothing |
 | `dart tool/dev.dart check <app\|all>` | Build, then test; reports every failure |
-| `dart tool/dev.dart install all` | Install the unchanged, validated app set; builds/tests nothing. On Windows also (re)starts the supervised broker |
-| `dart tool/dev.dart uninstall all` | Remove installed apps and an unloaded macOS launch agent; on Windows also stops and removes the broker logon task and user `PATH` entry; keeps data |
+| `dart tool/dev.dart install all` | Install the unchanged, validated app set; builds/tests nothing. On Windows also (re)starts the supervised broker and creates the Tuna Monitor Start menu shortcut |
+| `dart tool/dev.dart uninstall all` | Remove installed apps and an unloaded macOS launch agent; on Windows also stops and removes the broker logon task, user `PATH` entry and Start menu shortcut; keeps data |
 | `dart tool/dev.dart package skill` | Write the [Tuna skill release asset](skills.md#skill-release-asset) |
 | `dart tool/dev.dart package release` | Package this platform's [release assets](releases.md) from the unchanged `check all` artifacts of a clean commit |
 | `dart tool/dev.dart release verify-tag\|stage ...` | Release workflow steps; see [Releases](releases.md) |

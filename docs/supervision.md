@@ -361,7 +361,13 @@ directory to the user `PATH`, enables and starts the task and waits up to 60
 seconds for `ready on 127.0.0.1:PORT` in the log. If staging or replacement
 fails, the task is returned to its previous enabled and running state. If readiness times out, the command fails; the
 supervisor keeps retrying, so inspect the log and stop the task if needed.
-New terminals see the `PATH` change.
+New terminals see the `PATH` change. Finally it creates or replaces the
+per-user Start menu shortcut
+`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Tuna Monitor.lnk`, which
+launches the installed `TunaMonitor.exe` with its icon and the monitor's
+AppUserModelID `Tuna.Monitor`, so taskbar grouping and pinning match the
+running monitor. Reinstalling rewrites the same shortcut, correcting a stale
+target.
 
 To change broker options such as `--capacity` or the port, edit the task's
 arguments after `supervise --log "..."` in Task Scheduler with separate
@@ -382,7 +388,9 @@ This disables and stops the task, moves `tuna.exe` and the verified monitor
 directory to sibling `.tuna-uninstall-*` directories, removes the user `PATH`
 entry and unregisters the task last; if removal fails it restores the apps,
 `PATH` entry and the task's previous enabled and running state. A task left
-without its runner is still removed. It keeps broker state, logs, `broker.lock`, any
+without its runner is still removed. It then removes the Start menu shortcut
+if it launches the installed monitor; a shortcut with that name that launches
+anything else is kept and reported. It keeps broker state, logs, `broker.lock`, any
 `tuna.exe.previous` backup and the `bin` directory with its installer lock.
 It refuses, without changing anything, running monitors, the same unsupervised
 `tuna.exe` processes and mismatched task as install, and `.tuna-install-*`/
@@ -427,7 +435,8 @@ and results:
 1. **Install.** Run the install commands above. Pass: exit 0, `Broker ready
    on 127.0.0.1:49783`, the task exists with `ExecutionTimeLimit` `PT0S`
    (`(Get-ScheduledTask -TaskPath '\' -TaskName $task).Settings.ExecutionTimeLimit`),
-   and a new terminal resolves `tuna` via `Get-Command tuna`.
+   and a new terminal resolves `tuna` via `Get-Command tuna`, and the Start
+   menu lists **Tuna Monitor**, which launches the monitor.
 2. **Logon.** Sign out and back in. Pass: without opening a terminal, the
    log gains a new readiness line and `tuna --port 49783 -- cmd /c echo ok`
    prints `ok`. Note whether a console window flashed.
@@ -450,5 +459,6 @@ and results:
    confirm the log reports the conflict and no other port; release the port
    and confirm readiness within about 30 seconds.
 7. **Uninstall.** Run `dart .\tool\dev.dart uninstall all`. Pass: no task,
-   no `tuna.exe` process, no `PATH` entry in new terminals; state and logs
+   no `tuna.exe` process, no `PATH` entry in new terminals, no Tuna Monitor
+   Start menu shortcut; state and logs
    remain.

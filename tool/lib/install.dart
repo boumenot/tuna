@@ -831,6 +831,12 @@ Future<int> _install(DevContext context, String target) async {
         );
       }
       await supervision.activate();
+      final shortcut = await context.windowsServices.startMenuShortcut(
+        windowsMonitorShortcut,
+        '${_windowsMonitorPath(location)}/${WindowsMonitorApp.executable}',
+        windowsMonitorAppUserModelId,
+      );
+      context.out.writeln('Installed the Start menu shortcut $shortcut.');
     } else if (linuxSupervision != null) {
       context.out.writeln('Installed ${bin.path}/tuna.');
     } else if (macAgent != null) {

@@ -26,12 +26,13 @@ Commands:
   check <app|all>              Build, then test; reports both results.
   install all                  Install the unchanged artifacts from check all;
                                on Windows also registers and (re)starts the
-                               per-user broker logon task, on Linux the
-                               systemd user unit.
+                               per-user broker logon task and creates the
+                               Start menu shortcut, on Linux the systemd user
+                               unit.
   uninstall all                Remove installed apps; on Windows also stops and
-                               removes the logon task and user PATH entry, on
-                               Linux the systemd user unit. Keeps broker data
-                               and logs.
+                               removes the logon task, user PATH entry and
+                               Start menu shortcut, on Linux the systemd user
+                               unit. Keeps broker data and logs.
   package skill                Write the Tuna skill release asset to
                                build/release/tuna-skill.tar.
   package release              Package the unchanged artifacts from check all
