@@ -816,7 +816,7 @@ internal sealed class FinishedHistoryView
     // Fixtures can scroll the inspector so the output panel's end is visible.
     private void RevealOutput()
     {
-        if (!this.revealOutput || this.outputPanel is not { IsVisible: true, ActualHeight: > 0 } panel
+        if (!this.revealOutput || this.outputPanel is not { Visibility: Visibility.Visible, ActualHeight: > 0 } panel
             || this.inspectorScroll.Content is not Visual content || !panel.IsDescendantOf(content))
         {
             return;
