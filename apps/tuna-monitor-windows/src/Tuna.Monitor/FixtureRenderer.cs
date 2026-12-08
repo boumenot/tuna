@@ -106,7 +106,7 @@ internal static class FixtureRenderer
             page.Measure(size);
             page.Arrange(new Rect(size));
             page.UpdateLayout();
-            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            DrainLayout(fixture);
         }
 
         var bitmap = new RenderTargetBitmap(
@@ -139,5 +139,25 @@ internal static class FixtureRenderer
             return 2;
         }
         return 0;
+    }
+
+    private static void DrainLayout(MonitorFixture fixture)
+    {
+        var frame = new DispatcherFrame();
+        bool settled = false;
+        var timeout = new DispatcherTimer(DispatcherPriority.Send) { Interval = TimeSpan.FromSeconds(5) };
+        timeout.Tick += (_, _) => frame.Continue = false;
+        Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+        {
+            settled = true;
+            frame.Continue = false;
+        }));
+        timeout.Start();
+        try { Dispatcher.PushFrame(frame); }
+        finally { timeout.Stop(); }
+        if (!settled)
+        {
+            throw new InvalidDataException($"fixture {fixture.Name}: layout did not settle within five seconds");
+        }
     }
 }
