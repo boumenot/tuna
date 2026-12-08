@@ -35,6 +35,27 @@ internal static class FixtureRenderer
         return (arguments[index + 1], arguments[output + 1]);
     }
 
+    private static void VerifyOutput(DependencyObject root, MonitorFixture fixture)
+    {
+        if (root is OutputTextView text)
+        {
+            double maximum = Math.Max(0, text.ExtentWidth - text.ViewportWidth);
+            if (fixture.View.OutputScrollX > 0
+                && (maximum <= 0 || Math.Abs(text.HorizontalOffset - Math.Min(fixture.View.OutputScrollX, maximum)) >= 1))
+            {
+                throw new InvalidDataException($"fixture {fixture.Name}: long output did not scroll to the requested position");
+            }
+            if (fixture.View.WrapLines && fixture.Name == "output-wrapped" && (text.PaintedContinuations == 0 || maximum > 1))
+            {
+                throw new InvalidDataException($"fixture {fixture.Name}: output did not wrap with visible continuation markers");
+            }
+        }
+        for (int index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+        {
+            VerifyOutput(VisualTreeHelper.GetChild(root, index), fixture);
+        }
+    }
+
     public static int Run(string fixturePath, string outputPath)
     {
         MonitorFixture fixture;
@@ -66,7 +87,7 @@ internal static class FixtureRenderer
         if (fixture.View.OutputViewer && fixture.State.Recent.FirstOrDefault(job => job.JobId == fixture.View.SelectedJobId) is { } job)
         {
             var row = Presentation.Row(job, fixture.State.Status?.Capacity, fixture.Now, fixture.Home);
-            var viewer = new OutputViewer(job, row.Command, FailureReason.Of(job)?.Reason, fixture.View.OutputFilter, fixture.View.Timestamps, () => { });
+            var viewer = new OutputViewer(job, row.Command, FailureReason.Of(job)?.Reason, fixture.View.OutputFilter, new OutputPreferences(fixture.View), () => { });
             viewer.Show(fixture.FullOutput ?? new FullOutput(null, []));
             content = viewer.Root;
         }
@@ -85,12 +106,13 @@ internal static class FixtureRenderer
             page.Measure(size);
             page.Arrange(new Rect(size));
             page.UpdateLayout();
-            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            DrainLayout(fixture);
         }
 
         var bitmap = new RenderTargetBitmap(
             (int)(fixture.Width * Scale), (int)(fixture.Height * Scale), 96 * Scale, 96 * Scale, PixelFormats.Pbgra32);
         bitmap.Render(page);
+        VerifyOutput(page, fixture);
 
         // Text rendering leaves partial alpha even over the opaque page;
         // composite onto the window colour and drop alpha so the PNG reads
@@ -117,5 +139,25 @@ internal static class FixtureRenderer
             return 2;
         }
         return 0;
+    }
+
+    private static void DrainLayout(MonitorFixture fixture)
+    {
+        var frame = new DispatcherFrame();
+        bool settled = false;
+        var timeout = new DispatcherTimer(DispatcherPriority.Send) { Interval = TimeSpan.FromSeconds(5) };
+        timeout.Tick += (_, _) => frame.Continue = false;
+        Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+        {
+            settled = true;
+            frame.Continue = false;
+        }));
+        timeout.Start();
+        try { Dispatcher.PushFrame(frame); }
+        finally { timeout.Stop(); }
+        if (!settled)
+        {
+            throw new InvalidDataException($"fixture {fixture.Name}: layout did not settle within five seconds");
+        }
     }
 }

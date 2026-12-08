@@ -11,7 +11,8 @@ public enum JobOutput {
     public static let pageLimit: UInt32 = 10_000
 
     public static let viewerNote =
-        "Times are elapsed receive times, not program write times. Cross-stream order is approximate. "
+        "Times are receive times, not program write times. Local/UTC use capture start + elapsed. "
+        + "Child buffering can delay output; clock changes during capture are not reflected. Cross-stream order is approximate. "
         + "The skipped marker describes all omitted output, even when filtering."
 
     public enum Load: Equatable, Sendable {
@@ -49,6 +50,71 @@ public enum JobOutput {
         public let stderr: Bool
         public let elapsed: String
         public let text: String
+        public var at: Google_Protobuf_Timestamp?
+        public var startedAt: Google_Protobuf_Timestamp?
+    }
+
+    public enum TimestampMode: String, CaseIterable, Sendable {
+        case off, elapsed, local, utc
+
+        public var title: String {
+            switch self {
+            case .off: "Off"
+            case .elapsed: "Elapsed"
+            case .local: "Local"
+            case .utc: "UTC"
+            }
+        }
+    }
+
+    public struct TimestampLabel: Equatable, Sendable {
+        public let text: String?
+        public let tooltip: String?
+    }
+
+    public static func timestamp(
+        _ line: Line, mode: TimestampMode, previous: Line? = nil, timeZone: TimeZone = .current
+    ) -> TimestampLabel {
+        guard let at = line.at else {
+            return TimestampLabel(
+                text: mode == .off ? nil : mode == .elapsed ? line.elapsed : "not recorded", tooltip: nil)
+        }
+        func clock(_ timestamp: Google_Protobuf_Timestamp, zone: TimeZone) -> (
+            day: String, time: String, offset: String
+        ) {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = zone
+            let date = Date(timeIntervalSince1970: Double(timestamp.seconds))
+            let parts = calendar.dateComponents(
+                [.year, .month, .day, .hour, .minute, .second], from: date)
+            let offset = zone.secondsFromGMT(for: date)
+            return (
+                String(format: "%04d-%02d-%02d", parts.year!, parts.month!, parts.day!),
+                String(format: "%02d:%02d:%02d", parts.hour!, parts.minute!, parts.second!),
+                String(
+                    format: "%@%02d:%02d", offset < 0 ? "-" : "+", abs(offset) / 3600, abs(offset) / 60 % 60)
+            )
+        }
+        let utc = TimeZone(secondsFromGMT: 0)!
+        let localClock = clock(at, zone: timeZone)
+        let utcClock = clock(at, zone: utc)
+        let fraction = String(format: ".%06d", at.nanos / 1_000)
+        let tooltip =
+            "Local: " + localClock.day + " " + localClock.time + fraction + " " + localClock.offset
+            + "\nUTC: " + utcClock.day + " " + utcClock.time + fraction + "Z"
+        switch mode {
+        case .off: return TimestampLabel(text: nil, tooltip: tooltip)
+        case .elapsed: return TimestampLabel(text: line.elapsed, tooltip: tooltip)
+        case .local, .utc:
+            let zone = mode == .utc ? utc : timeZone
+            let current = mode == .utc ? utcClock : localClock
+            let day = current.day
+            let previousDay = (previous?.at ?? line.startedAt).map { clock($0, zone: zone).day }
+            let date = previousDay != nil && previousDay != day ? day + " " : ""
+            return TimestampLabel(
+                text: date + current.time + fraction + (mode == .utc ? "Z" : ""),
+                tooltip: tooltip)
+        }
     }
 
     public enum Row: Equatable, Identifiable, Sendable {
@@ -116,7 +182,9 @@ public enum JobOutput {
             return ["Output expired", "30-day retention", Self.sizes(summary) + " (at capture)"]
         }
         if out != .captured, err != .captured {
-            return [out == .optedOut || err == .optedOut ? "Output not captured (opted out)" : "Not captured (terminal)"]
+            return [
+                out == .optedOut || err == .optedOut ? "Output not captured (opted out)" : "Not captured (terminal)"
+            ]
         }
         var parts: [String] = []
         if capture.hasError || (finished && !summary.complete) {
@@ -142,9 +210,14 @@ public enum JobOutput {
         summary.capture.hasError || (finished && !summary.complete)
     }
 
-    public static func button(_ summary: Tuna_OutputSummary, finished: Bool) -> (title: String, enabled: Bool) {
+    public static func button(_ summary: Tuna_OutputSummary, finished: Bool) -> (
+        title: String, enabled: Bool
+    ) {
         guard Self.hasOutput(summary) else { return ("Show full output", false) }
-        return (Self.isIncomplete(summary, finished: finished) ? "Show retained output" : "Show full output", true)
+        return (
+            Self.isIncomplete(summary, finished: finished) ? "Show retained output" : "Show full output",
+            true
+        )
     }
 
     public static func note(_ summary: Tuna_OutputSummary) -> String? {
@@ -176,7 +249,8 @@ public enum JobOutput {
         case .idle:
             return nil
         case .loading:
-            return Panel(subtitle: nil, lines: [], status: ["Loading output…"], button: nil, enabled: false, note: nil)
+            return Panel(
+                subtitle: nil, lines: [], status: ["Loading output…"], button: nil, enabled: false, note: nil)
         case .unsupported:
             return Panel(
                 subtitle: nil, lines: [], status: ["Output not available", "This broker does not record job output"],
@@ -192,27 +266,40 @@ public enum JobOutput {
             }
             let summary = response.summary
             let finished = job.state == .finished
-            let lines = Self.hasOutput(summary) ? Self.lines(response.lines).suffix(Int(Self.tailLines)) : []
+            let lines = Self.hasOutput(summary) ? Self.lines(
+                    response.lines, startedAt: summary.capture.hasStartedAt ? summary.capture.startedAt : nil
+                )
+                .suffix(Int(Self.tailLines)) : []
             let button = Self.button(summary, finished: finished)
             return Panel(
                 subtitle: lines.isEmpty ? nil : lines.count == 1 ? "Last line" : "Last \(lines.count) lines",
                 lines: Array(lines), status: Self.status(summary, finished: finished), button: button.title,
-                enabled: button.enabled, note: Self.note(summary))
+                enabled: button.enabled && !lines.isEmpty, note: Self.note(summary))
         }
     }
 
     // MARK: Lines
 
     /// Joins records that continue a line into lines, in index order.
-    public static func lines(_ records: [Tuna_OutputLine]) -> [Line] {
+    public static func lines(
+        _ records: [Tuna_OutputLine], startedAt: Google_Protobuf_Timestamp? = nil
+    ) -> [Line] {
         var result: [Line] = []
         var open: (first: Tuna_OutputLine, last: UInt64, text: String)?
         func close() {
             if let open {
+                var at = open.first.hasAt ? open.first.at : nil
+                if let startedAt, open.first.hasElapsed {
+                    let nanos = Int64(startedAt.nanos) + Int64(open.first.elapsed.nanos)
+                    at = Google_Protobuf_Timestamp(
+                        seconds: startedAt.seconds + open.first.elapsed.seconds + nanos / 1_000_000_000,
+                        nanos: Int32(nanos % 1_000_000_000))
+                }
                 result.append(
                     Line(
                         id: open.first.index, stderr: open.first.stream == .stderr,
-                        elapsed: Self.elapsed(open.first.elapsed), text: open.text))
+                        elapsed: Self.elapsed(open.first.elapsed), text: open.text, at: at, startedAt: startedAt
+                    ))
             }
             open = nil
         }
@@ -234,7 +321,9 @@ public enum JobOutput {
     /// The viewer's rows: retained lines with the skipped marker where the
     /// evicted middle was, filtered by stream. The marker always remains.
     public static func rows(_ full: Full, filter: Filter) -> [Row] {
-        let lines = Self.lines(full.lines)
+        let lines = Self.lines(
+            full.lines,
+            startedAt: full.summary.flatMap { $0.capture.hasStartedAt ? $0.capture.startedAt : nil })
         var rows: [Row] = []
         let summary = full.summary
         let gapEnd = (summary?.skippedFromIndex ?? 0) + (summary?.skippedRecords ?? 0)
@@ -259,7 +348,9 @@ public enum JobOutput {
     public static func elapsed(_ duration: Google_Protobuf_Duration) -> String {
         let micros = max(0, duration.seconds * 1_000_000 + Int64(duration.nanos / 1_000))
         let (hours, minutes, seconds, fraction) =
-            (micros / 3_600_000_000, micros / 60_000_000 % 60, micros / 1_000_000 % 60, micros % 1_000_000)
+            (
+                micros / 3_600_000_000, micros / 60_000_000 % 60, micros / 1_000_000 % 60, micros % 1_000_000
+            )
         let tail = String(format: "%02lld.%06lld", seconds, fraction)
         if hours > 0 { return String(format: "+%lld:%02lld:", hours, minutes) + tail }
         return "+\(minutes):" + tail

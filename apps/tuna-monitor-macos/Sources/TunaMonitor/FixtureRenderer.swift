@@ -66,6 +66,7 @@ enum FixtureRenderer {
             host.layoutSubtreeIfNeeded()
             RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         }
+        Self.verifyOutput(host, fixture)
         let content = Self.bitmap(fixture, size, alpha: true)
         host.cacheDisplay(in: host.bounds, to: content)
         // The hosting view leaves the window background transparent; draw
@@ -82,6 +83,7 @@ enum FixtureRenderer {
         }
         content.draw(in: NSRect(origin: .zero, size: size), from: .zero, operation: .sourceOver, fraction: 1,
             respectFlipped: false, hints: nil)
+        Self.drawScrollers(host, in: host, height: size.height)
         context.flushGraphics()
         NSGraphicsContext.restoreGraphicsState()
         guard let png = bitmap.representation(using: .png, properties: [:]) else {
@@ -93,6 +95,53 @@ enum FixtureRenderer {
             fail("cannot write \(request.output): \(error)")
         }
         exit(0)
+    }
+
+    private static func verifyOutput(_ root: NSView, _ fixture: MonitorFixture) {
+        if let scroll = root as? OutputScrollView {
+            if fixture.view.outputScrollX > 0 {
+                let maximum = max(0, scroll.text.frame.width - scroll.contentSize.width)
+                guard maximum > 0,
+                    abs(scroll.contentView.bounds.minX - min(fixture.view.outputScrollX, maximum)) < 1,
+                    scroll.horizontalScroller?.isHidden == false,
+                    scroll.horizontalScroller?.isEnabled == true,
+                    (scroll.horizontalScroller?.knobProportion ?? 1) < 1,
+                    (scroll.horizontalScroller?.frame.height ?? 0) >= 10
+                else { fail("fixture \(fixture.name): long output did not scroll to the requested position") }
+            }
+            if fixture.view.wrapLines, fixture.name == "output-wrapped", let manager = scroll.text.layoutManager,
+                let container = scroll.text.textContainer
+            {
+                var continuations = 0
+                manager.enumerateLineFragments(forGlyphRange: manager.glyphRange(for: container)) { _, _, _, glyphs, _ in
+                    let index = manager.characterIndexForGlyph(at: glyphs.location)
+                    let paragraph = (scroll.text.string as NSString).paragraphRange(for: NSRange(location: index, length: 0))
+                    if index > paragraph.location { continuations += 1 }
+                }
+                guard continuations > 0, scroll.text.frame.width <= scroll.contentSize.width + 1
+                else { fail("fixture \(fixture.name): output did not wrap to the viewport") }
+            }
+        }
+        for child in root.subviews { Self.verifyOutput(child, fixture) }
+    }
+
+    private static func drawScrollers(_ view: NSView, in host: NSView, height: CGFloat) {
+        if let scroll = view as? OutputScrollView {
+            for bar in [scroll.horizontalScroller, scroll.verticalScroller].compactMap({ $0 })
+            where !bar.isHiddenOrHasHiddenAncestor {
+                // NSScrollView's bitmap/printing path omits its chrome. Draw the
+                // actual control's native slot and knob, with its live geometry.
+                let rect = bar.convert(bar.bounds, to: host)
+                NSGraphicsContext.saveGraphicsState()
+                let transform = NSAffineTransform()
+                transform.translateX(by: rect.minX, yBy: host.isFlipped ? height - rect.maxY : rect.minY)
+                transform.concat()
+                bar.drawKnobSlot(in: bar.bounds, highlight: false)
+                if bar.isEnabled, bar.knobProportion > 0, bar.knobProportion < 1 { bar.drawKnob() }
+                NSGraphicsContext.restoreGraphicsState()
+            }
+        }
+        for child in view.subviews { Self.drawScrollers(child, in: host, height: height) }
     }
 
     /// A fixed 2× scale keeps the PNG size independent of the displays.

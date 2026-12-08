@@ -59,12 +59,14 @@ internal sealed class FinishedHistoryView
     private readonly ScrollViewer inspectorScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     private FrameworkElement? outputPanel;
     private bool revealOutput;
+    private readonly OutputPreferences outputPreferences;
 
-    public FinishedHistoryView(MonitorSession session, string home, bool live)
+    public FinishedHistoryView(MonitorSession session, string home, bool live, OutputPreferences outputPreferences)
     {
         this.session = session;
         this.home = home;
         this.live = live;
+        this.outputPreferences = outputPreferences;
         this.limit.ItemsSource = FinishedHistory.AvailableLimits;
         this.limit.SelectedItem = FinishedHistory.DefaultLimit;
         this.limit.SelectionChanged += (_, _) => this.Refresh();
@@ -762,7 +764,7 @@ internal sealed class FinishedHistoryView
         }
         if (panel is not null)
         {
-            this.outputPanel = OutputViews.Panel(panel, () => this.ShowOutput(entry, row));
+            this.outputPanel = OutputViews.Panel(panel, this.outputPreferences, () => this.ShowOutput(entry, row));
             details.Add(this.outputPanel);
         }
         if (row.Worklog is { } worklog)
@@ -833,7 +835,7 @@ internal sealed class FinishedHistoryView
     {
         if (Window.GetWindow(this.Root) is { } owner)
         {
-            new OutputWindow(owner, this.session, entry.Job, row.Command, entry.Reason?.Reason).Show();
+            new OutputWindow(owner, this.session, entry.Job, row.Command, entry.Reason?.Reason, this.outputPreferences).Show();
         }
     }
 

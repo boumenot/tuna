@@ -131,6 +131,8 @@ func TestLogsPrintsOutputWithSkippedMarker(t *testing.T) {
 			"··· 38.2 MiB, 412,903 lines skipped ···\n+3:49.304377 --- FAIL: TestConcurrentAdmission (227.46s)\n+3:49.361870 partial FAIL\n"},
 		{[]string{"logs", "job", "--timestamps=wall", "--streams", "--stderr"}, "14:13:21.851279 err │ WARNING: DATA RACE\n" +
 			"··· 38.2 MiB, 412,903 lines skipped ···\n"},
+		{[]string{"logs", "job", "--timestamps=utc", "--streams", "--stderr"}, "14:13:21.851279Z err │ WARNING: DATA RACE\n" +
+			"··· 38.2 MiB, 412,903 lines skipped ···\n"},
 		{[]string{"logs", "job", "--tail", "2"}, "partial FAIL\n"},
 		{[]string{"logs", "job", "--tail", "4"}, "WARNING: DATA RACE\n··· 38.2 MiB, 412,903 lines skipped ···\n" +
 			"--- FAIL: TestConcurrentAdmission (227.46s)\npartial FAIL\n"},
@@ -153,6 +155,7 @@ func TestLogsReportsUncapturedOutput(t *testing.T) {
 	if code != 0 || stdout != "" || !strings.Contains(stderr, "no output was captured") {
 		t.Fatalf("= %d %q %q", code, stdout, stderr)
 	}
+
 	opted := pb.OutputCaptureMode_OUTPUT_CAPTURE_MODE_OPTED_OUT
 	server = &outputServer{summary: &pb.OutputSummary{Capture: &pb.OutputCapture{Stdout: opted, Stderr: opted}, Complete: true}}
 	code, _, stderr = runControl(t, serveOutput(t, server), "logs", "job")
@@ -161,12 +164,30 @@ func TestLogsReportsUncapturedOutput(t *testing.T) {
 	}
 }
 
+func TestLogsUTCDoesNotUseTheLocalZone(t *testing.T) {
+	oldLocal := time.Local
+	time.Local = time.FixedZone("local-test", -8*60*60)
+	t.Cleanup(func() { time.Local = oldLocal })
+	port := serveOutput(t, sampleOutput())
+	for _, tt := range []struct {
+		mode, prefix string
+	}{
+		{"wall", "06:13:21.851279 "},
+		{"utc", "14:13:21.851279Z "},
+	} {
+		code, stdout, stderr := runControl(t, port, "logs", "job", "--timestamps="+tt.mode, "--stderr")
+		if code != 0 || !strings.HasPrefix(stdout, tt.prefix) || stderr != "" {
+			t.Fatalf("%s = %d %q %q", tt.mode, code, stdout, stderr)
+		}
+	}
+}
+
 func TestLogsRejectsInvalidArguments(t *testing.T) {
 	for _, args := range [][]string{
 		{"logs"},
 		{"logs", "job", "--stdout", "--stderr"},
 		{"logs", "job", "--json"},
-		{"logs", "job", "--timestamps=utc"},
+		{"logs", "job", "--timestamps=invalid"},
 		{"logs", "job", "--tail", "10001"},
 		{"job", "a", "--job", "b"},
 	} {

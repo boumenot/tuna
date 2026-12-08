@@ -48,10 +48,34 @@ public sealed class JobOutputTests
             var duration = Parser.Parse<Duration>(entry!["elapsed"]!.ToJsonString());
             Assert.AreEqual((string)entry["text"]!, JobOutput.Elapsed(duration));
         }
+
         foreach (var entry in file["bytes"]!.AsArray())
         {
             Assert.AreEqual((string)entry!["text"]!, JobOutput.Bytes(long.Parse((string)entry["bytes"]!, System.Globalization.CultureInfo.InvariantCulture)));
         }
+    }
+
+    [TestMethod]
+    public void WallTimesUseCaptureStartAndTruncateAcrossMidnight()
+    {
+        var start = new Timestamp { Seconds = 1_796_428_799, Nanos = 999_999_000 };
+        var first = Line(0, OutputStream.Stderr, "first", newline: false);
+        first.Elapsed = new Duration { Nanos = 2_999 };
+        var next = Line(1, OutputStream.Stderr, " second");
+        var line = JobOutput.Lines([first, next], start).Single();
+        var utc = JobOutput.Timestamp(line, OutputTimestampMode.Utc, TimeZoneInfo.Utc);
+        Assert.AreEqual("2026-12-05 00:00:00.000001Z", utc.Text);
+        StringAssert.Contains(utc.Tooltip!, "UTC: 2026-12-05 00:00:00.000001Z");
+        var zone = TimeZoneInfo.CreateCustomTimeZone("fixture-local", TimeSpan.FromHours(-8), "fixture-local", "fixture-local");
+        var local = JobOutput.Timestamp(line, OutputTimestampMode.Local, zone);
+        Assert.AreEqual("16:00:00.000001", local.Text);
+        StringAssert.Contains(local.Tooltip!, "Local: 2026-12-04 16:00:00.000001 -08:00");
+        Assert.AreEqual("first second", line.Text);
+        Assert.IsNull(JobOutput.Timestamp(line, OutputTimestampMode.Off).Text);
+        Assert.AreEqual("+0:00.000002", JobOutput.Timestamp(line, OutputTimestampMode.Elapsed).Text);
+        Assert.AreEqual("not recorded", JobOutput.Timestamp(JobOutput.Lines([first]).Single(), OutputTimestampMode.Utc).Text);
+        first.Elapsed = null;
+        Assert.AreEqual("not recorded", JobOutput.Timestamp(JobOutput.Lines([first], start).Single(), OutputTimestampMode.Utc).Text);
     }
 
     [TestMethod]
@@ -75,6 +99,39 @@ public sealed class JobOutputTests
         CollectionAssert.AreEqual(
             new[] { "2 err e", "··· 2 KiB, 1,234 lines skipped ···", "9 err f" },
             JobOutput.Rows(full, OutputFilter.Stderr).Select(Describe).ToArray());
+    }
+
+    [TestMethod]
+    public void LocalMidnightUsesTheDisplayedZoneAndPreviousLine()
+    {
+        var zone = TimeZoneInfo.CreateCustomTimeZone("fixture-local", TimeSpan.FromHours(-8), "fixture-local", "fixture-local");
+        var start = new Timestamp { Seconds = 1_796_457_599, Nanos = 999_999_000 };
+        var first = Line(0, OutputStream.Stdout, "before");
+        first.Elapsed = new Duration();
+        var next = Line(1, OutputStream.Stdout, "after");
+        next.Elapsed = new Duration { Nanos = 2_000 };
+        var last = Line(2, OutputStream.Stdout, "same day");
+        last.Elapsed = new Duration { Seconds = 1 };
+        var lines = JobOutput.Lines([first, next, last], start);
+        Assert.AreEqual("2026-12-05 00:00:00.000001", JobOutput.Timestamp(lines[1], OutputTimestampMode.Local, zone, lines[0]).Text);
+        Assert.AreEqual("00:00:00.999999", JobOutput.Timestamp(lines[2], OutputTimestampMode.Local, zone, lines[1]).Text);
+        Assert.AreEqual("08:00:00.000001Z", JobOutput.Timestamp(lines[1], OutputTimestampMode.Utc, zone, lines[0]).Text);
+    }
+
+    [TestMethod]
+    public void EmptyCapturedOutputCannotOpenAViewer()
+    {
+        var job = new Job { JobId = "empty", State = JobState.Finished };
+        var response = new GetJobOutputResponse
+        {
+            Summary = new OutputSummary { Capture = new OutputCapture { Stdout = OutputCaptureMode.Captured }, Complete = true },
+        };
+        var state = new MonitorState { OutputJobId = job.JobId, OutputLoad = OutputLoad.Available, Output = response };
+        Assert.IsFalse(JobOutput.Panel(state, job)!.Enabled);
+        response.Lines.Add(Line(0, OutputStream.Stdout, "recorded"));
+        Assert.IsTrue(JobOutput.Panel(state, job)!.Enabled);
+        response.Summary.ExpiredAt = new Timestamp { Seconds = 1 };
+        Assert.IsFalse(JobOutput.Panel(state, job)!.Enabled);
     }
 
     private static string Describe(OutputRow row) =>

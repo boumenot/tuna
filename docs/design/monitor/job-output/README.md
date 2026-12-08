@@ -69,7 +69,28 @@ summaries on stdout; it does not imply a race in Tuna.
    separately from the job's outcome and never change it.
 3. A stream that was not captured is disabled in the viewer's filter.
 
-## Mockup validation
+## Output viewer refinement (#155)
+
+The later approved contract replaces the timestamp checkbox with persisted
+Off / Elapsed / Local / UTC choices and adds persisted **Wrap lines** (off by
+default). Local and UTC use capture start plus elapsed receive time, with six
+fractional digits and `Z` for UTC; the date appears when crossing midnight in
+the displayed zone. Hover tooltips show full timestamps in both zones. Clock
+adjustments during capture are not reflected, and buffering may delay records.
+
+Long lines scroll horizontally with a visible scrollbar, and row tints span the
+common content width. Optional wrapping uses a hanging indent and a `↪` gutter
+marker on continuations; selection, copying and accessibility retain logical
+lines. The tail follows the same preferences but is not selectable: click it,
+or focus it and press Space/Return, to open the full viewer. There is no separate
+open button. Incomplete capture remains visible in the header and accessible
+action; empty, expired and uncaptured output cannot be opened.
+
+These refinements supersede the corresponding controls in the original
+illustrative mockups. The shared `output-*` fixtures provide the paired native
+review evidence.
+
+## Original mockup validation
 
 The PNGs were rendered at 2x with headless Chrome from this HTML and
 visually reviewed. They are illustrations; the apps' fixture renders

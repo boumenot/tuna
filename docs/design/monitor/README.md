@@ -134,7 +134,7 @@ them on both platforms.
 | C16 | Workload bucket labels use the short local time for 1-hour buckets, `MMM d` plus the short local time for 6-hour buckets and the UTC date (`MMM d`) for 1-day buckets. |
 | C17 | Workload values round half away from zero: percentages to whole numbers (`87%`) and capacity units to one decimal (`2.5`). Durations use C8 and memory C7. |
 | C18 | Missing workload data is never shown as 0: unmeasured metrics read `not recorded` with their coverage, and buckets without host samples are chart gaps. |
-| C20 | A selected finished job shows **Job context** (`Cwd`, `Repository`, `Branch`, `Worklog`, `Agent session`, `Commit`, `Purpose`; missing values omitted) and **Output**: the last 20 lines (`Last N lines`) in a monospaced box, stderr tinted red with an `err` badge, the capture status from the rules in [Job output](#job-output), `Show full output` (or `Show retained output`) and the receive note. The full-output viewer has a stream filter (`All streams`, `stdout`, `stderr`; streams not captured are disabled), a `Timestamps` toggle (off by default) showing elapsed receive time as `+M:SS.ffffff` in a narrow grey column, and the skipped marker where the middle was dropped. |
+| C20 | A selected finished job shows **Job context** (`Cwd`, `Repository`, `Branch`, `Worklog`, `Agent session`, `Commit`, `Purpose`; missing values omitted) and **Output**: the last 20 lines (`Last N lines`) in a monospaced box, stderr tinted red with an `err` badge, capture status and the receive note. The tail itself opens the full viewer by click, Space or Return, with hover, pointer and keyboard-focus feedback; there is no separate open button. An incomplete capture reads `Output · incomplete` and its accessible action is `Show retained output`. Empty, expired and uncaptured tails explain their state without activation. The full viewer keeps stream filtering and skipped markers. Both surfaces share persisted timestamp and wrapping preferences as specified below. |
 | C19 | A finished job that did not succeed has a plain-language reason and optional detail, from the rules in [Failure reasons](#failure-reasons), shown under its command, in the selected-job panel (replacing the summary's raw `exit N`) and by the CLI. Successful jobs have none. |
 
 ### Failure reasons
@@ -201,8 +201,23 @@ check every case. The rules:
    `Show retained output`.
 4. The skipped marker reads `··· 38.2 MiB, 412,903 lines skipped ···` and
    stays when the viewer filters by stream.
-5. Times are elapsed receive times truncated to microseconds; storage keeps
-   nanoseconds. A broker without `GetJobOutput` (UNIMPLEMENTED) shows
+5. The timestamp selector is **Off**, **Elapsed**, **Local**, **UTC** (default
+   Off, persisted). Elapsed uses `+M:SS.ffffff`; Local uses
+   `HH:mm:ss.ffffff`; UTC uses `HH:mm:ss.ffffffZ`. Wall times are capture
+   `started_at + elapsed`, not job-start or write times. On crossing midnight
+   in the displayed zone, prefix the first line of the new day with
+   `yyyy-MM-dd`. Tooltips show full Local and UTC timestamps. Precision is
+   truncated to microseconds; storage keeps nanoseconds. Missing wall timing
+   reads `not recorded`. The receive-time and cross-stream-order caveats stay.
+6. **Wrap lines** defaults off and persists. Unwrapped text scrolls
+   horizontally with a visible scrollbar. Every row and stderr tint spans
+   the common content width, at least the viewport width. Wrapped text fits
+   the viewport, with `↪` on each continuation and a hanging indent under the
+   text column; timestamps and err badges occur only on the first segment.
+   Accessibility and copying preserve logical lines, not visual wraps. Tail
+   text is not selectable; full-viewer text is selectable. Scrollbar gestures
+   do not activate the tail.
+7. A broker without `GetJobOutput` (UNIMPLEMENTED) shows
    `Output not available` and `This broker does not record job output`.
 
 The monitor shows the text as captured; it does not interpret terminal
@@ -263,7 +278,9 @@ both monitors. Each JSON file records:
   filter, whether the matrix is expanded, the `workloadWindow` (`24h`,
   `7d` or `30d`), `revealOutput` to scroll the inspector to the output
   panel and, for the viewer, `outputViewer`, `outputFilter` and
-  `timestamps`;
+  `timestamps` (legacy elapsed toggle), `timestampMode` (`off`, `elapsed`,
+  `local`, `utc`), `wrapLines` (false by default), `outputTimeZone` (an IANA
+  zone, UTC by default), and `outputScrollX` (fixture-only horizontal offset);
 - `expect`, the presentation the Core must produce: banner, status line,
   indicator, tab counts, rows, queue chips, activity matrix, selected job and
   its actions, context and output, the finished history, the `workload`

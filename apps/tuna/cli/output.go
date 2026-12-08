@@ -13,7 +13,7 @@ import (
 	"github.com/mattn/go-isatty"
 )
 
-// timestampFlag is --timestamps (elapsed) or --timestamps=wall.
+// timestampFlag is --timestamps (elapsed), --timestamps=wall or --timestamps=utc.
 type timestampFlag string
 
 func (f *timestampFlag) String() string   { return string(*f) }
@@ -24,10 +24,10 @@ func (f *timestampFlag) Set(value string) error {
 		*f = "elapsed"
 	case "false":
 		*f = ""
-	case "wall":
-		*f = "wall"
+	case "wall", "utc":
+		*f = timestampFlag(value)
 	default:
-		return fmt.Errorf("--timestamps takes elapsed or wall")
+		return fmt.Errorf("--timestamps takes elapsed, wall or utc")
 	}
 	return nil
 }
@@ -187,6 +187,8 @@ func (p *logPrinter) print(line *pb.OutputLine) error {
 			b.WriteString(FormatElapsed(line.GetElapsed().AsDuration()) + " ")
 		case "wall":
 			b.WriteString(line.GetAt().AsTime().Local().Format("15:04:05.000000") + " ")
+		case "utc":
+			b.WriteString(line.GetAt().AsTime().UTC().Format("15:04:05.000000Z") + " ")
 		}
 		if p.o.streams {
 			if line.GetStream() == pb.OutputStream_OUTPUT_STREAM_STDERR {

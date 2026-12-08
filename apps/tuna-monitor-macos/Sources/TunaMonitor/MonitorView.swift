@@ -13,6 +13,7 @@ struct MonitorView: View {
     @State private var page: MonitorFixture.View.Page
     /// The job whose full output the viewer sheet shows.
     @State private var viewerJob: Tuna_Job?
+    @State private var outputPreferences: OutputPreferences
 
     init(
         session: MonitorSession, port: Int, diagnostics: DiagnosticsHost.Status, metadata: JobMetadata,
@@ -24,6 +25,7 @@ struct MonitorView: View {
         self.metadata = metadata
         self.fixture = fixture
         self._page = State(initialValue: fixture?.view.page ?? .active)
+        self._outputPreferences = State(initialValue: OutputPreferences(fixture: fixture?.view))
     }
 
     var body: some View {
@@ -237,7 +239,7 @@ struct MonitorView: View {
             }
             JobContextView(items: JobOutput.context(job))
             if let panel = JobOutput.panel(state, job: job) {
-                OutputPanelView(panel: panel) { self.viewerJob = job }
+                OutputPanelView(panel: panel, preferences: self.outputPreferences) { self.viewerJob = job }
             }
             if let worklog = row.worklog { self.worklogLink(worklog, cwd: row.cwd) }
             if let session = row.session { Self.sessionLink(session) }
@@ -268,7 +270,7 @@ struct MonitorView: View {
         let jobID = job.jobID
         OutputViewer(
             job: job, reason: FailureReason.of(job)?.reason, initial: initial,
-            filter: self.fixture?.view.outputFilter ?? .all, timestamps: self.fixture?.view.timestamps ?? false,
+            filter: self.fixture?.view.outputFilter ?? .all, preferences: self.outputPreferences,
             load: { try await session.fullOutput(jobID) },
             close: { self.viewerJob = nil })
     }

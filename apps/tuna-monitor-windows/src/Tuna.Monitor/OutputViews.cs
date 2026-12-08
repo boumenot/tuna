@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Media;
 
 namespace Tuna.Monitor;
@@ -12,8 +13,6 @@ namespace Tuna.Monitor;
 /// </summary>
 internal static class OutputViews
 {
-    private const double ElapsedWidth = 96;
-    private const double BadgeWidth = 22;
     private static readonly string[] MonospacedLabels = ["Cwd", "Branch", "Agent session", "Commit"];
 
     public static FrameworkElement? Context(IReadOnlyList<ContextItem> items)
@@ -56,7 +55,7 @@ internal static class OutputViews
         return panel;
     }
 
-    public static FrameworkElement Panel(OutputPanel panel, Action show)
+    public static FrameworkElement Panel(OutputPanel panel, OutputPreferences preferences, Action show)
     {
         var block = new StackPanel { Margin = new Thickness(0, 6, 0, 4) };
         var title = new DockPanel { Margin = new Thickness(0, 0, 0, 3) };
@@ -66,23 +65,20 @@ internal static class OutputViews
             DockPanel.SetDock(caption, Dock.Right);
             title.Children.Add(caption);
         }
-        title.Children.Add(new TextBlock { Text = "Output", FontWeight = FontWeights.SemiBold });
+        title.Children.Add(new TextBlock { Text = panel.Button == "Show retained output" ? "Output · incomplete" : "Output", FontWeight = FontWeights.SemiBold });
         block.Children.Add(title);
         if (panel.Lines.Count > 0)
         {
-            var lines = new StackPanel { Margin = new Thickness(4) };
-            foreach (var line in panel.Lines)
+            block.Children.Add(Controls(preferences));
+            var text = new OutputTextView(preferences, tail: true, actionTitle: panel.Button, activate: panel.Enabled ? show : null);
+            void Refresh()
             {
-                lines.Children.Add(Line(line, timestamps: false));
+                text.ShowRows(panel.Lines.Select(line => new OutputRow(line, null)).ToArray());
             }
-            var scroller = new ScrollViewer
-            {
-                Content = lines,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            };
-            AutomationProperties.SetName(scroller, panel.Subtitle ?? "Output");
-            block.Children.Add(Box(scroller));
+            Refresh();
+            block.Loaded += (_, _) => { preferences.Changed += Refresh; Refresh(); };
+            block.Unloaded += (_, _) => preferences.Changed -= Refresh;
+            block.Children.Add(Box(new AdornerDecorator { Child = text }));
         }
         for (int index = 0; index < panel.Status.Count; index++)
         {
@@ -95,19 +91,6 @@ internal static class OutputViews
                 Margin = new Thickness(0, index == 0 ? 4 : 0, 0, 1),
             });
         }
-        if (panel.Button is { } button)
-        {
-            var action = new Button
-            {
-                Content = button,
-                IsEnabled = panel.Enabled,
-                HorizontalAlignment = HorizontalAlignment.Left,
-                Padding = new Thickness(8, 2, 8, 2),
-                Margin = new Thickness(0, 4, 0, 4),
-            };
-            action.Click += (_, _) => show();
-            block.Children.Add(action);
-        }
         if (panel.Note is { } note)
         {
             block.Children.Add(new TextBlock { Text = note, Foreground = MainWindow.Secondary, FontSize = 11, TextWrapping = TextWrapping.Wrap });
@@ -115,35 +98,30 @@ internal static class OutputViews
         return block;
     }
 
-    /// <summary>
-    /// One output line: an optional elapsed column, the <c>err</c> badge and
-    /// the unwrapped text. Escape sequences are shown as received.
-    /// </summary>
-    public static FrameworkElement Line(OutputText line, bool timestamps)
+    public static FrameworkElement Controls(OutputPreferences preferences)
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Background = line.Stderr ? MainWindow.Tint(MainWindow.Red, 0.08) : Brushes.Transparent };
-        TextElement(row);
-        if (timestamps)
+        var controls = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 4) };
+        controls.Children.Add(new TextBlock { Text = "Time", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) });
+        var mode = new ComboBox { MinWidth = 72, ItemsSource = Enum.GetValues<OutputTimestampMode>().Select(value => JobOutput.Title(value)).ToArray() };
+        var wrap = new CheckBox { Content = "Wrap lines", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+        AutomationProperties.SetName(mode, "Time");
+        bool refreshing = false;
+        void Refresh()
         {
-            row.Children.Add(new TextBlock { Text = line.Elapsed, Foreground = MainWindow.Secondary, Width = ElapsedWidth, TextAlignment = TextAlignment.Right, Margin = new Thickness(0, 0, 6, 0) });
+            refreshing = true;
+            mode.SelectedIndex = (int)preferences.TimestampMode;
+            wrap.IsChecked = preferences.WrapLines;
+            refreshing = false;
         }
-        row.Children.Add(new TextBlock
-        {
-            Text = line.Stderr ? "err" : string.Empty,
-            Foreground = MainWindow.Red,
-            FontSize = 9,
-            FontWeight = FontWeights.SemiBold,
-            Width = BadgeWidth,
-            VerticalAlignment = VerticalAlignment.Center,
-        });
-        row.Children.Add(new TextBlock { Text = line.Text, TextWrapping = TextWrapping.NoWrap });
-        return row;
-    }
-
-    private static void TextElement(Panel row)
-    {
-        TextBlock.SetFontFamily(row, MainWindow.Mono);
-        TextBlock.SetFontSize(row, 11);
+        Refresh();
+        mode.SelectionChanged += (_, _) => { if (!refreshing && mode.SelectedIndex >= 0) { preferences.TimestampMode = (OutputTimestampMode)mode.SelectedIndex; } };
+        wrap.Checked += (_, _) => { if (!refreshing) { preferences.WrapLines = true; } };
+        wrap.Unchecked += (_, _) => { if (!refreshing) { preferences.WrapLines = false; } };
+        controls.Loaded += (_, _) => { preferences.Changed += Refresh; Refresh(); };
+        controls.Unloaded += (_, _) => preferences.Changed -= Refresh;
+        controls.Children.Add(mode);
+        controls.Children.Add(wrap);
+        return controls;
     }
 
     internal static Border Box(UIElement content) => new()
@@ -157,26 +135,23 @@ internal static class OutputViews
 }
 
 /// <summary>
-/// The full-output viewer: header, stream filter, timestamps toggle, the
+/// The full-output viewer: header, stream filter, time and wrap controls, the
 /// retained lines with the skipped marker, and the status and receive note.
 /// </summary>
 internal sealed class OutputViewer
 {
     private readonly Job job;
-    private readonly StackPanel rows = new() { Margin = new Thickness(4) };
+    private readonly OutputTextView rows;
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
     private readonly Dictionary<OutputFilter, ToggleButton> filters = [];
-    private readonly CheckBox timestamps = new() { Content = "Timestamps", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
     private FullOutput? full;
     private OutputFilter filter;
 
-    public OutputViewer(Job job, string command, string? reason, OutputFilter filter, bool timestamps, Action close)
+    public OutputViewer(Job job, string command, string? reason, OutputFilter filter, OutputPreferences preferences, Action close)
     {
         this.job = job;
         this.filter = filter;
-        this.timestamps.IsChecked = timestamps;
-        this.timestamps.Checked += (_, _) => this.ShowRows();
-        this.timestamps.Unchecked += (_, _) => this.ShowRows();
+        this.rows = new OutputTextView(preferences);
 
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
         var back = new Button { Content = "Back to selected job", Padding = new Thickness(8, 2, 8, 2), VerticalAlignment = VerticalAlignment.Top, IsCancel = true };
@@ -213,15 +188,7 @@ internal sealed class OutputViewer
             controls.Children.Add(toggle);
         }
         AutomationProperties.SetName(controls, "Streams");
-        controls.Children.Add(this.timestamps);
-
-        var scroller = new ScrollViewer
-        {
-            Content = this.rows,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-        };
-        AutomationProperties.SetName(scroller, "Retained output");
+        controls.Children.Add(OutputViews.Controls(preferences));
 
         var footer = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
         footer.Children.Add(this.status);
@@ -234,9 +201,11 @@ internal sealed class OutputViewer
         root.Children.Add(header);
         root.Children.Add(controls);
         root.Children.Add(footer);
-        root.Children.Add(OutputViews.Box(scroller));
+        root.Children.Add(OutputViews.Box(new AdornerDecorator { Child = this.rows }));
+        root.Loaded += (_, _) => preferences.Changed += this.ShowRows;
+        root.Unloaded += (_, _) => preferences.Changed -= this.ShowRows;
         this.Root = root;
-        this.rows.Children.Add(new TextBlock { Text = "Loading output…", Foreground = MainWindow.Secondary });
+        this.rows.ShowRows([new OutputRow(null, "Loading output…")]);
         this.ShowFilters();
     }
 
@@ -257,8 +226,7 @@ internal sealed class OutputViewer
 
     public void ShowError(string message)
     {
-        this.rows.Children.Clear();
-        this.rows.Children.Add(new TextBlock { Text = $"Output unavailable: {message}", Foreground = MainWindow.Red, TextWrapping = TextWrapping.Wrap });
+        this.rows.ShowRows([new OutputRow(null, $"Output unavailable: {message}")]);
     }
 
     private void ShowFilters()
@@ -277,31 +245,7 @@ internal sealed class OutputViewer
         {
             return;
         }
-        this.rows.Children.Clear();
-        bool timestamps = this.timestamps.IsChecked == true;
-        foreach (var row in JobOutput.Rows(full, this.filter))
-        {
-            if (row.Line is { } line)
-            {
-                this.rows.Children.Add(OutputViews.Line(line, timestamps));
-            }
-            else
-            {
-                this.rows.Children.Add(new Border
-                {
-                    Background = MainWindow.Tint(MainWindow.Secondary, 0.12),
-                    Padding = new Thickness(0, 4, 0, 4),
-                    Child = new TextBlock
-                    {
-                        Text = row.Skipped,
-                        FontFamily = MainWindow.Mono,
-                        FontSize = 11,
-                        Foreground = MainWindow.Secondary,
-                        HorizontalAlignment = HorizontalAlignment.Center,
-                    },
-                });
-            }
-        }
+        this.rows.ShowRows(JobOutput.Rows(full, this.filter));
     }
 }
 
@@ -310,7 +254,7 @@ internal sealed class OutputWindow : Window
 {
     private readonly CancellationTokenSource cancel = new();
 
-    public OutputWindow(Window owner, MonitorSession session, Job job, string command, string? reason)
+    public OutputWindow(Window owner, MonitorSession session, Job job, string command, string? reason, OutputPreferences preferences)
     {
         this.Owner = owner;
         this.WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -319,7 +263,7 @@ internal sealed class OutputWindow : Window
         this.MinWidth = 600;
         this.MinHeight = 400;
         this.Title = $"Output · {command}";
-        var viewer = new OutputViewer(job, command, reason, OutputFilter.All, timestamps: false, this.Close);
+        var viewer = new OutputViewer(job, command, reason, OutputFilter.All, preferences, this.Close);
         this.Content = viewer.Root;
         this.Closed += (_, _) =>
         {

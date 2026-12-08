@@ -210,14 +210,26 @@ public sealed class MonitorFixtureTests
         if (fixture.FullOutput is { } full)
         {
             var view = fixture.View;
+            OutputText? previous = null;
+            var viewerRows = new List<string>();
+            foreach (var outputRow in JobOutput.Rows(full, view.OutputFilter))
+            {
+                if (outputRow.Line is { } line)
+                {
+                    var label = JobOutput.Timestamp(line, view.TimestampMode, TimeZoneInfo.FindSystemTimeZoneById(view.OutputTimeZone), previous);
+                    viewerRows.Add((label.Text is { } text ? text + " " : "") + (line.Stderr ? "err " : "") + line.Text);
+                    previous = line;
+                }
+                else { viewerRows.Add(outputRow.Skipped!); }
+            }
             result["viewer"] = new JsonObject
             {
                 ["filter"] = JobOutput.Name(view.OutputFilter),
+                ["timestampMode"] = view.TimestampMode.ToString().ToLowerInvariant(),
+                ["wrapLines"] = view.WrapLines,
                 ["streams"] = new JsonObject(Enum.GetValues<OutputFilter>().Select(filter =>
                     KeyValuePair.Create(JobOutput.Name(filter), (JsonNode?)JobOutput.StreamAvailable(full.Summary, filter)))),
-                ["rows"] = new JsonArray([.. JobOutput.Rows(full, view.OutputFilter).Select(row => (JsonNode)(row.Line is { } line
-                    ? (view.Timestamps ? line.Elapsed + " " : "") + (line.Stderr ? "err " : "") + line.Text
-                    : row.Skipped!))]),
+                ["rows"] = new JsonArray([.. viewerRows.Select(text => (JsonNode)text)]),
             };
         }
         else

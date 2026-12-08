@@ -179,7 +179,7 @@ tuna queue --json
 tuna jobs --page-size 50                    # newest-first history and live jobs
 tuna jobs --page-token TOKEN                # next page, with unchanged filters
 tuna job JOB_UUID                           # or --job JOB_UUID; adds capture and last 10 lines
-tuna logs JOB_UUID [--streams] [--timestamps[=elapsed|wall]] [--tail N] [--stdout|--stderr]
+tuna logs JOB_UUID [--streams] [--timestamps[=elapsed|wall|utc]] [--tail N] [--stdout|--stderr]
 tuna pause
 tuna resume
 tuna reorder --job JOB_UUID --front         # or --back/--before UUID/--after UUID
@@ -257,7 +257,10 @@ microseconds; OS clocks are not guaranteed to be accurate to 1 µs.
 stdout to stdout, stderr to stderr. `--streams` prefixes each line with
 `out │ ` or `err │ ` on stdout; `--timestamps` prefixes the elapsed time
 since the command started (`+0:02.531207`), and `--timestamps=wall` the
-local wall time (`15:41:04.531207`). `--tail N` (at most 10,000) prints the
+local wall time (`15:41:04.531207`); `--timestamps=utc` uses UTC
+(`23:41:04.531207Z`). These are capture-start plus elapsed receive times, not
+program write times. Child buffering can delay output; clock adjustments during
+capture are not reflected. `--tail N` (at most 10,000) prints the
 last N lines; `--stdout` or `--stderr` selects one stream. A skipped middle
 prints `··· 38.2 MiB, 412,903 lines skipped ···`. A job without captured
 output, or whose output expired, prints a note on stderr and exits 0.

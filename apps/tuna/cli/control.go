@@ -30,8 +30,8 @@ const Usage = "Controls: tuna <status|queue|jobs|job|pause|resume|reorder|priori
 	"  --port PORT (default 49783), --json, --timeout DURATION (default 5s)\n" +
 	"  job/cancel/force-start: --job UUID; cancel: --reason TEXT\n" +
 	"  job: also accepts the UUID as its argument and adds captured output\n" +
-	"  logs: --streams (out │/err │ prefixes), --timestamps[=wall] (elapsed or\n" +
-	"    local receive times), --tail N, --stdout or --stderr\n" +
+	"  logs: --streams (out │/err │ prefixes), --timestamps[=wall|utc] (elapsed,\n" +
+	"    local or UTC receive times), --tail N, --stdout or --stderr\n" +
 	"    (no --json; default --timeout 30s)\n" +
 	"  reorder: --job UUID and one of --front, --back, --before UUID, --after UUID\n" +
 	"  priority: --job UUID --priority INTEGER\n" +
@@ -81,7 +81,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 	if command == "logs" {
 		*timeout = 30 * time.Second
 		fs.BoolVar(&logs.streams, "streams", false, "prefix stream tags")
-		fs.Var(&timestamps, "timestamps", "elapsed or wall receive times")
+		fs.Var(&timestamps, "timestamps", "elapsed, wall (local), or utc receive times")
 		fs.UintVar(&tail, "tail", 0, "last N lines")
 		fs.BoolVar(&onlyStdout, "stdout", false, "stdout only")
 		fs.BoolVar(&onlyStderr, "stderr", false, "stderr only")
