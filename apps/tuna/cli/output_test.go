@@ -131,6 +131,8 @@ func TestLogsPrintsOutputWithSkippedMarker(t *testing.T) {
 			"··· 38.2 MiB, 412,903 lines skipped ···\n+3:49.304377 --- FAIL: TestConcurrentAdmission (227.46s)\n+3:49.361870 partial FAIL\n"},
 		{[]string{"logs", "job", "--timestamps=wall", "--streams", "--stderr"}, "14:13:21.851279 err │ WARNING: DATA RACE\n" +
 			"··· 38.2 MiB, 412,903 lines skipped ···\n"},
+		{[]string{"logs", "job", "--timestamps=utc", "--streams", "--stderr"}, "14:13:21.851279Z err │ WARNING: DATA RACE\n" +
+			"··· 38.2 MiB, 412,903 lines skipped ···\n"},
 		{[]string{"logs", "job", "--tail", "2"}, "partial FAIL\n"},
 		{[]string{"logs", "job", "--tail", "4"}, "WARNING: DATA RACE\n··· 38.2 MiB, 412,903 lines skipped ···\n" +
 			"--- FAIL: TestConcurrentAdmission (227.46s)\npartial FAIL\n"},
@@ -166,7 +168,7 @@ func TestLogsRejectsInvalidArguments(t *testing.T) {
 		{"logs"},
 		{"logs", "job", "--stdout", "--stderr"},
 		{"logs", "job", "--json"},
-		{"logs", "job", "--timestamps=utc"},
+		{"logs", "job", "--timestamps=invalid"},
 		{"logs", "job", "--tail", "10001"},
 		{"job", "a", "--job", "b"},
 	} {
