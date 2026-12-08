@@ -40,5 +40,5 @@
       { "index": "3", "stream": "OUTPUT_STREAM_STDOUT", "elapsed": "2s", "text": "Trace: /workspace/build/very-long-checkout-path/packages/admission/fixtures/concurrent-workers/exhaustive-scheduling-cases/test-results/expected-reservations/generated-report.txt -- verified all workers and retained their output without dropping the far end of this line -- END OF TRACE", "newline": true }
     ]
   },
-  "expect": {}
+  "expect": { "viewer": { "filter": "all" } }
 }
