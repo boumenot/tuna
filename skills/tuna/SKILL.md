@@ -38,7 +38,7 @@ tuna="$HOME/.local/bin/tuna"
 "$tuna" --port 49783 --weight light -- pytest tests/unit
 ```
 
-On Windows PowerShell, once the Windows runner and broker are available:
+On Windows PowerShell:
 
 ```powershell
 $tuna = Join-Path $env:LOCALAPPDATA 'Tuna\bin\tuna.exe'
@@ -53,10 +53,19 @@ if (-not (Test-Path -LiteralPath $tuna -PathType Leaf)) {
 
 Run from the project directory. Put the command and its arguments after `--`.
 The runner does not invoke a shell. On Windows, run `.cmd` and `.bat` files
-through `cmd.exe`, as in the `npm` example above.
+through `cmd.exe /d /c`, as in the `npm` example above (`/d` disables
+AutoRun commands). Do not pass these files directly to Tuna. PowerShell's
+`&` invokes the runner path, including when that path contains spaces.
+
+In PowerShell automation, check `$LASTEXITCODE` immediately after each
+Tuna invocation; a nonzero native exit code does not throw automatically.
+For example, `if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }` stops a
+script instead of continuing after a failed build.
 
 Invoke a shell **inside** Tuna for shell built-ins, pipelines or multiple
-commands. On macOS, `pipefail` preserves an upstream failure:
+commands, so all heavy stages share the admission. Do not pipe Tuna's
+output into another heavy command outside the gate. On macOS, `pipefail`
+preserves an upstream failure:
 
 ```bash
 "$tuna" --port 49783 -- bash -o pipefail -c 'npm run build 2>&1 | tee build.log'
