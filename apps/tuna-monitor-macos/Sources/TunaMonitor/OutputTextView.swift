@@ -263,6 +263,15 @@ final class OutputNativeTextView: NSTextView {
 
     override var writablePasteboardTypes: [NSPasteboard.PasteboardType] { [.string] }
 
+    override func writeSelection(to pasteboard: NSPasteboard, types: [NSPasteboard.PasteboardType]) -> Bool {
+        guard types.contains(.string) else { return false }
+        let string = self.string as NSString
+        let selections = self.selectedRanges.map(\.rangeValue).filter { $0.length > 0 }
+        guard !selections.isEmpty else { return false }
+        return pasteboard.setString(
+            selections.map { string.substring(with: $0) }.joined(separator: "\n"), forType: .string)
+    }
+
     override var acceptsFirstResponder: Bool { true }
 
     override func resetCursorRects() {

@@ -99,6 +99,7 @@ enum FixtureRenderer {
 
     private static func verifyOutput(_ root: NSView, _ fixture: MonitorFixture) {
         if let scroll = root as? OutputScrollView {
+            if fixture.name.hasPrefix("output-ansi") { Self.verifyAnsi(scroll.text, fixture) }
             if fixture.view.outputScrollX > 0 {
                 let maximum = max(0, scroll.text.frame.width - scroll.contentSize.width)
                 guard maximum > 0,
@@ -123,7 +124,6 @@ enum FixtureRenderer {
                 guard continuations > 0, scroll.text.frame.width <= scroll.contentSize.width + 1
                 else { fail("fixture \(fixture.name): output did not wrap to the viewport") }
             }
-            if fixture.name.hasPrefix("output-ansi") { Self.verifyAnsi(scroll.text, fixture) }
         }
         for child in root.subviews { Self.verifyOutput(child, fixture) }
     }
@@ -183,11 +183,17 @@ enum FixtureRenderer {
             defer { pasteboard.releaseGlobally() }
             pasteboard.declareTypes(text.writablePasteboardTypes, owner: nil)
             let selection = text.selectedRanges
+            let scroll = text.enclosingScrollView
+            let origin = scroll?.contentView.bounds.origin
             text.setSelectedRange(NSRange(location: 0, length: string.length))
             let copied = text.writeSelection(to: pasteboard, types: text.writablePasteboardTypes)
             text.selectedRanges = selection
+            if let scroll, let origin {
+                scroll.contentView.scroll(to: origin)
+                scroll.reflectScrolledClipView(scroll.contentView)
+            }
             guard copied, pasteboard.string(forType: .string) == text.string,
-                pasteboard.types == [.string]
+                pasteboard.types?.allSatisfy({ $0 == .string || $0.rawValue == "NSStringPboardType" }) == true
             else {
                 fail("fixture \(fixture.name): native copy did not produce only plain text "
                     + "(written: \(copied), types: \(String(describing: pasteboard.types)))")
