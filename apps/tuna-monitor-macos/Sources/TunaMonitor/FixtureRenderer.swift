@@ -106,8 +106,12 @@ enum FixtureRenderer {
             if fixture.name.hasPrefix("output-ansi") { Self.verifyAnsi(scroll.text, fixture) }
             if fixture.view.outputScrollX > 0 {
                 let maximum = max(0, scroll.text.frame.width - scroll.contentSize.width)
+                var requested = scroll.contentView.bounds
+                requested.origin.x = fixture.view.outputScrollX
+                // AppKit constrains and pixel-aligns the legal origin for fractional text widths.
+                let expected = scroll.contentView.constrainBoundsRect(requested).minX
                 guard maximum > 0,
-                    abs(scroll.contentView.bounds.minX - min(fixture.view.outputScrollX, maximum)) < 1,
+                    expected > 0, abs(scroll.contentView.bounds.minX - expected) < 1,
                     scroll.horizontalScroller?.isHidden == false,
                     scroll.horizontalScroller?.isEnabled == true,
                     (scroll.horizontalScroller?.knobProportion ?? 1) < 1,
@@ -115,7 +119,8 @@ enum FixtureRenderer {
                 else {
                     fail(
                         "fixture \(fixture.name): long output did not scroll to the requested position "
-                            + "(maximum: \(maximum), actual: \(scroll.contentView.bounds.minX), "
+                            + "(maximum: \(maximum), expected: \(expected), "
+                            + "actual: \(scroll.contentView.bounds.minX), "
                             + "hidden: \(String(describing: scroll.horizontalScroller?.isHidden)), "
                             + "enabled: \(String(describing: scroll.horizontalScroller?.isEnabled)), "
                             + "knob: \(String(describing: scroll.horizontalScroller?.knobProportion)), "
