@@ -16,7 +16,7 @@ public static class TunaContract
     public const string ServiceIdentity = "tuna";
 
     /// <summary>Informational; compatibility uses the protocol range.</summary>
-    public const string ServiceVersion = "1.0.0-rc.1";
+    public const string ServiceVersion = "1.0.0-rc.2";
 
     /// <summary>The wire protocol this client speaks.</summary>
     public const uint ProtocolVersion = 2;

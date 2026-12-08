@@ -6,7 +6,7 @@ public enum TunaContract {
     /// The `google.rpc.ErrorInfo` domain attached to every non-OK status.
     public static let errorDomain = "tuna"
     /// Informational; compatibility uses the protocol range.
-    public static let serviceVersion = "1.0.0-rc.1"
+    public static let serviceVersion = "1.0.0-rc.2"
     /// The wire protocol this client speaks.
     public static let protocolVersion: UInt32 = 2
 
