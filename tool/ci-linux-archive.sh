@@ -60,6 +60,8 @@ as_user() {
 
 cleanup() {
   local code=$?
+  sudo stat -c '%a %U %n' "$home/.local" "$home/.local/state" \
+    "$home/.local/state/tuna" 2>&1 || true
   if sudo test -f "$home/.local/state/tuna/service.log"; then
     echo '=== service.log ==='
     sudo cat "$home/.local/state/tuna/service.log" || true
@@ -96,6 +98,11 @@ as_user tar -xzf "$home/$name.tar.gz" -C "$home"
 # shellcheck disable=SC2016 # Expanded by the disposable account's shell.
 as_user /bin/bash -euo pipefail -c '
 cd "$HOME"
+echo "umask $(umask); $(mkdir --version | head -n 1)"
+ls -la "$HOME" "$HOME/.local" 2>&1 || true
+/bin/sh -c '"'"'umask 077 && mkdir -p -- "$1"'"'"' sh "$HOME/probe/a/b"
+stat -c "%a %n" "$HOME/probe" "$HOME/probe/a" "$HOME/probe/a/b"
+rm -rf "$HOME/probe"
 for tool in nix go dart; do
   if command -v "$tool" >/dev/null; then
     echo "Unexpected development tool on PATH: $(command -v "$tool")" >&2
