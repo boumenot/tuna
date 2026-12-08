@@ -815,9 +815,13 @@ SHA-256 in `tool/linux-toolchain.json`, which flake evaluation checks against
 the locked Nix Dart version, like the Windows mirror. Hosted Ubuntu CI
 installs it with `tool/setup-linux-dart.sh` and packages the archive on
 every run, then `tool/ci-linux-archive.sh` installs it as a new account
-(linger only during the run, `env -i` with `PATH=/usr/bin:/bin`, refusing
-Nix, Go or Dart on that path) and checks the unit, status, `TUNA_JOB_ID`,
-nesting, exit propagation, reinstall, unit restart and uninstall. The user
+(linger only during the run, `env -i` with a `PATH` of the system tools
+minus the image's Go, refusing Nix, Go or Dart on it) and checks the unit,
+status, `TUNA_JOB_ID`, nesting, exit propagation, reinstall, unit restart
+and uninstall. The hosted image gives `/home` default ACLs, which override
+the umask in new homes, so the step clears them as a clean Ubuntu home
+would have and checks that `umask 077` yields 0700; the broker refuses
+ACL-bearing or group-accessible state directories. The user
 decided (2026-11-29) that native Ubuntu hardware acceptance does not block a
 Linux release: hosted CI and a disposable-user archive install are the
 acceptance evidence, and native-only gaps are tracked in #114. As on macOS,

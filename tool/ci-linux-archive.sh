@@ -39,6 +39,10 @@ user="tunaarchive$$"
 sudo useradd --create-home --shell /bin/bash "$user"
 uid="$(id -u "$user")"
 home="$(getent passwd "$user" | cut -d: -f6)"
+# The hosted image gives /home default ACLs, which new homes inherit and
+# which override the umask (the broker refuses ACLs). A clean Ubuntu home
+# has none, so remove them.
+sudo setfacl --recursive --remove-all "$home"
 
 # The hosted image installs Go in /usr/bin. Give the account a PATH of the
 # system tools without any development toolchain.
@@ -98,11 +102,13 @@ as_user tar -xzf "$home/$name.tar.gz" -C "$home"
 # shellcheck disable=SC2016 # Expanded by the disposable account's shell.
 as_user /bin/bash -euo pipefail -c '
 cd "$HOME"
-echo "umask $(umask); $(mkdir --version | head -n 1)"
-ls -la "$HOME" "$HOME/.local" 2>&1 || true
-/bin/sh -c '"'"'umask 077 && mkdir -p -- "$1"'"'"' sh "$HOME/probe/a/b"
-stat -c "%a %n" "$HOME/probe" "$HOME/probe/a" "$HOME/probe/a/b"
+/bin/sh -c '"'"'umask 077 && mkdir -p -- "$1"'"'"' sh "$HOME/probe/a"
+mode="$(stat -c %a "$HOME/probe/a")"
 rm -rf "$HOME/probe"
+if [[ $mode != 700 ]]; then
+  echo "The account home ignores umask 077 (mode $mode); clear its ACLs." >&2
+  exit 1
+fi
 for tool in nix go dart; do
   if command -v "$tool" >/dev/null; then
     echo "Unexpected development tool on PATH: $(command -v "$tool")" >&2
