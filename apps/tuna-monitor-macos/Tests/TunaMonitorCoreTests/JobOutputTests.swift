@@ -75,7 +75,12 @@ import TunaContract
         #expect(JobOutput.timestamp(line, mode: .elapsed).text == "+0:00.000002")
         let missing = try #require(JobOutput.lines([record]).first)
         #expect(JobOutput.timestamp(missing, mode: .utc).text == "not recorded")
+        record.clearElapsed()
+        let missingElapsed = try #require(
+            JobOutput.lines([record], startedAt: summary.capture.startedAt).first)
+        #expect(JobOutput.timestamp(missingElapsed, mode: .utc).text == "not recorded")
     }
+
     static func line(
         _ index: UInt64, _ stream: Tuna_OutputStream, _ text: String, newline: Bool = true
     ) -> Tuna_OutputLine {

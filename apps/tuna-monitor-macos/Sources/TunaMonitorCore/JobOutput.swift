@@ -289,7 +289,7 @@ public enum JobOutput {
         func close() {
             if let open {
                 var at = open.first.hasAt ? open.first.at : nil
-                if let startedAt {
+                if let startedAt, open.first.hasElapsed {
                     let nanos = Int64(startedAt.nanos) + Int64(open.first.elapsed.nanos)
                     at = Google_Protobuf_Timestamp(
                         seconds: startedAt.seconds + open.first.elapsed.seconds + nanos / 1_000_000_000,

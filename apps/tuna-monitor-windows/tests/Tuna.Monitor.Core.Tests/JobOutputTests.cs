@@ -74,7 +74,10 @@ public sealed class JobOutputTests
         Assert.IsNull(JobOutput.Timestamp(line, OutputTimestampMode.Off).Text);
         Assert.AreEqual("+0:00.000002", JobOutput.Timestamp(line, OutputTimestampMode.Elapsed).Text);
         Assert.AreEqual("not recorded", JobOutput.Timestamp(JobOutput.Lines([first]).Single(), OutputTimestampMode.Utc).Text);
+        first.Elapsed = null;
+        Assert.AreEqual("not recorded", JobOutput.Timestamp(JobOutput.Lines([first], start).Single(), OutputTimestampMode.Utc).Text);
     }
+
     [TestMethod]
     public void RowsJoinPartialRecordsAndKeepTheMarkerWhenFiltering()
     {
