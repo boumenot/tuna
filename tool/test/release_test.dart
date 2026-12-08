@@ -99,13 +99,14 @@ class FakeReleaseApi implements ReleaseApi {
   }
 
   @override
-  Future<void> rename(int id, String name, String? body) async {
+  Future<void> rename(int id, String tag, String name, String? body) async {
     this._call('rename $id');
     final old = this.releases[id]!;
     if (body != null) this.bodies[id] = body;
     this.releases[id] = GitHubRelease.fromJson({
       'id': id,
-      'tag_name': old.tag,
+      // Like GitHub, an update sets the draft's tag to the one it sends.
+      'tag_name': tag,
       'name': name,
       'draft': old.draft,
       'prerelease': this.prereleases[id],
