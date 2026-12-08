@@ -522,6 +522,40 @@ void main() {
       });
     }
 
+    test('reads the embedded monitor versions', () {
+      expect(
+        bundleShortVersion(
+          '<key>CFBundleShortVersionString</key>\n  <string>1.0.0-rc.1</string>',
+        ),
+        '1.0.0-rc.1',
+      );
+      expect(
+        bundleShortVersion('<key>CFBundleVersion</key><string>1</string>'),
+        isNull,
+      );
+      String deps(Map<String, Object> libraries) =>
+          jsonEncode({'libraries': libraries});
+      expect(
+        windowsMonitorVersion(
+          deps({
+            'TunaMonitor/1.0.0-rc.1': {'type': 'project'},
+            'Tuna.Contract/1.0.0-rc.1': {'type': 'project'},
+            'Google.Protobuf/3.36.2': {'type': 'package'},
+          }),
+        ),
+        '1.0.0-rc.1',
+      );
+      expect(
+        windowsMonitorVersion(
+          deps({
+            'TunaMonitor/1.0.0': {'type': 'package'},
+          }),
+        ),
+        isNull,
+      );
+      expect(windowsMonitorVersion('not json'), isNull);
+    });
+
     test('parses go version -m output with replacements', () {
       final info = GoBuildInfo.parse(
         'build/tuna/tuna: go1.27.3\n'

@@ -685,6 +685,8 @@ class WindowsMonitorApp extends App {
 
   @override
   Future<int> build(DevContext context) async {
+    final version = await _monitorVersion(context);
+    if (version == null) return 1;
     final target = '${context.buildRoot}/${this.name}';
     final output = Directory(File(target).parent.path);
     await output.create(recursive: true);
@@ -697,6 +699,7 @@ class WindowsMonitorApp extends App {
         'Release',
         '-o',
         staging.path,
+        '-p:Version=$version',
         DotnetContractApp.lockedRestore,
       ], workingDirectory: context.root);
       if (code != 0) return code;
@@ -741,13 +744,18 @@ class TunaMonitorApp extends App {
       '${context.root}/apps/tuna-monitor-macos';
 
   @override
-  Future<int> build(DevContext context) => buildMacBundle(
-    context,
-    package: this._package(context),
-    executable: 'TunaMonitor',
-    bundle: '${context.buildRoot}/tuna-monitor-macos/$bundleName',
-    swiftArguments: const [SwiftContractApp.resolvedOnly],
-  );
+  Future<int> build(DevContext context) async {
+    final version = await _monitorVersion(context);
+    if (version == null) return 1;
+    return buildMacBundle(
+      context,
+      package: this._package(context),
+      executable: 'TunaMonitor',
+      bundle: '${context.buildRoot}/tuna-monitor-macos/$bundleName',
+      swiftArguments: const [SwiftContractApp.resolvedOnly],
+      version: version,
+    );
+  }
 
   /// Runs the integration test against the isolated test broker when it has
   /// been built (`check all` builds tuna first); it is skipped otherwise.
@@ -769,14 +777,48 @@ class TunaMonitorApp extends App {
   }
 }
 
+/// The checkout's `ServiceVersion`, which both monitors embed so their
+/// version agrees with the broker and any release tag; null after reporting
+/// why it is unavailable.
+Future<String?> _monitorVersion(DevContext context) async {
+  try {
+    return await serviceVersion(context.root);
+  } on ReleaseException catch (error) {
+    context.err.writeln(error.message);
+    return null;
+  }
+}
+
+final _bundleShortVersion = RegExp(
+  r'(<key>CFBundleShortVersionString</key>\s*<string>)([^<]*)(</string>)',
+);
+
+/// [plist] with its `CFBundleShortVersionString` set to [version], or null
+/// when it does not declare exactly one.
+String? stampBundleVersion(String plist, String version) {
+  if (_bundleShortVersion.allMatches(plist).length != 1) return null;
+  return plist.replaceFirstMapped(
+    _bundleShortVersion,
+    (match) => '${match[1]}$version${match[3]}',
+  );
+}
+
+/// The `CFBundleShortVersionString` declared by [plist], if exactly one.
+String? bundleShortVersion(String plist) {
+  final matches = _bundleShortVersion.allMatches(plist).toList();
+  return matches.length == 1 ? matches.single[2] : null;
+}
+
 /// Builds [executable] from the Swift [package] in release mode and replaces
-/// the signed app [bundle], keeping the previous bundle on failure.
+/// the signed app [bundle], keeping the previous bundle on failure. A
+/// [version] replaces the bundle's `CFBundleShortVersionString`.
 Future<int> buildMacBundle(
   DevContext context, {
   required String package,
   required String executable,
   required String bundle,
   List<String> swiftArguments = const [],
+  String? version,
 }) async {
   var code = await context.shell.run('swift', [
     'build',
@@ -799,7 +841,19 @@ Future<int> buildMacBundle(
     final staged = '${staging.path}/${bundle.split('/').last}';
     await Directory('$staged/Contents/MacOS').create(recursive: true);
     await binary.copy('$staged/Contents/MacOS/$executable');
-    await File('$package/Info.plist').copy('$staged/Contents/Info.plist');
+    final info = File('$staged/Contents/Info.plist');
+    await File('$package/Info.plist').copy(info.path);
+    if (version != null) {
+      final stamped = stampBundleVersion(await info.readAsString(), version);
+      if (stamped == null) {
+        context.err.writeln(
+          '$package/Info.plist must declare one CFBundleShortVersionString; '
+          'previous build kept.',
+        );
+        return 1;
+      }
+      await info.writeAsString(stamped);
+    }
     code = await context.shell.run('chmod', [
       '755',
       '$staged/Contents/MacOS/$executable',

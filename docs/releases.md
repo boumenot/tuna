@@ -66,6 +66,13 @@ status alone is not enough: `ghr` succeeds with weaker checks when a release
 lacks provenance. This is build provenance, not code signing. The scripts
 below also bind every asset to the tag's commit and check the exact asset set.
 
+Tuna's own Windows executables are not Authenticode-signed. Some of the
+ZIP's third-party NuGet DLLs (Google.Protobuf and Grpc.*) carry vendor
+signatures with legacy PKCS#9 (non RFC 3161) timestamps, which `ghr` 0.10.5
+rejects before its attestation step.
+For the Windows ZIP, add `--skip-authenticode` and still require all four
+lines and the identity above (upstream: cataggar/ghr#270).
+
 ### macOS (Bash)
 
 Run in an empty download directory with GitHub CLI 2.102.0 or newer installed:
