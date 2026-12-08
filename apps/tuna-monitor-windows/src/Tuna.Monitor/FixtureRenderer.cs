@@ -70,6 +70,7 @@ internal static class FixtureRenderer
         var lines = JobOutput.Lines(records);
         var paragraphs = text.Document.Blocks.OfType<Paragraph>().Where(paragraph => paragraph.Inlines.Count >= 2).ToArray();
         if (paragraphs.Length != lines.Count) { throw new InvalidDataException($"fixture {fixture.Name}: native output row count differs"); }
+        var foregrounds = new HashSet<Color>();
         void Check(Run run, AnsiStyle style)
         {
             bool colors = fixture.View.Colors;
@@ -87,6 +88,7 @@ internal static class FixtureRenderer
             Check(runs[0], default);
             Check(runs[1], default);
             var body = runs.Skip(2).ToArray();
+            foreach (var run in body) { foregrounds.Add(((SolidColorBrush)run.Foreground).Color); }
             if (string.Concat(body.Select(run => run.Text)) != lines[index].Text)
             {
                 throw new InvalidDataException($"fixture {fixture.Name}: native output text differs");
@@ -97,6 +99,10 @@ internal static class FixtureRenderer
                 for (int span = 0; span < body.Length; span++) { Check(body[span], lines[index].Spans[span].Style); }
             }
             else { foreach (var run in body) { Check(run, default); } }
+        }
+        if (fixture.View.Colors ? foregrounds.Count < 3 : foregrounds.Count != 1)
+        {
+            throw new InvalidDataException($"fixture {fixture.Name}: native foreground colors do not match the Colors option");
         }
         if (fixture.View.OutputViewer)
         {

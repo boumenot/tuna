@@ -141,6 +141,7 @@ enum FixtureRenderer {
         let native = text.attributedString()
         let string = native.string as NSString
         var cursor = 0
+        var foregrounds: Set<NSColor> = []
         func check(_ offset: Int, _ style: AnsiOutput.Style) {
             let attributes = native.attributes(at: offset, effectiveRange: nil)
             guard let font = attributes[.font] as? NSFont else {
@@ -167,21 +168,30 @@ enum FixtureRenderer {
             var offset = range.location
             for span in line.spans {
                 check(offset, span.style)
+                if let color = native.attribute(.foregroundColor, at: offset, effectiveRange: nil) as? NSColor {
+                    foregrounds.insert(color)
+                }
                 offset += (span.text as NSString).length
             }
             cursor = range.location + range.length
         }
+        guard fixture.view.colors ? foregrounds.count >= 3 : foregrounds.count == 1
+        else { fail("fixture \(fixture.name): native foreground colors do not match the Colors option") }
         if fixture.view.outputViewer {
             // A private pasteboard exercises native copy without changing the user's clipboard.
             let pasteboard = NSPasteboard.withUniqueName()
             defer { pasteboard.releaseGlobally() }
+            pasteboard.declareTypes(text.writablePasteboardTypes, owner: nil)
             let selection = text.selectedRanges
             text.setSelectedRange(NSRange(location: 0, length: string.length))
             let copied = text.writeSelection(to: pasteboard, types: text.writablePasteboardTypes)
             text.selectedRanges = selection
             guard copied, pasteboard.string(forType: .string) == text.string,
                 pasteboard.types == [.string]
-            else { fail("fixture \(fixture.name): native copy did not produce only plain text") }
+            else {
+                fail("fixture \(fixture.name): native copy did not produce only plain text "
+                    + "(written: \(copied), types: \(String(describing: pasteboard.types)))")
+            }
         }
     }
 
