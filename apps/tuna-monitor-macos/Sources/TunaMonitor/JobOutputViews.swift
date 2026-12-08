@@ -50,7 +50,7 @@ struct OutputPanelView: View {
             }
             .padding(.top, 6)
             if !self.panel.lines.isEmpty {
-                OutputControls(preferences: self.preferences)
+                OutputControls(preferences: self.preferences, compact: true)
                 OutputTextView(
                     rows: self.panel.lines.map { .line($0) }, preferences: self.preferences,
                     tail: true, actionTitle: self.panel.button ?? "Show full output",
@@ -75,18 +75,29 @@ struct OutputPanelView: View {
 
 struct OutputControls: View {
     @Bindable var preferences: OutputPreferences
+    var compact = false
 
     var body: some View {
-        HStack {
-            Picker("Time", selection: self.$preferences.timestampMode) {
-                ForEach(JobOutput.TimestampMode.allCases, id: \.self) { Text($0.title).tag($0) }
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Picker("Time", selection: self.$preferences.timestampMode) {
+                    ForEach(JobOutput.TimestampMode.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .fixedSize()
+                if !self.compact { self.lineOptions }
             }
-            .fixedSize()
+            if self.compact { self.lineOptions }
+        }
+        .font(.caption)
+    }
+
+    private var lineOptions: some View {
+        HStack {
             Toggle("Wrap lines", isOn: self.$preferences.wrapLines).toggleStyle(.checkbox)
             Toggle("Colors", isOn: self.$preferences.colors).toggleStyle(.checkbox)
                 .help("Render ANSI colors and text styles. Copying is always plain text.")
         }
-        .font(.caption)
+        .fixedSize()
     }
 }
 

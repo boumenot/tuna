@@ -223,7 +223,9 @@ check every case. The rules:
 #### ANSI SGR output
 
 Both output surfaces interpret SGR, not a terminal screen. **Colors** defaults
-on and persists with the other output preferences. Turning it off removes all
+on and persists with the other output preferences. The narrow tail puts Time
+above the Wrap lines and Colors options; the full viewer keeps one control row.
+Turning Colors off removes all
 SGR styling, not the stripping: selection, copying, accessibility and future
 search always use plain text without escape bytes. Prefixes, timestamps, `err`
 badges, skipped markers and continuation glyphs never inherit program styles.
