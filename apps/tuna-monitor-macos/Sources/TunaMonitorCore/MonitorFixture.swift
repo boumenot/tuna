@@ -25,6 +25,10 @@ public struct MonitorFixture {
         public var outputViewer: Bool
         public var outputFilter: JobOutput.Filter
         public var timestamps: Bool
+        public var timestampMode: JobOutput.TimestampMode
+        public var wrapLines: Bool
+        public var outputTimeZone: TimeZone
+        public var outputScrollX: Double
         /// Scrolls the inspector so the selected job's output panel is visible.
         public var revealOutput: Bool
     }
@@ -112,7 +116,8 @@ public struct MonitorFixture {
             throw LoadError.invalid("\(name): unknown workloadWindow")
         }
         if let analytics = root["analytics"] {
-            state.analytics = try Self.message(Tuna_GetJobAnalyticsResponse.self, analytics, "analytics", name)
+            state.analytics = try Self.message(
+                Tuna_GetJobAnalyticsResponse.self, analytics, "analytics", name)
             state.analyticsWindow = workloadWindow
             state.analyticsLoad = .available
         }
@@ -139,13 +144,20 @@ public struct MonitorFixture {
         if root["outputLoad"] != nil { state.outputJobID = view["selectedJobId"] as? String }
         if let full = root["fullOutput"] {
             let response = try Self.message(Tuna_GetJobOutputResponse.self, full, "fullOutput", name)
-            self.fullOutput = JobOutput.Full(summary: response.hasSummary ? response.summary : nil, lines: response.lines)
+            self.fullOutput = JobOutput.Full(
+                summary: response.hasSummary ? response.summary : nil, lines: response.lines)
         }
         self.state = state
 
         guard let filter = JobOutput.Filter(rawValue: view["outputFilter"] as? String ?? "all") else {
             throw LoadError.invalid("\(name): unknown outputFilter")
         }
+        guard
+            let timestampMode = JobOutput.TimestampMode(
+                rawValue: view["timestampMode"] as? String
+                    ?? ((view["timestamps"] as? Bool ?? false) ? "elapsed" : "off")),
+            let outputTimeZone = TimeZone(identifier: view["outputTimeZone"] as? String ?? "UTC")
+        else { throw LoadError.invalid("\(name): unknown timestampMode or outputTimeZone") }
         guard let page = View.Page(rawValue: view["page"] as? String ?? "active"),
             let tab = ActiveTab(rawValue: view["tab"] as? String ?? "active")
         else { throw LoadError.invalid("\(name): unknown view page or tab") }
@@ -164,6 +176,8 @@ public struct MonitorFixture {
             outcome: outcome, worklogExpanded: view["worklogExpanded"] as? Bool ?? false,
             workloadWindow: workloadWindow, outputViewer: view["outputViewer"] as? Bool ?? false,
             outputFilter: filter, timestamps: view["timestamps"] as? Bool ?? false,
+            timestampMode: timestampMode, wrapLines: view["wrapLines"] as? Bool ?? false,
+            outputTimeZone: outputTimeZone, outputScrollX: view["outputScrollX"] as? Double ?? 0,
             revealOutput: view["revealOutput"] as? Bool ?? false)
         self.expect = root["expect"] as? [String: Any] ?? [:]
     }

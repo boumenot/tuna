@@ -161,16 +161,23 @@ import TunaContract
         }
         if let full = fixture.fullOutput {
             let view = fixture.view
+            var previous: JobOutput.Line?
             result["viewer"] = [
                 "filter": view.outputFilter.rawValue,
-                "streams": Dictionary(uniqueKeysWithValues: JobOutput.Filter.allCases.map {
+                "timestampMode": view.timestampMode.rawValue,
+                "wrapLines": view.wrapLines,
+                "streams": Dictionary(
+                    uniqueKeysWithValues: JobOutput.Filter.allCases.map {
                     ($0.rawValue, JobOutput.streamAvailable(full.summary, $0))
                 }),
                 "rows": JobOutput.rows(full, filter: view.outputFilter).map { row -> String in
                     switch row {
                     case .line(let line):
-                        (view.timestamps ? line.elapsed + " " : "") + (line.stderr ? "err " : "") + line.text
-                    case .skipped(let text): text
+                        let label = JobOutput.timestamp(
+                            line, mode: view.timestampMode, previous: previous, timeZone: view.outputTimeZone)
+                        previous = line
+                        return (label.text.map { $0 + " " } ?? "") + (line.stderr ? "err " : "") + line.text
+                    case .skipped(let text): return text
                     }
                 },
             ] as [String: Any]
@@ -194,7 +201,8 @@ import TunaContract
             }
         case (let expected as [Any], let observed as [Any]):
             guard expected.count == observed.count else {
-                mismatches.append("\(path): expected \(expected.count) items, observed \(observed.count): \(observed)")
+                mismatches.append(
+                    "\(path): expected \(expected.count) items, observed \(observed.count): \(observed)")
                 return
             }
             for (index, pair) in zip(expected, observed).enumerated() {
@@ -213,7 +221,8 @@ import TunaContract
             }
         case (let expected as String, let observed as String):
             if expected != observed {
-                mismatches.append("\(path): expected \(expected.debugDescription), observed \(observed.debugDescription)")
+                mismatches.append(
+                    "\(path): expected \(expected.debugDescription), observed \(observed.debugDescription)")
             }
         default:
             mismatches.append("\(path): expected \(expected), observed \(observed)")

@@ -24,7 +24,11 @@ public sealed record MonitorFixtureView(
     bool OutputViewer = false,
     OutputFilter OutputFilter = OutputFilter.All,
     bool Timestamps = false,
-    bool RevealOutput = false);
+    bool RevealOutput = false,
+    OutputTimestampMode TimestampMode = OutputTimestampMode.Off,
+    bool WrapLines = false,
+    string OutputTimeZone = "UTC",
+    double OutputScrollX = 0);
 
 /// <summary>
 /// A named, broker-independent monitor scenario from
@@ -193,7 +197,13 @@ public sealed class MonitorFixture
             view?["outputViewer"]?.GetValue<bool>() ?? false,
             filter,
             view?["timestamps"]?.GetValue<bool>() ?? false,
-            view?["revealOutput"]?.GetValue<bool>() ?? false);
+            view?["revealOutput"]?.GetValue<bool>() ?? false,
+            Enum.TryParse<OutputTimestampMode>(view?["timestampMode"]?.GetValue<string>()
+                ?? ((view?["timestamps"]?.GetValue<bool>() ?? false) ? "elapsed" : "off"), true, out var mode) && Enum.IsDefined(mode)
+                ? mode : throw Invalid(name, "unknown timestampMode"),
+            view?["wrapLines"]?.GetValue<bool>() ?? false,
+            view?["outputTimeZone"]?.GetValue<string>() ?? "UTC",
+            view?["outputScrollX"]?.GetValue<double>() ?? 0);
         this.Expect = root["expect"] as JsonObject ?? [];
     }
 

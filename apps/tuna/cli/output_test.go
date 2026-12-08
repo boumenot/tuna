@@ -155,11 +155,30 @@ func TestLogsReportsUncapturedOutput(t *testing.T) {
 	if code != 0 || stdout != "" || !strings.Contains(stderr, "no output was captured") {
 		t.Fatalf("= %d %q %q", code, stdout, stderr)
 	}
+
 	opted := pb.OutputCaptureMode_OUTPUT_CAPTURE_MODE_OPTED_OUT
 	server = &outputServer{summary: &pb.OutputSummary{Capture: &pb.OutputCapture{Stdout: opted, Stderr: opted}, Complete: true}}
 	code, _, stderr = runControl(t, serveOutput(t, server), "logs", "job")
 	if code != 0 || stderr != "tuna: Output not captured (opted out)\n" {
 		t.Fatalf("= %d %q", code, stderr)
+	}
+}
+
+func TestLogsUTCDoesNotUseTheLocalZone(t *testing.T) {
+	oldLocal := time.Local
+	time.Local = time.FixedZone("local-test", -8*60*60)
+	t.Cleanup(func() { time.Local = oldLocal })
+	port := serveOutput(t, sampleOutput())
+	for _, tt := range []struct {
+		mode, prefix string
+	}{
+		{"wall", "06:13:21.851279 "},
+		{"utc", "14:13:21.851279Z "},
+	} {
+		code, stdout, stderr := runControl(t, port, "logs", "job", "--timestamps="+tt.mode, "--stderr")
+		if code != 0 || !strings.HasPrefix(stdout, tt.prefix) || stderr != "" {
+			t.Fatalf("%s = %d %q %q", tt.mode, code, stdout, stderr)
+		}
 	}
 }
 

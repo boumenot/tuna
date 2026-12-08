@@ -22,7 +22,7 @@
     "timestampMode": "local",
     "outputTimeZone": "America/Los_Angeles",
     "wrapLines": false,
-    "outputScrollX": 480
+    "outputScrollX": 10000
   },
   "fullOutput": {
     "summary": {

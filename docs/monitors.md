@@ -8,6 +8,23 @@ preserves the platform-specific details; the
 [supervision guide](supervision.md) explains how to install and start the
 broker.
 
+Both monitors show captured output for a selected finished job. Click the tail
+panel, or focus it and press Space/Return, to open the full viewer; copy text
+there. The header marks incomplete output. Empty, expired and uncaptured
+output explains its state and cannot be opened.
+
+The **Time** selector offers Off (default), Elapsed, Local and UTC, and
+**Wrap lines** defaults off. Both choices persist across launches and apply to
+the tail and full viewer. With wrapping off, a visible horizontal scrollbar
+reveals long lines; stderr tint spans the whole row. Wrapping adds a `↪` gutter
+marker and hanging indent to each continuation, without adding markers to copied
+text or creating separate accessible lines. Local and UTC are derived from
+capture start plus elapsed receive time, truncated to microseconds; UTC adds
+`Z`, and the first line crossing midnight includes the date. Hover a line for
+full timestamps in both zones. These are receive times, not program write
+times: child buffering may delay them, and clock changes during capture are
+not reflected.
+
 ## macOS monitor
 
 `apps/tuna-monitor-macos` builds **Tuna Monitor.app**, a SwiftUI window

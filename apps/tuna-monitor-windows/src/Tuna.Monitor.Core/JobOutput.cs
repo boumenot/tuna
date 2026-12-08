@@ -25,7 +25,17 @@ public enum OutputFilter
 public sealed record ContextItem(string Label, string Value);
 
 /// <summary>One output line: consecutive records of a stream that did not end their line are joined.</summary>
-public sealed record OutputText(ulong Id, bool Stderr, string Elapsed, string Text);
+public sealed record OutputText(ulong Id, bool Stderr, string Elapsed, string Text, Timestamp? At = null, Timestamp? StartedAt = null);
+
+public enum OutputTimestampMode
+{
+    Off,
+    Elapsed,
+    Local,
+    Utc,
+}
+
+public sealed record OutputTimestampLabel(string? Text, string? Tooltip);
 
 /// <summary>A viewer row: a line, or the skipped marker when <see cref="Line"/> is null.</summary>
 public sealed record OutputRow(OutputText? Line, string? Skipped);
@@ -55,7 +65,8 @@ public static class JobOutput
     public const uint PageLimit = 10_000;
 
     public const string ViewerNote =
-        "Times are elapsed receive times, not program write times. Cross-stream order is approximate. "
+        "Times are receive times, not program write times. Local/UTC use capture start + elapsed. "
+        + "Child buffering can delay output; clock changes during capture are not reflected. Cross-stream order is approximate. "
         + "The skipped marker describes all omitted output, even when filtering.";
 
     public static string Title(OutputFilter filter) => filter switch
@@ -64,6 +75,34 @@ public static class JobOutput
         OutputFilter.Stderr => "stderr",
         _ => "All streams",
     };
+
+    public static string Title(OutputTimestampMode mode) => mode == OutputTimestampMode.Utc ? "UTC" : mode.ToString();
+
+    public static OutputTimestampLabel Timestamp(
+        OutputText line, OutputTimestampMode mode, TimeZoneInfo? timeZone = null, OutputText? previous = null)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        if (line.At is not { } at)
+        {
+            return new(mode == OutputTimestampMode.Off ? null : mode == OutputTimestampMode.Elapsed ? line.Elapsed : "not recorded", null);
+        }
+        timeZone ??= TimeZoneInfo.Local;
+        static DateTimeOffset Whole(Google.Protobuf.WellKnownTypes.Timestamp value) => DateTimeOffset.FromUnixTimeSeconds(value.Seconds);
+        string Format(Google.Protobuf.WellKnownTypes.Timestamp value, TimeZoneInfo zone, string pattern) =>
+            TimeZoneInfo.ConvertTime(Whole(value), zone).ToString(pattern, CultureInfo.InvariantCulture);
+        var fraction = "." + (at.Nanos / 1_000).ToString("D6", CultureInfo.InvariantCulture);
+        var tooltip = "Local: " + Format(at, timeZone, "yyyy-MM-dd HH:mm:ss") + fraction + " " + Format(at, timeZone, "zzz")
+            + "\nUTC: " + Format(at, TimeZoneInfo.Utc, "yyyy-MM-dd HH:mm:ss") + fraction + "Z";
+        if (mode is OutputTimestampMode.Off or OutputTimestampMode.Elapsed)
+        {
+            return new(mode == OutputTimestampMode.Off ? null : line.Elapsed, tooltip);
+        }
+        var zone = mode == OutputTimestampMode.Utc ? TimeZoneInfo.Utc : timeZone;
+        var day = Format(at, zone, "yyyy-MM-dd");
+        var prior = previous?.At ?? line.StartedAt;
+        var date = prior is not null && Format(prior, zone, "yyyy-MM-dd") != day ? day + " " : "";
+        return new(date + Format(at, zone, "HH:mm:ss") + fraction + (mode == OutputTimestampMode.Utc ? "Z" : ""), tooltip);
+    }
 
     public static string Name(OutputFilter filter) => filter switch
     {
@@ -220,7 +259,7 @@ public static class JobOutput
                     return new OutputPanel(null, [], ["No output recorded"], null, false, null);
                 }
                 var finished = job.State == JobState.Finished;
-                var lines = HasOutput(summary) ? Lines(state.Output.Lines).TakeLast((int)TailLines).ToArray() : [];
+                var lines = HasOutput(summary) ? Lines(state.Output.Lines, summary.Capture?.StartedAt).TakeLast((int)TailLines).ToArray() : [];
                 var button = Button(summary, finished);
                 var subtitle = lines.Length switch
                 {
@@ -228,14 +267,14 @@ public static class JobOutput
                     1 => "Last line",
                     var count => $"Last {count} lines",
                 };
-                return new OutputPanel(subtitle, lines, Status(summary, finished), button.Title, button.Enabled, Note(summary));
+                return new OutputPanel(subtitle, lines, Status(summary, finished), button.Title, button.Enabled && lines.Length > 0, Note(summary));
             default:
                 return null;
         }
     }
 
     /// <summary>Joins records that continue a line into lines, in index order.</summary>
-    public static IReadOnlyList<OutputText> Lines(IEnumerable<OutputLine> records)
+    public static IReadOnlyList<OutputText> Lines(IEnumerable<OutputLine> records, Timestamp? startedAt = null)
     {
         ArgumentNullException.ThrowIfNull(records);
         var result = new List<OutputText>();
@@ -246,7 +285,17 @@ public static class JobOutput
         {
             if (first is not null)
             {
-                result.Add(new OutputText(first.Index, first.Stream == OutputStream.Stderr, Elapsed(first.Elapsed), text.ToString()));
+                var at = first.At;
+                if (startedAt is not null && first.Elapsed is { } elapsed)
+                {
+                    long nanos = (long)startedAt.Nanos + elapsed.Nanos;
+                    at = new Timestamp
+                    {
+                        Seconds = startedAt.Seconds + elapsed.Seconds + nanos / 1_000_000_000,
+                        Nanos = (int)(nanos % 1_000_000_000),
+                    };
+                }
+                result.Add(new OutputText(first.Index, first.Stream == OutputStream.Stderr, Elapsed(first.Elapsed), text.ToString(), at, startedAt));
             }
             first = null;
             text.Clear();
@@ -280,7 +329,7 @@ public static class JobOutput
         var summary = full.Summary;
         var gapEnd = (summary?.SkippedFromIndex ?? 0) + (summary?.SkippedRecords ?? 0);
         var marked = summary is null || summary.SkippedRecords == 0;
-        foreach (var line in Lines(full.Lines))
+        foreach (var line in Lines(full.Lines, summary?.Capture?.StartedAt))
         {
             if (!marked && line.Id >= gapEnd)
             {
