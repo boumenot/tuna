@@ -70,7 +70,8 @@ Prereleases for macOS and Windows are on
 stable release yet. Verify a download before installing it, either with
 `ghr download boumenot/tuna@v<V>` (it must print `verified sha256`,
 `verified sigstore` and `verified github attestation` for Tuna's release
-workflow) or with the `gh attestation verify` scripts in the
+workflow; on Windows add `--skip-authenticode`, as the guide explains) or
+with the `gh attestation verify` scripts in the
 [verification guide](docs/releases.md). To build Tuna from this
 checkout instead, follow the [build guide](docs/development.md#build), then the
 [installation and supervision guide](docs/supervision.md#install), which

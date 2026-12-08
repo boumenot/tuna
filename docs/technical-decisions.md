@@ -41,6 +41,13 @@ database schema 10 are unchanged, so it neither affects compatibility nor
 requires a drain. The #56 reset of the schema, protocol and service versions
 is still pending for the real 1.0.0.
 
+Both monitors embed the same `ServiceVersion`: builds stamp the macOS
+bundle's `CFBundleShortVersionString` and publish the Windows monitor with
+`-p:Version`, and `package release` refuses a monitor that declares another
+version. `v1.0.0-rc.1` predates this and ships monitors that report `0.1`
+(macOS) and `1.0.0` (Windows); the next tag is the first with agreeing
+monitor versions.
+
 ## Queue admission priority
 
 Jobs have a signed 32-bit admission priority, default 1337; lower values

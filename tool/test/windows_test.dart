@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:tuna_tool/dev.dart';
 
+import 'dev_test.dart' show healthSource;
+
 const _maintenance =
     '{"queueMode":"QUEUE_MODE_MAINTENANCE","maintenanceQuiescent":true}';
 const _draining =
@@ -393,7 +395,9 @@ void main() {
   setUp(() async {
     temporary = await Directory.systemTemp.createTemp('tuna_windows_');
     root = '${temporary.path}/checkout';
-    await Directory(root).create(recursive: true);
+    await File('$root/apps/tuna/contract/health.go')
+        .create(recursive: true)
+        .then((file) => file.writeAsString(healthSource));
     shell = WindowsShell();
     services = FakeServices('${temporary.path}/local-app-data');
     out = StringBuffer();

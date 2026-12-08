@@ -3,6 +3,14 @@ import 'dart:io';
 import 'package:tuna_tool/dev.dart';
 import 'package:test/test.dart';
 
+const testServiceVersion = '9.9.9-dev.1';
+const healthSource =
+    'package contract\n\nconst (\n\tServiceVersion = "$testServiceVersion"\n)\n';
+const monitorPlist =
+    '<plist><dict>'
+    '<key>CFBundleShortVersionString</key>\n<string>0.1</string>'
+    '</dict></plist>';
+
 /// Records commands; `go build` creates its output so the orchestrator's
 /// staging and replacement can be observed.
 const _maintenance =
@@ -213,7 +221,9 @@ void main() {
   setUp(() async {
     temporary = await Directory.systemTemp.createTemp('tuna_dev_');
     root = '${temporary.path}/checkout';
-    await Directory(root).create(recursive: true);
+    await File('$root/apps/tuna/contract/health.go')
+        .create(recursive: true)
+        .then((file) => file.writeAsString(healthSource));
     shell = FakeShell();
     out = StringBuffer();
     err = StringBuffer();
@@ -302,6 +312,7 @@ void main() {
       expect(await dev(['check', 'monitor-windows'], os: 'windows'), 0);
       expect(shell.steps, ['dotnet publish', 'dotnet test']);
       expect(shell.calls[0], contains(DotnetContractApp.lockedRestore));
+      expect(shell.calls[0], contains('-p:Version=$testServiceVersion'));
       expect(
         shell.calls[0][2],
         '$root/apps/tuna-monitor-windows/src/Tuna.Monitor/Tuna.Monitor.csproj',
@@ -504,18 +515,36 @@ void main() {
     test('the monitor builds a signed bundle from pinned versions', () async {
       final package = '$root/apps/tuna-monitor-macos';
       await File('$package/.build/release/TunaMonitor').create(recursive: true);
-      await File('$package/Info.plist').writeAsString('plist');
+      await File('$package/Info.plist').writeAsString(monitorPlist);
       expect(await dev(['build', 'tuna-monitor-macos']), 0, reason: '$err');
       expect(shell.steps, ['swift build', 'chmod 755', 'codesign --force']);
       expect(shell.calls.first, contains(SwiftContractApp.resolvedOnly));
       final bundle = '$root/build/tuna-monitor-macos/Tuna Monitor.app';
-      expect(await File('$bundle/Contents/Info.plist').readAsString(), 'plist');
+      expect(
+        await File('$bundle/Contents/Info.plist').readAsString(),
+        monitorPlist.replaceFirst('0.1', testServiceVersion),
+      );
       expect(await File('$bundle/Contents/MacOS/TunaMonitor').exists(), isTrue);
       expect(
         await Directory('$root/build/tuna-monitor-macos').list().length,
         1,
         reason: 'no staging directories remain',
       );
+    });
+
+    test('the monitor refuses a bundle it cannot stamp', () async {
+      final package = '$root/apps/tuna-monitor-macos';
+      await File('$package/.build/release/TunaMonitor').create(recursive: true);
+      await File('$package/Info.plist').writeAsString('plist');
+      final bundle = File(
+        '$root/build/tuna-monitor-macos/Tuna Monitor.app/Contents/Info.plist',
+      );
+      await bundle.create(recursive: true);
+      await bundle.writeAsString('previous');
+      expect(await dev(['build', 'tuna-monitor-macos']), 1);
+      expect('$err', contains('CFBundleShortVersionString'));
+      expect(shell.steps, ['swift build']);
+      expect(await bundle.readAsString(), 'previous');
     });
 
     test('the monitor tests a built tuna when available', () async {
@@ -571,7 +600,7 @@ void main() {
     Future<void> checkedApps() async {
       final package = '$root/apps/tuna-monitor-macos';
       await File('$package/.build/release/TunaMonitor').create(recursive: true);
-      await File('$package/Info.plist').writeAsString('plist');
+      await File('$package/Info.plist').writeAsString(monitorPlist);
       expect(await dev(['check', 'all']), 0, reason: '$err');
       shell.calls.clear();
       shell.captured.clear();

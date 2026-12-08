@@ -630,6 +630,54 @@ Future<void> _requirePortableElf(List<String> binaries) async {
   }
 }
 
+/// The version of the `TunaMonitor` project recorded in a published
+/// [depsJson], if it records exactly one.
+String? windowsMonitorVersion(String depsJson) {
+  final Object? deps;
+  try {
+    deps = jsonDecode(depsJson);
+  } on FormatException {
+    return null;
+  }
+  if (deps is! Map<String, dynamic>) return null;
+  final libraries = deps['libraries'];
+  if (libraries is! Map<String, dynamic>) return null;
+  final versions = [
+    for (final entry in libraries.entries)
+      if (entry.key.startsWith('TunaMonitor/') &&
+          entry.value is Map<String, dynamic> &&
+          (entry.value as Map<String, dynamic>)['type'] == 'project')
+        entry.key.substring('TunaMonitor/'.length),
+  ];
+  return versions.length == 1 ? versions.single : null;
+}
+
+/// Refuses a packaged monitor whose embedded version is not [version].
+Future<void> _requireMonitorVersion(
+  String top,
+  String version, {
+  required bool macos,
+  required bool windows,
+}) async {
+  final String path;
+  final String? actual;
+  if (macos) {
+    path = '$top/$_monitorArtifact/Contents/Info.plist';
+    actual = bundleShortVersion(await File(path).readAsString());
+  } else if (windows) {
+    path = '$top/$_windowsMonitorArtifact/TunaMonitor.deps.json';
+    actual = windowsMonitorVersion(await File(path).readAsString());
+  } else {
+    return;
+  }
+  if (actual != version) {
+    throw ReleaseException(
+      '$path declares monitor version ${actual ?? '(none)'}, not $version; '
+      'rerun brokered check all.',
+    );
+  }
+}
+
 Future<int> _packageRelease(DevContext context) async {
   final platform =
       releasePlatforms[context.os] ?? rehearsalPlatforms[context.os];
@@ -745,6 +793,7 @@ Future<int> _packageRelease(DevContext context) async {
       );
     }
     await receipt.copy('$top/validated-apps.json');
+    await _requireMonitorVersion(top, version, macos: macos, windows: windows);
     await _validateArtifacts(context, top);
     if (await _checksums(context, top) != expected) {
       throw const ReleaseException('Copied artifacts differ from check all.');
@@ -1257,6 +1306,12 @@ with issuer `https://token.actions.githubusercontent.com`. A zero exit
 status alone is not enough: `ghr` succeeds with weaker checks when a release
 lacks provenance. This is build provenance, not code signing. The scripts
 below also bind every asset to the tag's commit and check the exact asset set.
+
+Tuna's own Windows executables are not Authenticode-signed. The ZIP's
+third-party NuGet DLLs carry their vendors' signatures with legacy (non
+RFC 3161) timestamps, which `ghr` 0.10.5 rejects before its attestation step.
+For the Windows ZIP, add `--skip-authenticode` and still require all four
+lines and the identity above.
 
 ### macOS (Bash)
 
