@@ -1,12 +1,11 @@
 part of 'dev.dart';
 
 /// Release target per host, named in every platform asset.
-const releasePlatforms = {'macos': 'macos-arm64', 'windows': 'windows-x64'};
-
-/// Hosts whose `package release` archive is a pre-release rehearsal, never
-/// a release asset: [ReleaseAssets] and `release stage` exclude it until
-/// the Linux release decision (#65, #56).
-const rehearsalPlatforms = {'linux': 'linux-x64'};
+const releasePlatforms = {
+  'macos': 'macos-arm64',
+  'windows': 'windows-x64',
+  'linux': 'linux-x64',
+};
 
 /// The program interpreter of Ubuntu x86-64 dynamic executables.
 const ubuntuX64Interpreter = '/lib64/ld-linux-x86-64.so.2';
@@ -679,12 +678,10 @@ Future<void> _requireMonitorVersion(
 }
 
 Future<int> _packageRelease(DevContext context) async {
-  final platform =
-      releasePlatforms[context.os] ?? rehearsalPlatforms[context.os];
+  final platform = releasePlatforms[context.os];
   if (platform == null) {
     context.err.writeln(
-      'Release packaging supports ${releasePlatforms.keys.join(' and ')}; '
-      '${rehearsalPlatforms.keys.join(' and ')} packages a rehearsal only.',
+      'Release packaging supports ${releasePlatforms.keys.join(', ')}.',
     );
     return unavailableExitCode;
   }
@@ -895,12 +892,6 @@ Future<int> _packageRelease(DevContext context) async {
       await File('${staging.path}/$asset').rename('${output.path}/$asset');
       context.out.writeln('Packaged: ${output.path}/$asset');
     }
-    if (linux) {
-      context.out.writeln(
-        'The Linux archive is a pre-release rehearsal (#96), not a release '
-        'asset; do not publish it.',
-      );
-    }
     return 0;
   } on ReleaseException catch (error) {
     context.err.writeln('Cannot package release: ${error.message}');
@@ -969,9 +960,14 @@ Future<int> runRelease(List<String> arguments, DevContext context) async {
         final version = await verifyReleaseTag(context.root, tag);
         context.out.writeln('Release version: $version');
         return 0;
-      case ['assemble', final tag, final macos, final windows, final output]:
+      case ['assemble', final tag, ...final paths]
+          when paths.length == releasePlatforms.length + 1:
         final version = await verifyReleaseTag(context.root, tag);
-        await assembleReleaseSubjects(version, macos, windows, output);
+        final output = paths.last;
+        await assembleReleaseSubjects(version, {
+          for (final (index, platform) in releasePlatforms.values.indexed)
+            platform: paths[index],
+        }, output);
         context.out.writeln('Assembled release assets in $output.');
         return 0;
       case ['attest-checksums', final tag, final directory, final output]:
@@ -1027,18 +1023,26 @@ Future<int> runRelease(List<String> arguments, DevContext context) async {
   return usageExitCode;
 }
 
+/// Combines each release platform's `package release` output, given by
+/// platform name in [inputs], into the release subjects and `SHA256SUMS`;
+/// every platform must carry byte-identical skill archives.
 Future<void> assembleReleaseSubjects(
   String version,
-  String macosDirectory,
-  String windowsDirectory,
+  Map<String, String> inputs,
   String outputDirectory,
 ) async {
   final assets = ReleaseAssets(version);
+  final platforms = releasePlatforms.values.toList();
+  if (inputs.length != platforms.length ||
+      !platforms.every(inputs.containsKey)) {
+    throw ReleaseException(
+      'Release inputs must be exactly ${platforms.join(', ')}; '
+      'found ${inputs.keys.join(', ')}.',
+    );
+  }
   final files = <String, List<int>>{};
-  for (final (platform, directory) in [
-    ('macos-arm64', macosDirectory),
-    ('windows-x64', windowsDirectory),
-  ]) {
+  for (final platform in platforms) {
+    final directory = inputs[platform]!;
     final expected = [
       assets.archive(platform),
       assets.sbom(platform),
@@ -1314,7 +1318,7 @@ rejects before its attestation step.
 For the Windows ZIP, add `--skip-authenticode` and still require all four
 lines and the identity above (upstream: cataggar/ghr#270).
 
-### macOS (Bash)
+### macOS and Linux (Bash)
 
 Run in an empty download directory with GitHub CLI 2.102.0 or newer installed:
 
@@ -1355,6 +1359,8 @@ verify() {
 }
 verify SHA256SUMS
 assets=(
+  "tuna-${version}-linux-x64.spdx.json"
+  "tuna-${version}-linux-x64.tar.gz"
   "tuna-${version}-macos-arm64.spdx.json"
   "tuna-${version}-macos-arm64.tar.gz"
   "tuna-${version}-windows-x64.spdx.json"
@@ -1366,7 +1372,11 @@ names="$(awk 'NF != 2 || length($1) != 64 || $1 !~ /^[0-9a-f]+$/ { exit 1 } { pr
 }
 expected="$(printf '%s\n' "${assets[@]}")"
 [ "$names" = "$expected" ] || { echo 'Unexpected checksum subjects' >&2; exit 1; }
-shasum -a 256 -c SHA256SUMS
+if command -v sha256sum >/dev/null; then
+  sha256sum -c SHA256SUMS
+else
+  shasum -a 256 -c SHA256SUMS
+fi
 for asset in "${assets[@]}"; do verify "$asset"; done
 ```
 
@@ -1402,6 +1412,8 @@ function Test-Provenance([string] $File) {
 }
 Test-Provenance 'SHA256SUMS'
 $Expected = @(
+  "tuna-$Version-linux-x64.spdx.json"
+  "tuna-$Version-linux-x64.tar.gz"
   "tuna-$Version-macos-arm64.spdx.json"
   "tuna-$Version-macos-arm64.tar.gz"
   "tuna-$Version-windows-x64.spdx.json"
@@ -1437,11 +1449,12 @@ foreach ($Name in $Expected) {
 
 String releaseNotes(String version) =>
     '''
-Tuna $version for macOS 26+ on Apple Silicon and Windows 10/11 x64.
+Tuna $version for macOS 26+ on Apple Silicon, Windows 10/11 x64 and
+Ubuntu 26.04 LTS x64.
 
 This is a prerelease. Assets are not signed with a developer identity or
-notarized. Verify the checksum manifest and all five payloads before installing;
-the Sigstore bundle cannot attest itself.
+notarized. Verify the checksum manifest and all seven payloads before
+installing; the Sigstore bundle cannot attest itself.
 
 **Do not publish until the latest tag-push Release workflow run for this tag
 has succeeded, including its `Attest and stage draft` job, and its commit
@@ -1451,7 +1464,7 @@ staging is running; inspect failed or cancelled attempts before retrying.
 
 ${releaseVerificationInstructions(version)}
 Each archive's README.md covers installation, upgrade, rollback and
-uninstall. Linux is not supported yet.''';
+uninstall. The Linux archive has no monitor.''';
 
 String _stagingName(String tag) => '$tag (staging: incomplete, do not publish)';
 

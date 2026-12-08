@@ -1,21 +1,26 @@
-# Tuna {{version}} ({{platform}}) — rehearsal archive, not a release
+# Tuna {{version}} ({{platform}})
 
-This archive is a pre-release rehearsal of Tuna's Linux packaging
-(https://github.com/boumenot/tuna/issues/96). It is **not a supported or
-published release**: Linux is not supported yet, and no GitHub release
-contains this archive, its checksums or its provenance. Only use it to
-validate the Linux port, on a disposable Ubuntu 26.04 LTS x64 account.
+Tuna is a machine-wide heavy-work broker and runner. This archive holds the
+`tuna` runner/broker validated by one `check all` run of the tagged commit
+(see `BUILD-INFO.json`) and `tuna-install`, which installs exactly that runner
+with the same safeguards as a checkout's `dart tool/dev.dart install all`.
+There is no Linux monitor. It targets Ubuntu 26.04 LTS x64 with a systemd
+user manager. Source, issues and full documentation:
+https://github.com/boumenot/tuna.
 
-It holds the `tuna` runner/broker validated by one `check all` run of the
-commit in `BUILD-INFO.json` and `tuna-install`, which installs exactly that
-runner with the same safeguards as a checkout's
-`dart tool/dev.dart install all`. There is no Linux monitor. Source, issues
-and full documentation: https://github.com/boumenot/tuna.
+This is a prerelease. Nothing here is code-signed by a developer identity;
+verify the download before installing.
 
-## Check
+## Verify
 
-Compare `sha256sum tuna/tuna` with the `tuna/tuna` entry in
-`validated-apps.json`, and check `BUILD-INFO.json` names the expected commit.
+Download with the GitHub CLI, then authenticate `SHA256SUMS`, check its
+seven payload hashes and verify the provenance of each payload. The Sigstore
+bundle cannot attest itself.
+
+{{verification}}
+
+After extracting, compare `sha256sum tuna/tuna` with the `tuna/tuna` entry in
+`validated-apps.json`, and check `BUILD-INFO.json` names the tagged commit.
 
 ## Install
 

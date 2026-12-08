@@ -52,7 +52,7 @@ Follow [docs/development-lifecycle.md](docs/development-lifecycle.md).
   the monitor on macOS) as useful local development/diagnostic checks.
   Passing hosted CI (macOS arm64 and Windows x64) for the actual final head
   is authoritative for platform shipping gates; the Ubuntu x64 job
-  (native runtime gates; Linux release support remains #96) must also pass. Do not request waivers for
+  (native runtime gates and the Linux archive install) must also pass. Do not request waivers for
   duplicate local gates CI covers. Failed/missing/incomplete CI is not a pass.
   Non-CI manual/install acceptance remains separate; this does not configure
   branch protections. Keep `build` free of tests and `test` free of builds.

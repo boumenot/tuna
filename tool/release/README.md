@@ -7,14 +7,13 @@ the same safeguards as a checkout's `dart tool/dev.dart install all`.
 Source, issues and full documentation: https://github.com/boumenot/tuna.
 
 This is a prerelease. Nothing here is code-signed or notarized by a
-developer identity; verify the download before installing. Linux is not
-supported yet.
+developer identity; verify the download before installing.
 
 ## Verify
 
 Download with the GitHub CLI (which, unlike a browser, does not mark files
 for macOS Gatekeeper quarantine), then authenticate `SHA256SUMS`, check its
-five payload hashes and verify the provenance of each payload. The Sigstore
+seven payload hashes and verify the provenance of each payload. The Sigstore
 bundle cannot attest itself.
 
 {{verification}}

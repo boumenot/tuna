@@ -7,9 +7,9 @@ assistant to route heavy commands through Tuna.
 
 The portable consumer skill is [skills/tuna/SKILL.md](../skills/tuna/SKILL.md).
 It uses the installed runner by absolute path: `~/.local/bin/tuna` on macOS
-or `%LOCALAPPDATA%\Tuna\bin\tuna.exe` on Windows. Install a compatible broker
+and Linux or `%LOCALAPPDATA%\Tuna\bin\tuna.exe` on Windows. Install a compatible broker
 and runner first ([supervision](supervision.md#install)).
-Then, on macOS, choose **one** of:
+Then, on macOS or Linux, choose **one** of:
 
 ```bash
 # Copy (repeat after upgrades):
@@ -52,7 +52,7 @@ skills are not included.
 Download and [verify](releases.md) the release first. Replace `<V>` below
 with its version. Back up or move any existing personal `tuna` skill before
 installing; the commands refuse an existing destination instead of
-overwriting it. On macOS:
+overwriting it. On macOS or Linux:
 
 ```bash
 mkdir -p "$HOME/.copilot/skills"
@@ -77,7 +77,7 @@ if ($LASTEXITCODE -ne 0) { throw "Skill extraction failed: $Archive" }
 
 If extraction fails, inspect the partially created destination before
 retrying. The skill runs `$HOME/.local/bin/tuna` on macOS and
-`%LOCALAPPDATA%\Tuna\bin\tuna.exe` on Windows, where the release installer
+Linux and `%LOCALAPPDATA%\Tuna\bin\tuna.exe` on Windows, where the release installer
 puts the runner. Reload Copilot and invoke `/tuna` to confirm discovery.
 
 [skills/list-worklogs](../skills/list-worklogs/) is an optional portable

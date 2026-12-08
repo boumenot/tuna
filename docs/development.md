@@ -221,8 +221,9 @@ as `dart test tool/test/dev_test.dart` or a single Go package, run directly.
 WSL is a development environment, not Linux runtime/release certification.
 The Linux runner, broker and containment (#103) and broker supervision (#104)
 are enabled and gated by the Ubuntu CI job; `dart tool/dev.dart check all`
-covers `tuna` on Linux. Linux release assets remain #96; native-hardware
-gaps, which do not block a Linux release, are tracked in #114.
+covers `tuna` on Linux, and release builds include a `linux-x64` archive
+([releases](releases.md#linux-archive)). Native-hardware gaps, which do not
+block a Linux release, are tracked in #114.
 
 The Linux platform layer (#103) includes:
 
