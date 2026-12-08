@@ -40,19 +40,20 @@ sudo useradd --create-home --shell /bin/bash "$user"
 uid="$(id -u "$user")"
 home="$(getent passwd "$user" | cut -d: -f6)"
 
+# Start from / so the account never inherits the runner's working directory.
 as_user() {
-  sudo -u "$user" env -i HOME="$home" USER="$user" LOGNAME="$user" \
+  cd / && sudo -u "$user" env -i HOME="$home" USER="$user" LOGNAME="$user" \
     PATH=/usr/bin:/bin LANG=C.UTF-8 XDG_RUNTIME_DIR="/run/user/$uid" \
     DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" "$@"
 }
 
 cleanup() {
   local code=$?
-  if [[ -f $home/.local/state/tuna/service.log ]]; then
+  if sudo test -f "$home/.local/state/tuna/service.log"; then
     echo '=== service.log ==='
     sudo cat "$home/.local/state/tuna/service.log" || true
   fi
-  if [[ $code != 0 && -x $home/$name/tuna-install ]]; then
+  if [[ $code != 0 ]] && sudo test -x "$home/$name/tuna-install"; then
     as_user "$home/$name/tuna-install" uninstall || true
   fi
   sudo loginctl disable-linger "$user" || true
@@ -64,13 +65,15 @@ cleanup() {
 trap cleanup EXIT
 
 # Lingering only for this run, so the account's user manager is available
-# without a login session.
+# without a login session. The account's runtime directory is private, so
+# probe it as root.
 sudo loginctl enable-linger "$user"
+sudo systemctl start "user@$uid.service"
 for _ in $(seq 60); do
-  [[ -S /run/user/$uid/bus ]] && break
+  sudo test -S "/run/user/$uid/bus" && break
   sleep 0.5
 done
-if [[ ! -S /run/user/$uid/bus ]]; then
+if ! sudo test -S "/run/user/$uid/bus"; then
   echo "The user manager of $user did not start." >&2
   exit 1
 fi
