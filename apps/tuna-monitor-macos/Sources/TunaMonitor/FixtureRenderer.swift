@@ -67,6 +67,7 @@ enum FixtureRenderer {
             RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         }
         Self.verifyOutput(host, fixture)
+        if fixture.view.outputFocused { Self.focusTail(host, window, fixture) }
         let content = Self.bitmap(fixture, size, alpha: true)
         host.cacheDisplay(in: host.bounds, to: content)
         // The hosting view leaves the window background transparent; draw
@@ -194,6 +195,28 @@ enum FixtureRenderer {
         }
         guard fixture.view.colors ? foregrounds.count >= 3 : foregrounds.count == 1
         else { fail("fixture \(fixture.name): native foreground colors do not match the Colors option") }
+    }
+
+    private static func tails(_ root: NSView) -> [OutputNativeTextView] {
+        if let text = root as? OutputNativeTextView, text.activate != nil { return [text] }
+        return root.subviews.flatMap { Self.tails($0) }
+    }
+
+    /// Focuses the inspector's tail and requires focus to leave its text
+    /// pixels unchanged; a leaked focus-ring style smears every glyph.
+    private static func focusTail(_ host: NSView, _ window: NSWindow, _ fixture: MonitorFixture) {
+        guard let tail = Self.tails(host).first else { fail("fixture \(fixture.name): no output tail to focus") }
+        func pixels() -> Data {
+            let bitmap = tail.bitmapImageRepForCachingDisplay(in: tail.visibleRect)!
+            tail.cacheDisplay(in: tail.visibleRect, to: bitmap)
+            return Data(bytes: bitmap.bitmapData!, count: bitmap.bytesPerPlane)
+        }
+        let unfocused = pixels()
+        guard window.makeFirstResponder(tail), window.firstResponder === tail
+        else { fail("fixture \(fixture.name): output tail did not accept keyboard focus") }
+        tail.needsDisplay = true
+        guard pixels() == unfocused
+        else { fail("fixture \(fixture.name): keyboard focus changed the output tail's text pixels") }
     }
 
     private static func verifyCopy(_ root: NSView, _ fixture: MonitorFixture) {

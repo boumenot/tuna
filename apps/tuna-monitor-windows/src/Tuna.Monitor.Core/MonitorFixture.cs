@@ -29,7 +29,8 @@ public sealed record MonitorFixtureView(
     bool WrapLines = false,
     string OutputTimeZone = "UTC",
     double OutputScrollX = 0,
-    bool Colors = true);
+    bool Colors = true,
+    bool OutputFocused = false);
 
 /// <summary>
 /// A named, broker-independent monitor scenario from
@@ -205,7 +206,8 @@ public sealed class MonitorFixture
             view?["wrapLines"]?.GetValue<bool>() ?? false,
             view?["outputTimeZone"]?.GetValue<string>() ?? "UTC",
             view?["outputScrollX"]?.GetValue<double>() ?? 0,
-            view?["colors"]?.GetValue<bool>() ?? true);
+            view?["colors"]?.GetValue<bool>() ?? true,
+            view?["outputFocused"]?.GetValue<bool>() ?? false);
         this.Expect = root["expect"] as JsonObject ?? [];
     }
 

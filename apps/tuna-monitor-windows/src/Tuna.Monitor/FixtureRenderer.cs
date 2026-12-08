@@ -58,6 +58,42 @@ internal static class FixtureRenderer
         }
     }
 
+    private static IEnumerable<OutputTextView> Tails(DependencyObject root)
+    {
+        if (root is OutputTextView { Activatable: true } text) { yield return text; }
+        for (int index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+        {
+            foreach (var tail in Tails(VisualTreeHelper.GetChild(root, index))) { yield return tail; }
+        }
+    }
+
+    /// <summary>
+    /// Shows the inspector tail's keyboard focus and requires it to leave the
+    /// text pixels inside the focus border unchanged.
+    /// </summary>
+    private static void FocusTail(FrameworkElement page, MonitorFixture fixture)
+    {
+        var tail = Tails(page).FirstOrDefault() ?? throw new InvalidDataException($"fixture {fixture.Name}: no output tail to focus");
+        byte[] Pixels()
+        {
+            tail.UpdateLayout();
+            int width = (int)Math.Ceiling(tail.ActualWidth * Scale), height = (int)Math.Ceiling(tail.ActualHeight * Scale);
+            var image = new RenderTargetBitmap(width, height, 96 * Scale, 96 * Scale, PixelFormats.Pbgra32);
+            image.Render(tail);
+            int inset = (int)(2 * Scale);
+            var interior = new Int32Rect(inset, inset, Math.Max(1, width - 2 * inset), Math.Max(1, height - 2 * inset));
+            var pixels = new byte[interior.Width * interior.Height * 4];
+            image.CopyPixels(interior, pixels, interior.Width * 4, 0);
+            return pixels;
+        }
+        var unfocused = Pixels();
+        tail.ShowFocus(true);
+        if (!Pixels().AsSpan().SequenceEqual(unfocused))
+        {
+            throw new InvalidDataException($"fixture {fixture.Name}: keyboard focus changed the output tail's text pixels");
+        }
+    }
+
     private static void VerifyAnsi(OutputTextView text, MonitorFixture fixture)
     {
         string plain = new TextRange(text.Document.ContentStart, text.Document.ContentEnd).Text;
@@ -171,6 +207,8 @@ internal static class FixtureRenderer
             page.UpdateLayout();
             DrainLayout(fixture);
         }
+
+        if (fixture.View.OutputFocused) { FocusTail(page, fixture); }
 
         var bitmap = new RenderTargetBitmap(
             (int)(fixture.Width * Scale), (int)(fixture.Height * Scale), 96 * Scale, 96 * Scale, PixelFormats.Pbgra32);

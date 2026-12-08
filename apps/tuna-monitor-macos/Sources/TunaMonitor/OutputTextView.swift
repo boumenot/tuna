@@ -253,6 +253,12 @@ final class OutputScrollView: NSScrollView {
         }
         self.reflectScrolledClipView(self.contentView)
     }
+
+    override func reflectScrolledClipView(_ clipView: NSClipView) {
+        super.reflectScrolledClipView(clipView)
+        // The tail's focus ring follows its visible rectangle.
+        if self.text.activate != nil { self.text.noteFocusRingMaskChanged() }
+    }
 }
 
 final class OutputNativeTextView: NSTextView {
@@ -362,9 +368,13 @@ final class OutputNativeTextView: NSTextView {
                     ])
             }
         }
-        if self.activate != nil, self.window?.firstResponder === self {
-            NSFocusRingPlacement.only.set()
-            self.bounds.insetBy(dx: 2, dy: 2).fill()
-        }
+    }
+
+    // AppKit draws the ring from this mask in its own graphics state; setting a
+    // focus-ring style while drawing the background would halo every glyph.
+    override var focusRingMaskBounds: NSRect { self.activate != nil ? self.visibleRect : .zero }
+
+    override func drawFocusRingMask() {
+        if self.activate != nil { self.visibleRect.insetBy(dx: 2, dy: 2).fill() }
     }
 }

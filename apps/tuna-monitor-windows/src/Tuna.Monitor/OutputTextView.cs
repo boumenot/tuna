@@ -24,6 +24,7 @@ internal sealed class OutputTextView : RichTextBox
     private WrapAdorner? wraps;
     private IReadOnlyList<OutputRow> rows = [];
     internal int PaintedContinuations { get; private set; }
+    internal bool Activatable => this.activate is not null;
 
     public OutputTextView(OutputPreferences preferences, bool tail = false, string? actionTitle = null, Action? activate = null)
     {
@@ -222,14 +223,18 @@ internal sealed class OutputTextView : RichTextBox
     protected override void OnGotKeyboardFocus(KeyboardFocusChangedEventArgs e)
     {
         base.OnGotKeyboardFocus(e);
-        if (this.activate is not null) { this.BorderBrush = MainWindow.Blue; }
+        this.ShowFocus(true);
     }
 
     protected override void OnLostKeyboardFocus(KeyboardFocusChangedEventArgs e)
     {
         base.OnLostKeyboardFocus(e);
-        this.BorderBrush = Brushes.Transparent;
+        this.ShowFocus(false);
     }
+
+    /// <summary>The tail's focus indicator is its border; it never restyles the text.</summary>
+    internal void ShowFocus(bool focused) =>
+        this.BorderBrush = focused && this.activate is not null ? MainWindow.Blue : Brushes.Transparent;
 
     protected override void OnMouseEnter(MouseEventArgs e)
     {
