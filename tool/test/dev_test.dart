@@ -1349,33 +1349,37 @@ void main() {
       bin = await Directory('${examples.path}/bin').create();
     });
 
-    test('macOS runner resolution fails closed when missing', () async {
-      final match = RegExp(
-        r'```bash\n(tuna="\$HOME/\.local/bin/tuna"[\s\S]+?)\n"\$tuna" --port',
-      ).firstMatch(skill);
-      expect(match, isNotNull);
-      final script = '${match!.group(1)!}\nprintf "%s" "\$tuna"\n';
-      final runner = File('${examples.path}/.local/bin/tuna');
-      final missing = await Process.run(
-        '/bin/bash',
-        ['-c', script],
-        environment: {'HOME': examples.path},
-      );
-      expect(missing.exitCode, isNot(0));
-      expect(missing.stderr, contains('tuna runner missing: ${runner.path}'));
-      expect(missing.stdout, isEmpty);
+    test(
+      'macOS and Linux runner resolution fails closed when missing',
+      () async {
+        final match = RegExp(
+          r'```bash\n(tuna="\$HOME/\.local/bin/tuna"[\s\S]+?)\n"\$tuna" --port',
+        ).firstMatch(skill);
+        expect(match, isNotNull);
+        final script = '${match!.group(1)!}\nprintf "%s" "\$tuna"\n';
+        final runner = File('${examples.path}/.local/bin/tuna');
+        final missing = await Process.run(
+          '/bin/bash',
+          ['-c', script],
+          environment: {'HOME': examples.path},
+        );
+        expect(missing.exitCode, isNot(0));
+        expect(missing.stderr, contains('tuna runner missing: ${runner.path}'));
+        expect(missing.stdout, isEmpty);
 
-      await runner.create(recursive: true);
-      final chmod = await Process.run('chmod', ['+x', runner.path]);
-      expect(chmod.exitCode, 0, reason: '${chmod.stderr}');
-      final resolved = await Process.run(
-        '/bin/bash',
-        ['-c', script],
-        environment: {'HOME': examples.path},
-      );
-      expect(resolved.exitCode, 0, reason: '${resolved.stderr}');
-      expect(resolved.stdout, runner.path);
-    }, skip: Platform.isWindows);
+        await runner.create(recursive: true);
+        final chmod = await Process.run('chmod', ['+x', runner.path]);
+        expect(chmod.exitCode, 0, reason: '${chmod.stderr}');
+        final resolved = await Process.run(
+          '/bin/bash',
+          ['-c', script],
+          environment: {'HOME': examples.path},
+        );
+        expect(resolved.exitCode, 0, reason: '${resolved.stderr}');
+        expect(resolved.stdout, runner.path);
+      },
+      skip: Platform.isWindows,
+    );
 
     test('Windows runner resolution fails closed when missing', () async {
       final match = RegExp(

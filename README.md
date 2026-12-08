@@ -59,13 +59,14 @@ read job details and control the queue. See the
   validated on real Windows 10 or 11 hardware. See the
   [release notes](docs/releases.md#known-issue-windows) for the default-port
   caveat.
-- **Linux:** the broker and runner have Linux CI coverage and a rehearsal
-  archive, but Linux is not currently a supported release platform
-  ([#96](https://github.com/boumenot/tuna/issues/96)).
+- **Linux:** Ubuntu 26.04 LTS x64, runner and broker only (no monitor),
+  from the first release after `v1.0.0-rc.1`. Validation is hosted CI and a
+  disposable-account install of the archive; native-hardware gaps are
+  tracked in [#114](https://github.com/boumenot/tuna/issues/114).
 
 ## Getting started
 
-Prereleases for macOS and Windows are on
+Prereleases are on
 [GitHub Releases](https://github.com/boumenot/tuna/releases); there is no
 stable release yet. Verify a download before installing it, either with
 `ghr download boumenot/tuna@v<V>` (it must print `verified sha256`,

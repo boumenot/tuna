@@ -976,8 +976,8 @@ implemented and have hosted CI coverage; native-hardware acceptance remains
 separate. The Linux design below
 is selected ([#102](https://github.com/boumenot/tuna/issues/102)) and its
 runtime mechanisms are implemented in [#103](https://github.com/boumenot/tuna/issues/103)
-and enabled with the Ubuntu CI runtime gates (#101); release support remains
-#96 and native-hardware gaps #114.
+and enabled with the Ubuntu CI runtime gates (#101); release assets come from
+#96 and native-hardware gaps are tracked in #114.
 
 | Platform | Candidate mechanisms and unresolved limits |
 |---|---|

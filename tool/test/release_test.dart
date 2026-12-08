@@ -414,20 +414,22 @@ void main() {
       });
     }
 
-    for (final (platform, format, tool) in [
-      ('macos-arm64', 'tar.gz', ['tar', '-xzf']),
+    for (final (platform, format, tool, source) in [
+      ('macos-arm64', 'tar.gz', ['tar', '-xzf'], 'README.md'),
       (
         'windows-x64',
         'zip',
         Platform.isWindows ? ['tar', '-xf'] : ['unzip', '-q'],
+        'README.md',
       ),
+      ('linux-x64', 'tar.gz', ['tar', '-xzf'], 'README.linux.md'),
     ]) {
       test(
         '$platform archive includes resolved verification instructions',
         () async {
           const version = '9.9.9-rc.1';
           final root = await repositoryRoot();
-          final template = await File('${root.path}/tool/release/README.md')
+          final template = await File('${root.path}/tool/release/$source')
               .readAsString();
           final readme = renderReleaseReadme(template, version, platform);
           final entries = [
@@ -578,7 +580,7 @@ void main() {
     });
   });
 
-  group('Linux rehearsal ELF portability', () {
+  group('Linux ELF portability', () {
     /// A minimal ELF64 x86-64 image with one LOAD segment covering the file
     /// and optional INTERP and DYNAMIC segments.
     Uint8List elf({String? interpreter, List<(int, String)> names = const []}) {
@@ -696,6 +698,7 @@ void main() {
     const assets = ReleaseAssets(version);
     late Directory macos;
     late Directory windows;
+    late Directory linux;
     late Directory output;
     late StringBuffer errors;
     late Map<String, List<int>> expected;
@@ -704,7 +707,14 @@ void main() {
         '$parent${Platform.pathSeparator}$name';
 
     Future<int> assemble([String releaseTag = tag]) => runRelease(
-      ['assemble', releaseTag, macos.path, windows.path, output.path],
+      [
+        'assemble',
+        releaseTag,
+        macos.path,
+        windows.path,
+        linux.path,
+        output.path,
+      ],
       DevContext(
         root: temp.path,
         os: Platform.operatingSystem,
@@ -717,6 +727,7 @@ void main() {
     setUp(() async {
       macos = await Directory(child(temp.path, 'macos')).create();
       windows = await Directory(child(temp.path, 'windows')).create();
+      linux = await Directory(child(temp.path, 'linux')).create();
       output = Directory(child(temp.path, 'output'));
       errors = StringBuffer();
       final health = File(
@@ -734,14 +745,20 @@ void main() {
         assets.sbom('macos-arm64'): utf8.encode('macOS SBOM'),
         assets.archive('windows-x64'): utf8.encode('Windows archive'),
         assets.sbom('windows-x64'): utf8.encode('Windows SBOM'),
+        assets.archive('linux-x64'): utf8.encode('Linux archive'),
+        assets.sbom('linux-x64'): utf8.encode('Linux SBOM'),
         assets.skill: utf8.encode('same skill'),
       };
       for (final entry in expected.entries) {
-        if (entry.key.contains('macos-arm64') || entry.key == assets.skill) {
-          await File(child(macos.path, entry.key)).writeAsBytes(entry.value);
-        }
-        if (entry.key.contains('windows-x64') || entry.key == assets.skill) {
-          await File(child(windows.path, entry.key)).writeAsBytes(entry.value);
+        for (final (platform, directory) in [
+          ('macos-arm64', macos),
+          ('windows-x64', windows),
+          ('linux-x64', linux),
+        ]) {
+          if (entry.key.contains(platform) || entry.key == assets.skill) {
+            await File(child(directory.path, entry.key))
+                .writeAsBytes(entry.value);
+          }
         }
       }
     });
@@ -775,6 +792,24 @@ void main() {
         'different skills',
         () async {
           await File(child(windows.path, assets.skill)).writeAsString('bad');
+        },
+      ),
+      (
+        'a different Linux skill',
+        () async {
+          await File(child(linux.path, assets.skill)).writeAsString('bad');
+        },
+      ),
+      (
+        'a missing Linux asset',
+        () async {
+          await File(child(linux.path, assets.archive('linux-x64'))).delete();
+        },
+      ),
+      (
+        'an extra Linux asset',
+        () async {
+          await File(child(linux.path, 'extra')).writeAsString('extra');
         },
       ),
       (
@@ -859,9 +894,11 @@ void main() {
       if (extra != null) await File('${temp.path}/$extra').writeAsString('x');
     }
 
-    test('names macOS and Windows assets and their sidecars only', () {
+    test('names macOS, Windows and Linux assets and their sidecars only', () {
       const attested = [
         'SHA256SUMS',
+        'tuna-1.0.0-linux-x64.spdx.json',
+        'tuna-1.0.0-linux-x64.tar.gz',
         'tuna-1.0.0-macos-arm64.spdx.json',
         'tuna-1.0.0-macos-arm64.tar.gz',
         'tuna-1.0.0-windows-x64.spdx.json',
@@ -883,7 +920,7 @@ void main() {
 
     test('reads exactly the expected, checksummed set', () async {
       await write();
-      expect((await readReleaseAssets('1.0.0', temp.path)).keys, hasLength(19));
+      expect((await readReleaseAssets('1.0.0', temp.path)).keys, hasLength(25));
     });
 
     test('writes ghr-style sidecars beside each attested asset', () async {
@@ -911,7 +948,7 @@ void main() {
 
     for (final (label, setup) in <(String, Future<void> Function())>[
       ('a missing asset', () => write(omit: assets.skill)),
-      ('an extra asset', () => write(extra: 'tuna-1.0.0-linux-x64.tar.gz')),
+      ('an extra asset', () => write(extra: 'tuna-1.0.0-linux-arm64.tar.gz')),
       ('a wrong checksum', () => write(badSums: true)),
       ('missing sidecars', () => write(sidecars: false)),
       (
@@ -1000,7 +1037,7 @@ void main() {
     });
 
     test(
-      'writes exactly six attestation subjects outside the assets',
+      'writes exactly eight attestation subjects outside the assets',
       () async {
         expect(
           await release([
@@ -1017,7 +1054,7 @@ void main() {
           for (final name in names) '${sha256Hex(files[name]!)}  $name',
         ].join('\n');
         expect((await attestationInput.readAsString()).trim(), expected);
-        expect(await directory.list().length, 6);
+        expect(await directory.list().length, 8);
       },
     );
 
@@ -1063,7 +1100,7 @@ void main() {
         );
       });
 
-      test('authenticates the manifest before all five payloads', () async {
+      test('authenticates the manifest before all seven payloads', () async {
         expect(await verify(), 0, reason: errors.toString());
         final verified = [
           for (final call in shell.calls) File(call[3]).uri.pathSegments.last,
@@ -1246,7 +1283,7 @@ exit 2
             reason: '${result.stdout}\n${result.stderr}',
           );
           final calls = await log.readAsLines();
-          expect(calls, hasLength(6));
+          expect(calls, hasLength(8));
           expect(calls.first, startsWith('attestation verify SHA256SUMS '));
           for (final call in calls) {
             expect(call, contains('-R boumenot/tuna'));

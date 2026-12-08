@@ -38,7 +38,7 @@ restrictions or forge permission.
    tests and bounded changes. Preserve protocol compatibility. Update the
    session log and `Phase:` as meaningful progress occurs.
 3. **Gating.** Require passing macOS arm64 and Windows x64 hosted CI, and
-   the Ubuntu x64 job (native runtime gates, not Linux release support), for the actual
+   the Ubuntu x64 job (native runtime gates and the Linux archive install), for the actual
    final head. Local analyzer, formatter, Go, orchestrator and
    native monitor checks are useful for development/diagnosis, not mandatory
    duplicates of passing CI; never ask for a local-platform waiver for gates

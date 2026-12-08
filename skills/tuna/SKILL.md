@@ -24,7 +24,7 @@ watchers do not need the gate unless they perform heavy work.
 ## How to run
 
 Use the installed runner by absolute path and specify the shared broker port.
-On macOS:
+On macOS and Linux:
 
 ```bash
 tuna="$HOME/.local/bin/tuna"
@@ -64,8 +64,8 @@ script instead of continuing after a failed build.
 
 Invoke a shell **inside** Tuna for shell built-ins, pipelines or multiple
 commands, so all heavy stages share the admission. Do not pipe Tuna's
-output into another heavy command outside the gate. On macOS, `pipefail`
-preserves an upstream failure:
+output into another heavy command outside the gate. In Bash on macOS and
+Linux, `pipefail` preserves an upstream failure:
 
 ```bash
 "$tuna" --port 49783 -- bash -o pipefail -c 'npm run build 2>&1 | tee build.log'
@@ -89,11 +89,17 @@ the broker rejects weights above its capacity. The runner waits for admission;
 do not bypass it because it is waiting. `--no-wait` returns 75 if the broker
 does not admit the job immediately.
 
-The broker must already be running and ready. To check it on macOS:
+The broker must already be running and ready. To check it on macOS and
+Linux:
 
 ```bash
 "$HOME/.local/bin/tuna" status --port 49783
 ```
+
+On Linux the broker is the systemd user unit
+`com.github.boumenot.tuna.service`. Without lingering it stops when the
+account's last session ends; report a stopped unit instead of starting a
+broker yourself.
 
 On Windows:
 

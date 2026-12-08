@@ -59,8 +59,8 @@ its own safety rules:
   incomplete CI is not a pass; changes or rebases require fresh evidence
   for the resulting head.
 - The Ubuntu 26.04 x64 `CI` job must also pass for that commit. It runs the
-  native Linux runner, broker and containment gates and packages the Linux
-  rehearsal archive; Linux release assets remain #96.
+  native Linux runner, broker and containment gates, packages the Linux
+  release archive and installs it as a disposable account.
 - CI is authoritative for the platform gates it covers. Duplicate local
   macOS/Windows runs are useful for development and diagnosis, not additional
   shipping requirements; do not prompt for a waiver of those duplicate runs.
@@ -186,8 +186,9 @@ staleness, tooling tests, models, the host's supported apps and release
 packaging. macOS also runs the Nix package build and Go race tests. Ubuntu
 runs the native Linux runner, broker and containment tests and fails if
 required coverage is skipped; it also checks the host toolchain, Linux app,
-Nix flake/package and race tests, then packages a rehearsal archive (not a
-release asset). The shipping criteria above define which job results must
+Nix flake/package and race tests, then packages the Linux release archive
+and [installs and exercises it](../tool/ci-linux-archive.sh) as a disposable
+account with a minimal environment. The shipping criteria above define which job results must
 pass for a final head. CI does not replace manual installation, restart or
 visible-behavior checks that it cannot establish.
 

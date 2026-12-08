@@ -1,6 +1,6 @@
 name: Release
 
-# A pushed v<ServiceVersion> tag builds, tests and packages both platforms with
+# A pushed v<ServiceVersion> tag builds, tests and packages every platform with
 # the CI gates, attests the assets and stages them as a draft prerelease for
 # review. Nothing here publishes; a maintainer publishes the reviewed draft.
 # workflow_dispatch is a rehearsal: it builds and packages but never stages.
@@ -71,10 +71,51 @@ jobs:
           path: build/release/tuna-*
           if-no-files-found: error
 
+  linux:
+    name: Ubuntu 26.04 x64
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+      # Containment delegates scopes from the job user's systemd manager,
+      # which a hosted job does not start by default.
+      - name: User systemd manager
+        run: |
+          sudo loginctl enable-linger "$USER"
+          uid="$(id -u)"
+          for _ in $(seq 60); do
+            [[ -S /run/user/$uid/bus ]] && break
+            sleep 0.5
+          done
+          echo "XDG_RUNTIME_DIR=/run/user/$uid" >>"$GITHUB_ENV"
+          echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus" >>"$GITHUB_ENV"
+      # The procid namespace validations run unprivileged user namespaces,
+      # which Ubuntu's AppArmor policy restricts by default. Lift the
+      # restriction on this disposable runner only.
+      - name: Unprivileged user namespaces
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          unshare --user --map-current-user --pid --fork --mount-proc --time true
+      - name: Nix dev shell, brokered gates and packaging
+        run: nix develop .#ci -c tool/ci-linux.sh
+      - name: Disposable-account archive install
+        run: tool/ci-linux-archive.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-linux
+          path: build/release/tuna-*
+          if-no-files-found: error
+
   stage:
     name: Attest and stage draft
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: [macos, windows]
+    needs: [macos, windows, linux]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -98,7 +139,7 @@ jobs:
         run: |
           set -euo pipefail
           dart tool/dev.dart release assemble "$GITHUB_REF_NAME" \
-            dist/release-macos dist/release-windows assets
+            dist/release-macos dist/release-windows dist/release-linux assets
           dart tool/dev.dart release attest-checksums "$GITHUB_REF_NAME" \
             assets "$RUNNER_TEMP/attestation-subjects.sha256"
       - id: attest

@@ -5,8 +5,9 @@ maintainer release process. The instructions packaged with a release are in
 [`tool/release/README.md`](../tool/release/README.md).
 
 Releases are built only by the `Release` workflow
-(`.github/workflows/release.yml`) for **macOS 26+ on Apple Silicon** and
-**Windows 10/11 x64**; Linux is not supported yet
+(`.github/workflows/release.yml`) for **macOS 26+ on Apple Silicon**,
+**Windows 10/11 x64** and **Ubuntu 26.04 LTS x64**. Linux assets start with
+the first tag after `v1.0.0-rc.1`
 ([#96](https://github.com/boumenot/tuna/issues/96)). Each release has exactly
 these assets:
 
@@ -14,6 +15,7 @@ these assets:
 |---|---|
 | `tuna-<V>-macos-arm64.tar.gz` | Runner/broker, `Tuna Monitor.app`, `tuna-install`, the launch-agent renderer, `validated-apps.json`, README, LICENSE, third-party notices and `BUILD-INFO.json` |
 | `tuna-<V>-windows-x64.zip` | Runner/broker, the complete `monitor-windows/` publish directory, `tuna-install.exe`, `validated-apps.json` and the same documents |
+| `tuna-<V>-linux-x64.tar.gz` | Runner/broker, `tuna-install`, `validated-apps.json` and the same documents, with its own [README](../tool/release/README.linux.md); there is no Linux monitor |
 | `tuna-<V>-<platform>.spdx.json` | SPDX 2.3 SBOM of each archive: the Go modules and toolchain linked into `tuna`, the macOS monitor's pinned Swift packages or Windows monitor's runtime NuGet packages, and the Dart runtime of `tuna-install` |
 | `tuna-skill-<V>.tar` | The [Tuna skill](skills.md#skill-release-asset) |
 | `SHA256SUMS` | SHA-256 of every asset above |
@@ -23,13 +25,16 @@ these assets:
 `<V>` is the Go contract's `ServiceVersion`, and the tag must be exactly
 `v<V>`; a `-dev` version is refused. Each archive holds one top-level
 directory, `tuna-<V>-<platform>/`, whose `README.md`
-([source](../tool/release/README.md)) covers verification, installation,
+([macOS and Windows](../tool/release/README.md),
+[Linux](../tool/release/README.linux.md)) covers verification, installation,
 upgrade, rollback and uninstall. `tuna-install install` is `install all` for
 the archive's apps: it rechecks the receipt and both apps' checksums,
 signature and format before and after staging, refuses running or foreign
 installations and replaces atomically with rollback. On Windows it also
 registers the broker logon task and installs the monitor at
-`%LOCALAPPDATA%\Tuna\Monitor`. The WPF monitor is framework-dependent and
+`%LOCALAPPDATA%\Tuna\Monitor`; on Linux it writes, enables and starts the
+systemd user unit `com.github.boumenot.tuna.service` without enabling
+lingering. The WPF monitor is framework-dependent and
 requires the pinned .NET 10 Desktop Runtime. Historical Windows development
 included WPF visual and restart checks; these are not acceptance of a final
 release package on Windows 10 and Windows 11. The installer does not install
@@ -37,7 +42,7 @@ a macOS launch agent; see
 [supervision](supervision.md).
 
 Nothing is signed with a developer identity or notarized. Authenticate
-`SHA256SUMS` before using it, check the exact five payloads and verify their
+`SHA256SUMS` before using it, check the exact seven payloads and verify their
 provenance against this repository, workflow, tag and the tag's resolved
 commit. The Sigstore bundle cannot attest itself. Replace `<V>` in the
 appropriate example with the release version, without the leading `v`.
@@ -73,7 +78,7 @@ rejects before its attestation step.
 For the Windows ZIP, add `--skip-authenticode` and still require all four
 lines and the identity above (upstream: cataggar/ghr#270).
 
-### macOS (Bash)
+### macOS and Linux (Bash)
 
 Run in an empty download directory with GitHub CLI 2.102.0 or newer installed:
 
@@ -114,6 +119,8 @@ verify() {
 }
 verify SHA256SUMS
 assets=(
+  "tuna-${version}-linux-x64.spdx.json"
+  "tuna-${version}-linux-x64.tar.gz"
   "tuna-${version}-macos-arm64.spdx.json"
   "tuna-${version}-macos-arm64.tar.gz"
   "tuna-${version}-windows-x64.spdx.json"
@@ -125,7 +132,11 @@ names="$(awk 'NF != 2 || length($1) != 64 || $1 !~ /^[0-9a-f]+$/ { exit 1 } { pr
 }
 expected="$(printf '%s\n' "${assets[@]}")"
 [ "$names" = "$expected" ] || { echo 'Unexpected checksum subjects' >&2; exit 1; }
-shasum -a 256 -c SHA256SUMS
+if command -v sha256sum >/dev/null; then
+  sha256sum -c SHA256SUMS
+else
+  shasum -a 256 -c SHA256SUMS
+fi
 for asset in "${assets[@]}"; do verify "$asset"; done
 ```
 
@@ -161,6 +172,8 @@ function Test-Provenance([string] $File) {
 }
 Test-Provenance 'SHA256SUMS'
 $Expected = @(
+  "tuna-$Version-linux-x64.spdx.json"
+  "tuna-$Version-linux-x64.tar.gz"
   "tuna-$Version-macos-arm64.spdx.json"
   "tuna-$Version-macos-arm64.tar.gz"
   "tuna-$Version-windows-x64.spdx.json"
@@ -203,17 +216,19 @@ download does, and Gatekeeper then blocks the ad-hoc-signed executables until
    set `ServiceVersion` in `apps/tuna/contract/health.go` to the chosen
    SemVer prerelease, merge it, and push the annotated tag `v<V>` on that
    `master` commit.
-2. The workflow's macOS and Windows jobs run the full
+2. The workflow's macOS, Windows and Ubuntu 26.04 jobs run the full
    [CI gates](development-lifecycle.md#continuous-integration) from the tag with a fresh, uncached
    toolchain, then `package release`. Packaging refuses a dirty checkout, a
    `tuna` binary whose embedded `vcs.revision` is not the commit or is
    `vcs.modified`, artifacts that differ from the `check all` receipt, and
-   (on macOS) any executable linking a Nix store library. Archives, SBOMs and
+   any executable linking a Nix store library (macOS) or whose ELF
+   interpreter is not `/lib64/ld-linux-x86-64.so.2` or names a Nix store path
+   (Linux). Archives, SBOMs and
    the skill tar are byte-reproducible for the same build outputs.
 3. An Ubuntu job (the only one with `contents: write`, `id-token: write` and
-   `attestations: write`) checks the tag again, requires both platforms'
+   `attestations: write`) checks the tag again, requires all three platforms'
    skill tars to be identical, writes `SHA256SUMS`, attests that manifest
-   and all five payloads, writes each asset's `.sha256` and `.sigstore.json`
+   and all seven payloads, writes each asset's `.sha256` and `.sigstore.json`
    sidecars, verifies their provenance using GitHub CLI 2.102.0 or newer
    against each per-asset bundle and runs `release stage`.
 4. `release stage` creates a **draft prerelease**. It never publishes,
@@ -243,19 +258,16 @@ Manual dispatch (`workflow_dispatch`) is a rehearsal: it builds, tests and
 uploads the packaged assets as workflow artifacts but stages nothing. CI also
 runs `package release` on every pull request.
 
-## Linux rehearsal archive (#96)
+## Linux archive
 
-On Ubuntu 26.04 x64, `package release`
-builds `tuna-<V>-linux-x64.tar.gz` (runner/broker, `tuna-install`, its own
-[README](../tool/release/README.linux.md) and the same documents) for
-pre-release testing on a disposable account. It is not a release asset:
-`release stage` and the workflow accept only the macOS and Windows assets
-above, and Linux stays unsupported until its release decision (#65, #56).
-Packaging refuses any ELF executable whose interpreter is not
-`/lib64/ld-linux-x86-64.so.2` or that names a Nix store path, so
-`tuna-install` is compiled with the upstream Dart SDK pinned in
-`tool/linux-toolchain.json` (installed by `tool/setup-linux-dart.sh`, which
-verifies its SHA-256), not the Nix one.
+On Ubuntu 26.04 x64, `tuna-install` is compiled with the upstream Dart SDK
+pinned in `tool/linux-toolchain.json` (installed by
+`tool/setup-linux-dart.sh`, which verifies its SHA-256), not the Nix one, so
+both shipped ELF executables use the system loader. The archive targets
+Ubuntu 26.04 LTS x64 with a systemd user manager; hosted CI installs and
+exercises it as a disposable account on every pull request and release
+build. Native-hardware gaps are tracked in
+[#114](https://github.com/boumenot/tuna/issues/114).
 
 Recommended repository settings, not applied by this repository: a tag
 ruleset restricting who may create `v*` tags, and immutable releases so a

@@ -79,8 +79,9 @@ jobs:
           path: ${{ runner.temp }}/monitor-fixtures/windows
           if-no-files-found: warn
 
-  # Native Linux runner, broker and containment gates (#101, #103). Release
-  # packaging and native install/session acceptance remain #96.
+  # Native Linux runner, broker and containment gates (#101, #103), release
+  # packaging and a disposable-account install of the archive (#96).
+  # Native-hardware gaps are tracked in #114.
   linux:
     name: Ubuntu 26.04 x64
     runs-on: ubuntu-26.04
@@ -121,3 +122,5 @@ jobs:
           unshare --user --map-current-user --pid --fork --mount-proc --time true
       - name: Nix CI shell and native gates
         run: nix develop .#ci -c tool/ci-linux.sh
+      - name: Disposable-account archive install
+        run: tool/ci-linux-archive.sh

@@ -92,8 +92,9 @@ job-local broker: runner admission and exit status, the Linux runtime and
 containment tests (any skip, including a missing delegated scope, fails the
 job; the workflow enables linger so the user manager can delegate),
 `dart test tool/test`, `check all`, `nix flake check`, `nix build .#tuna` and
-race tests, then packages the Linux rehearsal archive. The script refuses
-any other machine. Linux release assets remain #96.
+race tests, then packages the Linux release archive; the script refuses any
+other machine. A following step, `tool/ci-linux-archive.sh`, installs that
+archive as a disposable account outside the Nix shell (#96).
 
 ## Nix development shell
 
@@ -118,7 +119,7 @@ and `nix build .#tuna` retains its pinned Go compiler; Windows keeps its
 pinned native mirror. No development C compiler or build container is
 provisioned. Ubuntu's multi-user Nix package is suitable for WSL, but
 daemon group access and flake features must be verified. Linux runtime
-support remains #96; #99's user-approved sequential WSL bootstrap exception
+support shipped through #103, #104 and #96; #99's user-approved sequential WSL bootstrap exception
 does not authorize other machines, extra brokers or permanent unlocked gates.
 Nix is a development dependency only: the installed `tuna` binary is
 self-contained. Toolchain updates are explicit `nix flake update` changes
@@ -701,7 +702,7 @@ must never set namespacing or filesystem sandboxing (`PrivatePIDs`,
 existing unit files that set those directives and drop-ins that could add
 them are refused before changing the service.
 
-Expected consequence, to verify in #96 acceptance: without lingering, the
+Expected consequence (a native-hardware check in #114): without lingering, the
 user manager stops once the user's last session ends, stopping the broker
 and, as units of that manager, runners' transient scopes, so contained jobs
 end with the session instead of through Tuna's takeover.
@@ -738,16 +739,18 @@ on the same head that lifts #103's runner and broker host gates (PR #110)
 and replaces the Ubuntu CI refusal checks with runtime gates. #103 verified
 that a separate broker unit with no `Delegate` and the default `KillMode`
 could `cgroup.kill` a job leaf in a runner's scope during a fork storm.
-Release-archive installation is rehearsed under #96 on a disposable WSL user;
+Release-archive installation was rehearsed under #96 on a disposable WSL
+user, and hosted CI installs every packaged archive as a disposable account;
 native-hardware SSH and desktop-session checks are tracked in #114 and do not
 block a Linux release.
 
 ## Releases
 
 **User decisions (#65).** The first public release targets macOS 26+ on Apple
-Silicon and Windows 10/11 x64; Linux (Ubuntu 26.04 LTS x64) is deferred to
-[#96](https://github.com/boumenot/tuna/issues/96). Archives are tar.gz on
-macOS and ZIP on Windows, each including its native monitor, and
+Silicon and Windows 10/11 x64; Linux (Ubuntu 26.04 LTS x64) was deferred to
+[#96](https://github.com/boumenot/tuna/issues/96) and joins the releases
+after `v1.0.0-rc.1`. Archives are tar.gz on macOS and Linux and ZIP on
+Windows; macOS and Windows include their native monitor, and
 the only consumer skill is `tuna`. Integrity comes from `SHA256SUMS`, an
 OIDC-backed GitHub build-provenance attestation and an SPDX SBOM per
 archive, not from developer-identity code signing. A tag stages a complete
@@ -796,10 +799,13 @@ Tag rulesets and immutable releases are recommended repository settings,
 not applied here. The WPF monitor still needs real-hardware validation;
 hosted Windows Server CI is not validation of Windows 10 or 11.
 
-**Linux rehearsal archive (2026-11-29, #96).** `package release` on Linux
-builds a `linux-x64` archive from `rehearsalPlatforms`, which
-`ReleaseAssets` and `release stage` never read, so it cannot become a release
-asset before the Linux release decision (#65 version, #56 approval). Instead
+**Linux archive (2026-11-29, released 2026-12-08, #96).** `package release`
+on Linux builds the `linux-x64` archive. It began as a rehearsal outside the
+asset set; after `v1.0.0-rc.1` shipped, `linux-x64` joined
+`releasePlatforms`, so the next tag requires the Linux archive and SBOM, the
+three platforms' skill tars must match, and the Release workflow's
+`ubuntu-26.04` job builds it with the CI gates. `v1.0.0-rc.1` has no Linux
+assets. Instead
 of macOS's `otool` check, packaging parses each ELF executable and requires
 the interpreter `/lib64/ld-linux-x86-64.so.2` and no `/nix/store` path in
 `DT_NEEDED`, `DT_RPATH` or `DT_RUNPATH`. The Nix Dart runtime fails this
@@ -808,7 +814,15 @@ passes, so Linux packaging uses the upstream Dart SDK archive pinned with its
 SHA-256 in `tool/linux-toolchain.json`, which flake evaluation checks against
 the locked Nix Dart version, like the Windows mirror. Hosted Ubuntu CI
 installs it with `tool/setup-linux-dart.sh` and packages the archive on
-every run. The user decided (2026-11-29) that native Ubuntu hardware
-acceptance does not block a Linux release: hosted CI and a disposable-user
-WSL archive rehearsal are the acceptance evidence, and native-only gaps are
-tracked separately.
+every run, then `tool/ci-linux-archive.sh` installs it as a new account
+(linger only during the run, `env -i` with a `PATH` of the system tools
+minus the image's Go, refusing Nix, Go or Dart on it) and checks the unit,
+status, `TUNA_JOB_ID`, nesting, exit propagation, reinstall, unit restart
+and uninstall. The hosted image gives `/home` default ACLs, which override
+the umask in new homes, so the step clears them as a clean Ubuntu home
+would have and checks that `umask 077` yields 0700; the broker refuses
+ACL-bearing or group-accessible state directories. The user
+decided (2026-11-29) that native Ubuntu hardware acceptance does not block a
+Linux release: hosted CI and a disposable-user archive install are the
+acceptance evidence, and native-only gaps are tracked in #114. As on macOS,
+the Linux binaries are not signed; provenance comes from the attestation.
