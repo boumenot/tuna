@@ -54,7 +54,25 @@ class ReleaseAssets {
     this.skill,
   ]..sort();
 
-  List<String> get all => [...this.subjects, sums, this.bundle]..sort();
+  /// Every attestation subject: the payloads and [sums].
+  List<String> get attested => [...this.subjects, sums]..sort();
+
+  /// Per-asset `<asset>.sha256` checksum sidecar, as ghr and Zeven publish.
+  static String checksumSidecar(String name) => '$name.sha256';
+
+  /// Per-asset `<asset>.sigstore.json` copy of [bundle], as ghr and Zeven
+  /// publish; the one bundle covers every [attested] subject by name.
+  static String bundleSidecar(String name) => '$name.sigstore.json';
+
+  List<String> get sidecars => [
+    for (final name in this.attested) ...[
+      checksumSidecar(name),
+      bundleSidecar(name),
+    ],
+  ]..sort();
+
+  List<String> get all =>
+      [...this.attested, this.bundle, ...this.sidecars]..sort();
 }
 
 /// The `ServiceVersion` declared by the checkout's Go contract.
@@ -912,6 +930,11 @@ Future<int> runRelease(List<String> arguments, DevContext context) async {
         await writeReleaseAttestationChecksums(version, directory, output);
         context.out.writeln('Wrote attestation checksums to $output.');
         return 0;
+      case ['sidecars', final tag, final directory]:
+        final version = await verifyReleaseTag(context.root, tag);
+        await writeReleaseSidecars(version, directory);
+        context.out.writeln('Wrote per-asset sidecars in $directory.');
+        return 0;
       case ['verify-provenance', final tag, final directory, final commit]:
         final version = await verifyReleaseTag(context.root, tag);
         await verifyReleaseProvenance(
@@ -1047,8 +1070,7 @@ Future<void> writeReleaseAttestationChecksums(
       'Attestation checksums must be outside the release asset directory.',
     );
   }
-  final names = [...ReleaseAssets(version).subjects, ReleaseAssets.sums]
-    ..sort();
+  final names = ReleaseAssets(version).attested;
   final file = File(output);
   await file.create(exclusive: true);
   await file.writeAsString(
@@ -1077,7 +1099,7 @@ Future<void> verifyReleaseProvenance(
       '-R',
       _releaseRepository,
       '--bundle',
-      '$directory/${assets.bundle}',
+      '$directory/${ReleaseAssets.bundleSidecar(name)}',
       '--signer-workflow',
       '$_releaseRepository/.github/workflows/release.yml',
       '--source-ref',
@@ -1124,22 +1146,24 @@ Future<void> _requirePatchedGitHubCli(Shell shell) async {
 }
 
 /// Reads exactly the expected release assets from [directory] and checks
-/// that `SHA256SUMS` covers every subject.
+/// that `SHA256SUMS` covers every subject and every per-asset sidecar
+/// matches its asset and the bundle.
 Future<Map<String, List<int>>> readReleaseAssets(
   String version,
   String directory,
-) => _readReleaseAssetSet(version, directory, bundle: true);
+) => _readReleaseAssetSet(version, directory, bundle: true, sidecars: true);
 
 Future<Map<String, List<int>>> _readReleaseAssetSet(
   String version,
   String directory, {
   required bool bundle,
+  bool sidecars = false,
 }) async {
   final assets = ReleaseAssets(version);
   final expected = [
-    ...assets.subjects,
-    ReleaseAssets.sums,
+    ...assets.attested,
     if (bundle) assets.bundle,
+    if (sidecars) ...assets.sidecars,
   ]..sort();
   final entries = await Directory(directory).list(followLinks: false).toList();
   final names = [for (final entry in entries) _baseName(entry.path)]..sort();
@@ -1166,7 +1190,40 @@ Future<Map<String, List<int>>> _readReleaseAssetSet(
   if (manifest != sums) {
     throw const ReleaseException('SHA256SUMS does not match the assets.');
   }
+  if (sidecars) {
+    for (final name in assets.attested) {
+      final checksum = ReleaseAssets.checksumSidecar(name);
+      if (!_sameBytes(files[checksum]!, _checksumLine(name, files[name]!))) {
+        throw ReleaseException('$checksum does not match $name.');
+      }
+      final sidecar = ReleaseAssets.bundleSidecar(name);
+      if (!_sameBytes(files[sidecar]!, files[assets.bundle]!)) {
+        throw ReleaseException('$sidecar differs from ${assets.bundle}.');
+      }
+    }
+  }
   return files;
+}
+
+List<int> _checksumLine(String name, List<int> bytes) =>
+    utf8.encode('${sha256Hex(bytes)}  $name\n');
+
+/// Writes the per-asset `<asset>.sha256` and `<asset>.sigstore.json`
+/// sidecars beside the attested assets and their bundle in [directory].
+Future<void> writeReleaseSidecars(String version, String directory) async {
+  final files = await _readReleaseAssetSet(version, directory, bundle: true);
+  final assets = ReleaseAssets(version);
+  for (final name in assets.attested) {
+    for (final (sidecar, bytes) in [
+      (ReleaseAssets.checksumSidecar(name), _checksumLine(name, files[name]!)),
+      (ReleaseAssets.bundleSidecar(name), files[assets.bundle]!),
+    ]) {
+      final file = File('$directory/$sidecar');
+      await file.create(exclusive: true);
+      await file.writeAsBytes(bytes, flush: true);
+    }
+  }
+  await readReleaseAssets(version, directory);
 }
 
 String renderReleaseReadme(String template, String version, String platform) =>
@@ -1180,6 +1237,27 @@ String renderReleaseReadme(String template, String version, String platform) =>
 
 String releaseVerificationInstructions(String version) =>
     r'''
+### Quick check with ghr
+
+Every attested asset has a `<asset>.sha256` checksum and a
+`<asset>.sigstore.json` copy of the provenance bundle beside it, so
+[`ghr`](https://github.com/cataggar/ghr) can verify a download on its own:
+
+```text
+ghr download boumenot/tuna@v{{version}}
+ghr download boumenot/tuna/tuna-{{version}}-windows-x64.zip@v{{version}}
+ghr download boumenot/tuna/tuna-skill-{{version}}.tar@v{{version}}
+```
+
+The first picks the archive for the current platform. Accept the download
+only if `ghr` prints all four of `verified github sha256`, `verified sha256`,
+`verified sigstore` and `verified github attestation`, and each identity is
+`https://github.com/boumenot/tuna/.github/workflows/release.yml@refs/tags/v{{version}}`
+with issuer `https://token.actions.githubusercontent.com`. A zero exit
+status alone is not enough: `ghr` succeeds with weaker checks when a release
+lacks provenance. This is build provenance, not code signing. The scripts
+below also bind every asset to the tag's commit and check the exact asset set.
+
 ### macOS (Bash)
 
 Run in an empty download directory with GitHub CLI 2.102.0 or newer installed:

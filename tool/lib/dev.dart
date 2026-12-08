@@ -48,6 +48,8 @@ Commands:
                                Assemble the platform assets and checksums.
   release attest-checksums <tag> <dir> <file>
                                Write checksums for all attested subjects.
+  release sidecars <tag> <dir> Write each attested asset's .sha256 and
+                               .sigstore.json sidecars beside it.
   release verify-provenance <tag> <dir> <commit>
                                Verify each release subject and its identity.
   release stage <tag> <dir>    Stage <dir>'s assets as a reviewable draft

@@ -65,13 +65,17 @@ read job details and control the queue. See the
 
 ## Getting started
 
-There is no published release to download yet. To build Tuna from this
-checkout, follow the [build guide](docs/development.md#build), then the
+Prereleases for macOS and Windows are on
+[GitHub Releases](https://github.com/boumenot/tuna/releases); there is no
+stable release yet. Verify a download before installing it, either with
+`ghr download boumenot/tuna@v<V>` (it must print `verified sha256`,
+`verified sigstore` and `verified github attestation` for Tuna's release
+workflow) or with the `gh attestation verify` scripts in the
+[verification guide](docs/releases.md). To build Tuna from this
+checkout instead, follow the [build guide](docs/development.md#build), then the
 [installation and supervision guide](docs/supervision.md#install), which
 explains how to start the broker. Tuna does not start it automatically when
-you run a command. When a release is available, packages will appear on
-[GitHub Releases](https://github.com/boumenot/tuna/releases); see the
-[verification guide](docs/releases.md) before installing one.
+you run a command.
 
 ## Using Tuna with AI assistants
 

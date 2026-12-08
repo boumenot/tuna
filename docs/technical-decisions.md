@@ -34,6 +34,13 @@ runners cannot supply boot identity. This upgrade requires a full drain of
 queued and running jobs. The service version is informational; the #56
 release reset will reset the protocol version to 1.
 
+The first release-candidate prerelease (#65) sets `ServiceVersion` to
+`1.0.0-rc.1` so the tag, asset names, `BUILD-INFO.json` and `tuna --version`
+agree. Only this informational string changes: protocol 2 (minimum 2) and
+database schema 10 are unchanged, so it neither affects compatibility nor
+requires a drain. The #56 reset of the schema, protocol and service versions
+is still pending for the real 1.0.0.
+
 ## Queue admission priority
 
 Jobs have a signed 32-bit admission priority, default 1337; lower values

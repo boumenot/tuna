@@ -18,6 +18,7 @@ these assets:
 | `tuna-skill-<V>.tar` | The [Tuna skill](skills.md#skill-release-asset) |
 | `SHA256SUMS` | SHA-256 of every asset above |
 | `tuna-<V>.sigstore.json` | GitHub build-provenance attestation of those assets (Sigstore bundle; also stored in the repository's attestations) |
+| `<asset>.sha256`, `<asset>.sigstore.json` | Beside each asset above (including `SHA256SUMS`): its SHA-256 line and a byte-identical copy of `tuna-<V>.sigstore.json`, for per-asset verifiers such as `ghr` |
 
 `<V>` is the Go contract's `ServiceVersion`, and the tag must be exactly
 `v<V>`; a `-dev` version is refused. Each archive holds one top-level
@@ -43,6 +44,27 @@ appropriate example with the release version, without the leading `v`.
 GitHub CLI 2.102.0 or newer is required because older versions can accept
 an attestation from a different workflow with the expected path as a prefix
 ([GHSA-wjmr-j3rp-mh2g](https://github.com/cli/cli/security/advisories/GHSA-wjmr-j3rp-mh2g)).
+
+### Quick check with ghr
+
+Every attested asset has a `<asset>.sha256` checksum and a
+`<asset>.sigstore.json` copy of the provenance bundle beside it, so
+[`ghr`](https://github.com/cataggar/ghr) can verify a download on its own:
+
+```text
+ghr download boumenot/tuna@v<V>
+ghr download boumenot/tuna/tuna-<V>-windows-x64.zip@v<V>
+ghr download boumenot/tuna/tuna-skill-<V>.tar@v<V>
+```
+
+The first picks the archive for the current platform. Accept the download
+only if `ghr` prints all four of `verified github sha256`, `verified sha256`,
+`verified sigstore` and `verified github attestation`, and each identity is
+`https://github.com/boumenot/tuna/.github/workflows/release.yml@refs/tags/v<V>`
+with issuer `https://token.actions.githubusercontent.com`. A zero exit
+status alone is not enough: `ghr` succeeds with weaker checks when a release
+lacks provenance. This is build provenance, not code signing. The scripts
+below also bind every asset to the tag's commit and check the exact asset set.
 
 ### macOS (Bash)
 
@@ -184,8 +206,9 @@ download does, and Gatekeeper then blocks the ad-hoc-signed executables until
 3. An Ubuntu job (the only one with `contents: write`, `id-token: write` and
    `attestations: write`) checks the tag again, requires both platforms'
    skill tars to be identical, writes `SHA256SUMS`, attests that manifest
-   and all five payloads, verifies their provenance using GitHub CLI 2.102.0
-   or newer and runs `release stage`.
+   and all five payloads, writes each asset's `.sha256` and `.sigstore.json`
+   sidecars, verifies their provenance using GitHub CLI 2.102.0 or newer
+   against each per-asset bundle and runs `release stage`.
 4. `release stage` creates a **draft prerelease**. It never publishes,
    refuses an observed published release and never intentionally replaces a
    reviewable draft. Assets are uploaded to a draft titled
