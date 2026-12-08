@@ -30,8 +30,8 @@ const Usage = "Controls: tuna <status|queue|jobs|job|pause|resume|reorder|priori
 	"  --port PORT (default 49783), --json, --timeout DURATION (default 5s)\n" +
 	"  job/cancel/force-start: --job UUID; cancel: --reason TEXT\n" +
 	"  job: also accepts the UUID as its argument and adds captured output\n" +
-	"  logs: --streams (out │/err │ prefixes), --timestamps[=wall|utc] (elapsed or\n" +
-	"    local receive times), --tail N, --stdout or --stderr\n" +
+	"  logs: --streams (out │/err │ prefixes), --timestamps[=wall|utc] (elapsed,\n" +
+	"    local or UTC receive times), --tail N, --stdout or --stderr\n" +
 	"    (no --json; default --timeout 30s)\n" +
 	"  reorder: --job UUID and one of --front, --back, --before UUID, --after UUID\n" +
 	"  priority: --job UUID --priority INTEGER\n" +
