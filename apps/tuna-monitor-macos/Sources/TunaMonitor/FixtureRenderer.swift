@@ -9,226 +9,217 @@ import TunaMonitorCore
 /// fixture are repeatable and pair with the Windows monitor's.
 @MainActor
 enum FixtureRenderer {
-  static let scale = 2
+    static let scale = 2
 
-  struct Request: Equatable {
-    var fixture: String
-    var output: String
+    struct Request: Equatable {
+        var fixture: String
+        var output: String
 
-    /// Nil unless `--render-fixture` is present; an incomplete request
-    /// exits with usage.
-    init?(arguments: [String]) {
-      guard let index = arguments.firstIndex(of: "--render-fixture") else { return nil }
-      guard index + 1 < arguments.count, let output = arguments.firstIndex(of: "--output"),
-        output + 1 < arguments.count
-      else {
-        FixtureRenderer.fail(
-          "usage: TunaMonitor --render-fixture <fixture.json> --output <image.png>")
-      }
-      self.fixture = arguments[index + 1]
-      self.output = arguments[output + 1]
-    }
-  }
-
-  static func run(_ request: Request) -> Never {
-    let fixture: MonitorFixture
-    do {
-      fixture = try MonitorFixture(contentsOf: URL(fileURLWithPath: request.fixture))
-    } catch {
-      fail("cannot load \(request.fixture): \(error)")
-    }
-    Presentation.displayTimeZone = TimeZone(identifier: "UTC")!
-    Presentation.displayLocale = Locale(identifier: "en_US_POSIX")
-    Presentation.displayHome = fixture.home
-
-    let application = NSApplication.shared
-    application.setActivationPolicy(.prohibited)
-    application.appearance = NSAppearance(named: .aqua)
-
-    let size = NSSize(width: fixture.width, height: fixture.height)
-    let view = MonitorView(
-      session: MonitorSession(showing: fixture.state), port: fixture.port, diagnostics: .off,
-      metadata: .offline(), fixture: fixture
-    )
-    .environment(\.locale, Presentation.displayLocale)
-    .environment(\.timeZone, Presentation.displayTimeZone)
-    .frame(width: size.width, height: size.height)
-    let host = NSHostingView(rootView: view)
-    host.frame = NSRect(origin: .zero, size: size)
-    let window = NSWindow(
-      contentRect: host.frame, styleMask: [.titled, .closable, .miniaturizable, .resizable],
-      backing: .buffered, defer: false)
-    window.title = "Tuna Monitor"
-    window.appearance = NSAppearance(named: .aqua)
-    window.contentView = host
-
-    // Lists lay out over several run-loop passes.
-    for _ in 0..<10 {
-      host.layoutSubtreeIfNeeded()
-      RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-    }
-    Self.verifyOutput(host, fixture)
-    let content = Self.bitmap(fixture, size, alpha: true)
-    host.cacheDisplay(in: host.bounds, to: content)
-    // The hosting view leaves the window background transparent; draw
-    // over the opaque native background so the PNG reads on any viewer.
-    let bitmap = Self.bitmap(fixture, size, alpha: false)
-    guard let context = NSGraphicsContext(bitmapImageRep: bitmap) else {
-      fail("cannot draw into a \(fixture.width)×\(fixture.height) bitmap")
-    }
-    NSGraphicsContext.saveGraphicsState()
-    NSGraphicsContext.current = context
-    NSAppearance(named: .aqua)!.performAsCurrentDrawingAppearance {
-      NSColor.windowBackgroundColor.setFill()
-      NSRect(origin: .zero, size: size).fill()
-    }
-    content.draw(
-      in: NSRect(origin: .zero, size: size), from: .zero, operation: .sourceOver, fraction: 1,
-      respectFlipped: false, hints: nil)
-    Self.drawScrollers(host, in: host, height: size.height)
-    context.flushGraphics()
-    NSGraphicsContext.restoreGraphicsState()
-    guard let png = bitmap.representation(using: .png, properties: [:]) else {
-      fail("cannot encode \(request.output)")
-    }
-    do {
-      try png.write(to: URL(fileURLWithPath: request.output))
-    } catch {
-      fail("cannot write \(request.output): \(error)")
-    }
-    exit(0)
-  }
-
-  private static func verifyOutput(_ root: NSView, _ fixture: MonitorFixture) {
-    if let scroll = root as? OutputScrollView {
-      if fixture.view.outputScrollX > 0 {
-        let maximum = max(0, scroll.text.frame.width - scroll.contentSize.width)
-        guard maximum > 0,
-          abs(scroll.contentView.bounds.minX - min(fixture.view.outputScrollX, maximum)) < 1,
-          scroll.horizontalScroller?.isHidden == false,
-          scroll.horizontalScroller?.isEnabled == true,
-          (scroll.horizontalScroller?.knobProportion ?? 1) < 1,
-          (scroll.horizontalScroller?.frame.height ?? 0) >= 10
-        else {
-          fail("fixture \(fixture.name): long output did not scroll to the requested position")
+        /// Nil unless `--render-fixture` is present; an incomplete request
+        /// exits with usage.
+        init?(arguments: [String]) {
+            guard let index = arguments.firstIndex(of: "--render-fixture") else { return nil }
+            guard index + 1 < arguments.count, let output = arguments.firstIndex(of: "--output"),
+                output + 1 < arguments.count
+            else {
+                FixtureRenderer.fail("usage: TunaMonitor --render-fixture <fixture.json> --output <image.png>")
+            }
+            self.fixture = arguments[index + 1]
+            self.output = arguments[output + 1]
         }
-      }
-      if fixture.view.wrapLines,
-        fixture.name == "output-wrapped" || fixture.name == "output-ansi-wrapped",
-        let manager = scroll.text.layoutManager,
-        let container = scroll.text.textContainer
-      {
-        var continuations = 0
-        manager.enumerateLineFragments(forGlyphRange: manager.glyphRange(for: container)) {
-          _, _, _, glyphs, _ in
-          let index = manager.characterIndexForGlyph(at: glyphs.location)
-          let paragraph = (scroll.text.string as NSString).paragraphRange(
-            for: NSRange(location: index, length: 0))
-          if index > paragraph.location { continuations += 1 }
+    }
+
+    static func run(_ request: Request) -> Never {
+        let fixture: MonitorFixture
+        do {
+            fixture = try MonitorFixture(contentsOf: URL(fileURLWithPath: request.fixture))
+        } catch {
+            fail("cannot load \(request.fixture): \(error)")
         }
-        guard continuations > 0, scroll.text.frame.width <= scroll.contentSize.width + 1
-        else { fail("fixture \(fixture.name): output did not wrap to the viewport") }
-      }
-      if fixture.name.hasPrefix("output-ansi") { Self.verifyAnsi(scroll.text, fixture) }
-    }
-    for child in root.subviews { Self.verifyOutput(child, fixture) }
-  }
+        Presentation.displayTimeZone = TimeZone(identifier: "UTC")!
+        Presentation.displayLocale = Locale(identifier: "en_US_POSIX")
+        Presentation.displayHome = fixture.home
 
-  private static func verifyAnsi(_ text: OutputNativeTextView, _ fixture: MonitorFixture) {
-    guard !text.string.contains("\u{1b}"), !text.string.contains("https://example.invalid"),
-      !text.string.contains("↪")
-    else {
-      fail(
-        "fixture \(fixture.name): output contains controls, a hidden URL or a copied wrap marker")
-    }
-    let records =
-      fixture.view.outputViewer
-      ? fixture.fullOutput?.lines ?? [] : fixture.state.output?.lines ?? []
-    let native = text.attributedString()
-    let string = native.string as NSString
-    var cursor = 0
-    func check(_ offset: Int, _ style: AnsiOutput.Style) {
-      let attributes = native.attributes(at: offset, effectiveRange: nil)
-      guard let font = attributes[.font] as? NSFont else {
-        fail("fixture \(fixture.name): output has no font")
-      }
-      let traits = NSFontManager.shared.traits(of: font)
-      let colors = fixture.view.colors
-      guard traits.contains(.boldFontMask) == (colors && style.bold),
-        traits.contains(.italicFontMask) == (colors && style.italic),
-        ((attributes[.underlineStyle] as? Int ?? 0) != 0) == (colors && style.underline),
-        (attributes[.backgroundColor] != nil)
-          == (colors && (style.background != nil || style.inverse))
-      else {
-        fail("fixture \(fixture.name): native SGR attributes or unstyled prefixes are incorrect")
-      }
-    }
-    for line in JobOutput.lines(records) where !line.text.isEmpty {
-      let range = string.range(
-        of: line.text, range: NSRange(location: cursor, length: string.length - cursor))
-      guard range.location != NSNotFound else {
-        fail("fixture \(fixture.name): native output text differs")
-      }
-      check(string.paragraphRange(for: range).location, AnsiOutput.Style())
-      var offset = range.location
-      for span in line.spans {
-        check(offset, span.style)
-        offset += (span.text as NSString).length
-      }
-      cursor = range.location + range.length
-    }
-    if fixture.view.outputViewer {
-      // A private pasteboard exercises native copy without changing the user's clipboard.
-      let pasteboard = NSPasteboard.withUniqueName()
-      defer { pasteboard.releaseGlobally() }
-      let selection = text.selectedRanges
-      text.setSelectedRange(NSRange(location: 0, length: string.length))
-      let copied = text.writeSelection(to: pasteboard, types: text.writablePasteboardTypes)
-      text.selectedRanges = selection
-      guard copied, pasteboard.string(forType: .string) == text.string,
-        pasteboard.types == [.string]
-      else { fail("fixture \(fixture.name): native copy did not produce only plain text") }
-    }
-  }
+        let application = NSApplication.shared
+        application.setActivationPolicy(.prohibited)
+        application.appearance = NSAppearance(named: .aqua)
 
-  private static func drawScrollers(_ view: NSView, in host: NSView, height: CGFloat) {
-    if let scroll = view as? OutputScrollView {
-      for bar in [scroll.horizontalScroller, scroll.verticalScroller].compactMap({ $0 })
-      where !bar.isHiddenOrHasHiddenAncestor {
-        // NSScrollView's bitmap/printing path omits its chrome. Draw the
-        // actual control's native slot and knob, with its live geometry.
-        let rect = bar.convert(bar.bounds, to: host)
+        let size = NSSize(width: fixture.width, height: fixture.height)
+        let view = MonitorView(
+            session: MonitorSession(showing: fixture.state), port: fixture.port, diagnostics: .off,
+            metadata: .offline(), fixture: fixture
+        )
+        .environment(\.locale, Presentation.displayLocale)
+        .environment(\.timeZone, Presentation.displayTimeZone)
+        .frame(width: size.width, height: size.height)
+        let host = NSHostingView(rootView: view)
+        host.frame = NSRect(origin: .zero, size: size)
+        let window = NSWindow(
+            contentRect: host.frame, styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered, defer: false)
+        window.title = "Tuna Monitor"
+        window.appearance = NSAppearance(named: .aqua)
+        window.contentView = host
+
+        // Lists lay out over several run-loop passes.
+        for _ in 0..<10 {
+            host.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        Self.verifyOutput(host, fixture)
+        let content = Self.bitmap(fixture, size, alpha: true)
+        host.cacheDisplay(in: host.bounds, to: content)
+        // The hosting view leaves the window background transparent; draw
+        // over the opaque native background so the PNG reads on any viewer.
+        let bitmap = Self.bitmap(fixture, size, alpha: false)
+        guard let context = NSGraphicsContext(bitmapImageRep: bitmap) else {
+            fail("cannot draw into a \(fixture.width)×\(fixture.height) bitmap")
+        }
         NSGraphicsContext.saveGraphicsState()
-        let transform = NSAffineTransform()
-        transform.translateX(by: rect.minX, yBy: host.isFlipped ? height - rect.maxY : rect.minY)
-        transform.concat()
-        bar.drawKnobSlot(in: bar.bounds, highlight: false)
-        if bar.isEnabled, bar.knobProportion > 0, bar.knobProportion < 1 { bar.drawKnob() }
+        NSGraphicsContext.current = context
+        NSAppearance(named: .aqua)!.performAsCurrentDrawingAppearance {
+            NSColor.windowBackgroundColor.setFill()
+            NSRect(origin: .zero, size: size).fill()
+        }
+        content.draw(in: NSRect(origin: .zero, size: size), from: .zero, operation: .sourceOver, fraction: 1,
+            respectFlipped: false, hints: nil)
+        Self.drawScrollers(host, in: host, height: size.height)
+        context.flushGraphics()
         NSGraphicsContext.restoreGraphicsState()
-      }
+        guard let png = bitmap.representation(using: .png, properties: [:]) else {
+            fail("cannot encode \(request.output)")
+        }
+        do {
+            try png.write(to: URL(fileURLWithPath: request.output))
+        } catch {
+            fail("cannot write \(request.output): \(error)")
+        }
+        exit(0)
     }
-    for child in view.subviews { Self.drawScrollers(child, in: host, height: height) }
-  }
 
-  /// A fixed 2× scale keeps the PNG size independent of the displays.
-  private static func bitmap(_ fixture: MonitorFixture, _ size: NSSize, alpha: Bool)
-    -> NSBitmapImageRep
-  {
-    guard
-      let bitmap = NSBitmapImageRep(
-        bitmapDataPlanes: nil, pixelsWide: fixture.width * Self.scale,
-        pixelsHigh: fixture.height * Self.scale,
-        bitsPerSample: 8, samplesPerPixel: alpha ? 4 : 3, hasAlpha: alpha, isPlanar: false,
-        colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 32)
-    else {
-      fail("cannot allocate a \(fixture.width)×\(fixture.height) bitmap")
+    private static func verifyOutput(_ root: NSView, _ fixture: MonitorFixture) {
+        if let scroll = root as? OutputScrollView {
+            if fixture.view.outputScrollX > 0 {
+                let maximum = max(0, scroll.text.frame.width - scroll.contentSize.width)
+                guard maximum > 0,
+                    abs(scroll.contentView.bounds.minX - min(fixture.view.outputScrollX, maximum)) < 1,
+                    scroll.horizontalScroller?.isHidden == false,
+                    scroll.horizontalScroller?.isEnabled == true,
+                    (scroll.horizontalScroller?.knobProportion ?? 1) < 1,
+                    (scroll.horizontalScroller?.frame.height ?? 0) >= 10
+                else { fail("fixture \(fixture.name): long output did not scroll to the requested position") }
+            }
+            if fixture.view.wrapLines,
+                fixture.name == "output-wrapped" || fixture.name == "output-ansi-wrapped",
+                let manager = scroll.text.layoutManager,
+                let container = scroll.text.textContainer
+            {
+                var continuations = 0
+                manager.enumerateLineFragments(forGlyphRange: manager.glyphRange(for: container)) { _, _, _, glyphs, _ in
+                    let index = manager.characterIndexForGlyph(at: glyphs.location)
+                    let paragraph = (scroll.text.string as NSString).paragraphRange(for: NSRange(location: index, length: 0))
+                    if index > paragraph.location { continuations += 1 }
+                }
+                guard continuations > 0, scroll.text.frame.width <= scroll.contentSize.width + 1
+                else { fail("fixture \(fixture.name): output did not wrap to the viewport") }
+            }
+            if fixture.name.hasPrefix("output-ansi") { Self.verifyAnsi(scroll.text, fixture) }
+        }
+        for child in root.subviews { Self.verifyOutput(child, fixture) }
     }
-    bitmap.size = size
-    return bitmap
-  }
 
-  nonisolated static func fail(_ message: String) -> Never {
-    FileHandle.standardError.write(Data(("TunaMonitor: " + message + "\n").utf8))
-    exit(2)
-  }
+    private static func verifyAnsi(_ text: OutputNativeTextView, _ fixture: MonitorFixture) {
+        guard !text.string.contains("\u{1b}"), !text.string.contains("https://example.invalid"),
+            !text.string.contains("↪")
+        else {
+            fail(
+                "fixture \(fixture.name): output contains controls, a hidden URL or a copied wrap marker")
+        }
+        let records =
+            fixture.view.outputViewer
+            ? fixture.fullOutput?.lines ?? [] : fixture.state.output?.lines ?? []
+        let native = text.attributedString()
+        let string = native.string as NSString
+        var cursor = 0
+        func check(_ offset: Int, _ style: AnsiOutput.Style) {
+            let attributes = native.attributes(at: offset, effectiveRange: nil)
+            guard let font = attributes[.font] as? NSFont else {
+                fail("fixture \(fixture.name): output has no font")
+            }
+            let traits = NSFontManager.shared.traits(of: font)
+            let colors = fixture.view.colors
+            guard traits.contains(.boldFontMask) == (colors && style.bold),
+                traits.contains(.italicFontMask) == (colors && style.italic),
+                ((attributes[.underlineStyle] as? Int ?? 0) != 0) == (colors && style.underline),
+                (attributes[.backgroundColor] != nil)
+                    == (colors && (style.background != nil || style.inverse))
+            else {
+                fail("fixture \(fixture.name): native SGR attributes or unstyled prefixes are incorrect")
+            }
+        }
+        for line in JobOutput.lines(records) where !line.text.isEmpty {
+            let range = string.range(
+                of: line.text, range: NSRange(location: cursor, length: string.length - cursor))
+            guard range.location != NSNotFound else {
+                fail("fixture \(fixture.name): native output text differs")
+            }
+            check(string.paragraphRange(for: range).location, AnsiOutput.Style())
+            var offset = range.location
+            for span in line.spans {
+                check(offset, span.style)
+                offset += (span.text as NSString).length
+            }
+            cursor = range.location + range.length
+        }
+        if fixture.view.outputViewer {
+            // A private pasteboard exercises native copy without changing the user's clipboard.
+            let pasteboard = NSPasteboard.withUniqueName()
+            defer { pasteboard.releaseGlobally() }
+            let selection = text.selectedRanges
+            text.setSelectedRange(NSRange(location: 0, length: string.length))
+            let copied = text.writeSelection(to: pasteboard, types: text.writablePasteboardTypes)
+            text.selectedRanges = selection
+            guard copied, pasteboard.string(forType: .string) == text.string,
+                pasteboard.types == [.string]
+            else { fail("fixture \(fixture.name): native copy did not produce only plain text") }
+        }
+    }
+
+    private static func drawScrollers(_ view: NSView, in host: NSView, height: CGFloat) {
+        if let scroll = view as? OutputScrollView {
+            for bar in [scroll.horizontalScroller, scroll.verticalScroller].compactMap({ $0 })
+            where !bar.isHiddenOrHasHiddenAncestor {
+                // NSScrollView's bitmap/printing path omits its chrome. Draw the
+                // actual control's native slot and knob, with its live geometry.
+                let rect = bar.convert(bar.bounds, to: host)
+                NSGraphicsContext.saveGraphicsState()
+                let transform = NSAffineTransform()
+                transform.translateX(by: rect.minX, yBy: host.isFlipped ? height - rect.maxY : rect.minY)
+                transform.concat()
+                bar.drawKnobSlot(in: bar.bounds, highlight: false)
+                if bar.isEnabled, bar.knobProportion > 0, bar.knobProportion < 1 { bar.drawKnob() }
+                NSGraphicsContext.restoreGraphicsState()
+            }
+        }
+        for child in view.subviews { Self.drawScrollers(child, in: host, height: height) }
+    }
+
+    /// A fixed 2× scale keeps the PNG size independent of the displays.
+    private static func bitmap(_ fixture: MonitorFixture, _ size: NSSize, alpha: Bool) -> NSBitmapImageRep {
+        guard
+            let bitmap = NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: fixture.width * Self.scale, pixelsHigh: fixture.height * Self.scale,
+                bitsPerSample: 8, samplesPerPixel: alpha ? 4 : 3, hasAlpha: alpha, isPlanar: false,
+                colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 32)
+        else {
+            fail("cannot allocate a \(fixture.width)×\(fixture.height) bitmap")
+        }
+        bitmap.size = size
+        return bitmap
+    }
+
+    nonisolated static func fail(_ message: String) -> Never {
+        FileHandle.standardError.write(Data(("TunaMonitor: " + message + "\n").utf8))
+        exit(2)
+    }
 }
