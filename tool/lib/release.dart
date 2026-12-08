@@ -1441,7 +1441,10 @@ abstract class ReleaseApi {
   Future<String> tagCommit(String tag);
   Future<GitHubRelease> createDraft(String tag, String name, String body);
   Future<void> upload(int id, String name, List<int> bytes);
-  Future<void> rename(int id, String name, String? body);
+
+  /// Renames draft [id]; [tag] is always resent because GitHub detaches a
+  /// draft from its tag (`untagged-…`) when an update omits `tag_name`.
+  Future<void> rename(int id, String tag, String name, String? body);
   Future<void> delete(int id);
 }
 
@@ -1574,7 +1577,7 @@ Future<GitHubRelease> stageRelease(
     );
   }
   await requireTag();
-  await api.rename(draft.id, tag, notes);
+  await api.rename(draft.id, tag, tag, notes);
 
   Future<void> quarantine() async {
     final current = await api.get(draft.id);
@@ -1582,7 +1585,7 @@ Future<GitHubRelease> stageRelease(
         current.draft &&
         current.tag == tag &&
         current.name == tag) {
-      await api.rename(draft.id, staging, null);
+      await api.rename(draft.id, tag, staging, null);
       log('Marked draft ${draft.id} incomplete after failed finalization.');
     } else {
       log('Could not mark draft ${draft.id} incomplete; inspect it manually.');
@@ -1747,11 +1750,11 @@ class GitHubReleaseApi implements ReleaseApi {
   }
 
   @override
-  Future<void> rename(int id, String name, String? body) async {
+  Future<void> rename(int id, String tag, String name, String? body) async {
     final (status, response) = await this._request(
       'PATCH',
       this._api('/releases/$id'),
-      json: {'name': name, if (body != null) 'body': body},
+      json: {'tag_name': tag, 'name': name, if (body != null) 'body': body},
     );
     if (status != 200) this._fail('update draft $id', status, response);
   }
