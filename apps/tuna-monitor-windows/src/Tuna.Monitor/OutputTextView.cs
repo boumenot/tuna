@@ -42,6 +42,8 @@ internal sealed class OutputTextView : RichTextBox
         this.Cursor = activate is null ? Cursors.IBeam : Cursors.Hand;
         AutomationProperties.SetName(this, actionTitle ?? "Retained output");
         this.SizeChanged += (_, _) => this.LayoutDocument();
+        // Offscreen fixtures do not raise Loaded. Attach here, but do not
+        // invalidate: InvalidateVisual schedules another layout pass.
         this.LayoutUpdated += (_, _) =>
         {
             if (AdornerLayer.GetAdornerLayer(this) is { } layer && this.wraps is null)
@@ -49,7 +51,6 @@ internal sealed class OutputTextView : RichTextBox
                 this.wraps = new WrapAdorner(this) { IsHitTestVisible = false };
                 layer.Add(this.wraps);
             }
-            this.wraps?.InvalidateVisual();
             if (!this.offsetApplied && this.ActualWidth > 0)
             {
                 this.offsetApplied = true;
