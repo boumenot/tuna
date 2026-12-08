@@ -94,6 +94,10 @@ enum FixtureRenderer {
         } catch {
             fail("cannot write \(request.output): \(error)")
         }
+        if fixture.name.hasPrefix("output-ansi"), fixture.view.outputViewer {
+            // Selecting text can scroll and relayout it; probe copy only after capturing the viewport.
+            Self.verifyCopy(host, fixture)
+        }
         exit(0)
     }
 
@@ -108,7 +112,15 @@ enum FixtureRenderer {
                     scroll.horizontalScroller?.isEnabled == true,
                     (scroll.horizontalScroller?.knobProportion ?? 1) < 1,
                     (scroll.horizontalScroller?.frame.height ?? 0) >= 10
-                else { fail("fixture \(fixture.name): long output did not scroll to the requested position") }
+                else {
+                    fail(
+                        "fixture \(fixture.name): long output did not scroll to the requested position "
+                            + "(maximum: \(maximum), actual: \(scroll.contentView.bounds.minX), "
+                            + "hidden: \(String(describing: scroll.horizontalScroller?.isHidden)), "
+                            + "enabled: \(String(describing: scroll.horizontalScroller?.isEnabled)), "
+                            + "knob: \(String(describing: scroll.horizontalScroller?.knobProportion)), "
+                            + "height: \(String(describing: scroll.horizontalScroller?.frame.height)))")
+                }
             }
             if fixture.view.wrapLines,
                 fixture.name == "output-wrapped" || fixture.name == "output-ansi-wrapped",
@@ -177,28 +189,26 @@ enum FixtureRenderer {
         }
         guard fixture.view.colors ? foregrounds.count >= 3 : foregrounds.count == 1
         else { fail("fixture \(fixture.name): native foreground colors do not match the Colors option") }
-        if fixture.view.outputViewer {
+    }
+
+    private static func verifyCopy(_ root: NSView, _ fixture: MonitorFixture) {
+        if let scroll = root as? OutputScrollView {
+            let text = scroll.text
             // A private pasteboard exercises native copy without changing the user's clipboard.
             let pasteboard = NSPasteboard.withUniqueName()
             defer { pasteboard.releaseGlobally() }
             pasteboard.declareTypes(text.writablePasteboardTypes, owner: nil)
-            let selection = text.selectedRanges
-            let scroll = text.enclosingScrollView
-            let origin = scroll?.contentView.bounds.origin
-            text.setSelectedRange(NSRange(location: 0, length: string.length))
+            text.setSelectedRange(NSRange(location: 0, length: (text.string as NSString).length))
             let copied = text.writeSelection(to: pasteboard, types: text.writablePasteboardTypes)
-            text.selectedRanges = selection
-            if let scroll, let origin {
-                scroll.contentView.scroll(to: origin)
-                scroll.reflectScrolledClipView(scroll.contentView)
-            }
             guard copied, pasteboard.string(forType: .string) == text.string,
                 pasteboard.types?.allSatisfy({ $0 == .string || $0.rawValue == "NSStringPboardType" }) == true
             else {
-                fail("fixture \(fixture.name): native copy did not produce only plain text "
-                    + "(written: \(copied), types: \(String(describing: pasteboard.types)))")
+                fail(
+                    "fixture \(fixture.name): native copy did not produce only plain text "
+                        + "(written: \(copied), types: \(String(describing: pasteboard.types)))")
             }
         }
+        for child in root.subviews { Self.verifyCopy(child, fixture) }
     }
 
     private static func drawScrollers(_ view: NSView, in host: NSView, height: CGFloat) {
