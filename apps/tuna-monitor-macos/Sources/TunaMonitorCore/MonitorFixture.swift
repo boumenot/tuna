@@ -27,6 +27,7 @@ public struct MonitorFixture {
         public var timestamps: Bool
         public var timestampMode: JobOutput.TimestampMode
         public var wrapLines: Bool
+        public var colors: Bool
         public var outputTimeZone: TimeZone
         public var outputScrollX: Double
         /// Scrolls the inspector so the selected job's output panel is visible.
@@ -177,6 +178,7 @@ public struct MonitorFixture {
             workloadWindow: workloadWindow, outputViewer: view["outputViewer"] as? Bool ?? false,
             outputFilter: filter, timestamps: view["timestamps"] as? Bool ?? false,
             timestampMode: timestampMode, wrapLines: view["wrapLines"] as? Bool ?? false,
+            colors: view["colors"] as? Bool ?? true,
             outputTimeZone: outputTimeZone, outputScrollX: view["outputScrollX"] as? Double ?? 0,
             revealOutput: view["revealOutput"] as? Bool ?? false)
         self.expect = root["expect"] as? [String: Any] ?? [:]

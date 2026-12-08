@@ -22,5 +22,5 @@
       { "index": "3", "stream": "OUTPUT_STREAM_STDOUT", "elapsed": "3s", "text": "\u001b]8;;https://example.invalid\u001b\\Plain link text\u001b]8;;\u001b\\ without its hidden target", "newline": true }
     ]
   },
-  "expect": { "viewer": { "filter": "all" } }
+  "expect": { "viewer": { "filter": "all", "colors": false } }
 }

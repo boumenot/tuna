@@ -83,6 +83,8 @@ struct OutputControls: View {
             }
             .fixedSize()
             Toggle("Wrap lines", isOn: self.$preferences.wrapLines).toggleStyle(.checkbox)
+            Toggle("Colors", isOn: self.$preferences.colors).toggleStyle(.checkbox)
+                .help("Render ANSI colors and text styles. Copying is always plain text.")
         }
         .font(.caption)
     }

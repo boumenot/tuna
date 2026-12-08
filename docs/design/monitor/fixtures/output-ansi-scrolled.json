@@ -21,5 +21,5 @@
       { "index": "2", "stream": "OUTPUT_STREAM_STDOUT", "elapsed": "2s", "text": "\u001b[38;5;25mTrace: /workspace/build/very-long-checkout-path/packages/admission/fixtures/concurrent-workers/exhaustive-scheduling-cases/test-results/expected-reservations/generated-report.txt -- verified all workers and retained their styled output without dropping the far end of this line -- \u001b[4mEND OF COLORED TRACE\u001b[0m", "newline": true }
     ]
   },
-  "expect": { "viewer": { "filter": "all" } }
+  "expect": { "viewer": { "filter": "all", "colors": true } }
 }

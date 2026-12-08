@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO;
 using System.Windows;
+using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -45,14 +46,70 @@ internal static class FixtureRenderer
             {
                 throw new InvalidDataException($"fixture {fixture.Name}: long output did not scroll to the requested position");
             }
-            if (fixture.View.WrapLines && fixture.Name == "output-wrapped" && (text.PaintedContinuations == 0 || maximum > 1))
+            if (fixture.View.WrapLines && fixture.Name is ("output-wrapped" or "output-ansi-wrapped") && (text.PaintedContinuations == 0 || maximum > 1))
             {
                 throw new InvalidDataException($"fixture {fixture.Name}: output did not wrap with visible continuation markers");
             }
+            if (fixture.Name.StartsWith("output-ansi", StringComparison.Ordinal)) { VerifyAnsi(text, fixture); }
         }
         for (int index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
         {
             VerifyOutput(VisualTreeHelper.GetChild(root, index), fixture);
+        }
+    }
+
+    private static void VerifyAnsi(OutputTextView text, MonitorFixture fixture)
+    {
+        string plain = new TextRange(text.Document.ContentStart, text.Document.ContentEnd).Text;
+        if (plain.Contains('\u001b', StringComparison.Ordinal) || plain.Contains("https://example.invalid", StringComparison.Ordinal)
+            || plain.Contains('↪', StringComparison.Ordinal))
+        {
+            throw new InvalidDataException($"fixture {fixture.Name}: output contains controls, a hidden URL or a copied wrap marker");
+        }
+        var records = fixture.View.OutputViewer ? fixture.FullOutput?.Lines ?? [] : fixture.State.Output?.Lines.AsEnumerable() ?? [];
+        var lines = JobOutput.Lines(records);
+        var paragraphs = text.Document.Blocks.OfType<Paragraph>().Where(paragraph => paragraph.Inlines.Count >= 2).ToArray();
+        if (paragraphs.Length != lines.Count) { throw new InvalidDataException($"fixture {fixture.Name}: native output row count differs"); }
+        void Check(Run run, AnsiStyle style)
+        {
+            bool colors = fixture.View.Colors;
+            if ((run.FontWeight == FontWeights.Bold) != (colors && style.Bold)
+                || (run.FontStyle == FontStyles.Italic) != (colors && style.Italic)
+                || (run.TextDecorations?.Any(decoration => decoration.Location == TextDecorationLocation.Underline) == true) != (colors && style.Underline)
+                || (run.Background is not null) != (colors && (style.Background is not null || style.Inverse)))
+            {
+                throw new InvalidDataException($"fixture {fixture.Name}: native SGR attributes or unstyled prefixes are incorrect");
+            }
+        }
+        for (int index = 0; index < lines.Count; index++)
+        {
+            var runs = paragraphs[index].Inlines.OfType<Run>().ToArray();
+            Check(runs[0], default);
+            Check(runs[1], default);
+            var body = runs.Skip(2).ToArray();
+            if (string.Concat(body.Select(run => run.Text)) != lines[index].Text)
+            {
+                throw new InvalidDataException($"fixture {fixture.Name}: native output text differs");
+            }
+            if (fixture.View.Colors)
+            {
+                if (body.Length != lines[index].Spans.Count) { throw new InvalidDataException($"fixture {fixture.Name}: native span count differs"); }
+                for (int span = 0; span < body.Length; span++) { Check(body[span], lines[index].Spans[span].Style); }
+            }
+            else { foreach (var run in body) { Check(run, default); } }
+        }
+        if (fixture.View.OutputViewer)
+        {
+            var start = text.Selection.Start;
+            var end = text.Selection.End;
+            text.SelectAll();
+            var copied = text.CopySelection();
+            text.Selection.Select(start, end);
+            if (!copied.GetFormats(false).SequenceEqual(new[] { DataFormats.UnicodeText })
+                || copied.GetData(DataFormats.UnicodeText, false) as string != plain)
+            {
+                throw new InvalidDataException($"fixture {fixture.Name}: native copy did not produce only plain text");
+            }
         }
     }
 

@@ -9,7 +9,7 @@
     "jobId": "output-ansi-wrapped", "state": "JOB_STATE_FINISHED", "command": "build --color=always",
     "outcome": { "kind": "OUTCOME_KIND_EXITED", "exitCode": "1" }, "finishedAt": "2026-12-05T00:01:00Z"
   }] },
-  "view": { "page": "finished", "selectedJobId": "output-ansi-wrapped", "outputViewer": true, "timestampMode": "utc", "colors": true, "wrapLines": true },
+  "view": { "page": "finished", "selectedJobId": "output-ansi-wrapped", "outputViewer": true, "timestampMode": "utc", "wrapLines": true },
   "fullOutput": {
     "summary": {
       "capture": { "stdout": "OUTPUT_CAPTURE_MODE_CAPTURED", "stderr": "OUTPUT_CAPTURE_MODE_CAPTURED", "startedAt": "2026-12-05T00:00:00Z" },
@@ -21,5 +21,5 @@
       { "index": "2", "stream": "OUTPUT_STREAM_STDOUT", "elapsed": "2s", "text": "\u001b[38;5;25mTrace: /workspace/build/very-long-checkout-path/packages/admission/fixtures/concurrent-workers/exhaustive-scheduling-cases/test-results/expected-reservations/generated-report.txt -- verified all workers and retained their styled output without dropping the far end of this line -- \u001b[4mEND OF COLORED TRACE\u001b[0m", "newline": true }
     ]
   },
-  "expect": { "viewer": { "filter": "all" } }
+  "expect": { "viewer": { "filter": "all", "colors": true } }
 }

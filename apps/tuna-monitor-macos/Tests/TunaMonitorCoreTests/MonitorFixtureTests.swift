@@ -153,6 +153,7 @@ import TunaContract
                         "lines": panel.lines.map { ($0.stderr ? "err " : "") + $0.text },
                         "status": panel.status, "button": panel.button as Any? ?? NSNull(),
                         "enabled": panel.enabled, "note": panel.note as Any? ?? NSNull(),
+                        "colors": fixture.view.colors,
                     ] as [String: Any]
                 } as Any? ?? NSNull(),
             ]
@@ -166,6 +167,7 @@ import TunaContract
                 "filter": view.outputFilter.rawValue,
                 "timestampMode": view.timestampMode.rawValue,
                 "wrapLines": view.wrapLines,
+                "colors": view.colors,
                 "streams": Dictionary(
                     uniqueKeysWithValues: JobOutput.Filter.allCases.map {
                     ($0.rawValue, JobOutput.streamAvailable(full.summary, $0))

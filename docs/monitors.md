@@ -14,7 +14,7 @@ there. The header marks incomplete output. Empty, expired and uncaptured
 output explains its state and cannot be opened.
 
 The **Time** selector offers Off (default), Elapsed, Local and UTC, and
-**Wrap lines** defaults off. Both choices persist across launches and apply to
+**Wrap lines** defaults off. These choices persist across launches and apply to
 the tail and full viewer. With wrapping off, a visible horizontal scrollbar
 reveals long lines; stderr tint spans the whole row. Wrapping adds a `↪` gutter
 marker and hanging indent to each continuation, without adding markers to copied
@@ -24,6 +24,22 @@ capture start plus elapsed receive time, truncated to microseconds; UTC adds
 full timestamps in both zones. These are receive times, not program write
 times: child buffering may delay them, and clock changes during capture are
 not reflected.
+
+**Colors** defaults on and also persists for both surfaces. SGR colors and
+bold, dim, italic, underline and inverse styles are supported, including the
+16 basic/bright colors, the 256-color palette and RGB colors. Foregrounds are
+adjusted only as needed for readable contrast on the actual background,
+including stderr tint; dimming never overrides that minimum. Colors off
+shows stripped plain text, not escape codes. Copying always produces plain
+text, without hidden hyperlink targets or visual wrap markers.
+
+Styles carry independently across each captured stream and reset at the
+start of a requested window or a gap in retained records. Unsupported cursor
+and erase commands, OSC titles/hyperlinks, malformed escapes and carriage
+returns are stripped; the viewer does not replay a terminal or progress bar.
+Many tools suppress colors without a TTY, so captured jobs may need
+`--color=always`, `FORCE_COLOR` or `CLICOLOR_FORCE`. Capture and
+`tuna logs` terminal pass-through are unchanged.
 
 ## macOS monitor
 
