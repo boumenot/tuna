@@ -39,7 +39,9 @@ The first release-candidate prerelease (#65) sets `ServiceVersion` to
 agree. Only this informational string changes: protocol 2 (minimum 2) and
 database schema 10 are unchanged, so it neither affects compatibility nor
 requires a drain. The #56 reset of the schema, protocol and service versions
-is still pending for the real 1.0.0.
+is still pending for the real 1.0.0. The second prerelease (#96) sets
+`1.0.0-rc.2` the same way, to stage the first Linux assets; again only the
+informational string changes.
 
 Both monitors embed the same `ServiceVersion`: builds stamp the macOS
 bundle's `CFBundleShortVersionString` and publish the Windows monitor with
