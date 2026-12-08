@@ -40,10 +40,21 @@ sudo useradd --create-home --shell /bin/bash "$user"
 uid="$(id -u "$user")"
 home="$(getent passwd "$user" | cut -d: -f6)"
 
+# The hosted image installs Go in /usr/bin. Give the account a PATH of the
+# system tools without any development toolchain.
+tools="$(mktemp -d /tmp/tunaarchive-path.XXXXXX)"
+chmod 0755 "$tools"
+for tool in /usr/bin/*; do
+  case "$(basename "$tool")" in
+  go | go[0-9]* | gofmt | dart* | nix*) ;;
+  *) ln -s "$tool" "$tools/" ;;
+  esac
+done
+
 # Start from / so the account never inherits the runner's working directory.
 as_user() {
   cd / && sudo -u "$user" env -i HOME="$home" USER="$user" LOGNAME="$user" \
-    PATH=/usr/bin:/bin LANG=C.UTF-8 XDG_RUNTIME_DIR="/run/user/$uid" \
+    PATH="$tools" LANG=C.UTF-8 XDG_RUNTIME_DIR="/run/user/$uid" \
     DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" "$@"
 }
 
@@ -60,6 +71,7 @@ cleanup() {
   sudo systemctl stop "user@$uid.service" || true
   sudo loginctl terminate-user "$user" 2>/dev/null || true
   sudo userdel --remove "$user" 2>/dev/null || true
+  rm -rf "$tools"
   exit "$code"
 }
 trap cleanup EXIT
