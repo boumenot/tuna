@@ -113,6 +113,7 @@ jobs:
           set -euo pipefail
           bundle="assets/tuna-${GITHUB_REF_NAME#v}.sigstore.json"
           cp "$BUNDLE" "$bundle"
+          dart tool/dev.dart release sidecars "$GITHUB_REF_NAME" assets
           dart tool/dev.dart release verify-provenance "$GITHUB_REF_NAME" \
             assets "$GITHUB_SHA"
       - name: Stage draft prerelease

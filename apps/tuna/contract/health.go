@@ -10,7 +10,7 @@ import (
 const (
 	ServiceIdentity = "tuna"
 	// ServiceVersion is informational; compatibility uses the protocol range.
-	ServiceVersion = "3.0.0-dev.4"
+	ServiceVersion = "1.0.0-rc.1"
 	// ProtocolVersion is the wire protocol this build speaks.
 	ProtocolVersion uint32 = 2
 	// MinProtocolVersion is the oldest client protocol this broker serves.

@@ -807,6 +807,7 @@ void main() {
       String? omit,
       String? extra,
       bool badSums = false,
+      bool sidecars = true,
     }) async {
       for (final name in assets.subjects) {
         if (name != omit) await File('${temp.path}/$name').writeAsString(name);
@@ -817,30 +818,84 @@ void main() {
           '${sha256Hex(utf8.encode(badSums && name == assets.skill ? 'x' : name))}  $name',
       ].join('\n');
       await File('${temp.path}/${ReleaseAssets.sums}').writeAsString('$sums\n');
+      if (sidecars && omit == null && !badSums) {
+        await writeReleaseSidecars('1.0.0', temp.path);
+      }
       if (extra != null) await File('${temp.path}/$extra').writeAsString('x');
     }
 
-    test('names macOS and Windows assets only', () {
-      expect(assets.all, [
+    test('names macOS and Windows assets and their sidecars only', () {
+      const attested = [
         'SHA256SUMS',
         'tuna-1.0.0-macos-arm64.spdx.json',
         'tuna-1.0.0-macos-arm64.tar.gz',
         'tuna-1.0.0-windows-x64.spdx.json',
         'tuna-1.0.0-windows-x64.zip',
-        'tuna-1.0.0.sigstore.json',
         'tuna-skill-1.0.0.tar',
-      ]);
+      ];
+      expect(
+        assets.all,
+        [
+          ...attested,
+          for (final name in attested) ...[
+            '$name.sha256',
+            '$name.sigstore.json',
+          ],
+          'tuna-1.0.0.sigstore.json',
+        ]..sort(),
+      );
     });
 
     test('reads exactly the expected, checksummed set', () async {
       await write();
-      expect((await readReleaseAssets('1.0.0', temp.path)).keys, hasLength(7));
+      expect((await readReleaseAssets('1.0.0', temp.path)).keys, hasLength(19));
+    });
+
+    test('writes ghr-style sidecars beside each attested asset', () async {
+      await write();
+      for (final name in assets.attested) {
+        final bytes = await File('${temp.path}/$name').readAsBytes();
+        expect(
+          await File('${temp.path}/$name.sha256').readAsString(),
+          '${sha256Hex(bytes)}  $name\n',
+        );
+        expect(
+          await File('${temp.path}/$name.sigstore.json').readAsString(),
+          '{}',
+        );
+      }
+    });
+
+    test('refuses to overwrite existing sidecars', () async {
+      await write();
+      await expectLater(
+        writeReleaseSidecars('1.0.0', temp.path),
+        throwsA(isA<ReleaseException>()),
+      );
     });
 
     for (final (label, setup) in <(String, Future<void> Function())>[
       ('a missing asset', () => write(omit: assets.skill)),
       ('an extra asset', () => write(extra: 'tuna-1.0.0-linux-x64.tar.gz')),
       ('a wrong checksum', () => write(badSums: true)),
+      ('missing sidecars', () => write(sidecars: false)),
+      (
+        'a checksum sidecar that does not match its asset',
+        () async {
+          await write();
+          await File(
+            '${temp.path}/${assets.skill}.sha256',
+          ).writeAsString('${sha256Hex(utf8.encode('x'))}  ${assets.skill}\n');
+        },
+      ),
+      (
+        'a Sigstore sidecar that differs from the bundle',
+        () async {
+          await write();
+          await File('${temp.path}/${assets.skill}.sigstore.json')
+              .writeAsString('{"other": true}');
+        },
+      ),
     ]) {
       test('refuses $label', () async {
         await setup();
@@ -966,20 +1021,32 @@ void main() {
 
       setUp(() async {
         await File(child(directory.path, assets.bundle)).writeAsString('{}');
+        expect(
+          await release(['sidecars', tag, directory.path]),
+          0,
+          reason: errors.toString(),
+        );
       });
 
       test('authenticates the manifest before all five payloads', () async {
         expect(await verify(), 0, reason: errors.toString());
-        expect(
-          [for (final call in shell.calls) File(call[3]).uri.pathSegments.last],
-          [ReleaseAssets.sums, ...assets.subjects],
-        );
-        for (final call in shell.calls) {
+        final verified = [
+          for (final call in shell.calls) File(call[3]).uri.pathSegments.last,
+        ];
+        expect(verified, [ReleaseAssets.sums, ...assets.subjects]);
+        for (final (index, call) in shell.calls.indexed) {
           expect(
             File(call[call.indexOf('--bundle') + 1]).uri,
-            File(child(directory.path, assets.bundle)).uri,
+            File(child(directory.path, '${verified[index]}.sigstore.json')).uri,
           );
         }
+      });
+
+      test('rejects a sidecar that differs from the bundle', () async {
+        await File(child(directory.path, '${assets.skill}.sigstore.json'))
+            .writeAsString('{"other": true}');
+        expect(await verify(), 1);
+        expect(errors.toString(), contains('.sigstore.json'));
       });
 
       for (final (label, mutate)
