@@ -1,0 +1,19 @@
+{
+  "description": "Streams dropdown selects stdout and disables opted-out stderr.",
+  "now": "2026-12-05T00:05:00Z",
+  "health": { "live": true, "ready": true, "serviceIdentity": "tuna", "serviceVersion": "2.4.0", "protocolVersion": 3, "minProtocolVersion": 3 },
+  "recent": { "jobs": [{ "jobId": "output-stream-stdout", "state": "JOB_STATE_FINISHED", "command": "go test ./...", "outcome": { "kind": "OUTCOME_KIND_EXITED" }, "finishedAt": "2026-12-05T00:01:00Z" }] },
+  "view": { "page": "finished", "selectedJobId": "output-stream-stdout", "outputViewer": true, "outputFilter": "stdout" },
+  "fullOutput": {
+    "summary": { "capture": { "stdout": "OUTPUT_CAPTURE_MODE_CAPTURED", "stderr": "OUTPUT_CAPTURE_MODE_OPTED_OUT" }, "complete": true },
+    "lines": [{ "index": "0", "stream": "OUTPUT_STREAM_STDOUT", "elapsed": "0s", "text": "PASS: admission order", "newline": true }]
+  },
+  "expect": {
+    "viewer": {
+      "filter": "stdout",
+      "filterTitles": ["All output", "stdout", "stderr"],
+      "streams": { "all": true, "stdout": true, "stderr": false },
+      "rows": ["PASS: admission order"]
+    }
+  }
+}

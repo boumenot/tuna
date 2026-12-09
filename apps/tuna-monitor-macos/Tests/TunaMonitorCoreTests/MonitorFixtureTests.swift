@@ -162,9 +162,11 @@ import TunaContract
         }
         if let full = fixture.fullOutput {
             let view = fixture.view
+            let filter = JobOutput.availableFilter(full.summary, view.outputFilter)
             var previous: JobOutput.Line?
             result["viewer"] = [
-                "filter": view.outputFilter.rawValue,
+                "filter": filter.rawValue,
+                "filterTitles": JobOutput.Filter.allCases.map(\.title),
                 "timestampMode": view.timestampMode.rawValue,
                 "wrapLines": view.wrapLines,
                 "colors": view.colors,
@@ -172,7 +174,7 @@ import TunaContract
                     uniqueKeysWithValues: JobOutput.Filter.allCases.map {
                     ($0.rawValue, JobOutput.streamAvailable(full.summary, $0))
                 }),
-                "rows": JobOutput.rows(full, filter: view.outputFilter).map { row -> String in
+                "rows": JobOutput.rows(full, filter: filter).map { row -> String in
                     switch row {
                     case .line(let line):
                         let label = JobOutput.timestamp(
