@@ -125,7 +125,7 @@ struct OutputViewer: View {
         self.load = load
         self.close = close
         self._full = State(initialValue: initial)
-        self._filter = State(initialValue: filter)
+        self._filter = State(initialValue: JobOutput.availableFilter(initial?.summary, filter))
         self.preferences = preferences
     }
 
@@ -152,8 +152,8 @@ struct OutputViewer: View {
                             .selectionDisabled(!JobOutput.streamAvailable(self.full?.summary, filter))
                     }
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                .pickerStyle(.menu)
+                .font(.caption)
                 .fixedSize()
                 OutputControls(preferences: self.preferences)
                 Spacer()
@@ -188,7 +188,9 @@ struct OutputViewer: View {
         .task {
             guard self.initial == nil else { return }
             do {
-                self.full = try await self.load()
+                let full = try await self.load()
+                self.full = full
+                self.filter = JobOutput.availableFilter(full.summary, self.filter)
             } catch {
                 self.error = String(describing: error)
             }

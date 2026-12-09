@@ -76,7 +76,7 @@ public static class JobOutput
     {
         OutputFilter.Stdout => "stdout",
         OutputFilter.Stderr => "stderr",
-        _ => "All streams",
+        _ => "All output",
     };
 
     public static string Title(OutputTimestampMode mode) => mode == OutputTimestampMode.Utc ? "UTC" : mode.ToString();
@@ -224,6 +224,9 @@ public static class JobOutput
         ArgumentNullException.ThrowIfNull(summary);
         return $"··· {Bytes(summary.SkippedBytes)}, {summary.SkippedLines.ToString("N0", CultureInfo.InvariantCulture)} lines skipped ···";
     }
+
+    public static OutputFilter AvailableFilter(OutputSummary? summary, OutputFilter filter) =>
+        StreamAvailable(summary, filter) ? filter : OutputFilter.All;
 
     public static bool StreamAvailable(OutputSummary? summary, OutputFilter filter)
     {

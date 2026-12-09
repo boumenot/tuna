@@ -220,6 +220,12 @@ check every case. The rules:
 7. A broker without `GetJobOutput` (UNIMPLEMENTED) shows
    `Output not available` and `This broker does not record job output`.
 
+The full viewer's **Streams** dropdown matches the native **Time** dropdown
+and keeps its visible label and accessible name. Its choices, in order, are
+**All output**, `stdout`, and `stderr`. All output is the default; unavailable
+streams are disabled using capture availability, and an unavailable selection
+falls back to All output. Stream selection is local to each viewer.
+
 #### ANSI SGR output
 
 Both output surfaces interpret SGR, not a terminal screen. **Colors** defaults

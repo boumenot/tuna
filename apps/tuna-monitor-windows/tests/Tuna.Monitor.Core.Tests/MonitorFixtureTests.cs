@@ -211,9 +211,10 @@ public sealed class MonitorFixtureTests
         if (fixture.FullOutput is { } full)
         {
             var view = fixture.View;
+            var outputFilter = JobOutput.AvailableFilter(full.Summary, view.OutputFilter);
             OutputText? previous = null;
             var viewerRows = new List<string>();
-            foreach (var outputRow in JobOutput.Rows(full, view.OutputFilter))
+            foreach (var outputRow in JobOutput.Rows(full, outputFilter))
             {
                 if (outputRow.Line is { } line)
                 {
@@ -225,7 +226,8 @@ public sealed class MonitorFixtureTests
             }
             result["viewer"] = new JsonObject
             {
-                ["filter"] = JobOutput.Name(view.OutputFilter),
+                ["filter"] = JobOutput.Name(outputFilter),
+                ["filterTitles"] = new JsonArray([.. Enum.GetValues<OutputFilter>().Select(option => (JsonNode)JobOutput.Title(option))]),
                 ["timestampMode"] = view.TimestampMode.ToString().ToLowerInvariant(),
                 ["wrapLines"] = view.WrapLines,
                 ["colors"] = view.Colors,

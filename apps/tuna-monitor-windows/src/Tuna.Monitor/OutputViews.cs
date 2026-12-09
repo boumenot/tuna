@@ -1,7 +1,6 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Media;
 
@@ -158,7 +157,8 @@ internal sealed class OutputViewer
     private readonly Job job;
     private readonly OutputTextView rows;
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
-    private readonly Dictionary<OutputFilter, ToggleButton> filters = [];
+    private readonly Dictionary<OutputFilter, ComboBoxItem> filters = [];
+    private readonly ComboBox streams = new() { MinWidth = 72, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
     private FullOutput? full;
     private OutputFilter filter;
 
@@ -191,18 +191,23 @@ internal sealed class OutputViewer
         header.Children.Add(titles);
 
         var controls = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+        controls.Children.Add(new TextBlock { Text = "Streams", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) });
         foreach (var option in new[] { OutputFilter.All, OutputFilter.Stdout, OutputFilter.Stderr })
         {
-            var toggle = new ToggleButton { Content = JobOutput.Title(option), Padding = new Thickness(10, 2, 10, 2), MinWidth = 64 };
-            toggle.Click += (_, _) =>
-            {
-                this.filter = option;
-                this.ShowRows();
-            };
-            this.filters[option] = toggle;
-            controls.Children.Add(toggle);
+            var item = new ComboBoxItem { Content = JobOutput.Title(option), Tag = option };
+            this.filters[option] = item;
+            this.streams.Items.Add(item);
         }
-        AutomationProperties.SetName(controls, "Streams");
+        this.streams.SelectionChanged += (_, _) =>
+        {
+            if (this.streams.SelectedItem is ComboBoxItem { Tag: OutputFilter selected } && selected != this.filter)
+            {
+                this.filter = selected;
+                this.ShowRows();
+            }
+        };
+        AutomationProperties.SetName(this.streams, "Streams");
+        controls.Children.Add(this.streams);
         controls.Children.Add(OutputViews.Controls(preferences));
 
         var footer = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
@@ -229,10 +234,7 @@ internal sealed class OutputViewer
     public void Show(FullOutput full)
     {
         this.full = full;
-        if (!JobOutput.StreamAvailable(full.Summary, this.filter))
-        {
-            this.filter = OutputFilter.All;
-        }
+        this.filter = JobOutput.AvailableFilter(full.Summary, this.filter);
         this.status.Text = full.Summary is { } summary
             ? string.Join(" · ", JobOutput.Status(summary, this.job.State == JobState.Finished))
             : string.Empty;
@@ -246,11 +248,11 @@ internal sealed class OutputViewer
 
     private void ShowFilters()
     {
-        foreach (var (option, toggle) in this.filters)
+        foreach (var (option, item) in this.filters)
         {
-            toggle.IsChecked = option == this.filter;
-            toggle.IsEnabled = this.full is null ? option == OutputFilter.All : JobOutput.StreamAvailable(this.full.Summary, option);
+            item.IsEnabled = this.full is null ? option == OutputFilter.All : JobOutput.StreamAvailable(this.full.Summary, option);
         }
+        this.streams.SelectedItem = this.filters[this.filter];
     }
 
     private void ShowRows()

@@ -31,7 +31,7 @@ public enum JobOutput {
 
         public var title: String {
             switch self {
-            case .all: "All streams"
+            case .all: "All output"
             case .stdout: "stdout"
             case .stderr: "stderr"
             }
@@ -232,6 +232,10 @@ public enum JobOutput {
 
     public static func skippedMarker(_ summary: Tuna_OutputSummary) -> String {
         "··· \(Self.bytes(summary.skippedBytes)), \(Self.grouped(summary.skippedLines)) lines skipped ···"
+    }
+
+    public static func availableFilter(_ summary: Tuna_OutputSummary?, _ filter: Filter) -> Filter {
+        Self.streamAvailable(summary, filter) ? filter : .all
     }
 
     public static func streamAvailable(_ summary: Tuna_OutputSummary?, _ filter: Filter) -> Bool {
