@@ -6,7 +6,7 @@ apps validated by one `check all` run of the tagged commit (see
 the same safeguards as a checkout's `dart tool/dev.dart install all`.
 Source, issues and full documentation: https://github.com/boumenot/tuna.
 
-This is a prerelease. Nothing here is code-signed or notarized by a
+Nothing here is code-signed or notarized by a
 developer identity; verify the download before installing.
 
 ## Verify
@@ -64,10 +64,13 @@ its plist). After installation, inspect the retained configuration and run
 to restart the broker, then confirm readiness in its log. If the plist is
 missing (including after uninstall with an older release), recreate it using
 the agent commands linked under Install above.
-The incompatible protocol-1-to-2 upgrade
-requires this full drain, including queued runners. For compatible protocol
-ranges, a broker with maintenance support can instead run
-`tuna maintenance begin --wait`; quit the monitor, install, then run
+For the first stable cutover from any prerelease, fully drain queued and
+running jobs and follow
+https://github.com/boumenot/tuna/blob/v{{version}}/docs/supervision.md#first-release-cutover
+before running the installer. Retire all prerelease binaries and discard
+the old database offline; 1.0.0 starts fresh and takes no reset backup.
+For compatible released protocol ranges, a broker with maintenance support
+can instead run `tuna maintenance begin --wait`; quit the monitor, install, then run
 `tuna maintenance end`. The installer refuses a live swap unless the new
 broker supports the installed broker's entire protocol range
 (see docs/supervision.md). It replaces the apps atomically and restores the

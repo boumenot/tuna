@@ -91,13 +91,14 @@ public sealed class ContractTests
             Ready = false,
             ServiceIdentity = "tuna",
             ServiceVersion = "any",
-            ProtocolVersion = TunaContract.ProtocolVersion,
-            MinProtocolVersion = TunaContract.ProtocolVersion,
+            ProtocolVersion = 1,
+            MinProtocolVersion = 1,
         };
         TunaContract.CheckService(health);
 
         AssertError(ServiceCompatibilityError.IdentityMismatch, () => TunaContract.CheckService(With(health, h => h.ServiceIdentity = "unrelated")));
         AssertError(ServiceCompatibilityError.MissingProtocolVersion, () => TunaContract.CheckService(With(health, h => { h.ProtocolVersion = 0; h.MinProtocolVersion = 0; })));
+        AssertError(ServiceCompatibilityError.IncompatibleVersion, () => TunaContract.CheckService(With(health, h => { h.ProtocolVersion = 2; h.MinProtocolVersion = 2; })));
         AssertError(ServiceCompatibilityError.NotLive, () => TunaContract.CheckService(With(health, h => h.Live = false)));
     }
 

@@ -302,9 +302,9 @@ Health reports the broker's protocol range (`min_protocol_version` to
 `protocol_version`); a runner, control command or monitor works with any
 broker whose range includes its protocol, and refuses others clearly. The
 service version is informational, and each runner reconnect re-checks
-health. The incompatible protocol-1-to-2 upgrade requires fully draining
-queued and running jobs; a protocol-1 runner cannot reconnect to a
-protocol-2 broker.
+health. For the incompatible prerelease-to-1.0.0 transition, follow the
+[first-release cutover](supervision.md#first-release-cutover) instead of
+mixing prerelease and released components.
 
 gRPC `WatchEvents` starts from an atomic snapshot/cursor at sequence 0;
 reconnects resume after the last processed sequence. The service maintains

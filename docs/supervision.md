@@ -146,16 +146,31 @@ remain queued with a warning.
 
 ## Upgrade and uninstall
 
-**Protocol 1 to 2 requires a full drain.** Protocol 1 runners lack boot
-identity and cannot reconnect to a protocol 2 broker; protocol 2 clients
-also refuse a protocol 1 broker. Finish or cancel every queued and running
-job, verify that no reservations remain, and stop old runners and monitors
-before replacing the broker, runner and monitor together. Maintenance
-quiescence alone is insufficient because it leaves queued runners waiting.
-Do not perform a live upgrade or drain without separate authorization.
+### First-release cutover
 
-For compatible protocol ranges, a broker that supports maintenance
-(schema 7 or later) can upgrade without draining the queue:
+Tuna 1.0.0 starts with storage schema 1 and wire protocol 1 (minimum 1).
+This is not an in-place upgrade from a prerelease. The release candidates
+use protocol 2 and cannot talk to 1.0.0 clients or brokers. An older
+development build also used the number 1, so the numeric handshake alone
+cannot detect it. Retire **all** prerelease brokers, runners and monitors.
+
+Finish or cancel all queued and running jobs, verify that no reservations
+remain, and stop the old clients and supervised broker so the old broker
+cannot restart. Maintenance quiescence alone leaves queued runners waiting.
+Before installing or starting 1.0.0, clear the prerelease `broker.db` and
+its `broker.db-wal` and `broker.db-shm` sidecars from the
+[configured data directory](usage.md). Do not remove the
+machine-wide singleton lock or service configuration. The operator discards
+the prerelease state offline; Tuna neither deletes it nor makes a reset
+backup. Job history is empty and queue settings start at their defaults.
+Install the 1.0.0 components together, then verify `/health` reports service `1.0.0`,
+schema `1`, protocol `1`, minimum `1`, and readiness. Do not point a
+prerelease binary at the new database.
+
+### Upgrades between released versions
+
+For compatible protocol ranges, a broker that supports maintenance can
+upgrade without draining the queue:
 
 ```sh
 tuna maintenance begin --wait     # block admission; wait for running jobs
@@ -176,8 +191,7 @@ Maintenance is durable, so the new broker starts in maintenance; the waiting
 runners reconnect (they wait up to 30 minutes after a maintenance or shutdown
 notice) and run after `tuna maintenance end`. A running executable that
 cannot be removed is renamed to `.tuna-retired-*` and swept by the next
-install. Upgrading from a broker without maintenance (schema 6) still
-requires the drained procedure below.
+install.
 
 The new broker migrates the database on start, after a
 [pre-migration backup](storage.md#pre-migration-backups). If the new broker
@@ -368,7 +382,8 @@ runners waiting in the queue and waits only for the broker processes to
 exit; the waiting runners reconnect to the new broker, which stays in
 maintenance. A running `tuna.exe` that cannot be deleted is renamed to
 `.tuna-retired-*` beside it and removed by a later install.
-The protocol-1-to-2 exception above requires a full drain on Windows too.
+The [first-release cutover](#first-release-cutover) requires a full drain
+and fresh state on Windows too.
 
 It then disables the existing task (so its repetition cannot relaunch the old
 executable) and stops it, terminating the supervisor and, through its

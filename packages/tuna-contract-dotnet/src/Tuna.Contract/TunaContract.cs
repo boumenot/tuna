@@ -16,10 +16,10 @@ public static class TunaContract
     public const string ServiceIdentity = "tuna";
 
     /// <summary>Informational; compatibility uses the protocol range.</summary>
-    public const string ServiceVersion = "1.0.0-rc.2";
+    public const string ServiceVersion = "1.0.0";
 
     /// <summary>The wire protocol this client speaks.</summary>
-    public const uint ProtocolVersion = 2;
+    public const uint ProtocolVersion = 1;
 
     /// <summary>
     /// Accepts a live Tuna broker whose protocol range includes

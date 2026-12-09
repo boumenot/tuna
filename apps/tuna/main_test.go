@@ -64,8 +64,9 @@ func TestDispatch(t *testing.T) {
 		{name: "duplicate no-capture", args: []string{"--port", "1", "--no-capture", "--no-capture", "--", "echo"}, code: 64, wantError: "once"},
 		{name: "duplicate no-wait", args: []string{"--port", "1", "--no-wait", "--no-wait", "--", "echo"}, code: 64, wantError: "once"},
 		{name: "missing value", args: []string{"--port", "1", "--weight", "--", "echo"}, code: 64, wantError: "--weight"},
-		{name: "version", args: []string{"version"}, code: 0, wantOutput: "schema 10"},
-		{name: "version json", args: []string{"version", "--json"}, code: 0, wantOutput: `"schema_version":10`},
+		{name: "version", args: []string{"version"}, code: 0, wantOutput: "tuna 1.0.0 (protocol 1, minimum 1; schema 1)\n"},
+		{name: "version json", args: []string{"version", "--json"}, code: 0,
+			wantOutput: `{"min_protocol_version":1,"protocol_version":1,"schema_version":1,"service_identity":"tuna","service_version":"1.0.0"}` + "\n"},
 		{name: "version extra", args: []string{"version", "x"}, code: 64, wantError: "tuna version [--json]"},
 	}
 	for _, tt := range tests {

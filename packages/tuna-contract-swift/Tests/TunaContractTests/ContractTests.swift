@@ -77,8 +77,8 @@ private func hex(_ data: Data) -> String {
     health.ready = false
     health.serviceIdentity = "tuna"
     health.serviceVersion = "any"
-    health.protocolVersion = TunaContract.protocolVersion
-    health.minProtocolVersion = TunaContract.protocolVersion
+    health.protocolVersion = 1
+    health.minProtocolVersion = 1
     try TunaContract.checkService(health)
 
     var wrong = health
@@ -90,6 +90,12 @@ private func hex(_ data: Data) -> String {
     wrong.protocolVersion = 0
     wrong.minProtocolVersion = 0
     #expect(throws: TunaContract.ServiceCompatibilityError.missingProtocolVersion) {
+        try TunaContract.checkService(wrong)
+    }
+    wrong = health
+    wrong.protocolVersion = 2
+    wrong.minProtocolVersion = 2
+    #expect(throws: TunaContract.ServiceCompatibilityError.incompatibleVersion) {
         try TunaContract.checkService(wrong)
     }
     wrong = health
