@@ -8,6 +8,7 @@ const healthSource =
     'package contract\n\nconst (\n\tServiceVersion = "$testServiceVersion"\n)\n';
 const monitorPlist =
     '<plist><dict>'
+    '<key>CFBundleIdentifier</key><string>com.boumenot.tuna-monitor</string>'
     '<key>CFBundleShortVersionString</key>\n<string>0.1</string>'
     '</dict></plist>';
 
@@ -668,6 +669,48 @@ void main() {
       },
     );
 
+    test('uninstall then reinstall retains the macOS agent options', () async {
+      await checkedApps();
+      expect(await dev(['install', 'all']), 0, reason: '$err');
+      final agent = File(
+        '${temporary.path}/home/Library/LaunchAgents/com.github.boumenot.tuna.plist',
+      );
+      final configuration =
+          '<plist><dict>'
+          '<key>Label</key><string>com.github.boumenot.tuna</string>'
+          '<key>ProgramArguments</key><array>'
+          '<string>${installedTuna()}</string><string>service</string>'
+          '<string>--port</string><string>49784</string>'
+          '<string>--capacity</string><string>4</string>'
+          '</array></dict></plist>';
+      await agent.create(recursive: true);
+      await agent.writeAsString(configuration);
+      expect(
+        await runReleaseInstaller(['uninstall'], context('macos')),
+        0,
+        reason: '$err',
+      );
+      expect(await File(installedTuna()).exists(), isFalse);
+      expect(await agent.readAsString(), configuration);
+      expect(
+        await runReleaseInstaller(['install'], context('macos')),
+        0,
+        reason: '$err',
+      );
+      expect(await File(installedTuna()).readAsString(), 'tuna');
+      expect(await File(installedMonitor()).exists(), isTrue);
+      expect(await agent.readAsString(), configuration);
+      expect(
+        shell.captured.where(
+          (call) =>
+              call.first == 'launchctl' &&
+              (call.contains('bootout') || call.contains('bootstrap')),
+        ),
+        isEmpty,
+        reason: 'service stop/start remains explicit',
+      );
+    });
+
     test('a quiescent maintenance broker is swapped while runners wait', () async {
       await checkedApps();
       expect(await dev(['install', 'all']), 0);
@@ -1093,34 +1136,60 @@ void main() {
       }
     }
 
-    test(
-      'removes the runner, monitor and unloaded agent and preserves data',
-      () async {
-        await installed();
-        expect(await dev(['uninstall', 'all']), 0, reason: '$err');
-        expect(await exists(runner()), isFalse);
-        expect(await exists(monitor()), isFalse);
-        expect(await exists(agent()), isFalse);
-        await expectPreserved();
-        for (final parent in [
-          '${home()}/.local/bin',
-          '${home()}/Applications',
-          '${home()}/Library/LaunchAgents',
-        ]) {
-          expect(
-            Directory(parent)
-                .listSync()
-                .map((e) => File(e.path).uri.pathSegments.last),
-            isNot(contains(startsWith('.tuna-uninstall-'))),
-          );
-        }
+    test('removes apps and preserves the unloaded agent and data', () async {
+      await installed();
+      final configuration = await File(agent()).readAsString();
+      expect(await dev(['uninstall', 'all']), 0, reason: '$err');
+      expect(await exists(runner()), isFalse);
+      expect(await exists(monitor()), isFalse);
+      expect(await File(agent()).readAsString(), configuration);
+      await expectPreserved();
+      for (final parent in [
+        '${home()}/.local/bin',
+        '${home()}/Applications',
+        '${home()}/Library/LaunchAgents',
+      ]) {
         expect(
-          shell.captured.where((call) => call.first == 'launchctl'),
-          isNotEmpty,
+          Directory(parent)
+              .listSync()
+              .map((e) => File(e.path).uri.pathSegments.last),
+          isNot(contains(startsWith('.tuna-uninstall-'))),
         );
-        expect(shell.calls, isEmpty, reason: 'no services or processes run');
-        expect('$out', contains(state()));
-        expect('$out', contains('PATH'));
+      }
+      expect(
+        shell.captured.where((call) => call.first == 'launchctl'),
+        isNotEmpty,
+      );
+      expect(shell.calls, isEmpty, reason: 'no services or processes run');
+      expect('$out', contains(state()));
+      expect('$out', contains('PATH'));
+      expect('$out', contains('launchctl bootstrap'));
+      expect('$out', contains('check all and install all'));
+    });
+
+    test('release uninstall gives archive reinstall guidance', () async {
+      await installed();
+      expect(
+        await runReleaseInstaller(['uninstall'], context('macos')),
+        0,
+        reason: '$err',
+      );
+      expect(await exists(agent()), isTrue);
+      expect('$out', contains('./tuna-install install'));
+      expect('$out', contains('launchctl bootstrap'));
+      expect('$out', isNot(contains('check all')));
+      expect('$out', isNot(contains('install all')));
+    });
+
+    test(
+      'keeps an agent-only installation and reports it accurately',
+      () async {
+        await write(agent(), 'custom agent');
+        expect(await dev(['uninstall', 'all']), 0, reason: '$err');
+        expect(await File(agent()).readAsString(), 'custom agent');
+        expect('$out', contains('runner and monitor are not installed'));
+        expect('$out', contains('launch agent'));
+        expect('$out', contains('preserved'));
       },
     );
 
@@ -1177,20 +1246,24 @@ void main() {
       expect(shell.calls, isEmpty);
     });
 
-    test('unverified resources are refused without removing any', () async {
-      await installed();
-      final valid = await File(agent()).readAsString();
-      await File(agent()).writeAsString(
-        plist(
+    test(
+      'preserves a foreign agent without inspecting or removing it',
+      () async {
+        await installed();
+        final foreign = plist(
           {'Label': 'com.github.boumenot.tuna'},
           ['/opt/other/tuna', 'service'],
-        ),
-      );
-      expect(await dev(['uninstall', 'all']), 1);
-      expect('$err', contains('not the Tuna agent'));
-      await expectInstalled();
+        );
+        await File(agent()).writeAsString(foreign);
+        expect(await dev(['uninstall', 'all']), 0, reason: '$err');
+        expect(await File(agent()).readAsString(), foreign);
+        expect(await exists(runner()), isFalse);
+        expect(await exists(monitor()), isFalse);
+      },
+    );
 
-      await File(agent()).writeAsString(valid);
+    test('unverified resources are refused without removing any', () async {
+      await installed();
       final info = File('${monitor()}/Contents/Info.plist');
       await info.writeAsString(plist({'CFBundleIdentifier': 'com.example'}));
       expect(await dev(['uninstall', 'all']), 1);

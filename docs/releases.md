@@ -38,8 +38,13 @@ lingering. The WPF monitor is framework-dependent and
 requires the pinned .NET 10 Desktop Runtime. Historical Windows development
 included WPF visual and restart checks; these are not acceptance of a final
 release package on Windows 10 and Windows 11. The installer does not install
-a macOS launch agent; see
-[supervision](supervision.md).
+or load a macOS launch agent. macOS uninstall requires it to be unloaded but
+preserves its plist unchanged. After uninstall/reinstall, inspect and bootstrap
+the retained plist; if an older uninstaller removed it, recreate it using the
+[agent installation commands](supervision.md#install). Release users reinstall
+with `./tuna-install install` from the new archive, not checkout build commands.
+See [supervision](supervision.md#upgrade-and-uninstall) for explicit restart and
+permanent-removal steps.
 
 Nothing is signed with a developer identity or notarized. Authenticate
 `SHA256SUMS` before using it, check the exact seven payloads and verify their
