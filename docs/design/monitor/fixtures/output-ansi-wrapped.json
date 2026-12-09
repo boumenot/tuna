@@ -1,0 +1,25 @@
+{
+  "description": "The same styled long lines wrapped under the text column, with drawn continuation markers and no copied wrap glyphs.",
+  "now": "2026-12-05T00:05:00Z",
+  "window": { "width": 1080, "height": 760 },
+  "port": 49783,
+  "home": "/Users/developer",
+  "health": { "live": true, "ready": true, "serviceIdentity": "tuna", "serviceVersion": "2.4.0", "protocolVersion": 3, "minProtocolVersion": 3 },
+  "recent": { "jobs": [{
+    "jobId": "output-ansi-wrapped", "state": "JOB_STATE_FINISHED", "command": "build --color=always",
+    "outcome": { "kind": "OUTCOME_KIND_EXITED", "exitCode": "1" }, "finishedAt": "2026-12-05T00:01:00Z"
+  }] },
+  "view": { "page": "finished", "selectedJobId": "output-ansi-wrapped", "outputViewer": true, "timestampMode": "utc", "wrapLines": true },
+  "fullOutput": {
+    "summary": {
+      "capture": { "stdout": "OUTPUT_CAPTURE_MODE_CAPTURED", "stderr": "OUTPUT_CAPTURE_MODE_CAPTURED", "startedAt": "2026-12-05T00:00:00Z" },
+      "complete": true
+    },
+    "lines": [
+      { "index": "0", "stream": "OUTPUT_STREAM_STDERR", "elapsed": "0s", "text": "\u001b[31merror: expected admission order [root-build, package-alpha, package-beta, package-gamma, package-delta, package-epsilon, package-zeta, package-eta, package-theta, package-iota, package-kappa, package-lambda, package-mu, package-nu, package-xi, package-omicron, package-pi, package-rho, package-sigma, package-tau, package-upsilon, package-phi, package-chi, package-psi, package-omega] but got \u001b[1;38;2;122;58;224ma different order -- END OF COLORED LINE\u001b[0m", "newline": true },
+      { "index": "1", "stream": "OUTPUT_STREAM_STDERR", "elapsed": "1s", "text": "\u001b[1mFAIL\u001b[0m: short stderr row", "newline": true },
+      { "index": "2", "stream": "OUTPUT_STREAM_STDOUT", "elapsed": "2s", "text": "\u001b[38;5;25mTrace: /workspace/build/very-long-checkout-path/packages/admission/fixtures/concurrent-workers/exhaustive-scheduling-cases/test-results/expected-reservations/generated-report.txt -- verified all workers and retained their styled output without dropping the far end of this line -- \u001b[4mEND OF COLORED TRACE\u001b[0m", "newline": true }
+    ]
+  },
+  "expect": { "viewer": { "filter": "all", "colors": true } }
+}

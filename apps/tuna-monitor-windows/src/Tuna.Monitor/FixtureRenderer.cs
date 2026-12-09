@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO;
 using System.Windows;
+using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -45,14 +46,112 @@ internal static class FixtureRenderer
             {
                 throw new InvalidDataException($"fixture {fixture.Name}: long output did not scroll to the requested position");
             }
-            if (fixture.View.WrapLines && fixture.Name == "output-wrapped" && (text.PaintedContinuations == 0 || maximum > 1))
+            if (fixture.View.WrapLines && fixture.Name is ("output-wrapped" or "output-ansi-wrapped") && (text.PaintedContinuations == 0 || maximum > 1))
             {
                 throw new InvalidDataException($"fixture {fixture.Name}: output did not wrap with visible continuation markers");
             }
+            if (fixture.Name.StartsWith("output-ansi", StringComparison.Ordinal)) { VerifyAnsi(text, fixture); }
         }
         for (int index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
         {
             VerifyOutput(VisualTreeHelper.GetChild(root, index), fixture);
+        }
+    }
+
+    private static IEnumerable<OutputTextView> Tails(DependencyObject root)
+    {
+        if (root is OutputTextView { Activatable: true } text) { yield return text; }
+        for (int index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+        {
+            foreach (var tail in Tails(VisualTreeHelper.GetChild(root, index))) { yield return tail; }
+        }
+    }
+
+    /// <summary>
+    /// Shows the inspector tail's keyboard focus and requires it to leave the
+    /// text pixels inside the focus border unchanged.
+    /// </summary>
+    private static void FocusTail(FrameworkElement page, MonitorFixture fixture)
+    {
+        var tail = Tails(page).FirstOrDefault() ?? throw new InvalidDataException($"fixture {fixture.Name}: no output tail to focus");
+        byte[] Pixels()
+        {
+            tail.UpdateLayout();
+            int width = (int)Math.Ceiling(tail.ActualWidth * Scale), height = (int)Math.Ceiling(tail.ActualHeight * Scale);
+            var image = new RenderTargetBitmap(width, height, 96 * Scale, 96 * Scale, PixelFormats.Pbgra32);
+            image.Render(tail);
+            int inset = (int)(2 * Scale);
+            var interior = new Int32Rect(inset, inset, Math.Max(1, width - 2 * inset), Math.Max(1, height - 2 * inset));
+            var pixels = new byte[interior.Width * interior.Height * 4];
+            image.CopyPixels(interior, pixels, interior.Width * 4, 0);
+            return pixels;
+        }
+        var unfocused = Pixels();
+        tail.ShowFocus(true);
+        if (!Pixels().AsSpan().SequenceEqual(unfocused))
+        {
+            throw new InvalidDataException($"fixture {fixture.Name}: keyboard focus changed the output tail's text pixels");
+        }
+    }
+
+    private static void VerifyAnsi(OutputTextView text, MonitorFixture fixture)
+    {
+        string plain = new TextRange(text.Document.ContentStart, text.Document.ContentEnd).Text;
+        if (plain.Contains('\u001b', StringComparison.Ordinal) || plain.Contains("https://example.invalid", StringComparison.Ordinal)
+            || plain.Contains('↪', StringComparison.Ordinal))
+        {
+            throw new InvalidDataException($"fixture {fixture.Name}: output contains controls, a hidden URL or a copied wrap marker");
+        }
+        var records = fixture.View.OutputViewer ? fixture.FullOutput?.Lines ?? [] : fixture.State.Output?.Lines.AsEnumerable() ?? [];
+        var lines = JobOutput.Lines(records);
+        var paragraphs = text.Document.Blocks.OfType<Paragraph>().Where(paragraph => paragraph.Inlines.Count >= 2).ToArray();
+        if (paragraphs.Length != lines.Count) { throw new InvalidDataException($"fixture {fixture.Name}: native output row count differs"); }
+        var foregrounds = new HashSet<Color>();
+        void Check(Run run, AnsiStyle style)
+        {
+            bool colors = fixture.View.Colors;
+            if ((run.FontWeight == FontWeights.Bold) != (colors && style.Bold)
+                || (run.FontStyle == FontStyles.Italic) != (colors && style.Italic)
+                || (run.TextDecorations?.Any(decoration => decoration.Location == TextDecorationLocation.Underline) == true) != (colors && style.Underline)
+                || (run.Background is not null) != (colors && (style.Background is not null || style.Inverse)))
+            {
+                throw new InvalidDataException($"fixture {fixture.Name}: native SGR attributes or unstyled prefixes are incorrect");
+            }
+        }
+        for (int index = 0; index < lines.Count; index++)
+        {
+            var runs = paragraphs[index].Inlines.OfType<Run>().ToArray();
+            Check(runs[0], default);
+            Check(runs[1], default);
+            var body = runs.Skip(2).ToArray();
+            foreach (var run in body) { foregrounds.Add(((SolidColorBrush)run.Foreground).Color); }
+            if (string.Concat(body.Select(run => run.Text)) != lines[index].Text)
+            {
+                throw new InvalidDataException($"fixture {fixture.Name}: native output text differs");
+            }
+            if (fixture.View.Colors)
+            {
+                if (body.Length != lines[index].Spans.Count) { throw new InvalidDataException($"fixture {fixture.Name}: native span count differs"); }
+                for (int span = 0; span < body.Length; span++) { Check(body[span], lines[index].Spans[span].Style); }
+            }
+            else { foreach (var run in body) { Check(run, default); } }
+        }
+        if (fixture.View.Colors ? foregrounds.Count < 3 : foregrounds.Count != 1)
+        {
+            throw new InvalidDataException($"fixture {fixture.Name}: native foreground colors do not match the Colors option");
+        }
+        if (fixture.View.OutputViewer)
+        {
+            var start = text.Selection.Start;
+            var end = text.Selection.End;
+            text.SelectAll();
+            var copied = text.CopySelection();
+            text.Selection.Select(start, end);
+            if (!copied.GetFormats(false).SequenceEqual(new[] { DataFormats.UnicodeText })
+                || copied.GetData(DataFormats.UnicodeText, false) as string != plain)
+            {
+                throw new InvalidDataException($"fixture {fixture.Name}: native copy did not produce only plain text");
+            }
         }
     }
 
@@ -108,6 +207,8 @@ internal static class FixtureRenderer
             page.UpdateLayout();
             DrainLayout(fixture);
         }
+
+        if (fixture.View.OutputFocused) { FocusTail(page, fixture); }
 
         var bitmap = new RenderTargetBitmap(
             (int)(fixture.Width * Scale), (int)(fixture.Height * Scale), 96 * Scale, 96 * Scale, PixelFormats.Pbgra32);

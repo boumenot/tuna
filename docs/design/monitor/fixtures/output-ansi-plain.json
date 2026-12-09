@@ -1,0 +1,26 @@
+{
+  "description": "Colors off: identical captured SGR bytes become selectable plain text, never raw escapes.",
+  "now": "2026-12-05T00:05:00Z",
+  "window": { "width": 1080, "height": 760 },
+  "port": 49783,
+  "home": "/Users/developer",
+  "health": { "live": true, "ready": true, "serviceIdentity": "tuna", "serviceVersion": "2.4.0", "protocolVersion": 3, "minProtocolVersion": 3 },
+  "recent": { "jobs": [{
+    "jobId": "output-ansi-plain", "state": "JOB_STATE_FINISHED", "command": "build --color=always",
+    "outcome": { "kind": "OUTCOME_KIND_EXITED", "exitCode": "1" }, "finishedAt": "2026-12-05T00:01:00Z"
+  }] },
+  "view": { "page": "finished", "selectedJobId": "output-ansi-plain", "outputViewer": true, "timestampMode": "utc", "colors": false },
+  "fullOutput": {
+    "summary": {
+      "capture": { "stdout": "OUTPUT_CAPTURE_MODE_CAPTURED", "stderr": "OUTPUT_CAPTURE_MODE_CAPTURED", "startedAt": "2026-12-05T00:00:00Z" },
+      "complete": true
+    },
+    "lines": [
+      { "index": "0", "stream": "OUTPUT_STREAM_STDOUT", "elapsed": "0s", "text": "\u001b[1mBold\u001b[22m  \u001b[2mDim\u001b[22m  \u001b[3mItalic\u001b[23m  \u001b[4mUnderline\u001b[24m  \u001b[7mInverse\u001b[27m  Normal", "newline": true },
+      { "index": "1", "stream": "OUTPUT_STREAM_STDOUT", "elapsed": "1s", "text": "\u001b[31mBasic red\u001b[0m  \u001b[38;5;202mIndexed orange\u001b[0m  \u001b[38;2;122;58;224mRGB violet\u001b[0m", "newline": true },
+      { "index": "2", "stream": "OUTPUT_STREAM_STDERR", "elapsed": "2s", "text": "\u001b[1;31mFAIL\u001b[0m keeps the native stderr badge and tint", "newline": true },
+      { "index": "3", "stream": "OUTPUT_STREAM_STDOUT", "elapsed": "3s", "text": "\u001b]8;;https://example.invalid\u001b\\Plain link text\u001b]8;;\u001b\\ without its hidden target", "newline": true }
+    ]
+  },
+  "expect": { "viewer": { "filter": "all", "colors": false } }
+}

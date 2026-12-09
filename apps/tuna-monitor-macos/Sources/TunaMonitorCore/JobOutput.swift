@@ -52,6 +52,7 @@ public enum JobOutput {
         public let text: String
         public var at: Google_Protobuf_Timestamp?
         public var startedAt: Google_Protobuf_Timestamp?
+        public var spans: [AnsiOutput.Span] = []
     }
 
     public enum TimestampMode: String, CaseIterable, Sendable {
@@ -285,7 +286,10 @@ public enum JobOutput {
         _ records: [Tuna_OutputLine], startedAt: Google_Protobuf_Timestamp? = nil
     ) -> [Line] {
         var result: [Line] = []
-        var open: (first: Tuna_OutputLine, last: UInt64, text: String)?
+        var open: (first: Tuna_OutputLine, spans: [AnsiOutput.Span])?
+        var previous: UInt64?
+        var stdout = AnsiOutput.Style()
+        var stderr = AnsiOutput.Style()
         func close() {
             if let open {
                 var at = open.first.hasAt ? open.first.at : nil
@@ -295,23 +299,35 @@ public enum JobOutput {
                         seconds: startedAt.seconds + open.first.elapsed.seconds + nanos / 1_000_000_000,
                         nanos: Int32(nanos % 1_000_000_000))
                 }
+                let spans = AnsiOutput.coalesced(open.spans)
+                let text = spans.count == 1 ? spans[0].text : spans.map(\.text).joined()
                 result.append(
                     Line(
                         id: open.first.index, stderr: open.first.stream == .stderr,
-                        elapsed: Self.elapsed(open.first.elapsed), text: open.text, at: at, startedAt: startedAt
+                        elapsed: Self.elapsed(open.first.elapsed), text: text, at: at, startedAt: startedAt,
+                        spans: spans
                     ))
             }
             open = nil
         }
         for record in records {
-            if let current = open, current.first.stream != record.stream || record.index != current.last + 1 {
+            let consecutive = previous.map { $0 < UInt64.max && record.index == $0 + 1 } ?? false
+            if let stream = open?.first.stream, stream != record.stream || !consecutive {
                 close()
             }
-            if let current = open {
-                open = (current.first, record.index, current.text + record.text)
-            } else {
-                open = (record, record.index, record.text)
+            if !consecutive {
+                stdout = AnsiOutput.Style()
+                stderr = AnsiOutput.Style()
             }
+            let spans: [AnsiOutput.Span]
+            if record.stream == .stderr {
+                spans = AnsiOutput.parse(record.text, style: &stderr)
+            } else {
+                spans = AnsiOutput.parse(record.text, style: &stdout)
+            }
+            if open == nil { open = (record, []) }
+            open?.spans.append(contentsOf: spans)
+            previous = record.index
             if record.newline { close() }
         }
         close()

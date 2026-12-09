@@ -1,0 +1,117 @@
+{
+  "description": "The focused tail with Colors and Wrap lines off keeps plain glyphs crisp and scrolls long lines.",
+  "now": "2026-12-05T00:05:00Z",
+  "window": {
+    "width": 1080,
+    "height": 760
+  },
+  "port": 49783,
+  "home": "/Users/developer",
+  "health": {
+    "live": true,
+    "ready": true,
+    "serviceIdentity": "tuna",
+    "serviceVersion": "2.4.0",
+    "protocolVersion": 3,
+    "minProtocolVersion": 3
+  },
+  "recent": {
+    "jobs": [
+      {
+        "jobId": "output-ansi-tail-plain",
+        "state": "JOB_STATE_FINISHED",
+        "command": "build --color=always",
+        "outcome": {
+          "kind": "OUTCOME_KIND_EXITED",
+          "exitCode": "1"
+        },
+        "finishedAt": "2026-12-05T00:01:00Z"
+      }
+    ]
+  },
+  "view": {
+    "page": "finished",
+    "selectedJobId": "output-ansi-tail-plain",
+    "revealOutput": true,
+    "timestampMode": "elapsed",
+    "colors": false,
+    "wrapLines": false,
+    "outputFocused": true
+  },
+  "output": {
+    "summary": {
+      "capture": {
+        "stdout": "OUTPUT_CAPTURE_MODE_CAPTURED",
+        "stderr": "OUTPUT_CAPTURE_MODE_CAPTURED",
+        "startedAt": "2026-12-05T00:00:00Z"
+      },
+      "complete": false
+    },
+    "lines": [
+      {
+        "index": "0",
+        "stream": "OUTPUT_STREAM_STDOUT",
+        "elapsed": "0s",
+        "text": "\u001b[1mCompiling packages\u001b[0m",
+        "newline": true
+      },
+      {
+        "index": "1",
+        "stream": "OUTPUT_STREAM_STDOUT",
+        "elapsed": "1s",
+        "text": "\u001b[32mPASS\u001b[0m scheduler",
+        "newline": true
+      },
+      {
+        "index": "2",
+        "stream": "OUTPUT_STREAM_STDOUT",
+        "elapsed": "2s",
+        "text": "\u001b[38;5;202mWARN\u001b[0m cache miss",
+        "newline": true
+      },
+      {
+        "index": "3",
+        "stream": "OUTPUT_STREAM_STDOUT",
+        "elapsed": "3s",
+        "text": "\u001b[38;2;122;58;224mRGB diagnostic\u001b[0m",
+        "newline": true
+      },
+      {
+        "index": "4",
+        "stream": "OUTPUT_STREAM_STDERR",
+        "elapsed": "4s",
+        "text": "\u001b[1;31mFAIL\u001b[0m admission order",
+        "newline": true
+      },
+      {
+        "index": "5",
+        "stream": "OUTPUT_STREAM_STDERR",
+        "elapsed": "5s",
+        "text": "\u001b[4mExpected two workers\u001b[0m",
+        "newline": true
+      },
+      {
+        "index": "6",
+        "stream": "OUTPUT_STREAM_STDOUT",
+        "elapsed": "6s",
+        "text": "Open this panel for selectable full output",
+        "newline": true
+      },
+      {
+        "index": "7",
+        "stream": "OUTPUT_STREAM_STDERR",
+        "elapsed": "7s",
+        "text": "\u001b[33mwarning:\u001b[0m the focused tail must keep every glyph crisp while it scrolls or wraps this deliberately long diagnostic line the focused tail must keep every glyph crisp while it scrolls or wraps this deliberately long diagnostic line ",
+        "newline": true
+      }
+    ]
+  },
+  "expect": {
+    "selected": {
+      "output": {
+        "enabled": true,
+        "colors": false
+      }
+    }
+  }
+}

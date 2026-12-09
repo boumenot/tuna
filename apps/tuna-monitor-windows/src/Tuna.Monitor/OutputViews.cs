@@ -69,7 +69,7 @@ internal static class OutputViews
         block.Children.Add(title);
         if (panel.Lines.Count > 0)
         {
-            block.Children.Add(Controls(preferences));
+            block.Children.Add(Controls(preferences, compact: true));
             var text = new OutputTextView(preferences, tail: true, actionTitle: panel.Button, activate: panel.Enabled ? show : null);
             void Refresh()
             {
@@ -98,12 +98,20 @@ internal static class OutputViews
         return block;
     }
 
-    public static FrameworkElement Controls(OutputPreferences preferences)
+    public static FrameworkElement Controls(OutputPreferences preferences, bool compact = false)
     {
-        var controls = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 4) };
-        controls.Children.Add(new TextBlock { Text = "Time", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) });
+        var controls = new StackPanel { Orientation = compact ? Orientation.Vertical : Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 4) };
+        var time = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, compact ? 4 : 0) };
+        time.Children.Add(new TextBlock { Text = "Time", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) });
         var mode = new ComboBox { MinWidth = 72, ItemsSource = Enum.GetValues<OutputTimestampMode>().Select(value => JobOutput.Title(value)).ToArray() };
-        var wrap = new CheckBox { Content = "Wrap lines", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+        var wrap = new CheckBox { Content = "Wrap lines", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(compact ? 0 : 10, 0, 0, 0) };
+        var colors = new CheckBox
+        {
+            Content = "Colors",
+            ToolTip = "Render ANSI colors and text styles. Copying is always plain text.",
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(10, 0, 0, 0),
+        };
         AutomationProperties.SetName(mode, "Time");
         bool refreshing = false;
         void Refresh()
@@ -111,16 +119,23 @@ internal static class OutputViews
             refreshing = true;
             mode.SelectedIndex = (int)preferences.TimestampMode;
             wrap.IsChecked = preferences.WrapLines;
+            colors.IsChecked = preferences.Colors;
             refreshing = false;
         }
         Refresh();
         mode.SelectionChanged += (_, _) => { if (!refreshing && mode.SelectedIndex >= 0) { preferences.TimestampMode = (OutputTimestampMode)mode.SelectedIndex; } };
         wrap.Checked += (_, _) => { if (!refreshing) { preferences.WrapLines = true; } };
         wrap.Unchecked += (_, _) => { if (!refreshing) { preferences.WrapLines = false; } };
+        colors.Checked += (_, _) => { if (!refreshing) { preferences.Colors = true; } };
+        colors.Unchecked += (_, _) => { if (!refreshing) { preferences.Colors = false; } };
         controls.Loaded += (_, _) => { preferences.Changed += Refresh; Refresh(); };
         controls.Unloaded += (_, _) => preferences.Changed -= Refresh;
-        controls.Children.Add(mode);
-        controls.Children.Add(wrap);
+        time.Children.Add(mode);
+        controls.Children.Add(time);
+        var options = new StackPanel { Orientation = Orientation.Horizontal };
+        options.Children.Add(wrap);
+        options.Children.Add(colors);
+        controls.Children.Add(options);
         return controls;
     }
 

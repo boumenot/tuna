@@ -134,7 +134,7 @@ them on both platforms.
 | C16 | Workload bucket labels use the short local time for 1-hour buckets, `MMM d` plus the short local time for 6-hour buckets and the UTC date (`MMM d`) for 1-day buckets. |
 | C17 | Workload values round half away from zero: percentages to whole numbers (`87%`) and capacity units to one decimal (`2.5`). Durations use C8 and memory C7. |
 | C18 | Missing workload data is never shown as 0: unmeasured metrics read `not recorded` with their coverage, and buckets without host samples are chart gaps. |
-| C20 | A selected finished job shows **Job context** (`Cwd`, `Repository`, `Branch`, `Worklog`, `Agent session`, `Commit`, `Purpose`; missing values omitted) and **Output**: the last 20 lines (`Last N lines`) in a monospaced box, stderr tinted red with an `err` badge, capture status and the receive note. The tail itself opens the full viewer by click, Space or Return, with hover, pointer and keyboard-focus feedback; there is no separate open button. An incomplete capture reads `Output · incomplete` and its accessible action is `Show retained output`. Empty, expired and uncaptured tails explain their state without activation. The full viewer keeps stream filtering and skipped markers. Both surfaces share persisted timestamp and wrapping preferences as specified below. |
+| C20 | A selected finished job shows **Job context** (`Cwd`, `Repository`, `Branch`, `Worklog`, `Agent session`, `Commit`, `Purpose`; missing values omitted) and **Output**: the last 20 lines (`Last N lines`) in a monospaced box, stderr tinted red with an `err` badge, capture status and the receive note. The tail itself opens the full viewer by click, Space or Return, with hover, pointer and keyboard-focus feedback; focus is a ring or border around the tail and never restyles its text. There is no separate open button. An incomplete capture reads `Output · incomplete` and its accessible action is `Show retained output`. Empty, expired and uncaptured tails explain their state without activation. The full viewer keeps stream filtering and skipped markers. Both surfaces share persisted timestamp, wrapping and Colors preferences as specified below. |
 | C19 | A finished job that did not succeed has a plain-language reason and optional detail, from the rules in [Failure reasons](#failure-reasons), shown under its command, in the selected-job panel (replacing the summary's raw `exit N`) and by the CLI. Successful jobs have none. |
 
 ### Failure reasons
@@ -220,8 +220,55 @@ check every case. The rules:
 7. A broker without `GetJobOutput` (UNIMPLEMENTED) shows
    `Output not available` and `This broker does not record job output`.
 
-The monitor shows the text as captured; it does not interpret terminal
-escape sequences.
+#### ANSI SGR output
+
+Both output surfaces interpret SGR, not a terminal screen. **Colors** defaults
+on and persists with the other output preferences. The narrow tail puts Time
+above the Wrap lines and Colors options; the full viewer keeps one control row.
+Turning Colors off removes all
+SGR styling, not the stripping: selection, copying, accessibility and future
+search always use plain text without escape bytes. Prefixes, timestamps, `err`
+badges, skipped markers and continuation glyphs never inherit program styles.
+
+- Support reset (`0`), bold (`1`), dim (`2`), italic (`3`), underline (`4`),
+  inverse (`7`), and resets `22` through `27` (unsupported attributes are
+  ignored). `22` clears both bold and dim.
+- Support foreground `30`-`37`, `90`-`97`, background `40`-`47`, `100`-`107`,
+  defaults `39`/`49`, indexed `38;5;n`/`48;5;n`, and RGB
+  `38;2;r;g;b`/`48;2;r;g;b`. Accept the equivalent colon color forms, including
+  `38:2::r:g:b`. Components must be integers in `0`-`255`; malformed color
+  commands leave the previous style unchanged.
+- Carry style independently for stdout and stderr, before applying the stream
+  filter. These are separately captured byte streams, not a shared terminal.
+  Start both styles at default at each requested window and reset both at a
+  nonconsecutive record index (including an evicted middle). Join continued
+  records without losing styled spans. Drop an unterminated sequence at each
+  record boundary rather than carrying partial control bytes into the next.
+- Strip unsupported CSI and OSC (including hyperlink targets), other escape
+  controls, malformed sequences, carriage returns and other nonprinting control
+  characters except tabs. Do not emulate cursor motion, erasure or progress
+  overdraw. Parsing is bounded by the record size and does not execute content.
+- Use the fixed xterm 16-color palette; indexed colors `16`-`231` use the
+  six-level RGB cube (`0,95,135,175,215,255`), and `232`-`255` use the grayscale
+  ramp (`8 + 10 * (index - 232)`). Preserve supplied RGB/background colors. Resolve
+  defaults and inverse against the actual row background, including stderr
+  tint. Dim blends the foreground halfway toward that background. Where
+  necessary, minimally blend foreground toward black or white to reach at least
+  **4.5:1** contrast; legibility takes precedence over exact foreground color
+  and dimness. This rule is identical for light and dark surfaces.
+
+[`ansi-output.json`](ansi-output.json) is the paired Core parser contract:
+records use protobuf JSON, and expected lines contain plain `text` and styled
+`spans`. Each span has text and only its nondefault style fields; foreground
+and background are six-digit RGB hex strings. Both Core suites check the same
+cases, including state, gaps, controls, malformed input and Unicode.
+Native ANSI fixtures additionally cover the tail, full viewer, disabled
+Colors, horizontal scrolling and marked wrapping. Color remains output
+content, not a replacement for the existing native status/stream semantics.
+
+Captured programs often need `--color=always`, `FORCE_COLOR` or `CLICOLOR_FORCE`
+to emit color without a TTY. This does not change capture, job spawning, the
+broker or `tuna logs` terminal pass-through.
 
 **Attention** includes a queued job whose runner disconnected, whose weight
 exceeds capacity or which is blocked because capacity or storage is
@@ -280,7 +327,10 @@ both monitors. Each JSON file records:
   panel and, for the viewer, `outputViewer`, `outputFilter` and
   `timestamps` (legacy elapsed toggle), `timestampMode` (`off`, `elapsed`,
   `local`, `utc`), `wrapLines` (false by default), `outputTimeZone` (an IANA
-  zone, UTC by default), and `outputScrollX` (fixture-only horizontal offset);
+  zone, UTC by default), `colors` (true by default), `outputScrollX`
+  (fixture-only horizontal offset) and `outputFocused` (fixture-only: gives
+  the inspector's output tail keyboard focus before capture, false by
+  default);
 - `expect`, the presentation the Core must produce: banner, status line,
   indicator, tab counts, rows, queue chips, activity matrix, selected job and
   its actions, context and output, the finished history, the `workload`

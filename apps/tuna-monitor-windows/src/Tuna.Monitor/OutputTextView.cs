@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
@@ -21,7 +22,9 @@ internal sealed class OutputTextView : RichTextBox
     private double gutter;
     private bool offsetApplied;
     private WrapAdorner? wraps;
+    private IReadOnlyList<OutputRow> rows = [];
     internal int PaintedContinuations { get; private set; }
+    internal bool Activatable => this.activate is not null;
 
     public OutputTextView(OutputPreferences preferences, bool tail = false, string? actionTitle = null, Action? activate = null)
     {
@@ -38,6 +41,19 @@ internal sealed class OutputTextView : RichTextBox
         this.FontFamily = MainWindow.Mono;
         this.FontSize = 11;
         this.Document = new FlowDocument { PagePadding = new Thickness(4), ColumnWidth = double.PositiveInfinity };
+        this.CommandBindings.Add(new CommandBinding(ApplicationCommands.Copy, (_, args) =>
+        {
+            try { Clipboard.SetDataObject(this.CopySelection(), true); }
+            catch (ExternalException error)
+            {
+                MessageBox.Show($"Output could not be copied: {error.Message}", "Tuna Monitor", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            args.Handled = true;
+        }, (_, args) =>
+        {
+            args.CanExecute = !this.tail && !this.Selection.IsEmpty;
+            args.Handled = true;
+        }));
         this.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         this.Cursor = activate is null ? Cursors.IBeam : Cursors.Hand;
         AutomationProperties.SetName(this, actionTitle ?? "Retained output");
@@ -79,6 +95,16 @@ internal sealed class OutputTextView : RichTextBox
 
     public void ShowRows(IReadOnlyList<OutputRow> rows)
     {
+        this.rows = rows;
+        double horizontal = this.HorizontalOffset;
+        double vertical = this.VerticalOffset;
+        uint background = Composite(MainWindow.Tint(MainWindow.Secondary, 0.06), Rgb(SystemColors.WindowColor));
+        if (this.activate is not null && this.IsMouseOver)
+        {
+            background = Composite(MainWindow.Tint(MainWindow.Blue, 0.06), background);
+        }
+        var foreground = (SolidColorBrush)this.Foreground;
+        var styles = new Dictionary<(AnsiStyle, uint), (SolidColorBrush Foreground, SolidColorBrush Background)>();
         var labels = new List<OutputTimestampLabel?>();
         OutputText? previous = null;
         foreach (var row in rows)
@@ -102,9 +128,31 @@ internal sealed class OutputTextView : RichTextBox
                 paragraph.TextIndent = -this.gutter;
                 paragraph.Inlines.Add(new Run(prefix) { Foreground = MainWindow.Secondary });
                 paragraph.Inlines.Add(new Run(line.Stderr ? "err " : "    ") { Foreground = MainWindow.Red });
-                paragraph.Inlines.Add(new Run(line.Text));
-                paragraph.ToolTip = labels[index]?.Tooltip;
                 if (line.Stderr) { paragraph.Background = MainWindow.Tint(MainWindow.Red, 0.08); }
+                if (this.preferences.Colors && line.Spans.Count > 0)
+                {
+                    uint rowBackground = paragraph.Background is SolidColorBrush tint ? Composite(tint, background) : background;
+                    foreach (var span in line.Spans)
+                    {
+                        var style = span.Style;
+                        if (!styles.TryGetValue((style, rowBackground), out var colors))
+                        {
+                            var resolved = AnsiOutput.Colors(style, Composite(foreground, rowBackground), rowBackground);
+                            colors = (Brush(resolved.Foreground), Brush(resolved.Background));
+                            styles[(style, rowBackground)] = colors;
+                        }
+                        paragraph.Inlines.Add(new Run(span.Text)
+                        {
+                            Foreground = colors.Foreground,
+                            Background = style.Background is not null || style.Inverse ? colors.Background : null,
+                            FontWeight = style.Bold ? FontWeights.Bold : FontWeights.Normal,
+                            FontStyle = style.Italic ? FontStyles.Italic : FontStyles.Normal,
+                            TextDecorations = style.Underline ? System.Windows.TextDecorations.Underline : null,
+                        });
+                    }
+                }
+                else { paragraph.Inlines.Add(new Run(line.Text)); }
+                paragraph.ToolTip = labels[index]?.Tooltip;
                 value = prefix + (line.Stderr ? "err " : "    ") + line.Text;
             }
             else
@@ -117,6 +165,22 @@ internal sealed class OutputTextView : RichTextBox
             this.Document.Blocks.Add(paragraph);
         }
         this.LayoutDocument();
+        this.ScrollToHorizontalOffset(horizontal);
+        this.ScrollToVerticalOffset(vertical);
+    }
+
+    internal DataObject CopySelection() => new(DataFormats.UnicodeText, this.Selection.Text, false);
+
+    private static uint Rgb(Color color) => (uint)((color.R << 16) | (color.G << 8) | color.B);
+
+    private static uint Composite(SolidColorBrush foreground, uint background) =>
+        AnsiOutput.Blend(Rgb(foreground.Color), background, foreground.Color.A / 255.0);
+
+    private static SolidColorBrush Brush(uint rgb)
+    {
+        var brush = new SolidColorBrush(Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
+        brush.Freeze();
+        return brush;
     }
 
     private double MeasureText(string text) => new FormattedText(
@@ -159,25 +223,34 @@ internal sealed class OutputTextView : RichTextBox
     protected override void OnGotKeyboardFocus(KeyboardFocusChangedEventArgs e)
     {
         base.OnGotKeyboardFocus(e);
-        if (this.activate is not null) { this.BorderBrush = MainWindow.Blue; }
+        this.ShowFocus(true);
     }
 
     protected override void OnLostKeyboardFocus(KeyboardFocusChangedEventArgs e)
     {
         base.OnLostKeyboardFocus(e);
-        this.BorderBrush = Brushes.Transparent;
+        this.ShowFocus(false);
     }
+
+    /// <summary>The tail's focus indicator is its border; it never restyles the text.</summary>
+    internal void ShowFocus(bool focused) =>
+        this.BorderBrush = focused && this.activate is not null ? MainWindow.Blue : Brushes.Transparent;
 
     protected override void OnMouseEnter(MouseEventArgs e)
     {
         base.OnMouseEnter(e);
-        if (this.activate is not null) { this.Background = MainWindow.Tint(MainWindow.Blue, 0.06); }
+        if (this.activate is not null)
+        {
+            this.Background = MainWindow.Tint(MainWindow.Blue, 0.06);
+            this.ShowRows(this.rows);
+        }
     }
 
     protected override void OnMouseLeave(MouseEventArgs e)
     {
         base.OnMouseLeave(e);
         this.Background = Brushes.Transparent;
+        if (this.activate is not null) { this.ShowRows(this.rows); }
     }
 
     private static bool IsScrollbar(DependencyObject? element)

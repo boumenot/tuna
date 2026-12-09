@@ -1,0 +1,36 @@
+{
+  "description": "SGR attributes, basic/bright colors, indexed/RGB colors, independent streams, a gap and stripped controls.",
+  "now": "2026-12-05T00:05:00Z",
+  "window": { "width": 1080, "height": 760 },
+  "port": 49783,
+  "home": "/Users/developer",
+  "health": { "live": true, "ready": true, "serviceIdentity": "tuna", "serviceVersion": "2.4.0", "protocolVersion": 3, "minProtocolVersion": 3 },
+  "recent": { "jobs": [{
+    "jobId": "output-ansi", "state": "JOB_STATE_FINISHED", "command": "build --color=always",
+    "outcome": { "kind": "OUTCOME_KIND_EXITED", "exitCode": "1" }, "finishedAt": "2026-12-05T00:01:00Z"
+  }] },
+  "view": { "page": "finished", "selectedJobId": "output-ansi", "outputViewer": true, "timestampMode": "utc", "colors": true },
+  "fullOutput": {
+    "summary": {
+      "capture": { "stdout": "OUTPUT_CAPTURE_MODE_CAPTURED", "stderr": "OUTPUT_CAPTURE_MODE_CAPTURED", "startedAt": "2026-12-05T00:00:00Z" },
+      "complete": true, "skippedFromIndex": "11", "skippedRecords": "3", "skippedBytes": "256", "skippedLines": "3"
+    },
+    "lines": [
+      { "index": "0", "stream": "OUTPUT_STREAM_STDOUT", "elapsed": "0s", "text": "ANSI SGR samples (build --color=always)", "newline": true },
+      { "index": "1", "stream": "OUTPUT_STREAM_STDOUT", "elapsed": "1s", "text": "\u001b[1mBold\u001b[22m  \u001b[2mDim\u001b[22m  \u001b[3mItalic\u001b[23m  \u001b[4mUnderline\u001b[24m  \u001b[7mInverse\u001b[27m  Normal", "newline": true },
+      { "index": "2", "stream": "OUTPUT_STREAM_STDOUT", "elapsed": "2s", "text": "Basic:  \u001b[30mblack  \u001b[31mred  \u001b[32mgreen  \u001b[33myellow  \u001b[34mblue  \u001b[35mmagenta  \u001b[36mcyan  \u001b[37mwhite\u001b[0m", "newline": true },
+      { "index": "3", "stream": "OUTPUT_STREAM_STDOUT", "elapsed": "3s", "text": "Bright: \u001b[90mblack  \u001b[91mred  \u001b[92mgreen  \u001b[93myellow  \u001b[94mblue  \u001b[95mmagenta  \u001b[96mcyan  \u001b[97mwhite\u001b[0m", "newline": true },
+      { "index": "4", "stream": "OUTPUT_STREAM_STDOUT", "elapsed": "4s", "text": "Backgrounds: \u001b[41m red \u001b[42m green \u001b[43m yellow \u001b[44m blue \u001b[45m magenta \u001b[46m cyan \u001b[47m white \u001b[0m", "newline": true },
+      { "index": "5", "stream": "OUTPUT_STREAM_STDOUT", "elapsed": "5s", "text": "Indexed: \u001b[38;5;202morange 202\u001b[0m  \u001b[38;5;45mcyan 45\u001b[0m  \u001b[38;5;244mgray 244\u001b[0m  \u001b[48;5;25m background 25 \u001b[0m", "newline": true },
+      { "index": "6", "stream": "OUTPUT_STREAM_STDOUT", "elapsed": "6s", "text": "RGB: \u001b[38;2;122;58;224mviolet\u001b[0m  \u001b[38:2::0:128:96mcolon green\u001b[0m  \u001b[38;2;245;245;245mlow-contrast foreground adjusted\u001b[0m", "newline": true },
+      { "index": "7", "stream": "OUTPUT_STREAM_STDERR", "elapsed": "7s", "text": "\u001b[1;31mERROR\u001b[22m: colored stderr keeps its unstyled err badge and full-width tint\u001b[0m", "newline": true },
+      { "index": "8", "stream": "OUTPUT_STREAM_STDOUT", "elapsed": "8s", "text": "\u001b[34mBlue state begins", "newline": true },
+      { "index": "9", "stream": "OUTPUT_STREAM_STDERR", "elapsed": "9s", "text": "Independent stderr remains normal", "newline": true },
+      { "index": "10", "stream": "OUTPUT_STREAM_STDOUT", "elapsed": "10s", "text": "Blue state continues across records", "newline": true },
+      { "index": "14", "stream": "OUTPUT_STREAM_STDOUT", "elapsed": "14s", "text": "After gap: default style restored", "newline": true },
+      { "index": "15", "stream": "OUTPUT_STREAM_STDOUT", "elapsed": "15s", "text": "Stripped controls: \u001b[2K\u001b]8;;https://example.invalid\u0007plain link\u001b]8;;\u0007\r (no cursor or hyperlink replay)", "newline": true },
+      { "index": "16", "stream": "OUTPUT_STREAM_STDOUT", "elapsed": "16s", "text": "Malformed color \u001b[38;2;999;0;0mis ignored; unterminated sequence is dropped \u001b[38;2;", "newline": true }
+    ]
+  },
+  "expect": { "viewer": { "filter": "all", "colors": true } }
+}

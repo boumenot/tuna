@@ -56,6 +56,15 @@ public sealed class JobOutputTests
     }
 
     [TestMethod]
+    public void AnsiControlBytesAreNotDisplayOrCopyText()
+    {
+        var line = JobOutput.Lines([
+            Line(0, OutputStream.Stdout, "\u001b[31mred\u001b[0m \u001b]8;;https://example.invalid\u0007link\u001b]8;;\u0007"),
+        ]).Single();
+        Assert.AreEqual("red link", line.Text);
+    }
+
+    [TestMethod]
     public void WallTimesUseCaptureStartAndTruncateAcrossMidnight()
     {
         var start = new Timestamp { Seconds = 1_796_428_799, Nanos = 999_999_000 };

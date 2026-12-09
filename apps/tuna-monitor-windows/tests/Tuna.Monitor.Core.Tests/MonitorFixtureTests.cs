@@ -202,6 +202,7 @@ public sealed class MonitorFixtureTests
                         ["status"] = new JsonArray([.. panel.Status.Select(part => (JsonNode)part)]),
                         ["button"] = panel.Button,
                         ["enabled"] = panel.Enabled,
+                        ["colors"] = fixture.View.Colors,
                         ["note"] = panel.Note,
                     }
                     : null,
@@ -227,6 +228,7 @@ public sealed class MonitorFixtureTests
                 ["filter"] = JobOutput.Name(view.OutputFilter),
                 ["timestampMode"] = view.TimestampMode.ToString().ToLowerInvariant(),
                 ["wrapLines"] = view.WrapLines,
+                ["colors"] = view.Colors,
                 ["streams"] = new JsonObject(Enum.GetValues<OutputFilter>().Select(filter =>
                     KeyValuePair.Create(JobOutput.Name(filter), (JsonNode?)JobOutput.StreamAvailable(full.Summary, filter)))),
                 ["rows"] = new JsonArray([.. viewerRows.Select(text => (JsonNode)text)]),

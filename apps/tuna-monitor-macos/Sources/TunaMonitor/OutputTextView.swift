@@ -8,6 +8,8 @@ struct OutputTextView: NSViewRepresentable {
     let rows: [JobOutput.Row]
     let timestampMode: JobOutput.TimestampMode
     let wrapLines: Bool
+    let colors: Bool
+    @Environment(\.colorScheme) private var colorScheme
     let timeZone: TimeZone
     let scrollX: Double
     var tail = false
@@ -20,6 +22,7 @@ struct OutputTextView: NSViewRepresentable {
         self.rows = rows
         self.timestampMode = preferences.timestampMode
         self.wrapLines = preferences.wrapLines
+        self.colors = preferences.colors
         self.timeZone = preferences.timeZone
         self.scrollX = preferences.scrollX
         self.tail = tail
@@ -55,7 +58,52 @@ struct OutputTextView: NSViewRepresentable {
         view.text.isSelectable = !self.tail
         view.text.setAccessibilityRole(self.activate == nil ? .textArea : .button)
         view.text.setAccessibilityLabel(self.tail ? self.actionTitle : "Retained output")
+        view.appearance = NSAppearance(named: self.colorScheme == .dark ? .darkAqua : .aqua)
+        if self.tail, self.activate != nil {
+            view.text.hoverChanged = { [weak view] in
+                if let view { self.updateContent(view) }
+            }
+        } else {
+            view.text.hoverChanged = nil
+        }
+        self.updateContent(view)
+    }
+
+    private func updateContent(_ view: OutputScrollView) {
         let font = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
+        let appearance = view.effectiveAppearance
+        let window = Self.components(.windowBackgroundColor, appearance: appearance)
+        let secondary = Self.components(.secondaryLabelColor, appearance: appearance)
+        let label = Self.components(.labelColor, appearance: appearance)
+        let red = Self.components(.systemRed, appearance: appearance)
+        let accent = Self.components(.controlAccentColor, appearance: appearance)
+        var background = AnsiOutput.blend(
+            secondary.rgb, over: window.rgb, opacity: secondary.alpha * 0.06)
+        if self.tail, self.activate != nil, view.text.hovered {
+            background = AnsiOutput.blend(accent.rgb, over: background, opacity: 0.06)
+        }
+        let errorBackground = AnsiOutput.blend(red.rgb, over: background, opacity: 0.08)
+        var styles: [Bool: [AnsiOutput.Style: [NSAttributedString.Key: Any]]] = [:]
+        func styledAttributes(_ style: AnsiOutput.Style, stderr: Bool) -> [NSAttributedString.Key: Any] {
+            if let cached = styles[stderr]?[style] { return cached }
+            let rowBackground = stderr ? errorBackground : background
+            let colors = AnsiOutput.colors(
+                style, foreground: AnsiOutput.blend(label.rgb, over: rowBackground, opacity: label.alpha),
+                background: rowBackground)
+            var traits: NSFontTraitMask = []
+            if style.bold { traits.insert(.boldFontMask) }
+            if style.italic { traits.insert(.italicFontMask) }
+            var result: [NSAttributedString.Key: Any] = [
+                .font: traits.isEmpty ? font : NSFontManager.shared.convert(font, toHaveTrait: traits),
+                .foregroundColor: Self.color(colors.foreground),
+            ]
+            if style.underline { result[.underlineStyle] = NSUnderlineStyle.single.rawValue }
+            if style.background != nil || style.inverse {
+                result[.backgroundColor] = Self.color(colors.background)
+            }
+            styles[stderr, default: [:]][style] = result
+            return result
+        }
         var previous: JobOutput.Line?
         let labels = self.rows.map { row -> JobOutput.TimestampLabel? in
             guard case .line(let line) = row else { return nil }
@@ -102,6 +150,16 @@ struct OutputTextView: NSViewRepresentable {
             let part = NSMutableAttributedString(
                 string: value + (index + 1 < self.rows.count ? "\n" : ""), attributes: attributes)
             if case .line(let line) = row {
+                if self.colors {
+                    var offset = (value as NSString).length - (line.text as NSString).length
+                    for span in line.spans {
+                        let length = (span.text as NSString).length
+                        part.addAttributes(
+                            styledAttributes(span.style, stderr: line.stderr),
+                            range: NSRange(location: offset, length: length))
+                        offset += length
+                    }
+                }
                 if timeWidth > 0, let text = labels[index]?.text {
                     part.addAttribute(
                         .foregroundColor, value: NSColor.secondaryLabelColor,
@@ -120,6 +178,30 @@ struct OutputTextView: NSViewRepresentable {
             view.text.textStorage?.setAttributedString(content)
         }
         view.needsLayout = true
+    }
+
+    private static func components(_ color: NSColor, appearance: NSAppearance) -> (
+        rgb: UInt32, alpha: Double
+    ) {
+        var result: (UInt32, Double) = (0, 1)
+        appearance.performAsCurrentDrawingAppearance {
+            let value = color.usingColorSpace(.sRGB)!
+            func channel(_ component: CGFloat) -> UInt32 {
+                UInt32((max(0, min(1, component)) * 255).rounded())
+            }
+            result = (
+                channel(value.redComponent) << 16 | channel(value.greenComponent) << 8
+                    | channel(value.blueComponent),
+                Double(value.alphaComponent)
+            )
+        }
+        return result
+    }
+
+    private static func color(_ rgb: UInt32) -> NSColor {
+        NSColor(
+            srgbRed: CGFloat(rgb >> 16 & 255) / 255, green: CGFloat(rgb >> 8 & 255) / 255,
+            blue: CGFloat(rgb & 255) / 255, alpha: 1)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: OutputScrollView, context: Context)
@@ -171,12 +253,30 @@ final class OutputScrollView: NSScrollView {
         }
         self.reflectScrolledClipView(self.contentView)
     }
+
+    override func reflectScrolledClipView(_ clipView: NSClipView) {
+        super.reflectScrolledClipView(clipView)
+        // The tail's focus ring follows its visible rectangle.
+        if self.text.activate != nil { self.text.noteFocusRingMaskChanged() }
+    }
 }
 
 final class OutputNativeTextView: NSTextView {
     var activate: (() -> Void)?
     var gutter: CGFloat = 26
-    private var hovered = false
+    private(set) var hovered = false
+    var hoverChanged: (() -> Void)?
+
+    override var writablePasteboardTypes: [NSPasteboard.PasteboardType] { [.string] }
+
+    override func writeSelection(to pasteboard: NSPasteboard, types: [NSPasteboard.PasteboardType]) -> Bool {
+        guard types.contains(.string) else { return false }
+        let string = self.string as NSString
+        let selections = self.selectedRanges.map(\.rangeValue).filter { $0.length > 0 }
+        guard !selections.isEmpty else { return false }
+        return pasteboard.setString(
+            selections.map { string.substring(with: $0) }.joined(separator: "\n"), forType: .string)
+    }
 
     override var acceptsFirstResponder: Bool { true }
 
@@ -199,10 +299,12 @@ final class OutputNativeTextView: NSTextView {
 
     override func mouseEntered(with event: NSEvent) {
         self.hovered = true
+        self.hoverChanged?()
         self.needsDisplay = true
     }
     override func mouseExited(with event: NSEvent) {
         self.hovered = false
+        self.hoverChanged?()
         self.needsDisplay = true
     }
 
@@ -266,9 +368,13 @@ final class OutputNativeTextView: NSTextView {
                     ])
             }
         }
-        if self.activate != nil, self.window?.firstResponder === self {
-            NSFocusRingPlacement.only.set()
-            self.bounds.insetBy(dx: 2, dy: 2).fill()
-        }
+    }
+
+    // AppKit draws the ring from this mask in its own graphics state; setting a
+    // focus-ring style while drawing the background would halo every glyph.
+    override var focusRingMaskBounds: NSRect { self.activate != nil ? self.visibleRect : .zero }
+
+    override func drawFocusRingMask() {
+        if self.activate != nil { self.visibleRect.insetBy(dx: 2, dy: 2).fill() }
     }
 }

@@ -25,7 +25,10 @@ public enum OutputFilter
 public sealed record ContextItem(string Label, string Value);
 
 /// <summary>One output line: consecutive records of a stream that did not end their line are joined.</summary>
-public sealed record OutputText(ulong Id, bool Stderr, string Elapsed, string Text, Timestamp? At = null, Timestamp? StartedAt = null);
+public sealed record OutputText(ulong Id, bool Stderr, string Elapsed, string Text, Timestamp? At = null, Timestamp? StartedAt = null)
+{
+    public IReadOnlyList<AnsiSpan> Spans { get; init; } = [];
+}
 
 public enum OutputTimestampMode
 {
@@ -279,8 +282,10 @@ public static class JobOutput
         ArgumentNullException.ThrowIfNull(records);
         var result = new List<OutputText>();
         OutputLine? first = null;
-        ulong last = 0;
-        var text = new System.Text.StringBuilder();
+        ulong? previous = null;
+        var stdout = new AnsiStyle();
+        var stderr = new AnsiStyle();
+        var spans = new List<AnsiSpan>();
         void Close()
         {
             if (first is not null)
@@ -295,20 +300,33 @@ public static class JobOutput
                         Nanos = (int)(nanos % 1_000_000_000),
                     };
                 }
-                result.Add(new OutputText(first.Index, first.Stream == OutputStream.Stderr, Elapsed(first.Elapsed), text.ToString(), at, startedAt));
+                var joined = AnsiOutput.Coalesced(spans);
+                var text = joined.Count == 1 ? joined[0].Text : string.Concat(joined.Select(span => span.Text));
+                result.Add(new OutputText(first.Index, first.Stream == OutputStream.Stderr, Elapsed(first.Elapsed), text, at, startedAt)
+                {
+                    Spans = joined,
+                });
             }
             first = null;
-            text.Clear();
+            spans.Clear();
         }
         foreach (var record in records)
         {
-            if (first is not null && (first.Stream != record.Stream || record.Index != last + 1))
+            bool consecutive = previous is { } index && index < ulong.MaxValue && record.Index == index + 1;
+            if (first is not null && (first.Stream != record.Stream || !consecutive))
             {
                 Close();
             }
+            if (!consecutive)
+            {
+                stdout = default;
+                stderr = default;
+            }
             first ??= record;
-            last = record.Index;
-            text.Append(record.Text);
+            spans.AddRange(record.Stream == OutputStream.Stderr
+                ? AnsiOutput.Parse(record.Text, ref stderr)
+                : AnsiOutput.Parse(record.Text, ref stdout));
+            previous = record.Index;
             if (record.Newline)
             {
                 Close();

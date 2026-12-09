@@ -47,10 +47,18 @@ import TunaContract
             let duration = try Google_Protobuf_Duration(jsonString: Self.json(entry["elapsed"]))
             #expect(JobOutput.elapsed(duration) == entry["text"] as? String)
         }
+
         for entry in Self.file["bytes"] as? [[String: Any]] ?? [] {
             #expect(
                 JobOutput.bytes(Int64(entry["bytes"] as? String ?? "") ?? -1) == entry["text"] as? String)
         }
+    }
+
+    @Test func ansiControlBytesAreNotDisplayOrCopyText() {
+        let line = JobOutput.lines([
+            Self.line(0, .stdout, "\u{1b}[31mred\u{1b}[0m \u{1b}]8;;https://example.invalid\u{7}link\u{1b}]8;;\u{7}")
+        ])[0]
+        #expect(line.text == "red link")
     }
 
     @Test func wallTimesUseCaptureStartAndTruncateAcrossMidnight() throws {

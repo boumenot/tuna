@@ -1,0 +1,188 @@
+{
+  "cases": [
+    {
+      "name": "attributes and individual resets",
+      "records": [{ "index": "0", "text": "\u001b[1mB\u001b[2mD\u001b[22mN\u001b[3mI\u001b[23mN\u001b[4mU\u001b[24mN\u001b[7mV\u001b[27mN\u001b[1;2;3;4;7mA\u001b[0mN", "newline": true }],
+      "lines": [{ "text": "BDNINUNVNAN", "spans": [
+        { "text": "B", "bold": true },
+        { "text": "D", "bold": true, "dim": true },
+        { "text": "N" },
+        { "text": "I", "italic": true },
+        { "text": "N" },
+        { "text": "U", "underline": true },
+        { "text": "N" },
+        { "text": "V", "inverse": true },
+        { "text": "N" },
+        { "text": "A", "bold": true, "dim": true, "italic": true, "underline": true, "inverse": true },
+        { "text": "N" }
+      ] }]
+    },
+    {
+      "name": "basic and bright foregrounds",
+      "records": [{ "index": "0", "text": "\u001b[30m0\u001b[31m1\u001b[32m2\u001b[33m3\u001b[34m4\u001b[35m5\u001b[36m6\u001b[37m7\u001b[90m8\u001b[91m9\u001b[92mA\u001b[93mB\u001b[94mC\u001b[95mD\u001b[96mE\u001b[97mF", "newline": true }],
+      "lines": [{ "text": "0123456789ABCDEF", "spans": [
+        { "text": "0", "foreground": "000000" }, { "text": "1", "foreground": "cd0000" },
+        { "text": "2", "foreground": "00cd00" }, { "text": "3", "foreground": "cdcd00" },
+        { "text": "4", "foreground": "0000ee" }, { "text": "5", "foreground": "cd00cd" },
+        { "text": "6", "foreground": "00cdcd" }, { "text": "7", "foreground": "e5e5e5" },
+        { "text": "8", "foreground": "7f7f7f" }, { "text": "9", "foreground": "ff0000" },
+        { "text": "A", "foreground": "00ff00" }, { "text": "B", "foreground": "ffff00" },
+        { "text": "C", "foreground": "5c5cff" }, { "text": "D", "foreground": "ff00ff" },
+        { "text": "E", "foreground": "00ffff" }, { "text": "F", "foreground": "ffffff" }
+      ] }]
+    },
+    {
+      "name": "basic and bright backgrounds",
+      "records": [{ "index": "0", "text": "\u001b[40m0\u001b[41m1\u001b[42m2\u001b[43m3\u001b[44m4\u001b[45m5\u001b[46m6\u001b[47m7\u001b[100m8\u001b[101m9\u001b[102mA\u001b[103mB\u001b[104mC\u001b[105mD\u001b[106mE\u001b[107mF", "newline": true }],
+      "lines": [{ "text": "0123456789ABCDEF", "spans": [
+        { "text": "0", "background": "000000" }, { "text": "1", "background": "cd0000" },
+        { "text": "2", "background": "00cd00" }, { "text": "3", "background": "cdcd00" },
+        { "text": "4", "background": "0000ee" }, { "text": "5", "background": "cd00cd" },
+        { "text": "6", "background": "00cdcd" }, { "text": "7", "background": "e5e5e5" },
+        { "text": "8", "background": "7f7f7f" }, { "text": "9", "background": "ff0000" },
+        { "text": "A", "background": "00ff00" }, { "text": "B", "background": "ffff00" },
+        { "text": "C", "background": "5c5cff" }, { "text": "D", "background": "ff00ff" },
+        { "text": "E", "background": "00ffff" }, { "text": "F", "background": "ffffff" }
+      ] }]
+    },
+    {
+      "name": "indexed palette cube and grayscale boundaries",
+      "records": [{ "index": "0", "text": "\u001b[38;5;1mA\u001b[38;5;16mB\u001b[38;5;21mC\u001b[38;5;202mD\u001b[38;5;231mE\u001b[38;5;232mF\u001b[38;5;255mG\u001b[39;48;5;25mH", "newline": true }],
+      "lines": [{ "text": "ABCDEFGH", "spans": [
+        { "text": "A", "foreground": "cd0000" }, { "text": "B", "foreground": "000000" },
+        { "text": "C", "foreground": "0000ff" }, { "text": "D", "foreground": "ff5f00" },
+        { "text": "E", "foreground": "ffffff" }, { "text": "F", "foreground": "080808" },
+        { "text": "G", "foreground": "eeeeee" }, { "text": "H", "background": "005faf" }
+      ] }]
+    },
+    {
+      "name": "RGB defaults and reset",
+      "records": [{ "index": "0", "text": "\u001b[38;2;0;128;255;48;2;1;2;3mA\u001b[39mB\u001b[49mC\u001b[31;44;1mD\u001b[mE", "newline": true }],
+      "lines": [{ "text": "ABCDE", "spans": [
+        { "text": "A", "foreground": "0080ff", "background": "010203" },
+        { "text": "B", "background": "010203" }, { "text": "C" },
+        { "text": "D", "foreground": "cd0000", "background": "0000ee", "bold": true }, { "text": "E" }
+      ] }]
+    },
+    {
+      "name": "colon color forms",
+      "records": [{ "index": "0", "text": "\u001b[38:2::122:58:224mA\u001b[38:2:0:128:96;48:5:25mB\u001b[38:5:202;48:2::1:2:3mC", "newline": true }],
+      "lines": [{ "text": "ABC", "spans": [
+        { "text": "A", "foreground": "7a3ae0" },
+        { "text": "B", "foreground": "008060", "background": "005faf" },
+        { "text": "C", "foreground": "ff5f00", "background": "010203" }
+      ] }]
+    },
+    {
+      "name": "malformed colors are atomic and retain previous style",
+      "records": [{ "index": "0", "text": "\u001b[32mA\u001b[1;38;2;999;0;0mB\u001b[38;5;256mC\u001b[38;6;1;31mD\u001b[38;2;1mE\u001b[999999999999999999999999999999mF\u001b[-1mG\u001b[1;2147483648mH", "newline": true }],
+      "lines": [{ "text": "ABCDEFGH", "spans": [{ "text": "ABCDEFGH", "foreground": "00cd00" }] }]
+    },
+    {
+      "name": "unknown attributes and unsupported resets",
+      "records": [{ "index": "0", "text": "\u001b[1;3;4;7;999;5;8;9mA\u001b[22;23;24;25;26;27mB", "newline": true }],
+      "lines": [{ "text": "AB", "spans": [
+        { "text": "A", "bold": true, "italic": true, "underline": true, "inverse": true }, { "text": "B" }
+      ] }]
+    },
+    {
+      "name": "empty parameters mean reset",
+      "records": [{ "index": "0", "text": "\u001b[31;1mA\u001b[;4mB\u001b[0mC", "newline": true }],
+      "lines": [{ "text": "ABC", "spans": [{ "text": "A", "foreground": "cd0000", "bold": true }, { "text": "B", "underline": true }, { "text": "C" }] }]
+    },
+    {
+      "name": "styles carry independently across streams",
+      "records": [
+        { "index": "0", "stream": "OUTPUT_STREAM_STDOUT", "text": "\u001b[34mblue", "newline": true },
+        { "index": "1", "stream": "OUTPUT_STREAM_STDERR", "text": "normal err", "newline": true },
+        { "index": "2", "stream": "OUTPUT_STREAM_STDOUT", "text": "still blue", "newline": true },
+        { "index": "3", "stream": "OUTPUT_STREAM_STDERR", "text": "\u001b[31mred err", "newline": true },
+        { "index": "4", "stream": "OUTPUT_STREAM_STDOUT", "text": "blue again\u001b[0m normal", "newline": true },
+        { "index": "5", "stream": "OUTPUT_STREAM_STDERR", "text": "still red", "newline": true }
+      ],
+      "lines": [
+        { "text": "blue", "spans": [{ "text": "blue", "foreground": "0000ee" }] },
+        { "text": "normal err", "spans": [{ "text": "normal err" }] },
+        { "text": "still blue", "spans": [{ "text": "still blue", "foreground": "0000ee" }] },
+        { "text": "red err", "spans": [{ "text": "red err", "foreground": "cd0000" }] },
+        { "text": "blue again normal", "spans": [{ "text": "blue again", "foreground": "0000ee" }, { "text": " normal" }] },
+        { "text": "still red", "spans": [{ "text": "still red", "foreground": "cd0000" }] }
+      ]
+    },
+    {
+      "name": "a gap resets both stream styles",
+      "records": [
+        { "index": "0", "stream": "OUTPUT_STREAM_STDOUT", "text": "\u001b[31mout", "newline": true },
+        { "index": "1", "stream": "OUTPUT_STREAM_STDERR", "text": "\u001b[32merr", "newline": true },
+        { "index": "5", "stream": "OUTPUT_STREAM_STDOUT", "text": "default out", "newline": true },
+        { "index": "6", "stream": "OUTPUT_STREAM_STDERR", "text": "default err", "newline": true }
+      ],
+      "lines": [
+        { "text": "out", "spans": [{ "text": "out", "foreground": "cd0000" }] },
+        { "text": "err", "spans": [{ "text": "err", "foreground": "00cd00" }] },
+        { "text": "default out", "spans": [{ "text": "default out" }] },
+        { "text": "default err", "spans": [{ "text": "default err" }] }
+      ]
+    },
+    {
+      "name": "continued records preserve spans",
+      "records": [
+        { "index": "20", "text": "plain \u001b[31mred", "newline": false },
+        { "index": "21", "text": " still red\u001b[0m end", "newline": true }
+      ],
+      "lines": [{ "text": "plain red still red end", "spans": [{ "text": "plain " }, { "text": "red still red", "foreground": "cd0000" }, { "text": " end" }] }]
+    },
+    {
+      "name": "window starts at default and drops partial controls",
+      "records": [
+        { "index": "50", "text": "default\u001b[31", "newline": true },
+        { "index": "51", "text": "m plain\u001b]8;;unterminated", "newline": true },
+        { "index": "52", "text": "next default", "newline": true }
+      ],
+      "lines": [
+        { "text": "default", "spans": [{ "text": "default" }] },
+        { "text": "m plain", "spans": [{ "text": "m plain" }] },
+        { "text": "next default", "spans": [{ "text": "next default" }] }
+      ]
+    },
+    {
+      "name": "unterminated control in a continued record is not reassembled",
+      "records": [
+        { "index": "0", "text": "a\u001b[38;2;", "newline": false },
+        { "index": "1", "text": "1;2;3mb", "newline": true }
+      ],
+      "lines": [{ "text": "a1;2;3mb", "spans": [{ "text": "a1;2;3mb" }] }]
+    },
+    {
+      "name": "CSI OSC hyperlinks titles and other control strings",
+      "records": [{ "index": "0", "text": "a\u001b[2Kb\u001b[?25lc\u001b]0;title\u0007d\u001b]8;;https://example.invalid\u001b\\link\u001b]8;;\u001b\\e\u001bPignored payload\u001b\\f\u001b(Bg\u001b7h", "newline": true }],
+      "lines": [{ "text": "abcdlinkefgh", "spans": [{ "text": "abcdlinkefgh" }] }]
+    },
+    {
+      "name": "carriage return and nonprinting controls without progress replay",
+      "records": [{ "index": "0", "text": "10%\r20%\titem\u0000\u0007\u0008\u007f\u0080", "newline": true }],
+      "lines": [{ "text": "10%20%\titem", "spans": [{ "text": "10%20%\titem" }] }]
+    },
+    {
+      "name": "Unicode scalars and combining text survive styled boundaries",
+      "records": [{ "index": "0", "text": "A\u001b[3m\u00e9\u0301 \ud83d\ude80\u001b[0m Z", "newline": true }],
+      "lines": [{ "text": "A\u00e9\u0301 \ud83d\ude80 Z", "spans": [{ "text": "A" }, { "text": "\u00e9\u0301 \ud83d\ude80", "italic": true }, { "text": " Z" }] }]
+    },
+    {
+      "name": "a new escape recovers after an unfinished CSI",
+      "records": [{ "index": "0", "text": "a\u001b[31\u001b[32mb\u001b[0mc\u001b", "newline": true }],
+      "lines": [{ "text": "abc", "spans": [{ "text": "a" }, { "text": "b", "foreground": "00cd00" }, { "text": "c" }] }]
+    },
+    {
+      "name": "style-only records and maximum index do not crash",
+      "records": [
+        { "index": "18446744073709551615", "text": "\u001b[31m", "newline": false },
+        { "index": "0", "text": "default after index discontinuity", "newline": true }
+      ],
+      "lines": [
+        { "text": "", "spans": [] },
+        { "text": "default after index discontinuity", "spans": [{ "text": "default after index discontinuity" }] }
+      ]
+    }
+  ]
+}
