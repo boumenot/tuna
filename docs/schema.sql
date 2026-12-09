@@ -1,8 +1,8 @@
--- Tuna SQLite schema (schema version 10).
+-- Tuna SQLite schema (schema version 1).
 --
 -- A new database is created at the current version and records every
--- migration version it includes. Older databases are migrated in place by
--- the broker (apps/tuna/storage/migrate.go) to exactly this schema.
+-- migration version it includes. Future releases migrate earlier released
+-- schemas in place (apps/tuna/storage/migrate.go).
 --
 -- Requirements: SQLite 3.38.0 or later (STRICT tables and built-in JSON).
 -- Conventions:
@@ -42,7 +42,7 @@ CREATE TABLE broker_state (
   id                INTEGER PRIMARY KEY CHECK (id = 1),
   -- Durable admission mode (QueueMode). A committed pause or maintenance
   -- survives broker restarts, recovery and storage failure until it is
-  -- explicitly ended. Maintenance (schema v7) is a full admission barrier
+  -- explicitly ended. Maintenance is a full admission barrier
   -- for broker upgrades; ending it restores mode_before_maintenance.
   queue_mode        TEXT    NOT NULL DEFAULT 'enabled' CHECK (queue_mode IN ('enabled', 'paused', 'maintenance')),
   -- Set while paused, and kept through maintenance entered from a pause so
@@ -55,8 +55,7 @@ CREATE TABLE broker_state (
   mode_before_maintenance TEXT,           -- 'enabled' or 'paused' while in maintenance
   -- Durable broker identity, lowercase canonical UUIDv4; never changes.
   machine_id        TEXT    NOT NULL CHECK (length(machine_id) = 36),
-  -- Latest finished_at_ns of any deleted job (schema v9), or the v9
-  -- migration time if jobs were deleted earlier; NULL if no job history was
+  -- Latest finished_at_ns of any deleted job; NULL if no job history was
   -- ever deleted. Analytics before it may be incomplete.
   history_deleted_through_ns INTEGER,
   CHECK (event_floor_seq BETWEEN 0 AND last_event_seq),
@@ -81,9 +80,6 @@ CREATE TABLE service_runs (
   clean_shutdown   INTEGER NOT NULL DEFAULT 0 CHECK (clean_shutdown IN (0, 1))
 ) STRICT;
 
--- client_os_version (schema v3) and priority (schema v4) follow outcome_detail
--- exactly as ALTER TABLE ... ADD COLUMN writes them,
--- because migrated databases must match this text.
 CREATE TABLE jobs (
   -- Identity -------------------------------------------------------------
   id                  TEXT    PRIMARY KEY
@@ -352,11 +348,11 @@ CREATE INDEX jobs_client_name ON jobs (client_name, queued_at_ns DESC, id)
   WHERE client_name IS NOT NULL;
 CREATE INDEX jobs_finished ON jobs (finished_at_ns DESC, id DESC)
   WHERE state = 'finished';
--- Workload analytics (schema v9) select execution intervals by start time.
+-- Workload analytics select execution intervals by start time.
 CREATE INDEX jobs_started ON jobs (started_at_ns)
   WHERE started_at_ns IS NOT NULL;
 
--- runner_boot_id (schema v8) is an opaque boot identity; '' means unknown.
+-- runner_boot_id is an opaque boot identity; '' means unknown.
 -- It follows the original columns exactly as ALTER TABLE ... ADD COLUMN writes
 -- it, so migrated databases match this schema.
 -- Waiting jobs only. Equal priorities use queue_seq; reorder rewrites it. Because
@@ -384,11 +380,10 @@ CREATE TABLE queue_entries (
 ) STRICT;
 
 -- Durable capacity reservations. A grant is sent only after this row commits.
--- containment_ref (schema v6) follows release_reason exactly as ALTER TABLE
--- ... ADD COLUMN writes it. It is the platform's opaque, write-once reference
+-- containment_ref is the platform's opaque, write-once reference
 -- to job containment that survives runner death (Linux: the job cgroup's id
--- and path); NULL when none was recorded. runner_boot_id (schema v8) follows
--- it; '' is an unknown boot identity, not the current boot.
+-- and path); NULL when none was recorded. For runner_boot_id, '' is an
+-- unknown boot identity, not the current boot.
 CREATE TABLE reservations (
   job_id            TEXT    PRIMARY KEY REFERENCES jobs (id),
   grant_id          TEXT    NOT NULL UNIQUE CHECK (length(grant_id) = 36),
@@ -456,7 +451,7 @@ CREATE TABLE job_resource_summaries (
   updated_at_ns            INTEGER NOT NULL
 ) STRICT;
 
--- Whole-machine utilization (schema v9), sampled about once a minute and kept
+-- Whole-machine utilization, sampled about once a minute and kept
 -- for 30 days. Observational only: never used for admission. The row ID is
 -- the key because the wall clock can move backwards. Each row covers the
 -- monotonic interval_ms ending at at_ns; counter resets, boot changes and
@@ -480,7 +475,7 @@ CREATE TABLE host_samples (
 
 CREATE INDEX host_samples_at ON host_samples (machine_id, at_ns);
 
--- Captured output (schema v10): one summary per job that reported capture.
+-- Captured output: one summary per job that reported capture.
 -- Sizes: raw bytes are uncompressed captured bytes including each newline;
 -- compressed and stored bytes are zstd frame bytes. Stored frames are capped
 -- at 5 MiB per job: a prefix of at most 1 MiB is kept (head frames) and the
@@ -556,21 +551,11 @@ INSERT INTO broker_state (id, machine_id) VALUES (1,
 -- SQLite's bootstrap clock has millisecond precision. Integer arithmetic
 -- encodes it as nanoseconds without floating-point rounding; normal broker
 -- writes bind Go time.Time.UnixNano() values at their available source precision.
--- One row per schema version; a new database includes every migration.
+-- One row per released schema version.
 INSERT INTO schema_migrations (version, applied_at_ns, description)
-  SELECT version, CAST(strftime('%s', 'now') AS INTEGER) * 1000000000
-             + CAST(substr(strftime('%f', 'now'), 4, 3) AS INTEGER) * 1000000,
-         description
-  FROM (SELECT 1 AS version, 'initial schema' AS description
-        UNION ALL SELECT 2, 'explicit queue mode'
-        UNION ALL SELECT 3, 'client OS version'
-        UNION ALL SELECT 4, 'queue priority'
-        UNION ALL SELECT 5, 'finished job ordering'
-        UNION ALL SELECT 6, 'durable job containment'
-        UNION ALL SELECT 7, 'maintenance mode and machine id'
-        UNION ALL SELECT 8, 'process boot identity'
-        UNION ALL SELECT 9, 'workload analytics'
-        UNION ALL SELECT 10, 'captured output');
-PRAGMA user_version = 10;
+  VALUES (1, CAST(strftime('%s', 'now') AS INTEGER) * 1000000000
+           + CAST(substr(strftime('%f', 'now'), 4, 3) AS INTEGER) * 1000000,
+          'initial schema');
+PRAGMA user_version = 1;
 
 COMMIT;

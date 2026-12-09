@@ -46,6 +46,11 @@ with `./tuna-install install` from the new archive, not checkout build commands.
 See [supervision](supervision.md#upgrade-and-uninstall) for explicit restart and
 permanent-removal steps.
 
+Moving from a prerelease to `1.0.0` requires the
+[first-release cutover](supervision.md#first-release-cutover): retire the old
+binaries and database and start fresh. This is separate from publishing the
+release.
+
 Nothing is signed with a developer identity or notarized. Authenticate
 `SHA256SUMS` before using it, check the exact seven payloads and verify their
 provenance against this repository, workflow, tag and the tag's resolved
@@ -216,10 +221,10 @@ download does, and Gatekeeper then blocks the ad-hoc-signed executables until
 
 ### Release process
 
-1. Decide the first release version and the database/schema handling in
-   [#56](https://github.com/boumenot/tuna/issues/56). With authorization,
-   set `ServiceVersion` in `apps/tuna/contract/health.go` to the chosen
-   SemVer prerelease, merge it, and push the annotated tag `v<V>` on that
+1. Set the Go, Swift and .NET service versions to the chosen SemVer and
+   merge the version change. The first stable baseline is `1.0.0`
+   ([#56](https://github.com/boumenot/tuna/issues/56)). With separate
+   release authorization, push the annotated tag `v<V>` on the matching
    `master` commit.
 2. The workflow's macOS, Windows and Ubuntu 26.04 jobs run the full
    [CI gates](development-lifecycle.md#continuous-integration) from the tag with a fresh, uncached

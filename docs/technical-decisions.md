@@ -31,17 +31,24 @@ range rather than the version string: a broker serves protocols
 `min_protocol_version` through `protocol_version`. The user approved a
 pre-1.0 exception for #5: protocol 2 requires minimum 2 because protocol 1
 runners cannot supply boot identity. This upgrade requires a full drain of
-queued and running jobs. The service version is informational; the #56
-release reset will reset the protocol version to 1.
+queued and running jobs. The service version is informational.
 
 The first release-candidate prerelease (#65) sets `ServiceVersion` to
 `1.0.0-rc.1` so the tag, asset names, `BUILD-INFO.json` and `tuna --version`
 agree. Only this informational string changes: protocol 2 (minimum 2) and
 database schema 10 are unchanged, so it neither affects compatibility nor
-requires a drain. The #56 reset of the schema, protocol and service versions
-is still pending for the real 1.0.0. The second prerelease (#96) sets
+requires a drain. The second prerelease (#96) sets
 `1.0.0-rc.2` the same way, to stage the first Linux assets; again only the
 informational string changes.
+
+The first stable baseline (#56) sets the service version to `1.0.0`, the
+storage schema to 1, and the protocol range to 1 through 1. The database
+starts fresh; prerelease migration steps are folded into the initial
+schema. There is no prerelease backup or adoption. The
+[first-release cutover](supervision.md#first-release-cutover) retires all
+prerelease binaries, including development builds whose old protocol
+number happens to match. Later released upgrades keep the normal protocol
+compatibility and migration guarantees.
 
 Both monitors embed the same `ServiceVersion`: builds stamp the macOS
 bundle's `CFBundleShortVersionString` and publish the Windows monitor with
@@ -577,8 +584,8 @@ survive runner death until broker takeover. Members can leave the delegated
 subtree deliberately, and work started through other service managers is
 not contained. Undelegated environments run uncontained with an explicit
 warning and best-effort cleanup rather than refusing jobs. The durable
-reference is the additive, nullable `reservations.containment_ref`
-(schema version 6; no protobuf change), and the scope is requested through
+reference is the nullable `reservations.containment_ref` (no protobuf
+change), and the scope is requested through
 `busctl --user`, so no D-Bus Go dependency or `vendorHash` change is needed.
 
 **Alternatives.** Kill by PID after a `/proc` check, unchecked signals,

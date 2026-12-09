@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -35,6 +36,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -152,6 +154,28 @@ func startBrokerAt(t *testing.T, capacity uint32, path string, port int) *testBr
 	}
 	t.Cleanup(tb.stop)
 	return tb
+}
+
+func TestReleaseBaselineHealth(t *testing.T) {
+	b := startBroker(t, 2)
+	client := &http.Client{Timeout: 5 * time.Second}
+	resp, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/health", b.port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /health: %s, %s, %v", resp.Status, body, err)
+	}
+	var health pb.Health
+	if err := protojson.Unmarshal(body, &health); err != nil {
+		t.Fatal(err)
+	}
+	if !health.GetReady() || health.GetServiceVersion() != "1.0.0" || health.GetSchemaVersion() != 1 ||
+		health.GetProtocolVersion() != 1 || health.GetMinProtocolVersion() != 1 {
+		t.Fatalf("GET /health: %s", body)
+	}
 }
 
 func (b *testBroker) waitState(t *testing.T, id string, want pb.JobState) *pb.Job {

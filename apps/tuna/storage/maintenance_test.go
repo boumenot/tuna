@@ -36,74 +36,34 @@ func status(t *testing.T, store *Store) *pb.BrokerStatus {
 	return s
 }
 
-func TestMigrateV6BacksUpOnceAndKeepsMode(t *testing.T) {
-	path := oldDatabase(t, schemaV6, "UPDATE broker_state SET queue_mode='paused', paused_at_ns=123, next_queue_seq=7")
-	var machineID string
-	for i := range 2 { // the second open finds a current database
-		store, err := Open(context.Background(), path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		s := status(t, store)
-		if s.QueueMode != pb.QueueMode_QUEUE_MODE_PAUSED || s.PausedAt.AsTime().UnixNano() != 123 || s.MaintenanceAt != nil ||
-			s.ModeBeforeMaintenance != pb.QueueMode_QUEUE_MODE_UNSPECIFIED || !machineIDPattern.MatchString(s.MachineId) {
-			t.Fatalf("migrated status: %v", s)
-		}
-		if i == 0 {
-			machineID = s.MachineId
-		} else if s.MachineId != machineID {
-			t.Fatalf("machine ID changed: %s -> %s", machineID, s.MachineId)
-		}
-		if err := store.Close(); err != nil {
-			t.Fatal(err)
-		}
-	}
-	found := backups(t, path)
-	if len(found) != 1 || !strings.HasPrefix(filepath.Base(found[0]), fmt.Sprintf("state.db.backup-v6-to-v%d-", SchemaVersion)) {
-		t.Fatalf("backups: %v", found)
-	}
-	if runtime.GOOS != "windows" {
-		info, err := os.Stat(found[0])
-		if err != nil {
-			t.Fatal(err)
-		}
-		if info.Mode().Perm() != 0600 {
-			t.Fatalf("backup permissions %v", info.Mode().Perm())
-		}
-	}
-	db, err := sql.Open("sqlite", found[0])
+func TestNewDatabaseStartsAtReleaseBaseline(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.db")
+	store, err := Open(context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
-	var version int
-	var mode string
-	if err := db.QueryRow("SELECT (SELECT user_version FROM pragma_user_version), queue_mode FROM broker_state").Scan(&version, &mode); err != nil {
-		t.Fatal(err)
+	defer store.Close()
+	var version, migrations, first, last, jobs int
+	err = store.db.QueryRow(`SELECT
+		(SELECT user_version FROM pragma_user_version),
+		count(*), min(version), max(version), (SELECT count(*) FROM jobs)
+		FROM schema_migrations`).Scan(&version, &migrations, &first, &last, &jobs)
+	if err != nil || version != 1 || migrations != 1 || first != 1 || last != 1 || jobs != 0 {
+		t.Fatalf("fresh version=%d migrations=%d range=%d-%d jobs=%d: %v", version, migrations, first, last, jobs, err)
 	}
-	if version != 6 || mode != "paused" {
-		t.Fatalf("backup version=%d mode=%s", version, mode)
-	}
-}
-
-func TestNewDatabaseIsNotBackedUp(t *testing.T) {
-	f := setup(t)
-	if found := backups(t, f.path); len(found) != 0 {
+	if found := backups(t, path); len(found) != 0 {
 		t.Fatalf("backups: %v", found)
 	}
-	if s := status(t, f.store); !machineIDPattern.MatchString(s.MachineId) {
+	if s := status(t, store); !machineIDPattern.MatchString(s.MachineId) {
 		t.Fatalf("machine ID %q", s.MachineId)
 	}
 }
 
 func TestBackupReuseCleanupAndRetention(t *testing.T) {
-	path := oldDatabase(t, schemaV6, "")
-	db, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	conn, err := db.Conn(context.Background())
+	f := setup(t)
+	f.write(func(tx *Tx) error { return tx.SetQueueMode(pb.QueueMode_QUEUE_MODE_PAUSED) })
+	path := f.path
+	conn, err := f.store.db.Conn(f.ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,29 +101,43 @@ func TestBackupReuseCleanupAndRetention(t *testing.T) {
 	if len(found) != BackupsKept || found[0] != created[3] || found[2] != created[5] {
 		t.Fatalf("kept %v, created %v", found, created)
 	}
-}
-
-func TestMigrationFailsClosedWithoutBackup(t *testing.T) {
-	path := oldDatabase(t, schemaV6, "")
-	// An incomplete backup that cannot be removed blocks a new backup.
-	blocker := fmt.Sprintf("%s.backup-v6-to-v%d-x.tmp", path, SchemaVersion)
-	if err := os.MkdirAll(filepath.Join(blocker, "child"), 0700); err != nil {
-		t.Fatal(err)
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(fresh)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm() != 0600 {
+			t.Fatalf("backup permissions %v", info.Mode().Perm())
+		}
 	}
-	if store, err := Open(context.Background(), path); err == nil {
-		store.Close()
-		t.Fatal("migrated without a backup")
-	} else if !strings.Contains(err.Error(), "pre-migration backup") {
-		t.Fatalf("error: %v", err)
-	}
-	db, err := sql.Open("sqlite", path)
+	copyDB, err := sql.Open("sqlite", fresh)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer copyDB.Close()
 	var version int
-	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 6 {
-		t.Fatalf("version %d %v", version, err)
+	var mode string
+	err = copyDB.QueryRow("SELECT (SELECT user_version FROM pragma_user_version), queue_mode FROM broker_state").Scan(&version, &mode)
+	if err != nil || version != SchemaVersion || mode != "paused" {
+		t.Fatalf("backup version=%d mode=%s: %v", version, mode, err)
+	}
+}
+
+func TestBackupFailureIsReported(t *testing.T) {
+	f := setup(t)
+	// An incomplete backup that cannot be removed blocks a new backup.
+	blocker := fmt.Sprintf("%s.backup-v6-to-v%d-x.tmp", f.path, SchemaVersion)
+	if err := os.MkdirAll(filepath.Join(blocker, "child"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := f.store.db.Conn(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if path, err := backupBeforeMigration(f.ctx, conn, f.path, 6, time.Now()); path != "" ||
+		err == nil || !strings.Contains(err.Error(), "remove incomplete backup") {
+		t.Fatalf("backup path=%q error=%v", path, err)
 	}
 }
 

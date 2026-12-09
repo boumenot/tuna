@@ -1453,8 +1453,8 @@ cgroup, `mkdir` failed with `EPERM` and `clone3` with `EINVAL`.
   reference, and starts the root with `UseCgroupFD` (Go's process handle
   is itself pidfd-based). `tuna-linux-job-cgroup` carries
   `<cgroup id>:<path relative to the cgroup2 mount>` or `uncontained`;
-  the broker records the verified value in `reservations.containment_ref`
-  (schema version 6 and later), write-once per grant. Nested `tuna` runs directly
+  the broker records the verified value in `reservations.containment_ref`,
+  write-once per grant. Nested `tuna` runs directly
   inside the enclosing job's leaf without admission, so it needs no leaf of
   its own. The runner removes an empty leaf after its reports drain; the
   broker's release removes it otherwise. A subreaper goroutine reaps
@@ -2422,12 +2422,10 @@ well within the 30-second queued-disconnect grace, and each reconnect
 re-checks health and protocol compatibility. The installer swaps a quiescent
 maintenance broker without stopping its waiting runners and leaves
 maintenance on; `tuna maintenance end` restores the previous mode.
-Compatible protocol ranges permit waiting runners to reconnect. The #5
-protocol-1-to-2 transition is a user-approved exception: protocol 1 lacks
-boot identity, so the protocol-2 broker requires protocol 2 and the
-upgrade must fully drain both queued and running jobs. The first upgrade
-from a schema-6 broker, which has no maintenance mode, also needs a full
-drain. The
+Compatible protocol ranges permit waiting runners to reconnect within the
+released line. The [first-release cutover](supervision.md#first-release-cutover)
+instead requires a full drain, retirement of all prerelease binaries and
+a fresh database. The
 [model](model/README.md) checks the barrier, quiescent swap and rollback
 guard.
 
@@ -4028,11 +4026,11 @@ replace `NOT NULL`, `CHECK`, enabled foreign keys or broker-side
 validation; the schema uses all of them.
 
 ```sql
--- Tuna SQLite schema (schema version 10).
+-- Tuna SQLite schema (schema version 1).
 --
 -- A new database is created at the current version and records every
--- migration version it includes. Older databases are migrated in place by
--- the broker (apps/tuna/storage/migrate.go) to exactly this schema.
+-- migration version it includes. Future releases migrate earlier released
+-- schemas in place (apps/tuna/storage/migrate.go).
 --
 -- Requirements: SQLite 3.38.0 or later (STRICT tables and built-in JSON).
 -- Conventions:
@@ -4072,7 +4070,7 @@ CREATE TABLE broker_state (
   id                INTEGER PRIMARY KEY CHECK (id = 1),
   -- Durable admission mode (QueueMode). A committed pause or maintenance
   -- survives broker restarts, recovery and storage failure until it is
-  -- explicitly ended. Maintenance (schema v7) is a full admission barrier
+  -- explicitly ended. Maintenance is a full admission barrier
   -- for broker upgrades; ending it restores mode_before_maintenance.
   queue_mode        TEXT    NOT NULL DEFAULT 'enabled' CHECK (queue_mode IN ('enabled', 'paused', 'maintenance')),
   -- Set while paused, and kept through maintenance entered from a pause so
@@ -4085,8 +4083,7 @@ CREATE TABLE broker_state (
   mode_before_maintenance TEXT,           -- 'enabled' or 'paused' while in maintenance
   -- Durable broker identity, lowercase canonical UUIDv4; never changes.
   machine_id        TEXT    NOT NULL CHECK (length(machine_id) = 36),
-  -- Latest finished_at_ns of any deleted job (schema v9), or the v9
-  -- migration time if jobs were deleted earlier; NULL if no job history was
+  -- Latest finished_at_ns of any deleted job; NULL if no job history was
   -- ever deleted. Analytics before it may be incomplete.
   history_deleted_through_ns INTEGER,
   CHECK (event_floor_seq BETWEEN 0 AND last_event_seq),
@@ -4111,9 +4108,6 @@ CREATE TABLE service_runs (
   clean_shutdown   INTEGER NOT NULL DEFAULT 0 CHECK (clean_shutdown IN (0, 1))
 ) STRICT;
 
--- client_os_version (schema v3) and priority (schema v4) follow outcome_detail
--- exactly as ALTER TABLE ... ADD COLUMN writes them,
--- because migrated databases must match this text.
 CREATE TABLE jobs (
   -- Identity -------------------------------------------------------------
   id                  TEXT    PRIMARY KEY
@@ -4382,11 +4376,11 @@ CREATE INDEX jobs_client_name ON jobs (client_name, queued_at_ns DESC, id)
   WHERE client_name IS NOT NULL;
 CREATE INDEX jobs_finished ON jobs (finished_at_ns DESC, id DESC)
   WHERE state = 'finished';
--- Workload analytics (schema v9) select execution intervals by start time.
+-- Workload analytics select execution intervals by start time.
 CREATE INDEX jobs_started ON jobs (started_at_ns)
   WHERE started_at_ns IS NOT NULL;
 
--- runner_boot_id (schema v8) is an opaque boot identity; '' means unknown.
+-- runner_boot_id is an opaque boot identity; '' means unknown.
 -- It follows the original columns exactly as ALTER TABLE ... ADD COLUMN writes
 -- it, so migrated databases match this schema.
 -- Waiting jobs only. Equal priorities use queue_seq; reorder rewrites it. Because
@@ -4414,11 +4408,10 @@ CREATE TABLE queue_entries (
 ) STRICT;
 
 -- Durable capacity reservations. A grant is sent only after this row commits.
--- containment_ref (schema v6) follows release_reason exactly as ALTER TABLE
--- ... ADD COLUMN writes it. It is the platform's opaque, write-once reference
+-- containment_ref is the platform's opaque, write-once reference
 -- to job containment that survives runner death (Linux: the job cgroup's id
--- and path); NULL when none was recorded. runner_boot_id (schema v8) follows
--- it; '' is an unknown boot identity, not the current boot.
+-- and path); NULL when none was recorded. For runner_boot_id, '' is an
+-- unknown boot identity, not the current boot.
 CREATE TABLE reservations (
   job_id            TEXT    PRIMARY KEY REFERENCES jobs (id),
   grant_id          TEXT    NOT NULL UNIQUE CHECK (length(grant_id) = 36),
@@ -4486,7 +4479,7 @@ CREATE TABLE job_resource_summaries (
   updated_at_ns            INTEGER NOT NULL
 ) STRICT;
 
--- Whole-machine utilization (schema v9), sampled about once a minute and kept
+-- Whole-machine utilization, sampled about once a minute and kept
 -- for 30 days. Observational only: never used for admission. The row ID is
 -- the key because the wall clock can move backwards. Each row covers the
 -- monotonic interval_ms ending at at_ns; counter resets, boot changes and
@@ -4510,7 +4503,7 @@ CREATE TABLE host_samples (
 
 CREATE INDEX host_samples_at ON host_samples (machine_id, at_ns);
 
--- Captured output (schema v10): one summary per job that reported capture.
+-- Captured output: one summary per job that reported capture.
 -- Sizes: raw bytes are uncompressed captured bytes including each newline;
 -- compressed and stored bytes are zstd frame bytes. Stored frames are capped
 -- at 5 MiB per job: a prefix of at most 1 MiB is kept (head frames) and the
@@ -4586,22 +4579,12 @@ INSERT INTO broker_state (id, machine_id) VALUES (1,
 -- SQLite's bootstrap clock has millisecond precision. Integer arithmetic
 -- encodes it as nanoseconds without floating-point rounding; normal broker
 -- writes bind Go time.Time.UnixNano() values at their available source precision.
--- One row per schema version; a new database includes every migration.
+-- One row per released schema version.
 INSERT INTO schema_migrations (version, applied_at_ns, description)
-  SELECT version, CAST(strftime('%s', 'now') AS INTEGER) * 1000000000
-             + CAST(substr(strftime('%f', 'now'), 4, 3) AS INTEGER) * 1000000,
-         description
-  FROM (SELECT 1 AS version, 'initial schema' AS description
-        UNION ALL SELECT 2, 'explicit queue mode'
-        UNION ALL SELECT 3, 'client OS version'
-        UNION ALL SELECT 4, 'queue priority'
-        UNION ALL SELECT 5, 'finished job ordering'
-        UNION ALL SELECT 6, 'durable job containment'
-        UNION ALL SELECT 7, 'maintenance mode and machine id'
-        UNION ALL SELECT 8, 'process boot identity'
-        UNION ALL SELECT 9, 'workload analytics'
-        UNION ALL SELECT 10, 'captured output');
-PRAGMA user_version = 10;
+  VALUES (1, CAST(strftime('%s', 'now') AS INTEGER) * 1000000000
+           + CAST(substr(strftime('%f', 'now'), 4, 3) AS INTEGER) * 1000000,
+          'initial schema');
+PRAGMA user_version = 1;
 
 COMMIT;
 ```
@@ -4947,37 +4930,24 @@ recovery, and the broker refuses to open a database whose schema version is
 newer than it supports. Each step in `apps/tuna/storage/migrate.go` upgrades
 one version; the transaction commits only when the result matches
 `schema.sql`'s object definitions exactly, so a drifted or partial database
-is left unchanged. Schema version 2 (#32) replaces `broker_state.paused`
-with the durable `queue_mode` text column, preserving a committed pause and
-its timestamp. Schema version 3 (#33) adds the nullable
-`jobs.client_os_version` with `ALTER TABLE ... ADD COLUMN`, which keeps the
-foreign keys and triggers that reference `jobs`; `schema.sql` places the
-column exactly where SQLite writes it, after `outcome_detail`, so new and
-migrated databases match. Existing jobs keep it `NULL`. Schema version 7
-(#89) adds the `maintenance` queue mode, with `maintenance_at_ns` and
-`mode_before_maintenance` so ending maintenance restores the previous mode
-(and a pause keeps its `paused_at_ns`), and the durable
-`broker_state.machine_id` UUIDv4, generated once. Because the `queue_mode`
-CHECK changes, the step rebuilds `broker_state` rather than altering it.
-Schema version 8 (#5) adds boot IDs to queue entries and reservations and
-rebuilds `job_processes` with boot ID in its primary key. Existing identities
-receive an empty, unknown boot ID. Migration is one-way: an older broker
-refuses the upgraded database.
+is left unchanged. The 1.0.0 schema starts at version 1 with the complete
+layout, including queue modes, client OS, priority, completion ordering,
+job containment, machine and boot identity, workload analytics and captured
+output. Prerelease databases are not migrated or adopted; 1.0.0 starts with
+fresh state. Future migrations between released schemas remain one-way.
 
-Schema version 9 (#30) adds workload analytics: the `host_samples` table
+Workload analytics uses the `host_samples` table
 (whole-machine CPU and memory, sampled every minute and kept for 30 days,
 keyed by row ID and tagged with `machine_id` and `boot_id`), the
 `jobs_started` index and `broker_state.history_deleted_through_ns`, the
 finish-time watermark of deleted history. Deleting a job raises the
-watermark; the migration sets it to the migration time when earlier
-deletions are recorded in `deleted_idempotency_keys`, because their finish
-times are unknown. `GetJobAnalytics` reports history coverage from the later
+watermark. `GetJobAnalytics` reports history coverage from the later
 of database creation and the watermark.
 
-Schema version 10 (#145) adds captured output: `job_output` holds one
+For captured output, `job_output` holds one
 summary per job (capture modes, totals, the skipped middle and expiry) and
-`job_output_frames` the retained zstd frames. Both are new tables, so the
-step only creates them; deleting a job deletes its output.
+`job_output_frames` the retained zstd frames. Deleting a job deletes its
+output.
 
 Before migrating an existing database, the broker copies it with
 `VACUUM INTO` to `<db>.backup-v<from>-to-v<to>-<UTC time>` under the

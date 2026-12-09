@@ -72,7 +72,7 @@ failed commit still makes the outcome unavailable and requires reconciliation.
   known root nor confirmed-no-launch proof. This remains true after verified
   runner death.
 - Pause survives reopen. Queue ordering uses durable priority and explicit
-  sequences, not wall clocks; a schema-v3 job migrates with priority 1337.
+  sequences, not wall clocks. The default priority is 1337.
   Grace checkpoints consume caller-supplied monotonic elapsed time,
   excluding broker downtime; stream supersession and deadline policy belong
   to the broker.
@@ -112,7 +112,7 @@ and initial restart events commit together through `ReadyService`.
 
 ## Pre-migration backups
 
-Before migrating an existing database, the broker writes
+Before migrating an existing **released** database, the broker writes
 `broker.db.backup-v<from>-to-v<to>-<UTC time>` beside it with `VACUUM INTO`,
 under the singleton lock and before any migration write. The copy is
 written to an owner-only temporary file, fsynced, renamed and its directory
@@ -136,24 +136,17 @@ driver's compatible libc. Tuna's Nix `vendorHash` must be recomputed when the
 vendored package set changes. The driver requires Go 1.26; this repository
 pins a compatible Go 1.27 toolchain.
 
-The authoritative schema remains `docs/schema.sql`; run
+The authoritative schema is `docs/schema.sql`; run
 `go -C apps/tuna generate ./storage` to refresh the embedded copy. A focused
-test rejects a stale copy. Opening migrates older databases one version at a
-time with the steps in `storage/migrate.go` (version 2 adds the explicit
-queue mode, version 3 the client OS version, version 4 queue priority,
-version 5 the completion-order index, version 6 the nullable Linux job
-cgroup reference `reservations.containment_ref`, version 7 the
-`maintenance` queue mode and durable `broker_state.machine_id`, version 8
-boot identity beside each persisted PID/start pair, and version 9 the
-workload-analytics `host_samples` table, `jobs_started` index and
-history-deletion watermark, and version 10 the captured-output tables
-`job_output` and `job_output_frames`) and refuses newer ones.
-Version 8 rebuilds `job_processes` with boot identity in its primary key;
-old identities keep an empty, unknown boot rather than inheriting the
-current boot. The v5
-migration rebuilds the finished-job index once, so its work grows with
-retained history. Every schema change needs a migration whose result matches
-`schema.sql` exactly.
+test rejects a stale copy. Tuna 1.0.0 initializes the complete schema at
+version 1, with one row in `schema_migrations`. Prerelease databases are not
+migrated, backed up, or deleted by the broker. See the
+[first-release cutover](supervision.md#first-release-cutover).
+
+Future releases migrate older released schemas one version at a time using
+`storage/migrate.go`, and refuse newer or mismatched schemas. Every schema
+change after 1.0.0 needs a migration whose result matches `schema.sql`
+exactly.
 
 Configured settings are WAL, FULL synchronous on each connection, macOS
 fullfsync ON, foreign keys ON, 5 s busy timeout, 16 MiB cache and up to 256 MiB

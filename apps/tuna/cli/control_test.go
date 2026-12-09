@@ -48,7 +48,7 @@ func TestControlRequiresCompatibleBroker(t *testing.T) {
 		protocol uint32
 		want     int
 	}{
-		{"older protocol", contract.ProtocolVersion + 1, 70},
+		{"release candidate protocol", 2, 70},
 		{"other service version", contract.ProtocolVersion, 0},
 	} {
 		t.Run(tt.version, func(t *testing.T) {

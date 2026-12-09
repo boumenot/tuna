@@ -8,7 +8,7 @@ There is no Linux monitor. It targets Ubuntu 26.04 LTS x64 with a systemd
 user manager. Source, issues and full documentation:
 https://github.com/boumenot/tuna.
 
-This is a prerelease. Nothing here is code-signed by a developer identity;
+Nothing here is code-signed by a developer identity;
 verify the download before installing.
 
 ## Verify
@@ -39,9 +39,13 @@ sandboxing directives are refused.
 
 ## Upgrade and rollback
 
-Drain work and run `tuna-install install` from the new directory. The
-incompatible protocol-1-to-2 upgrade requires a full drain, including queued
-runners. For compatible protocol ranges, run `tuna maintenance begin --wait`
+Drain work and run `tuna-install install` from the new directory. For the
+first stable cutover from any prerelease, fully drain queued and running jobs
+and follow
+https://github.com/boumenot/tuna/blob/v{{version}}/docs/supervision.md#first-release-cutover
+before running the installer. Retire all prerelease binaries and discard
+the old database offline; 1.0.0 starts fresh and takes no reset backup.
+For compatible released protocol ranges, run `tuna maintenance begin --wait`
 first and `tuna maintenance end` afterwards to keep queued runners waiting
 through the swap. The installer refuses a live swap unless the new broker
 supports the installed broker's entire protocol range. It replaces the

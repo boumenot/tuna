@@ -10,13 +10,11 @@ import (
 const (
 	ServiceIdentity = "tuna"
 	// ServiceVersion is informational; compatibility uses the protocol range.
-	ServiceVersion = "1.0.0-rc.2"
+	ServiceVersion = "1.0.0"
 	// ProtocolVersion is the wire protocol this build speaks.
-	ProtocolVersion uint32 = 2
+	ProtocolVersion uint32 = 1
 	// MinProtocolVersion is the oldest client protocol this broker serves.
-	// Protocol 1 runners do not carry boot identity, so this incompatible
-	// upgrade requires a full drain rather than accepting them as compatible.
-	MinProtocolVersion uint32 = 2
+	MinProtocolVersion uint32 = 1
 )
 
 // ErrIncompatible reports a broker that does not serve this client's
