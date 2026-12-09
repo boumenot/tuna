@@ -57,7 +57,14 @@ https://github.com/boumenot/tuna/blob/v{{version}}/docs/skills.md#skill-release-
 ## Upgrade and rollback
 
 Drain work, stop the broker and monitor, and run `tuna-install install`
-from the new version's directory. The incompatible protocol-1-to-2 upgrade
+from the new version's directory. On macOS, stop the agent with
+`launchctl bootout "gui/$(id -u)/com.github.boumenot.tuna"` (do not delete
+its plist). After installation, inspect the retained configuration and run
+`launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.github.boumenot.tuna.plist"`
+to restart the broker, then confirm readiness in its log. If the plist is
+missing (including after uninstall with an older release), recreate it using
+the agent commands linked under Install above.
+The incompatible protocol-1-to-2 upgrade
 requires this full drain, including queued runners. For compatible protocol
 ranges, a broker with maintenance support can instead run
 `tuna maintenance begin --wait`; quit the monitor, install, then run
@@ -71,5 +78,11 @@ a database written by a newer schema.
 ## Uninstall
 
 `tuna-install uninstall` removes the installed apps (on Windows also the
-logon task) after the same checks, and keeps broker data and logs. Remove a
-macOS login agent first as described in docs/supervision.md.
+logon task) after the same checks, and keeps broker data and logs.
+On macOS, unload the login agent first with the `launchctl bootout` command
+above and quit the monitor. Uninstall refuses running apps or a loaded agent,
+but preserves the agent plist unchanged, including custom options.
+To reinstall, run `./tuna-install install` from the new archive and then
+bootstrap the retained plist as above; installation does not load it.
+For permanent removal, explicitly delete the unloaded
+`~/Library/LaunchAgents/com.github.boumenot.tuna.plist` after uninstalling.

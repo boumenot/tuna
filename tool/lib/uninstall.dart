@@ -106,7 +106,11 @@ Future<void> _removeWindowsShortcut(DevContext context, String home) async {
   }
 }
 
-Future<int> _uninstall(DevContext context, String target) async {
+Future<int> _uninstall(
+  DevContext context,
+  String target, {
+  bool release = false,
+}) async {
   if (target != 'all') {
     return _rejectSingleTarget(context, target, 'uninstall');
   }
@@ -116,6 +120,10 @@ Future<int> _uninstall(DevContext context, String target) async {
     return unavailableExitCode;
   }
   final windows = context.os == 'windows';
+  final reinstall = release
+      ? 'Reinstall from the new archive with '
+            '${windows ? r'.\tuna-install.exe' : './tuna-install'} install.'
+      : 'Reinstall with check all and install all.';
   final home = windows ? context.localAppData : context.home;
   if (home == null || home.isEmpty || !_absolute(context, home)) {
     context.err.writeln(
@@ -171,26 +179,6 @@ Future<int> _uninstall(DevContext context, String target) async {
           ),
         ]
       : [
-          _Removal('launch agent', agent, FileSystemEntityType.file, () async {
-            final label = await _plistString(context, agent, 'Label');
-            final program = await _plistString(
-              context,
-              agent,
-              'ProgramArguments.0',
-            );
-            final command = await _plistString(
-              context,
-              agent,
-              'ProgramArguments.1',
-            );
-            if (label != _agentLabel ||
-                program != runner ||
-                command != 'service') {
-              throw FileSystemException(
-                '$agent is not the Tuna agent for $runner; inspect it',
-              );
-            }
-          }),
           _Removal('runner', runner, FileSystemEntityType.file, () async {}),
           _Removal(
             'monitor',
@@ -286,7 +274,7 @@ Future<int> _uninstall(DevContext context, String target) async {
                   'nothing to remove.'
             : linux
             ? 'Tuna runner and user unit are not installed; nothing to remove.'
-            : 'Tuna runner, monitor and launch agent are not installed; '
+            : 'Tuna runner and monitor are not installed; '
                   'nothing to remove.',
       );
       if (windows) await _removeWindowsShortcut(context, home);
@@ -394,8 +382,7 @@ Future<int> _uninstall(DevContext context, String target) async {
         await _removeWindowsShortcut(context, home);
         context.out.writeln(
           'Preserved: broker data, logs and the singleton lock under $state '
-          'and any $runner.previous backup. Reinstall with check all and '
-          'install all.',
+          'and any $runner.previous backup. $reinstall',
         );
       } else if (linux) {
         if (reloaded) {
@@ -406,17 +393,25 @@ Future<int> _uninstall(DevContext context, String target) async {
         }
         context.out.writeln(
           'Preserved: broker data, logs and the singleton lock under $state, '
-          'any $runner.previous backup, and PATH. Reinstall with check all '
-          'and install all.',
+          'any $runner.previous backup, and PATH. $reinstall',
         );
       } else {
         context.out.writeln(
           'Preserved: broker data, logs and the singleton lock under $state, '
           'any $runner.previous backup, and PATH. No processes or jobs were '
-          'stopped. Reinstall with check all and install all.',
+          'stopped.',
         );
       }
       result = 0;
+    }
+    if (!windows && !linux) {
+      context.out.writeln(
+        'Any launch agent configuration at $agent was preserved unchanged. '
+        '$reinstall After reinstalling, inspect the retained configuration '
+        'and load it with launchctl bootstrap "gui/\$(id -u)" "$agent". '
+        'If it is absent, create it using the agent commands in '
+        '${release ? 'the supervision guide linked from README.md' : 'docs/supervision.md#install'}.',
+      );
     }
   } on FileSystemException catch (error) {
     context.err.writeln('Uninstallation failed: ${error.message}');

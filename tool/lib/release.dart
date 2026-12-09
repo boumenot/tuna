@@ -919,7 +919,10 @@ Future<int> runReleaseInstaller(
     case ['install']:
       return _withArtifactsLock(context, () => _install(context, 'all'));
     case ['uninstall']:
-      return _withArtifactsLock(context, () => _uninstall(context, 'all'));
+      return _withArtifactsLock(
+        context,
+        () => _uninstall(context, 'all', release: true),
+      );
     case ['-h' || '--help' || 'help']:
       context.out.writeln(_installerUsage(context.os));
       return 0;

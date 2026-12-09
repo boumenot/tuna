@@ -217,8 +217,8 @@ changes may make rollback unsafe;
 do not assume an older executable can read a newer database. Back up state
 only with the broker stopped and retain the database and sidecars together.
 
-To uninstall after separate authorization, drain jobs, stop the agent and
-quit the monitor, then remove the runner, monitor and agent plist:
+To uninstall after separate authorization, drain jobs, unload the agent and
+quit the monitor, then remove the runner and monitor:
 
 ```sh
 launchctl bootout "gui/$(id -u)" "$plist"
@@ -227,15 +227,34 @@ nix develop -c dart tool/dev.dart uninstall all
 
 `uninstall all` refuses, without removing anything, while `tuna` or
 `TunaMonitor` is running, while the agent is still loaded, when recovery
-artifacts (`.tuna-install-*`/`.tuna-uninstall-*`) exist, or when a component
-is a symlink, an agent not running `~/.local/bin/tuna service`, or a bundle
-whose identifier is not `com.boumenot.tuna-monitor`. Absent components are
+artifacts (`.tuna-install-*`/`.tuna-uninstall-*`) exist, when an app component
+is a symlink, or when a bundle's identifier is not
+`com.boumenot.tuna-monitor`. Absent app components are
 skipped. It holds the same `~/.local/bin/.tuna-install.lock` as
 `install all`, so the two never interleave. It moves each component into a sibling `.tuna-uninstall-*`
 directory and restores them all if any move fails; if a rollback is
 interrupted, restore the retained component from that directory before
-retrying. To reinstall, run the brokered `check all`, `install all` and the
-[install](#install) agent commands.
+retrying.
+
+The agent plist is preserved unchanged, including custom arguments; uninstall
+neither verifies nor removes it. To reinstall from a checkout, run the brokered
+`check all` and then `install all`. Release users instead run
+`./tuna-install install` from the new extracted archive; no checkout or build
+commands are needed. Inspect the retained plist (in particular its runner path
+and options), then restart explicitly:
+
+```sh
+launchctl bootstrap "gui/$(id -u)" "$plist"
+launchctl print "gui/$(id -u)/com.github.boumenot.tuna"
+tail -n 50 "$log"
+```
+
+Confirm `ready on 127.0.0.1:PORT` in the log. Installation does not load the
+agent. If its plist is missing, including after uninstalling with an older
+release, recreate it using the [install](#install) agent commands; an extracted
+macOS archive includes `tool/render-tuna-launch-agent.sh`.
+For permanent removal, explicitly delete the unloaded
+`~/Library/LaunchAgents/com.github.boumenot.tuna.plist` after uninstalling.
 
 This leaves state, logs and the singleton lock intact. Do not unlink the lock.
 The optional `$bin.previous` backup and PATH are also retained. Removing
