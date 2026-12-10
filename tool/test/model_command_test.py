@@ -141,6 +141,41 @@ class ModelCommandTest(unittest.TestCase):
                         ):
                             MODEL.main()
 
+    def test_workers_default_to_one_and_can_be_requested(self):
+        for extra, expected in [([], "1"), (["--workers", "4"], "4")]:
+            with self.subTest(extra=extra):
+                with tempfile.TemporaryDirectory() as temporary:
+                    commands = []
+
+                    def run(command, **kwargs):
+                        commands.append(command)
+                        kwargs["stdout"].write(
+                            "Model checking completed. No error has been found.\n"
+                        )
+                        return SimpleNamespace(returncode=0)
+
+                    with (
+                        patch("sys.argv", ["check.py", "Safety", "--logs", temporary, *extra]),
+                        patch.object(MODEL, "tlc_command", return_value=["tlc"]),
+                        patch.object(MODEL.subprocess, "run", side_effect=run),
+                        contextlib.redirect_stdout(io.StringIO()),
+                    ):
+                        MODEL.main()
+                    command = commands[0]
+                    self.assertEqual(command[command.index("-workers") + 1], expected)
+
+    def test_workers_must_be_a_positive_integer(self):
+        for value in ["0", "-1", "auto", "1.5"]:
+            with self.subTest(value=value):
+                with (
+                    patch("sys.argv", ["check.py", "Safety", "--logs", "x", "--workers", value]),
+                    patch.object(MODEL.subprocess, "run") as run,
+                    contextlib.redirect_stderr(io.StringIO()),
+                ):
+                    with self.assertRaises(SystemExit):
+                        MODEL.main()
+                run.assert_not_called()
+
     def test_temporal_counterexample_requires_expected_diagnostic_and_exit(self):
         for diagnostic, code, accepted in [
             ("Error: Temporal property AckWhileFinishBlocked was violated.", 13, True),
@@ -236,6 +271,22 @@ class BenchmarkParserTest(unittest.TestCase):
         self.assertEqual(row["completed"], "false")
         for field in ("generated", "distinct", "queued", "depth"):
             self.assertEqual(row[field], str(summary["final_tlc"][field]))
+
+    def test_run_plan_pairs_heaps_with_worker_counts(self):
+        self.assertEqual(
+            BENCHMARK.run_plan(["2048m"], [1, 2, 4]),
+            [("2048m", 1), ("2048m", 2), ("2048m", 4)],
+        )
+        self.assertEqual(
+            BENCHMARK.run_plan(["512m", "1024m"], [1]),
+            [("512m", 1), ("1024m", 1)],
+        )
+        self.assertEqual(
+            BENCHMARK.run_plan(["512m", "1024m"], [2, 6]),
+            [("512m", 2), ("1024m", 6)],
+        )
+        with self.assertRaisesRegex(SystemExit, "equal lengths"):
+            BENCHMARK.run_plan(["512m", "1024m"], [1, 2, 4])
 
     def test_resource_guards_stop_on_low_disk_critical_memory_or_lost_power(self):
         check = BENCHMARK.safety_stop_reason
