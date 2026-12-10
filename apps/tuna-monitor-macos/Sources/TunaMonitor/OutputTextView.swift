@@ -269,8 +269,8 @@ final class OutputNativeTextView: NSTextView {
 
     override var writablePasteboardTypes: [NSPasteboard.PasteboardType] { [.string] }
 
-    override func writeSelection(to pasteboard: NSPasteboard, types: [NSPasteboard.PasteboardType]) -> Bool {
-        guard types.contains(.string) else { return false }
+    override func writeSelection(to pasteboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
+        guard type == .string else { return false }
         let string = self.string as NSString
         let selections = self.selectedRanges.map(\.rangeValue).filter { $0.length > 0 }
         guard !selections.isEmpty else { return false }

@@ -225,7 +225,9 @@ enum FixtureRenderer {
             // A private pasteboard exercises native copy without changing the user's clipboard.
             let pasteboard = NSPasteboard.withUniqueName()
             defer { pasteboard.releaseGlobally() }
-            pasteboard.declareTypes(text.writablePasteboardTypes, owner: nil)
+            // Stale rich data must be replaced, as on a clipboard that already holds another copy.
+            pasteboard.clearContents()
+            pasteboard.setData(Data(#"{\rtf1 stale}"#.utf8), forType: .rtf)
             text.setSelectedRange(NSRange(location: 0, length: (text.string as NSString).length))
             let copied = text.writeSelection(to: pasteboard, types: text.writablePasteboardTypes)
             guard copied, pasteboard.string(forType: .string) == text.string,

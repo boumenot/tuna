@@ -32,5 +32,9 @@ let package = Package(
             name: "TunaMonitorCoreTests",
             dependencies: ["TunaMonitorCore", .product(name: "TunaContract", package: "tuna-contract-swift")]
         ),
+        .testTarget(
+            name: "TunaMonitorTests",
+            dependencies: ["TunaMonitor"]
+        ),
     ]
 )
