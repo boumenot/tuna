@@ -231,6 +231,89 @@ inputs too, or flake evaluation fails. The `vendorHash` must be updated
 when the vendored Go package set changes, even if `go.sum` does not. Only
 this Mac has been exercised.
 
+## SwiftPM caches across worktrees
+
+**Context.** Each Copilot session builds the two Swift packages in its own
+worktree, and every package keeps dependency repositories, checkouts and
+compiled output in its own `.build`. A 2026-12-05 cleanup found about
+34 GiB in Tuna worktrees, mostly Swift `.build` directories, where `du`
+reported ~264 MiB of repositories and ~235 MiB of checkouts per package
+([#137](https://github.com/boumenot/tuna/issues/137)).
+
+**Measurements.** On this Mac (Swift 6.4.2, 2026-12-10), two and then
+three fresh `git worktree`s at the same commit were built on a disposable
+APFS disk image, so `df` shows physical usage including copy-on-write
+clones. `--cache-path` on that volume stood in for the default cache, which
+uses the same code path from `~/Library/Caches/org.swift.swiftpm` on the
+same APFS volume as the worktrees. Each worktree resolved both packages,
+then built the contract library and tests, the monitor in release mode
+and its tests, all with `--only-use-versions-from-resolved-file` under the
+shared broker. Physical growth:
+
+| Step | Default shared cache | Cache disabled |
+|---|---|---|
+| Shared cache (once) | 262 MiB | none |
+| Resolve, first worktree (cold, network) | 743 MiB, 26 s (includes cache) | not measured |
+| Resolve, later worktree | 481 MiB, 8 s | 1012 MiB, 38 s |
+| Build, both packages | 1478 MiB, 189–205 s | 1496 MiB, 220 s |
+| Total per later worktree | ~1.9 GiB | ~2.5 GiB |
+
+Each package's `.build/repositories` is an APFS clone of the cache: `du`
+counts 262 MiB, but the two clones in a worktree added ~13 MiB together.
+The real per-worktree cost is the checkouts (234 MiB in each package, the
+same dependency set twice) and compiled output in `.build/out` (~450 MiB
+for the contract library, ~985 MiB for the monitor). A no-op rebuild took
+92 s and used no space. Timings varied with other load on the machine.
+
+Reclaiming space: `swift package clean` on both packages freed 1476 MiB in
+4 s, kept `repositories` and `checkouts`, and the next build took 197 s.
+Removing the worktree freed 1972 MiB (its sources included) in 4 s.
+
+Concurrency: in one heavy broker admission, two more fresh worktrees and
+two fixture packages pinning swift-log 1.17.2 (Tuna's pin) and 1.16.2
+started within 7 ms and resolved into one empty shared cache at once. The
+two Tuna builds overlapped for 396 s; a second round with a warm cache
+and removed `.build` directories overlapped for 439 s. Both rounds
+succeeded. `Package.resolved` hashes did not change, both worktrees stayed
+git-clean, every checkout matched its `Package.resolved` revision, each
+fixture checked out its own swift-log revision, no file was written
+outside the packages' `.build` directories and the cache, and the cache
+held only `repositories` and `manifests`.
+
+**Decision.** Keep SwiftPM's defaults. Its built-in dependency cache is
+already shared across worktrees, safe under concurrent resolves with
+different pins, and on APFS saves ~530 MiB per worktree. An explicit
+shared `--cache-path` would use the same mechanism, so it saves nothing
+more and was not adopted. `.build` (checkouts and compiled output) stays
+private to each package and worktree. Build and CI flags are unchanged,
+and the CI cache of `~/Library/Caches/org.swift.swiftpm` stays as it is.
+Reclaim space explicitly:
+
+- Archive finished sessions or remove idle worktrees; this reclaims
+  ~1.9 GiB of Swift data per built worktree.
+- In a worktree that stays, `swift package clean --package-path <package>`
+  reclaims ~1.5 GiB of compiled output and keeps the checkouts that
+  release packaging reads license files from
+  (`apps/tuna-monitor-macos/.build/checkouts`). It never touches `build/`,
+  so validated artifacts and installation are unaffected; the next Swift
+  build is a full ~3 minute rebuild.
+
+**Alternatives.** A shared `--scratch-path` or shared checkouts would
+remove the remaining duplication but share mutable build state between
+concurrent builds and different pins; that needs its own design and
+concurrency evidence. A `dev.dart` clean target would only wrap `swift package clean`.
+Automatic pruning or cache size limits are unnecessary: the shared cache
+is bounded by the pinned dependency set, and the large data lives in each
+worktree. `swift package reset` would also delete checkouts that
+packaging needs until the next resolve. Machine-wide SwiftPM
+configuration was not changed.
+
+**Limits.** Clone sharing needs the cache and worktrees on the same APFS
+volume; elsewhere, or after SwiftPM fetches new objects into a worktree's
+repository, those copies are physical. `du` overstates cloned
+repositories, so use `df` or volume usage when comparing. Only this Mac
+was measured.
+
 ## .NET contract library
 
 **Context.** The Windows monitor (#74) needs native contract bindings, as

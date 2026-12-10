@@ -51,6 +51,13 @@ keeps the previous artifact.
 | `tuna-monitor-macos` | `build/tuna-monitor-macos/Tuna Monitor.app` |
 | `monitor-windows` | `build/monitor-windows/TunaMonitor.exe` (Windows only) |
 
+Each Swift package keeps its checkouts and compiled output (~1.9 GiB per
+worktree after both are built) in its own `.build`; SwiftPM shares only its
+dependency cache across worktrees. Reclaim space by archiving idle
+worktrees, or run `swift package clean --package-path <package>` to drop
+compiled output while keeping the checkouts release packaging reads. See
+[SwiftPM caches across worktrees](technical-decisions.md#swiftpm-caches-across-worktrees).
+
 The orchestrator does not take part in admission itself. Run builds and test
 suites through the shared broker:
 
