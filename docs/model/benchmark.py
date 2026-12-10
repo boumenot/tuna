@@ -332,7 +332,18 @@ def gc_pauses(text):
     return pauses
 
 
-def run_one(args, out, index, heap, java, context):
+def run_plan(heaps, workers):
+    """Pair heaps with worker counts; a single value applies to every run."""
+    if len(heaps) == 1:
+        heaps = heaps * len(workers)
+    if len(workers) == 1:
+        workers = workers * len(heaps)
+    if len(heaps) != len(workers):
+        raise SystemExit("--heaps and --workers must have equal lengths or one value")
+    return list(zip(heaps, workers))
+
+
+def run_one(args, out, index, heap, java, context, workers=MODEL.WORKERS):
     launching = False
     pending_signal = None
 
@@ -356,12 +367,13 @@ def run_one(args, out, index, heap, java, context):
 
     previous_handler = signal.signal(signal.SIGTERM, handle_sigterm)
     try:
-        return _run_one(args, out, index, heap, java, context, begin_launch, finish_launch)
+        return _run_one(args, out, index, heap, java, context, workers,
+                        begin_launch, finish_launch)
     finally:
         signal.signal(signal.SIGTERM, previous_handler)
 
 
-def _run_one(args, out, index, heap, java, context, begin_launch, finish_launch):
+def _run_one(args, out, index, heap, java, context, workers, begin_launch, finish_launch):
     run_dir = out / f"run{index}-{heap}"
     run_dir.mkdir()
     scratch = run_dir / "tmp"
@@ -373,7 +385,8 @@ def _run_one(args, out, index, heap, java, context, begin_launch, finish_launch)
     backstop = run_dir / "wall-backstop.txt"
     safety_backstop = run_dir / "safety-backstop.txt"
     command = [sys.executable, str(HERE / "check.py"), args.case,
-               "--timeout", str(args.backstop_seconds + 60), "--logs", str(logs)]
+               "--timeout", str(args.backstop_seconds + 60), "--logs", str(logs),
+               "--workers", str(workers)]
     tool_options = f"-Xmx{heap} -Xlog:gc:file={gc_log}:uptime,level,tags"
     env = dict(os.environ, JAVA_TOOL_OPTIONS=tool_options, TMPDIR=str(scratch))
     probe_env = {k: v for k, v in os.environ.items() if k != "JAVA_TOOL_OPTIONS"}
@@ -523,11 +536,11 @@ def _run_one(args, out, index, heap, java, context, begin_launch, finish_launch)
         json.dumps(host_conditions(args.tuna, args.port), indent=2) + "\n")
     shutil.rmtree(scratch)
     return summarize(run_dir, index, heap, args, launch_epoch, wall_s, proc.returncode,
-                     samples, before, after, tool_options, context)
+                     samples, before, after, tool_options, context, workers)
 
 
 def summarize(run_dir, index, heap, args, launch_epoch, wall_s, exit_code,
-              samples, before, after, tool_options, context):
+              samples, before, after, tool_options, context, workers=MODEL.WORKERS):
     wrapper = (run_dir / "wrapper.log").read_text()
     probe_text = (run_dir / "probe.log").read_text()
     log = run_dir / "logs" / f"{args.case}.log"
@@ -565,7 +578,7 @@ def summarize(run_dir, index, heap, args, launch_epoch, wall_s, exit_code,
         "git_dirty": context["git_dirty"],
         "tlc_version": final.get("tlc_version"),
         "tuna_job_id": context["tuna_job_id"],
-        "workers": MODEL.WORKERS,
+        "workers": workers,
         "fpmem": MODEL.FPMEM,
         "heap": heap,
         "start_utc": datetime.fromtimestamp(launch_epoch, timezone.utc).isoformat(),
@@ -693,6 +706,9 @@ def main():
                         help="evidence directory parent, outside the checkout")
     parser.add_argument("--heaps", default="512m,1024m,2048m,2048m,1024m,512m",
                         help="comma-separated -Xmx values, run in this order")
+    parser.add_argument("--workers", default=str(MODEL.WORKERS),
+                        help="comma-separated TLC worker counts paired with --heaps; "
+                             "one value applies to every run")
     parser.add_argument("--case", default="Safety")
     parser.add_argument("--stop-seconds", type=float, default=60)
     parser.add_argument("--backstop-seconds", type=float, default=150)
@@ -723,6 +739,10 @@ def main():
     heaps = [heap.strip() for heap in args.heaps.split(",") if heap.strip()]
     if not heaps or any(not re.fullmatch(r"[1-9]\d*[mMgG]", heap) for heap in heaps):
         raise SystemExit("--heaps must contain positive JVM heap sizes such as 512m")
+    workers = [value.strip() for value in args.workers.split(",") if value.strip()]
+    if not workers or any(not re.fullmatch(r"[1-9]\d*", value) for value in workers):
+        raise SystemExit("--workers must contain positive integers")
+    plan = run_plan(heaps, [int(value) for value in workers])
     wrapper = shutil.which("tlc")
     if not wrapper:
         raise SystemExit("tlc is not on PATH; run inside nix develop")
@@ -740,7 +760,7 @@ def main():
     context = {
         "tuna_job_id": os.environ["TUNA_JOB_ID"],
         "case": args.case,
-        "plan": heaps,
+        "plan": [{"heap": heap, "workers": count} for heap, count in plan],
         "stop_seconds": args.stop_seconds,
         "backstop_seconds": args.backstop_seconds,
         "pause_between_runs_s": args.pause_seconds,
@@ -763,13 +783,13 @@ def main():
     }
     (out / "context.json").write_text(json.dumps(context, indent=2) + "\n")
     summaries = []
-    for index, heap in enumerate(heaps, 1):
+    for index, (heap, count) in enumerate(plan, 1):
         if index > 1:
             time.sleep(args.pause_seconds)
         current_head, current_dirty = git_state()
         if current_head != git_head or (not git_dirty and current_dirty):
             raise SystemExit("Worktree changed before the benchmark run")
-        summary = run_one(args, out, index, heap, java, context)
+        summary = run_one(args, out, index, heap, java, context, count)
         current_head, current_dirty = git_state()
         if current_head != git_head or (not git_dirty and current_dirty):
             summary["problems"].append("worktree changed during the benchmark run")
@@ -778,7 +798,7 @@ def main():
             )
         summaries.append(summary)
         print(json.dumps({k: summary.get(k) for k in (
-            "run", "heap", "problems", "stop_elapsed_s", "final_tlc",
+            "run", "heap", "workers", "problems", "stop_elapsed_s", "final_tlc",
             "java_avg_cpu_percent_window", "java_peak_rss_mib")}), flush=True)
         if summary["problems"]:
             break

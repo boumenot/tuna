@@ -202,6 +202,16 @@ def remove_state(path, windows):
             time.sleep(CLEANUP_DELAY_SECONDS)
 
 
+def positive_workers(value):
+    try:
+        workers = int(value)
+    except ValueError:
+        workers = 0
+    if workers <= 0 or str(workers) != value.strip():
+        raise argparse.ArgumentTypeError("must be a positive integer")
+    return workers
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cases", nargs="+", choices=CASES)
@@ -210,6 +220,10 @@ def main():
     parser.add_argument(
         "--coverage", action="store_true",
         help="enable TLC action coverage for cases without it by default",
+    )
+    parser.add_argument(
+        "--workers", type=positive_workers, default=WORKERS,
+        help=f"TLC worker threads (default {WORKERS})",
     )
     args = parser.parse_args()
     if args.timeout is not None and (not math.isfinite(args.timeout) or args.timeout <= 0):
@@ -223,7 +237,7 @@ def main():
         try:
             with log.open("w") as output:
                 command = [
-                    *tlc, "-workers", str(WORKERS), "-fpmem", str(FPMEM),
+                    *tlc, "-workers", str(args.workers), "-fpmem", str(FPMEM),
                     "-metadir", tmp,
                 ]
                 if args.coverage or case.startswith(

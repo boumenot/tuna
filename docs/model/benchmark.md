@@ -12,8 +12,8 @@ For each heap, in the order given, the harness:
 1. runs `check.py <case>` with
    `JAVA_TOOL_OPTIONS="-Xmx<heap> -Xlog:gc:file=<run>/gc.log:uptime,level,tags"`
    and a private `TMPDIR` for TLC's state directory, so `check.py` keeps its
-   usual `-workers 1 -fpmem 0.05` command and the Nix JDK's
-   `-XX:+UseParallelGC`;
+   usual `-fpmem 0.05` command and the Nix JDK's `-XX:+UseParallelGC`, with
+   `--workers <n>` (TLC `-workers`, default 1);
 2. samples the TLC JVM each second by default with `ps` (CPU time, RSS) and
    libproc `proc_pid_rusage` (physical footprint, disk read/written,
    pageins), plus load average, scratch size (`du`, every 2 s by default)
@@ -81,6 +81,11 @@ evidence outside the checkout:
   --require-ac \
   --out /tmp/tuna-tlc-benchmark
 ```
+
+`--workers` takes comma-separated TLC worker counts paired with `--heaps`;
+a single value of either applies to every run (default `1`). More than one
+worker uses more than one core, so reserve a matching broker weight
+(`--weight N`, at most the broker's capacity).
 
 Defaults: `--case Safety`, `--stop-seconds 60`, `--backstop-seconds 150`,
 `--pause-seconds 10` between runs. Each invocation creates
