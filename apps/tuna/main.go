@@ -46,13 +46,14 @@ const (
 		"  Runs `tuna service` without a console window and restarts it after every\n" +
 		"  exit, at most once per 30s, appending its output to the log. Used by the\n" +
 		"  per-user logon task that `dart tool/dev.dart install all` registers.\n"
-	usage = "Usage: tuna --port <port> [runner options] -- <command> [arguments...]\n" +
+	usage = "Usage: tuna [--port <port>] [runner options] -- <command> [arguments...]\n" +
 		"       tuna service [options]\n" +
 		"       tuna supervise --log PATH [service options]\n" +
 		"       tuna version [--json]\n" +
 		"       tuna <control> [options]\n\n" +
 		"Runner options:\n" +
-		"  --port <port>          broker port on 127.0.0.1 (required)\n" +
+		"  --port <port>          broker port on 127.0.0.1; required unless\n" +
+		"                         TUNA_PORT is set (--port wins)\n" +
 		"  --weight <weight>      heavy (default), light, or a positive integer\n" +
 		"  --priority <integer>   queue admission priority (default 1337; lower first)\n" +
 		"  --repository <repo>    attribute the job to [HOST/]OWNER/NAME instead of\n" +
@@ -219,7 +220,14 @@ func dispatch(args []string, stdout, stderr io.Writer, l launcher) int {
 		}
 	}
 	if !seen["--port"] {
-		return usageError(stderr, "runner requires one --port between 1 and 65535")
+		port, set, err := transport.EnvPort()
+		if err != nil {
+			return usageError(stderr, "%v", err)
+		}
+		if !set {
+			return usageError(stderr, "runner requires one --port or %s between 1 and 65535", transport.PortEnv)
+		}
+		o.Port = port
 	}
 	return l.runner(o)
 }

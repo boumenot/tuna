@@ -15,6 +15,7 @@ import (
 	"github.com/boumenot/tuna/apps/tuna/runner"
 	"github.com/boumenot/tuna/apps/tuna/service"
 	"github.com/boumenot/tuna/apps/tuna/supervisor"
+	"github.com/boumenot/tuna/apps/tuna/transport"
 )
 
 type recorded struct {
@@ -301,26 +302,54 @@ func TestHelpReportsWriteFailure(t *testing.T) {
 	}
 }
 
-func TestRunnerRequiresExplicitPort(t *testing.T) {
+func TestRunnerPortFromFlagOrEnvironment(t *testing.T) {
 	tests := []struct {
-		name string
-		args []string
-		code int
+		name      string
+		env       string
+		args      []string
+		code      int
+		port      int
+		wantError string
 	}{
-		{name: "missing", args: []string{"--", "echo"}, code: 64},
+		{name: "missing", args: []string{"--", "echo"}, code: 64, wantError: "--port or TUNA_PORT"},
 		{name: "not a number", args: []string{"--port", "abc", "--", "echo"}, code: 64},
 		{name: "zero", args: []string{"--port", "0", "--", "echo"}, code: 64},
 		{name: "too large", args: []string{"--port", "65536", "--", "echo"}, code: 64},
 		{name: "duplicate", args: []string{"--port", "49783", "--port", "49784", "--", "echo"}, code: 64},
-		{name: "valid", args: []string{"--port", "49783", "--", "echo"}, code: 0},
+		{name: "flag only", args: []string{"--port", "49783", "--", "echo"}, code: 0, port: 49783},
+		{name: "environment only", env: "49790", args: []string{"--", "echo"}, code: 0, port: 49790},
+		{name: "flag overrides environment", env: "49790", args: []string{"--port=49791", "--", "echo"}, code: 0, port: 49791},
+		{name: "flag ignores invalid environment", env: "0", args: []string{"--port", "49791", "--", "echo"}, code: 0, port: 49791},
+		{name: "environment not a number", env: "abc", args: []string{"--", "echo"}, code: 64, wantError: "TUNA_PORT must be between 1 and 65535"},
+		{name: "environment zero", env: "0", args: []string{"--", "echo"}, code: 64, wantError: "TUNA_PORT must be between 1 and 65535"},
+		{name: "environment too large", env: "65536", args: []string{"--", "echo"}, code: 64, wantError: "TUNA_PORT must be between 1 and 65535"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv(transport.PortEnv, tt.env)
 			var stdout, stderr bytes.Buffer
 			var r recorded
 			if got := dispatch(tt.args, &stdout, &stderr, r.launcher()); got != tt.code {
 				t.Fatalf("exit code = %d, want %d; stderr = %q", got, tt.code, stderr.String())
 			}
+			if !strings.Contains(stderr.String(), tt.wantError) {
+				t.Fatalf("stderr = %q, want %q", stderr.String(), tt.wantError)
+			}
+			if tt.code == 0 && (r.runner == nil || r.runner.Port != tt.port) {
+				t.Fatalf("runner options = %+v, want port %d", r.runner, tt.port)
+			}
 		})
+	}
+}
+
+func TestServiceIgnoresPortEnvironment(t *testing.T) {
+	t.Setenv(transport.PortEnv, "49790")
+	var r recorded
+	var stderr bytes.Buffer
+	if got := dispatch([]string{"service"}, &bytes.Buffer{}, &stderr, r.launcher()); got != 0 {
+		t.Fatalf("exit code = %d; stderr = %q", got, stderr.String())
+	}
+	if r.service == nil || r.service.Port != transport.DefaultPort {
+		t.Fatalf("service options = %+v, want port %d", r.service, transport.DefaultPort)
 	}
 }

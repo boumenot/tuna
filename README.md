@@ -25,8 +25,9 @@ With a compatible Tuna broker running, put `tuna` before a command:
 tuna --port 49783 -- npm test
 ```
 
-Replace `npm test` with your project's test command. If the command has to
-wait, Tuna reports its place in the queue, for example:
+Replace `npm test` with your project's test command. To omit `--port`, set
+`TUNA_PORT=49783` in your environment; an explicit `--port` still wins. If
+the command has to wait, Tuna reports its place in the queue, for example:
 
 ```text
 tuna: waiting for admission: position 2 of 3

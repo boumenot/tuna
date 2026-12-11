@@ -27,7 +27,8 @@ import (
 const Usage = "Controls: tuna <status|queue|jobs|job|pause|resume|reorder|priority|cancel|force-start> [options]\n" +
 	"          tuna maintenance <begin|end|status> [options]\n" +
 	"          tuna logs JOB [options]\n" +
-	"  --port PORT (default 49783), --json, --timeout DURATION (default 5s)\n" +
+	"  --port PORT (default TUNA_PORT, else 49783), --json,\n" +
+	"  --timeout DURATION (default 5s)\n" +
 	"  job/cancel/force-start: --job UUID; cancel: --reason TEXT\n" +
 	"  job: also accepts the UUID as its argument and adds captured output\n" +
 	"  logs: --streams (out │/err │ prefixes), --timestamps[=wall|utc] (elapsed,\n" +
@@ -144,6 +145,17 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 		fs.Visit(func(f *flag.Flag) { explicit = explicit || f.Name == "timeout" })
 		if !explicit {
 			*timeout = time.Hour
+		}
+	}
+	portGiven := false
+	fs.Visit(func(f *flag.Flag) { portGiven = portGiven || f.Name == "port" })
+	if !portGiven {
+		envPort, set, err := transport.EnvPort()
+		if err != nil {
+			return fail(64, err)
+		}
+		if set {
+			*port = envPort
 		}
 	}
 	if fs.NArg() != 0 || *port < 1 || *port > 65535 || *timeout <= 0 || pageSize > 500 || tail > 10000 || (onlyStdout && onlyStderr) {
