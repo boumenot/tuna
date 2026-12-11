@@ -141,8 +141,8 @@ positive 32-bit integer. Backfill defaults to 1; `--backfill-limit` accepts a
 non-negative 32-bit integer and 0 disables backfill. These settings are fixed
 for one broker run. Change an existing agent only with separate authorization
 and after draining jobs; retain reservations and state across restart. A lower
-capacity does not release existing reservations, and oversized queued jobs
-remain queued with a warning.
+capacity does not release existing reservations; a queued job whose weight
+is above the new capacity is clamped to it when admitted.
 
 ## Upgrade and uninstall
 

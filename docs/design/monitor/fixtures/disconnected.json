@@ -1405,7 +1405,7 @@
     },
     "tabs": {
       "active": 7,
-      "attention": 2,
+      "attention": 1,
       "queued": 4,
       "running": 3
     },
@@ -1477,14 +1477,14 @@
         "weight": 1
       },
       {
-        "attention": true,
+        "attention": false,
         "command": "cargo build --release",
         "forced": false,
         "id": "01JF0000000000000000000007",
         "position": 4,
         "priority": null,
         "seconds": "0s",
-        "status": "Exceeds capacity",
+        "status": "Waiting",
         "weight": 12
       }
     ],
@@ -1492,7 +1492,7 @@
       "1·p100",
       "2",
       "3 ⚠",
-      "4 ⚠"
+      "4"
     ],
     "activity": [
       {
@@ -1757,7 +1757,7 @@
       "Running: 3",
       "Reserved: 0",
       "Queued: 4",
-      "Attention: 2 ⚠",
+      "Attention: 1 ⚠",
       "Longest running: 16m 0s",
       "Oldest wait: 3m 0s",
       "Queued weight: 19",

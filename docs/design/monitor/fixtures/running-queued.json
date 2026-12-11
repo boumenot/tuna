@@ -1,5 +1,5 @@
 {
-  "description": "Live and busy: three running jobs (one force-started), four queued with a non-default priority, a disconnected runner and an oversized job; the longest-running job is selected.",
+  "description": "Live and busy: three running jobs (one force-started), four queued with a non-default priority, a disconnected runner and a job whose weight exceeds capacity; the longest-running job is selected.",
   "now": "2026-12-04T14:30:00Z",
   "window": {
     "width": 1080,
@@ -1400,7 +1400,7 @@
     },
     "tabs": {
       "active": 7,
-      "attention": 2,
+      "attention": 1,
       "queued": 4,
       "running": 3
     },
@@ -1472,14 +1472,14 @@
         "weight": 1
       },
       {
-        "attention": true,
+        "attention": false,
         "command": "cargo build --release",
         "forced": false,
         "id": "01JF0000000000000000000007",
         "position": 4,
         "priority": null,
         "seconds": "1m 0s",
-        "status": "Exceeds capacity",
+        "status": "Waiting",
         "weight": 12
       }
     ],
@@ -1487,7 +1487,7 @@
       "1·p100",
       "2",
       "3 ⚠",
-      "4 ⚠"
+      "4"
     ],
     "activity": [
       {
@@ -1752,7 +1752,7 @@
       "Running: 3",
       "Reserved: 0",
       "Queued: 4",
-      "Attention: 2 ⚠",
+      "Attention: 1 ⚠",
       "Longest running: 18m 0s",
       "Oldest wait: 5m 0s",
       "Queued weight: 19",

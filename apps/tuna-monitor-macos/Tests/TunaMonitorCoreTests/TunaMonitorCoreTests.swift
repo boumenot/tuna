@@ -251,15 +251,15 @@ import Testing
         #expect(row.summary.contains("priority -12"))
     }
 
-    @Test func oversizedQueuedJobHasPersistentWarning() {
-        let expected =
-            "Weight 5 exceeds capacity 4: normal admission will not start this job. Force-start or cancel it."
-        let flagged = job("big", .queued, weight: 5, blocked: .weightExceedsCapacity)
-        #expect(Presentation.row(flagged, capacity: 4, now: self.now).warnings.contains(expected))
-        // Derived from weight and capacity even without a per-job reason.
-        let unflagged = job("big", .queued, weight: 5)
-        #expect(Presentation.row(unflagged, capacity: 4, now: self.now).warnings == [expected])
-        #expect(Presentation.row(job("ok", .queued, weight: 4), capacity: 4, now: self.now).warnings.isEmpty)
+    @Test func weightAboveCapacityShowsTheClampedSlots() {
+        let queued = Presentation.row(job("big", .queued, weight: 5), capacity: 4, now: self.now)
+        #expect(queued.summary.contains("weight 5 (uses 4)"))
+        #expect(queued.warnings.isEmpty)
+        #expect(Presentation.row(job("ok", .queued, weight: 4), capacity: 4, now: self.now).summary.contains("weight 4 ·"))
+        var running = job("big", .running, weight: 5)
+        running.grant.weight = 4
+        #expect(Presentation.row(running, capacity: 4, now: self.now).summary.contains("weight 5 (uses 4)"))
+        #expect(Presentation.heldWeight(running) == 4)
     }
 
     @Test func runnerConnectivityIsWarnedOnlyWhileQueued() {

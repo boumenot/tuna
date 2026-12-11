@@ -193,7 +193,8 @@ public enum Presentation {
     ) -> JobRow {
         var summary = [Self.stateName(job.state)]
         if job.state == .queued, job.hasQueuePosition { summary[0] += " #\(job.queuePosition + 1)" }
-        summary.append("weight \(job.weight)")
+        let uses = job.hasGrant ? job.grant.weight : capacity.map { min(job.weight, $0) } ?? job.weight
+        summary.append(uses == job.weight ? "weight \(job.weight)" : "weight \(job.weight) (uses \(uses))")
         if job.state == .queued { summary.append("priority \(job.priority)") }
         if job.attempt > 1 { summary.append("attempt \(job.attempt)") }
         if let now, let (label, since) = Self.eventTime(job), job.state != .finished {
@@ -221,9 +222,7 @@ public enum Presentation {
 
         var warnings: [String] = []
         if job.state == .queued {
-            let oversized = capacity.map { job.weight > $0 } ?? false
-            let reason = oversized ? .weightExceedsCapacity : job.blockedReason
-            if let blocked = Self.blockedText(reason, job: job, capacity: capacity) { warnings.append(blocked) }
+            if let blocked = Self.blockedText(job.blockedReason, job: job, capacity: capacity) { warnings.append(blocked) }
         }
         // The broker projects runner connectivity only for queued jobs.
         if job.state == .queued, !job.runnerConnected {
@@ -307,6 +306,12 @@ public enum Presentation {
         }
     }
 
+    /// Slots a held job occupies: its reservation's weight, which the broker
+    /// clamps to capacity, falling back to the requested weight.
+    public static func heldWeight(_ job: Tuna_Job) -> UInt32 {
+        job.hasGrant ? job.grant.weight : job.weight
+    }
+
     /// Why a queued job or the queue head is not being admitted.
     public static func blockedText(
         _ reason: Tuna_BlockedReason, job: Tuna_Job?, capacity: UInt32?
@@ -319,10 +324,6 @@ public enum Presentation {
         case .recovering: return "Broker recovering"
         case .runnerDisconnected: return "Runner disconnected"
         case .storageUnavailable: return "Durable state unavailable"
-        case .weightExceedsCapacity:
-            let weight = job.map { "Weight \($0.weight)" } ?? "Weight"
-            let limit = capacity.map { " exceeds capacity \($0)" } ?? " exceeds capacity"
-            return "\(weight)\(limit): normal admission will not start this job. Force-start or cancel it."
         default: return nil
         }
     }

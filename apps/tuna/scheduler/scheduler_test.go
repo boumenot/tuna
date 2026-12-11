@@ -514,20 +514,20 @@ func TestPriorityHeadRetainsBackfillCounts(t *testing.T) {
 	h.expectState(newHead, pb.JobState_JOB_STATE_RESERVED)
 }
 
-func TestOversizedQueuedJobAfterCapacityDecrease(t *testing.T) {
+func TestWeightAboveCapacityIsClampedAfterCapacityDecrease(t *testing.T) {
 	h := newHarness(t, 4, nil)
 	_, occupier, _ := h.queued(4)
 	reqBig, big, _ := h.queued(3)
 	reqSmall, small, _ := h.queued(1)
 	h.restart(2)
-	if j := h.job(big); j.BlockedReason != pb.BlockedReason_BLOCKED_REASON_WEIGHT_EXCEEDS_CAPACITY {
-		t.Fatalf("blocked reason %v", j.BlockedReason)
+	if s := h.snapshot().Status; s.Occupied != 4 || s.Capacity != 2 {
+		t.Fatalf("running reservation was not kept: %+v", s)
 	}
-	if _, _, err := h.s.Submit(h.ctx, request(t, 3)); !errors.Is(err, ErrWeightExceedsCapacity) {
-		t.Fatalf("fresh oversized submit: %v", err)
+	if j := h.job(big); j.BlockedReason != pb.BlockedReason_BLOCKED_REASON_UNSPECIFIED || j.Weight != 3 {
+		t.Fatalf("queued job above capacity: %+v", j)
 	}
 	if result, _, err := h.s.Submit(h.ctx, reqBig); err != nil || result.Created || result.Job.JobId != big {
-		t.Fatalf("duplicate of oversized job: %v %+v", err, result)
+		t.Fatalf("duplicate of clamped job: %v %+v", err, result)
 	}
 	h.watch(reqBig, big)
 	h.watch(reqSmall, small)
@@ -536,10 +536,39 @@ func TestOversizedQueuedJobAfterCapacityDecrease(t *testing.T) {
 		t.Fatalf("queue %v reason %v", snap.Queue.Jobs[0].JobId, snap.Status.HeadBlockedReason)
 	}
 	h.cancel(occupier)
-	h.expectState(small, pb.JobState_JOB_STATE_RESERVED)
-	h.expectState(big, pb.JobState_JOB_STATE_QUEUED)
-	if j, _, err := h.s.ForceStart(h.ctx, big); err != nil || !reserved(j) {
-		t.Fatalf("force-start oversized: %v", err)
+	j := h.expectState(big, pb.JobState_JOB_STATE_RESERVED)
+	if j.Weight != 3 || j.Grant.GetWeight() != 2 || j.Forced || j.AdmittedByBackfill {
+		t.Fatalf("clamped admission: weight %d grant %d %+v", j.Weight, j.Grant.GetWeight(), j)
+	}
+	h.expectState(small, pb.JobState_JOB_STATE_QUEUED)
+	if s := h.snapshot().Status; s.Occupied != 2 {
+		t.Fatalf("clamped occupancy %d", s.Occupied)
+	}
+	result, _, err := h.s.Submit(h.ctx, request(t, 3))
+	if err != nil || !result.Created || result.Job.Weight != 3 {
+		t.Fatalf("fresh submission above capacity: %v %+v", err, result)
+	}
+}
+
+func TestForceStartAndNoWaitReserveClampedWeight(t *testing.T) {
+	h := newHarness(t, 2, nil)
+	if _, err := h.s.SetQueueMode(h.ctx, pb.QueueMode_QUEUE_MODE_PAUSED); err != nil {
+		t.Fatal(err)
+	}
+	_, big, _ := h.queued(5)
+	j, _, err := h.s.ForceStart(h.ctx, big)
+	if err != nil || !j.Forced || j.Weight != 5 || j.Grant.GetWeight() != 2 {
+		t.Fatalf("force-start above capacity: %v %+v", err, j)
+	}
+	h.cancel(big)
+	if _, err := h.s.SetQueueMode(h.ctx, pb.QueueMode_QUEUE_MODE_ENABLED); err != nil {
+		t.Fatal(err)
+	}
+	if _, nj, _, err := h.s.TrySubmitAndWatch(h.ctx, request(t, 6)); err != nil || nj.Weight != 6 || nj.Grant.GetWeight() != 2 {
+		t.Fatalf("no-wait above capacity: %v %+v", err, nj)
+	}
+	if s := h.snapshot().Status; s.Occupied != 2 {
+		t.Fatalf("no-wait occupancy %d", s.Occupied)
 	}
 }
 
@@ -678,9 +707,6 @@ func TestNoWaitAdmissionBusyAndBackfill(t *testing.T) {
 		if _, _, err := h.s.Submit(h.ctx, retry); !errors.Is(err, storage.ErrAdmissionBusy) {
 			t.Fatalf("busy key through Submit: %v", err)
 		}
-	}
-	if _, _, _, err := h.s.TrySubmitAndWatch(h.ctx, request(t, 6)); !errors.Is(err, ErrWeightExceedsCapacity) {
-		t.Fatalf("oversized no-wait: %v", err)
 	}
 	if code := status.Convert(ContractError(storage.ErrAdmissionBusy)); code.Code().String() != "FailedPrecondition" {
 		t.Fatalf("busy maps to %v", code.Code())

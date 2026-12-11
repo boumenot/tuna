@@ -6,8 +6,9 @@ CONSTANTS Jobs, Weight, Capacity, MaxBrokerCrashes, MaxRunnerCrashes,
           CompleteTracking, ForceWhilePaused, RecoveryRPCs, BackfillLimit
 
 ASSUME /\ Jobs # {}
-       /\ Weight \in [Jobs -> (Nat \ {0})]
        /\ Capacity \in (Nat \ {0})
+       \* The broker clamps a weight to capacity, so modeled weights already fit.
+       /\ Weight \in [Jobs -> 1..Capacity]
        /\ BackfillLimit \in Nat
 
 VARIABLES db, queue, runner, roots, children, tracked, launches, grants,
@@ -93,53 +94,48 @@ Submit(j) ==
 
 Fits(k) == Occupied + Weight[k] <= Capacity
 EligibleFollower(k) == runner[k].up /\ runner[k].connected /\ Fits(k)
-\* Submission rejects weights above capacity, so an oversized queued job
-\* models one that became oversized after a capacity decrease. Normal
-\* admission skips it: the effective head is the first job in Waiting.
-Oversized(k) == Weight[k] > Capacity
-Waiting == SelectSeq(queue, LAMBDA k : ~Oversized(k))
 
 \* Bounded backfill: only when the connected head is blocked solely by slot
 \* capacity, admit the earliest connected, live later runner whose job fits.
 \* A disconnected follower retains its place but cannot block an eligible
 \* later follower. Each head may be bypassed at most BackfillLimit times.
 Backfill(j) ==
-  /\ Len(Waiting) > 1 /\ Head(Waiting) # j
-  /\ LET h == Head(Waiting)
+  /\ Len(queue) > 1 /\ Head(queue) # j
+  /\ LET h == Head(queue)
      IN /\ runner[h].up /\ runner[h].connected
         /\ ~Fits(h) /\ db[h].bypass < BackfillLimit
   /\ EligibleFollower(j)
-  /\ \E i \in 2..Len(Waiting) :
-       /\ Waiting[i] = j
-       /\ \A p \in 2..(i - 1) : ~EligibleFollower(Waiting[p])
+  /\ \E i \in 2..Len(queue) :
+       /\ queue[i] = j
+       /\ \A p \in 2..(i - 1) : ~EligibleFollower(queue[p])
 
 NormalAdmit(j, resourcePass) ==
-  /\ ~paused /\ ~Oversized(j) /\ (Head(Waiting) = j \/ Backfill(j))
+  /\ ~paused /\ (Head(queue) = j \/ Backfill(j))
   /\ Fits(j) /\ (Occupied = 0 \/ resourcePass)
 
 \* A no-wait candidate is registered for this decision but is not appended
 \* to the durable queue. It may be selected only if it would be the next
-\* normal choice after appending to Waiting; a busy key is never reusable.
+\* normal choice after appending to the queue; a busy key is never reusable.
 NoWaitAdmit(j, resourcePass) ==
-  /\ ~paused /\ ~Oversized(j) /\ Fits(j)
+  /\ ~paused /\ Fits(j)
   /\ (Occupied = 0 \/ resourcePass)
-  /\ IF Len(Waiting) = 0 THEN TRUE ELSE
-       LET h == Head(Waiting)
+  /\ IF Len(queue) = 0 THEN TRUE ELSE
+       LET h == Head(queue)
        IN /\ runner[h].up /\ runner[h].connected /\ ~Fits(h)
           /\ db[h].bypass < BackfillLimit
-          /\ \A i \in 2..Len(Waiting) : ~EligibleFollower(Waiting[i])
+          /\ \A i \in 2..Len(queue) : ~EligibleFollower(queue[i])
 
 TryNoWait(j, resourcePass) ==
   /\ broker = "ready" /\ runner[j].up /\ runner[j].connected
-  /\ db[j].phase = "absent" /\ db[j].noWait = "none" /\ ~Oversized(j)
+  /\ db[j].phase = "absent" /\ db[j].noWait = "none"
   /\ db' = IF NoWaitAdmit(j, resourcePass)
               THEN [k \in Jobs |->
                       IF k = j
                          THEN [db[k] EXCEPT !.phase = "reserved", !.held = TRUE,
                                   !.issued = TRUE, !.assigned = runner[j].incarnation,
                                   !.noWait = "admitted"]
-                      ELSE IF Len(Waiting) = 0 THEN db[k]
-                      ELSE IF k = Head(Waiting)
+                      ELSE IF Len(queue) = 0 THEN db[k]
+                      ELSE IF k = Head(queue)
                          THEN [db[k] EXCEPT !.bypass = @ + 1]
                       ELSE db[k]]
               ELSE [db EXCEPT ![j].noWait = "busy"]
@@ -161,7 +157,7 @@ Reserve(j, forced, resourcePass) ==
                                     !.issued = TRUE, !.forced = forced,
                                     !.forcedWhilePaused = forced /\ paused,
                                     !.assigned = runner[j].incarnation]
-              ELSE IF ~forced /\ k = Head(Waiting)
+              ELSE IF ~forced /\ k = Head(queue)
                  THEN [db[k] EXCEPT !.bypass = @ + 1]
               ELSE db[k]]
   /\ queue' = Remove(queue, j)
@@ -763,17 +759,6 @@ BackfillScenarioNext ==
      /\ Reserve(BackfillLater, FALSE, TRUE)
 BackfillScenarioSpec == Init /\ [][BackfillScenarioNext]_vars
 
-\* An oversized head (weight above capacity) followed by a fitting job.
-OversizedJob == CHOOSE j \in Jobs : Weight[j] = 2
-OversizedOther == CHOOSE j \in Jobs \ {OversizedJob} : TRUE
-OversizedNext ==
-  \/ Submit(OversizedJob)
-  \/ /\ db[OversizedJob].phase = "queued" /\ Submit(OversizedOther)
-  \/ /\ queue = <<OversizedJob, OversizedOther>>
-     /\ Reserve(OversizedOther, FALSE, TRUE)
-  \/ /\ db[OversizedOther].held /\ Reserve(OversizedJob, TRUE, TRUE)
-OversizedSpec == Init /\ [][OversizedNext]_vars
-
 \* Small no-wait scenarios use only the indicated scheduler transitions.
 NoWaitHead == CHOOSE j \in Jobs : Weight[j] = 2
 NoWaitSlot == CHOOSE j \in Jobs \ {NoWaitHead} : TRUE
@@ -949,10 +934,6 @@ NeverHeadBlocked ==
     /\ Occupied + Weight[Head(queue)] > Capacity
     /\ \E i \in 2..Len(queue) : Occupied + Weight[queue[i]] <= Capacity)
 NeverBackfill == \A j \in Jobs : db[j].bypass = 0
-OversizedNeverBypassed == db[OversizedJob].bypass = 0
-OversizedNeverNormal == db[OversizedJob].held => db[OversizedJob].forced
-NeverAdmitPastOversized ==
-  ~(db[OversizedOther].held /\ db[OversizedJob].phase = "queued")
 NeverReadyWithUnreconciled ==
   ~(broker = "ready" /\ brokerCrashes > 0
     /\ \E j \in Jobs : db[j].held /\ j \notin reconciled)

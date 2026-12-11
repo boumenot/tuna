@@ -56,8 +56,9 @@ service RunnerService {
   // FAILED_PRECONDITION / IDEMPOTENCY_KEY_DELETED and never creates a job.
   // A deletion event and surviving retry lineage may separately retain its ID.
   // The runner must not resubmit automatically under a new key.
-  // A weight above the configured capacity fails with FAILED_PRECONDITION /
-  // WEIGHT_EXCEEDS_CAPACITY; it is never clamped.
+  // Any positive weight is accepted. Admission reserves min(weight, current
+  // capacity), so a weight above capacity takes every slot. Job.weight keeps
+  // the requested value; Grant.weight is the reserved one.
   // A key previously rejected by TrySubmitAndWatch returns
   // FAILED_PRECONDITION / ADMISSION_BUSY, regardless of payload.
   // The queue entry commits unregistered: grace starts at this commit and
@@ -247,8 +248,8 @@ service ControlService {
   rpc SetJobPriority(SetJobPriorityRequest) returns (Job);
 
   // Admit a waiting job immediately, bypassing queue order, backfill limits
-  // and resource checks, including a weight above current capacity. Its
-  // weight counts toward occupied capacity, so occupancy may
+  // and capacity and resource checks. Its weight, clamped to capacity like
+  // any admission, counts toward occupied capacity, so occupancy may
   // exceed capacity. Confirmation is a client UI responsibility. It never
   // bypasses recovery, storage failure or launch-safety checks.
   // A confirmed force-start is allowed while normal admissions are paused,
@@ -371,8 +372,8 @@ enum BlockedReason {
   BLOCKED_REASON_RECOVERING = 4;
   BLOCKED_REASON_RUNNER_DISCONNECTED = 5;
   BLOCKED_REASON_STORAGE_UNAVAILABLE = 6;
-  // Per job, not head: weight exceeds the current capacity (lowered across a
-  // restart). Skipped by normal admission; force-start or cancel to resolve.
+  // Deprecated; no longer emitted. Brokers clamp a weight above capacity
+  // (see SubmitJob). Kept for wire compatibility; treat as UNSPECIFIED.
   BLOCKED_REASON_WEIGHT_EXCEEDS_CAPACITY = 7;
   BLOCKED_REASON_MAINTENANCE = 8;
 }
@@ -397,8 +398,7 @@ enum QueueMode {
 //   PAUSED      queue_mode is PAUSED; existing reservations continue
 //   BLOCKED     queued work exists but no queued job can be admitted now,
 //               including through bounded backfill; head_blocked_reason
-//               gives the head's reason (UNSPECIFIED when every queued job
-//               is oversized), even while other work runs
+//               gives the head's reason, even while other work runs
 //   RUNNING     capacity is held (occupied > 0) or a queued job can start
 //   IDLE        nothing is queued and no capacity is held
 // A blocked head is not BLOCKED while backfill can admit a follower.
@@ -428,7 +428,7 @@ enum ErrorReason {
   JOB_NOT_TERMINAL = 7;            // FAILED_PRECONDITION
   GRANT_MISMATCH = 8;              // FAILED_PRECONDITION
   PROCESSES_UNRECONCILED = 9;      // FAILED_PRECONDITION
-  WEIGHT_EXCEEDS_CAPACITY = 10;    // FAILED_PRECONDITION; depends on configuration
+  WEIGHT_EXCEEDS_CAPACITY = 10;    // deprecated; no longer returned (weights are clamped)
   RESERVED_METADATA_KEY = 11;      // INVALID_ARGUMENT
   METADATA_TOO_LARGE = 12;         // RESOURCE_EXHAUSTED
   EVENTS_EXPIRED = 13;             // OUT_OF_RANGE; resume with a fresh snapshot
@@ -502,7 +502,7 @@ message RunnerIncarnation {
 
 message Grant {
   string grant_id = 1;
-  uint32 weight = 2;
+  uint32 weight = 2;               // reserved: min(Job.weight, capacity at admission)
   bool forced = 3;
   google.protobuf.Timestamp granted_at = 4;
   // Investigation timeout duration, measured by the broker from the durable
@@ -541,7 +541,7 @@ message Job {
   JobState state = 3;
   string command = 4;
   optional string cwd = 5;
-  uint32 weight = 6;
+  uint32 weight = 6;               // requested; see Grant.weight
   bool forced = 7;
   ClientInfo client = 8;
   Attribution attribution = 9;
@@ -582,9 +582,8 @@ message Job {
   google.protobuf.Timestamp cancel_acknowledged_at = 29;
   optional string cancel_failure_detail = 30;
   optional BrokerTermination broker_termination = 31;
-  // Set while QUEUED and skipped by normal admission, e.g. oversized.
-  // Oversized takes precedence here even if paused or disconnected; clients
-  // display those independent conditions from status and runner_connected.
+  // Per-job admission skip reason. Current brokers leave it UNSPECIFIED;
+  // clients use the queue's head_blocked_reason, status and runner_connected.
   BlockedReason blocked_reason = 32;
   // Queue admission priority, not OS process priority; lower numbers go first.
   int32 priority = 33;
@@ -608,7 +607,7 @@ message SubmitJobRequest {
   string idempotency_key = 1;      // UUIDv4, stable across submission retransmissions
   string command = 2;              // full command line, recorded verbatim
   optional string cwd = 3;
-  uint32 weight = 4;               // 1..capacity at submission
+  uint32 weight = 4;               // positive; clamped to capacity at admission
   ClientInfo client = 5;
   Attribution attribution = 6;
   RunnerIncarnation runner = 7;

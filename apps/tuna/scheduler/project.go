@@ -36,9 +36,6 @@ func (s *Scheduler) projectJob(r *storage.Reader, j *pb.Job) error {
 	if j.State != pb.JobState_JOB_STATE_QUEUED {
 		return nil
 	}
-	if Oversized(j.Weight, s.cfg.Capacity) {
-		j.BlockedReason = pb.BlockedReason_BLOCKED_REASON_WEIGHT_EXCEEDS_CAPACITY
-	}
 	if j.RunnerConnected {
 		return nil
 	}

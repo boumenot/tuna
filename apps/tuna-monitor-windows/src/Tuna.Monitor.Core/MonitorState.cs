@@ -161,7 +161,7 @@ public sealed class MonitorState
     public int RunningCount => this.Active.Count(job => job.State == JobState.Running);
 
     /// <summary>Capacity held by reserved, running and finishing jobs.</summary>
-    public uint Occupied => this.Active.Aggregate(0u, (sum, job) => sum + job.Weight);
+    public uint Occupied => this.Active.Aggregate(0u, (sum, job) => sum + Presentation.HeldWeight(job));
 
     public MonitorState Clone() => new()
     {

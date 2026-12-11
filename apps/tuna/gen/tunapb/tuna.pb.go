@@ -381,8 +381,8 @@ const (
 	BlockedReason_BLOCKED_REASON_RECOVERING          BlockedReason = 4
 	BlockedReason_BLOCKED_REASON_RUNNER_DISCONNECTED BlockedReason = 5
 	BlockedReason_BLOCKED_REASON_STORAGE_UNAVAILABLE BlockedReason = 6
-	// Per job, not head: weight exceeds the current capacity (lowered across a
-	// restart). Skipped by normal admission; force-start or cancel to resolve.
+	// Deprecated; no longer emitted. Brokers clamp a weight above capacity
+	// (see SubmitJob). Kept for wire compatibility; treat as UNSPECIFIED.
 	BlockedReason_BLOCKED_REASON_WEIGHT_EXCEEDS_CAPACITY BlockedReason = 7
 	BlockedReason_BLOCKED_REASON_MAINTENANCE             BlockedReason = 8
 )
@@ -506,8 +506,7 @@ func (QueueMode) EnumDescriptor() ([]byte, []int) {
 //	PAUSED      queue_mode is PAUSED; existing reservations continue
 //	BLOCKED     queued work exists but no queued job can be admitted now,
 //	            including through bounded backfill; head_blocked_reason
-//	            gives the head's reason (UNSPECIFIED when every queued job
-//	            is oversized), even while other work runs
+//	            gives the head's reason, even while other work runs
 //	RUNNING     capacity is held (occupied > 0) or a queued job can start
 //	IDLE        nothing is queued and no capacity is held
 //
@@ -593,7 +592,7 @@ const (
 	ErrorReason_JOB_NOT_TERMINAL            ErrorReason = 7  // FAILED_PRECONDITION
 	ErrorReason_GRANT_MISMATCH              ErrorReason = 8  // FAILED_PRECONDITION
 	ErrorReason_PROCESSES_UNRECONCILED      ErrorReason = 9  // FAILED_PRECONDITION
-	ErrorReason_WEIGHT_EXCEEDS_CAPACITY     ErrorReason = 10 // FAILED_PRECONDITION; depends on configuration
+	ErrorReason_WEIGHT_EXCEEDS_CAPACITY     ErrorReason = 10 // deprecated; no longer returned (weights are clamped)
 	ErrorReason_RESERVED_METADATA_KEY       ErrorReason = 11 // INVALID_ARGUMENT
 	ErrorReason_METADATA_TOO_LARGE          ErrorReason = 12 // RESOURCE_EXHAUSTED
 	ErrorReason_EVENTS_EXPIRED              ErrorReason = 13 // OUT_OF_RANGE; resume with a fresh snapshot
@@ -1299,7 +1298,7 @@ func (x *RunnerIncarnation) GetProcess() *ProcessIdentity {
 type Grant struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	GrantId   string                 `protobuf:"bytes,1,opt,name=grant_id,json=grantId,proto3" json:"grant_id,omitempty"`
-	Weight    uint32                 `protobuf:"varint,2,opt,name=weight,proto3" json:"weight,omitempty"`
+	Weight    uint32                 `protobuf:"varint,2,opt,name=weight,proto3" json:"weight,omitempty"` // reserved: min(Job.weight, capacity at admission)
 	Forced    bool                   `protobuf:"varint,3,opt,name=forced,proto3" json:"forced,omitempty"`
 	GrantedAt *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=granted_at,json=grantedAt,proto3" json:"granted_at,omitempty"`
 	// Investigation timeout duration, measured by the broker from the durable
@@ -1563,7 +1562,7 @@ type Job struct {
 	State          JobState               `protobuf:"varint,3,opt,name=state,proto3,enum=tuna.JobState" json:"state,omitempty"`
 	Command        string                 `protobuf:"bytes,4,opt,name=command,proto3" json:"command,omitempty"`
 	Cwd            *string                `protobuf:"bytes,5,opt,name=cwd,proto3,oneof" json:"cwd,omitempty"`
-	Weight         uint32                 `protobuf:"varint,6,opt,name=weight,proto3" json:"weight,omitempty"`
+	Weight         uint32                 `protobuf:"varint,6,opt,name=weight,proto3" json:"weight,omitempty"` // requested; see Grant.weight
 	Forced         bool                   `protobuf:"varint,7,opt,name=forced,proto3" json:"forced,omitempty"`
 	Client         *ClientInfo            `protobuf:"bytes,8,opt,name=client,proto3" json:"client,omitempty"`
 	Attribution    *Attribution           `protobuf:"bytes,9,opt,name=attribution,proto3" json:"attribution,omitempty"`
@@ -1599,9 +1598,8 @@ type Job struct {
 	CancelAcknowledgedAt *timestamppb.Timestamp `protobuf:"bytes,29,opt,name=cancel_acknowledged_at,json=cancelAcknowledgedAt,proto3" json:"cancel_acknowledged_at,omitempty"`
 	CancelFailureDetail  *string                `protobuf:"bytes,30,opt,name=cancel_failure_detail,json=cancelFailureDetail,proto3,oneof" json:"cancel_failure_detail,omitempty"`
 	BrokerTermination    *BrokerTermination     `protobuf:"bytes,31,opt,name=broker_termination,json=brokerTermination,proto3,oneof" json:"broker_termination,omitempty"`
-	// Set while QUEUED and skipped by normal admission, e.g. oversized.
-	// Oversized takes precedence here even if paused or disconnected; clients
-	// display those independent conditions from status and runner_connected.
+	// Per-job admission skip reason. Current brokers leave it UNSPECIFIED;
+	// clients use the queue's head_blocked_reason, status and runner_connected.
 	BlockedReason BlockedReason `protobuf:"varint,32,opt,name=blocked_reason,json=blockedReason,proto3,enum=tuna.BlockedReason" json:"blocked_reason,omitempty"`
 	// Queue admission priority, not OS process priority; lower numbers go first.
 	Priority      int32 `protobuf:"varint,33,opt,name=priority,proto3" json:"priority,omitempty"`
@@ -1927,7 +1925,7 @@ type SubmitJobRequest struct {
 	IdempotencyKey string                 `protobuf:"bytes,1,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"` // UUIDv4, stable across submission retransmissions
 	Command        string                 `protobuf:"bytes,2,opt,name=command,proto3" json:"command,omitempty"`                                     // full command line, recorded verbatim
 	Cwd            *string                `protobuf:"bytes,3,opt,name=cwd,proto3,oneof" json:"cwd,omitempty"`
-	Weight         uint32                 `protobuf:"varint,4,opt,name=weight,proto3" json:"weight,omitempty"` // 1..capacity at submission
+	Weight         uint32                 `protobuf:"varint,4,opt,name=weight,proto3" json:"weight,omitempty"` // positive; clamped to capacity at admission
 	Client         *ClientInfo            `protobuf:"bytes,5,opt,name=client,proto3" json:"client,omitempty"`
 	Attribution    *Attribution           `protobuf:"bytes,6,opt,name=attribution,proto3" json:"attribution,omitempty"`
 	Runner         *RunnerIncarnation     `protobuf:"bytes,7,opt,name=runner,proto3" json:"runner,omitempty"`

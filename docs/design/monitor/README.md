@@ -45,7 +45,8 @@ Both monitors have one 1080×760 window with:
    `Workload`.
 3. **Running & queued:** on the left,
    - a strip with **Slots** (300 wide: one cell per running or reserved job,
-     proportional to its weight, then grey free capacity; `No capacity held`
+     proportional to its held weight (the grant's weight, which the broker
+     clamps to capacity), then grey free capacity; `No capacity held`
      only when the capacity is unknown or zero) and **Admission order**
      (queue chips, `head → · priority, then FIFO`; choosing a chip selects
      the job);
@@ -276,9 +277,8 @@ Captured programs often need `--color=always`, `FORCE_COLOR` or `CLICOLOR_FORCE`
 to emit color without a TTY. This does not change capture, job spawning, the
 broker or `tuna logs` terminal pass-through.
 
-**Attention** includes a queued job whose runner disconnected, whose weight
-exceeds capacity or which is blocked because capacity or storage is
-unavailable; an unfinished job with a requested cancellation or broker
+**Attention** includes a queued job whose runner disconnected or which is
+blocked because storage is unavailable; an unfinished job with a requested cancellation or broker
 termination; a job with a cancellation failure; and an unknown outcome.
 Ordinary waiting for capacity is not attention.
 

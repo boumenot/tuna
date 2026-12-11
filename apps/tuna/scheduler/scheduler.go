@@ -16,10 +16,9 @@ import (
 )
 
 var (
-	ErrNotReady              = errors.New("broker is not ready for new admissions")
-	ErrStopped               = errors.New("scheduler stopped")
-	ErrWeightExceedsCapacity = errors.New("weight exceeds the configured capacity")
-	ErrNotWaiting            = errors.New("job is not a registered waiting job")
+	ErrNotReady   = errors.New("broker is not ready for new admissions")
+	ErrStopped    = errors.New("scheduler stopped")
+	ErrNotWaiting = errors.New("job is not a registered waiting job")
 	// ErrStreamClosed aborts a no-wait call whose stream was known closed
 	// before the decision; it is not an admission refusal.
 	ErrStreamClosed = errors.New("stream closed before the admission decision")
@@ -358,15 +357,11 @@ func (s *Scheduler) Submit(ctx context.Context, req *pb.SubmitJobRequest) (stora
 	return result, events, nil
 }
 
-// fresh reports whether the key is new, checking existing records before
-// any fresh-request validation such as the capacity limit.
+// fresh reports whether the key is new, checking existing records first.
 func (s *Scheduler) fresh(tx *storage.Tx, req *pb.SubmitJobRequest) (bool, error) {
 	_, err := tx.Submission(req.GetIdempotencyKey())
 	switch {
 	case errors.Is(err, storage.ErrNotFound):
-		if Oversized(req.GetWeight(), s.cfg.Capacity) {
-			return true, fmt.Errorf("%w: weight %d, capacity %d", ErrWeightExceedsCapacity, req.GetWeight(), s.cfg.Capacity)
-		}
 		return true, nil
 	case err == nil, errors.Is(err, storage.ErrKeyDeleted), errors.Is(err, storage.ErrAdmissionBusy):
 		// tx.Submit returns the durable result for existing keys.
@@ -419,7 +414,7 @@ func (s *Scheduler) TrySubmitAndWatch(ctx context.Context, req *pb.SubmitJobRequ
 			}
 			s.remember(d)
 			if d.Admit == candidateID {
-				options.Admission = &storage.Admission{BackfillHead: d.BackfillHead, FreeMemoryBytes: p.freeMemory()}
+				options.Admission = &storage.Admission{BackfillHead: d.BackfillHead, Capacity: s.cfg.Capacity, FreeMemoryBytes: p.freeMemory()}
 			}
 		}
 		if result, err = tx.Submit(req, options); err != nil || result.Busy {
@@ -706,10 +701,9 @@ func (s *Scheduler) Schedule(ctx context.Context) ([]*pb.BrokerEvent, error) {
 }
 
 // ForceStart reserves a registered queued job out of order, bypassing pause,
-// capacity (including oversized weights) and sharing checks. It never
-// bypasses readiness or maintenance (storage refuses the reservation
-// atomically with ErrMaintenance), counts its full weight as occupied and
-// is not a backfill bypass.
+// capacity and sharing checks. It never bypasses readiness or maintenance
+// (storage refuses the reservation atomically with ErrMaintenance), counts
+// its effective weight as occupied and is not a backfill bypass.
 func (s *Scheduler) ForceStart(ctx context.Context, id string) (*pb.Job, []*pb.BrokerEvent, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -731,7 +725,7 @@ func (s *Scheduler) ForceStart(ctx context.Context, id string) (*pb.Job, []*pb.B
 			return fmt.Errorf("%w: runner is not registered", ErrNotWaiting)
 		}
 		s.lastAdmission = s.clock()
-		if err := tx.Reserve(id, s.run, storage.Admission{Forced: true, FreeMemoryBytes: p.freeMemory()}); err != nil {
+		if err := tx.Reserve(id, s.run, storage.Admission{Forced: true, Capacity: s.cfg.Capacity, FreeMemoryBytes: p.freeMemory()}); err != nil {
 			return err
 		}
 		job, err = tx.Job(id)
@@ -889,7 +883,7 @@ func (s *Scheduler) admitLocked(ctx context.Context) ([]*pb.BrokerEvent, error) 
 			}
 			admitted = true
 			s.lastAdmission = s.clock()
-			return tx.Reserve(d.Admit, s.run, storage.Admission{BackfillHead: d.BackfillHead, FreeMemoryBytes: p.freeMemory()})
+			return tx.Reserve(d.Admit, s.run, storage.Admission{BackfillHead: d.BackfillHead, Capacity: s.cfg.Capacity, FreeMemoryBytes: p.freeMemory()})
 		})
 		all = append(all, events...)
 		if err != nil || !admitted {

@@ -6,7 +6,7 @@
 \* decision, one normal admission (scheduler.Decide), set-priority, reorder
 \* (storage MoveBefore with its priority clamp and renumbering), cancel,
 \* finish, runner disconnect/reconnect and broker crash/restart. The launch
-\* pipeline, sharing checks, forced starts and oversized jobs are covered by
+\* pipeline, sharing checks and forced starts are covered by
 \* BrokerRunner.tla and abstracted away here. `prev` and `last` are history
 \* variables so transition properties can be checked as invariants.
 EXTENDS Naturals, Sequences, FiniteSets
@@ -55,7 +55,7 @@ Insert(s, i, j) == SubSeq(s, 1, i) \o <<j>> \o SubSeq(s, i + 1, Len(s))
 IndexOf(s, j) == CHOOSE i \in 1..Len(s) : s[i] = j
 
 NoDecision == [admit |-> None, bf |-> None]
-\* scheduler.Decide without oversized jobs or sharing checks: a disconnected
+\* scheduler.Decide without sharing checks: a disconnected
 \* head blocks; a capacity-blocked head below its bypass limit lets the
 \* earliest connected fitting follower in.
 Decide(o, conn) ==
