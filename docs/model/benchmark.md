@@ -91,8 +91,9 @@ broker's concurrency slots, not a processor count. Capacity is
 --capacity N` ([usage](../usage.md)). A multi-worker run should usually
 reserve the whole broker (`--weight` equal to the capacity, 2 on the
 Mac17,5) so it does not share cores with another heavy job. The default
-heavy weight is already 2. A weight above capacity is rejected with
-`WEIGHT_EXCEEDS_CAPACITY`, never clamped ([design](../design.md)).
+heavy weight is already 2. The broker clamps a weight above capacity to
+the capacity, so it also reserves the whole broker
+([design](../design.md), #177).
 
 Defaults: `--case Safety`, `--stop-seconds 60`, `--backstop-seconds 150`,
 `--pause-seconds 10` between runs. Each invocation creates
@@ -140,8 +141,8 @@ the head of #173 (squash-merged as `a6e7ab6`). The setup was:
   the whole broker (capacity 2).
 
 The original plan was to reserve weight equal to the worker count. That is
-impossible, because weights above capacity are rejected. The user accepted
-weight 2 for these runs.
+impossible at the time, because weights above capacity were rejected
+(they are now clamped, #177). The user accepted weight 2 for these runs.
 
 ### Pilot: 60 s, workers 1, 2, 4, 6
 
