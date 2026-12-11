@@ -164,7 +164,9 @@ nix develop -c bash -c \
      --logs /tmp/tuna-tlc-witnesses'
 ```
 
-Each committed `.cfg` describes its bounds. `check.py` uses one worker and a
+Each committed `.cfg` describes its bounds. `check.py` uses one worker by
+default (`--workers N` overrides it; see the
+[worker-count results](benchmark.md#worker-count-tlc-219-safety-2026-12-10)) and a
 temporary state directory, records the complete TLC log, and rejects parse
 errors, incomplete runs, wrong exit codes or unexpected properties. On
 Windows it retries removing that directory for up to five seconds when a

@@ -83,9 +83,16 @@ evidence outside the checkout:
 ```
 
 `--workers` takes comma-separated TLC worker counts paired with `--heaps`;
-a single value of either applies to every run (default `1`). More than one
-worker uses more than one core, so reserve a matching broker weight
-(`--weight N`, at most the broker's capacity).
+a single value of either applies to every run (default `1`).
+
+TLC workers and broker weight are independent. Weight is a share of the
+broker's concurrency slots, not a processor count. Capacity is
+`min(processors/3, memoryGiB/4)` clamped to 2–8, or `tuna service
+--capacity N` ([usage](../usage.md)). A multi-worker run should usually
+reserve the whole broker (`--weight` equal to the capacity, 2 on the
+Mac17,5) so it does not share cores with another heavy job. The default
+heavy weight is already 2. A weight above capacity is rejected with
+`WEIGHT_EXCEEDS_CAPACITY`, never clamped ([design](../design.md)).
 
 Defaults: `--case Safety`, `--stop-seconds 60`, `--backstop-seconds 150`,
 `--pause-seconds 10` between runs. Each invocation creates
@@ -118,6 +125,84 @@ record the actual reason. Ordinary SIGTERM cancellation may not produce final
 counts. A generous but finite approved deadline leaves time for an earlier
 cooperative stop while retaining the resource guards and backstop. The
 harness does not support extending a running deadline or its backstops.
+
+## Worker count: TLC 2.19 `Safety`, 2026-12-10
+
+These runs measured TLC `-workers` (#132) at clean commit
+[`ed7b562`](https://github.com/boumenot/tuna/commit/ed7b5626c2b0c9d750b640f6d7ac52b11d18afaf),
+the head of #173 (squash-merged as `a6e7ab6`). The setup was:
+
+- Mac17,5: 6 CPUs (2 performance + 4 efficiency), 8 GiB, macOS 26.7.3
+  arm64, on AC under `caffeinate -s`.
+- Zulu JDK 21.0.11, TLC 2.19 rev `5a47802`, `-Xmx2048m`, `-fpmem 0.05`,
+  `--require-ac`.
+- Each invocation was one shared-broker admission at weight 2, which is
+  the whole broker (capacity 2).
+
+The original plan was to reserve weight equal to the worker count. That is
+impossible, because weights above capacity are rejected. The user accepted
+weight 2 for these runs.
+
+### Pilot: 60 s, workers 1, 2, 4, 6
+
+Workers 1, 2, 4 and 6 ran interleaved three times, 12 runs in total. Each
+run used the default `--stop-seconds 60` and 10 s pauses. All runs stopped
+on the JMX deadline without a violation or safety stop. All runs ended
+with incomplete searches.
+
+| Workers | Distinct states/s mean [range] | Speedup over 1 | Distinct at stop | JVM CPU avg (peak 5 s) | Peak RSS / footprint MiB | Peak heap used MiB | GC ms (max pause) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 22.5k [18.9k–27.1k] | 1.00× | 1.33M | 102% (121%) | 866 / 1065 | 840 | 931 (365) |
+| 2 | 32.6k [28.2k–41.2k] | 1.45× | 1.92M | 194% (229%) | 948 / 1163 | 1030 | 1218 (149) |
+| 4 | 49.1k [42.6k–56.3k] | 2.18× | 2.89M | 356% (410%) | 963 / 1294 | 1098 | 1434 (102) |
+| 6 | 55.7k [48.8k–60.3k] | 2.48× | 3.27M | 425% (533%) | 955 / 1320 | 1175 | 1948 (207) |
+
+The 4- and 6-worker ranges do not overlap the 1-worker range. Six workers
+beat four in each round, by 3%, 15% and 25%, but their ranges overlap.
+Scaling is sublinear, because four of the six cores are efficiency cores.
+There were no full GCs. Host free memory stayed at or above 28%.
+
+### 5 minutes: 6 workers
+
+One run used `--stop-seconds 300`, `--backstop-seconds 420` and
+`--sample-seconds 2`. It stopped at 300.0 s without a violation or safety
+stop.
+
+| Metric | Value |
+| --- | --- |
+| Distinct states/s, first 60 s | 57.8k (inside the pilot's 6-worker range) |
+| Distinct states/s, by minute 2–5 | 44.7k, 36.7k, 46.5k, 36.1k |
+| Distinct states/s, whole run | 44.5k |
+| Distinct at stop (depth) | 13.28M (19) |
+| JVM CPU avg (peak 5 s) | 443% (525%) |
+| Peak RSS / footprint MiB | 1196 / 2121 |
+| Peak heap used MiB | 1880 of 2048 |
+| GC | 13.3 s (4.4%); one full GC at 186 s, 2022M → 92M in 146 ms |
+| Host | free memory ≥ 28%; swap 6.7 → 7.4 GiB (host-wide); load avg ~9 |
+
+The rate fell as the search deepened. One worker probably slows too, but
+the 300 s 1- and 4-worker baselines were not run. As a result, the
+speedup at 300 s is unmeasured, and this is a single run.
+
+### Recommendation
+
+- **Gate and CI runs keep `WORKERS = 1`** (the `check.py` default). With one
+  worker, exploration order is deterministic, so counterexample traces and
+  counts at a timed stop are reproducible. They are also comparable with
+  every earlier record. Gate cases are small, so extra workers save little.
+- **Exploratory and long runs on this Mac use 4–6 workers** with
+  `--weight` equal to the capacity (2). That gives about 2.2–2.5× the
+  1-worker rate in the first minute, using about 3.6–4.4 cores. Expect the
+  machine to be busy, and do not compare their counts with 1-worker
+  records.
+- **Memory is bounded by the heap, not the worker count.** `-Xmx` caps the
+  JVM heap whatever the worker count. Peak heap and footprint grew with
+  the states explored. A full GC showed that the live data was small.
+  Choose the heap for the run length, as before.
+- **Long-run limitation.** The [long-run](long-runs.md) harness was a
+  session-local wrapper and was never committed, so it has no `--workers`
+  pass-through. Use `check.py --workers N`, or `benchmark.py --workers N`
+  with a long `--stop-seconds`.
 
 ## Results: TLC 2.19 (v1.7.4) `Safety`, 2026-12-04
 
