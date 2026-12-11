@@ -12,6 +12,10 @@ separately. They also stopped with nonempty queues.
 
 Per-run values are in [long-runs-results.csv](long-runs-results.csv).
 
+All of these runs used one TLC worker. The benchmark record has
+[multi-worker measurements](benchmark.md#worker-count-tlc-219-safety-2026-12-10).
+The run harness described below has no `--workers` pass-through.
+
 ## What was run
 
 | Item | Value |
