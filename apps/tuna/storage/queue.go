@@ -304,8 +304,11 @@ func (tx *Tx) SetPriority(id string, priority int32) error {
 }
 
 type Admission struct {
-	Forced          bool
-	BackfillHead    string
+	Forced       bool
+	BackfillHead string
+	// Capacity clamps the reserved weight to the broker's current capacity;
+	// 0 reserves the requested weight unchanged.
+	Capacity        uint32
 	FreeMemoryBytes *int64
 }
 
@@ -379,8 +382,12 @@ func (tx *Tx) reserve(id string, runner *pb.RunnerIncarnation, run int64, admiss
 		tx.at, admission.Forced, admission.BackfillHead != "", admission.FreeMemoryBytes, id); err != nil {
 		return err
 	}
+	limit := int64(math.MaxInt64)
+	if admission.Capacity > 0 {
+		limit = int64(admission.Capacity)
+	}
 	return tx.exec(`INSERT INTO reservations(job_id,grant_id,weight,forced,granted_at_ns,
 		service_run_id,runner_incarnation_id,runner_pid,runner_start_time_ns,runner_boot_id)
-		SELECT id,?,weight,forced,?,?,?,?,?,? FROM jobs WHERE id=?`,
-		grant, tx.at, run, runner.IncarnationId, runner.Process.Pid, start, runner.Process.BootId, id)
+		SELECT id,?,min(weight,?),forced,?,?,?,?,?,? FROM jobs WHERE id=?`,
+		grant, limit, tx.at, run, runner.IncarnationId, runner.Process.Pid, start, runner.Process.BootId, id)
 }

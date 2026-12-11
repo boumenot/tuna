@@ -109,8 +109,7 @@ public enum ActiveWork {
     public static func needsAttention(_ job: Tuna_Job, state: MonitorState, now: Date?) -> Bool {
         if job.state == .queued {
             if !job.runnerConnected { return true }
-            if let capacity = state.status?.capacity, job.weight > capacity { return true }
-            if job.blockedReason == .weightExceedsCapacity || job.blockedReason == .storageUnavailable { return true }
+            if job.blockedReason == .storageUnavailable { return true }
         }
         if job.state != .finished, job.hasCancelRequestedAt || job.hasBrokerTermination { return true }
         return job.hasCancelFailureDetail || (job.hasOutcome && job.outcome.kind == .unknown)
@@ -142,7 +141,6 @@ public enum ActiveWork {
                 return "Disconnected"
                     + (job.hasGraceRemaining ? " · \(Presentation.duration(seconds: job.graceRemaining.seconds)) grace" : "")
             }
-            if let capacity, job.weight > capacity { return "Exceeds capacity" }
             switch job.blockedReason {
             case .paused: return "Paused"
             case .maintenance: return "Maintenance"
@@ -151,7 +149,6 @@ public enum ActiveWork {
             case .recovering: return "Recovering"
             case .runnerDisconnected: return "Disconnected"
             case .storageUnavailable: return "Storage unavailable"
-            case .weightExceedsCapacity: return "Exceeds capacity"
             default: return "Waiting"
             }
         }
@@ -171,7 +168,7 @@ public enum ActiveWork {
             let kind: SlotKind =
                 job.state == .reserved
                 ? .reserved : Self.needsAttention(job, state: state, now: now) ? .attention : .running
-            return Slot(id: job.jobID, weight: job.weight, kind: kind)
+            return Slot(id: job.jobID, weight: Presentation.heldWeight(job), kind: kind)
         }
     }
 

@@ -246,6 +246,16 @@ public static class Presentation
         return path;
     }
 
+    /// <summary>
+    /// Slots a held job occupies: its reservation's weight, which the broker
+    /// clamps to capacity, falling back to the requested weight.
+    /// </summary>
+    public static uint HeldWeight(Job job)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        return job.Grant is { } grant ? grant.Weight : job.Weight;
+    }
+
     public static JobRow Row(Job job, uint? capacity, DateTimeOffset? now, string home)
     {
         ArgumentNullException.ThrowIfNull(job);
@@ -254,7 +264,8 @@ public static class Presentation
         {
             summary[0] += $" #{job.QueuePosition + 1}";
         }
-        summary.Add($"weight {job.Weight}");
+        var uses = job.Grant is { } grant ? grant.Weight : capacity is { } limit ? Math.Min(job.Weight, limit) : job.Weight;
+        summary.Add(uses == job.Weight ? $"weight {job.Weight}" : $"weight {job.Weight} (uses {uses})");
         if (job.State == JobState.Queued)
         {
             summary.Add($"priority {job.Priority}");
@@ -316,9 +327,7 @@ public static class Presentation
         var warnings = new List<string>();
         if (job.State == JobState.Queued)
         {
-            var oversized = capacity is { } limit && job.Weight > limit;
-            var reason = oversized ? BlockedReason.WeightExceedsCapacity : job.BlockedReason;
-            if (BlockedText(reason, job, capacity) is { } blocked)
+            if (BlockedText(job.BlockedReason, job, capacity) is { } blocked)
             {
                 warnings.Add(blocked);
             }
@@ -453,10 +462,6 @@ public static class Presentation
                 return "Runner disconnected";
             case BlockedReason.StorageUnavailable:
                 return "Durable state unavailable";
-            case BlockedReason.WeightExceedsCapacity:
-                var weight = job is null ? "Weight" : $"Weight {job.Weight}";
-                var limit = capacity is { } value ? $" exceeds capacity {value}" : " exceeds capacity";
-                return $"{weight}{limit}: normal admission will not start this job. Force-start or cancel it.";
             default:
                 return null;
         }

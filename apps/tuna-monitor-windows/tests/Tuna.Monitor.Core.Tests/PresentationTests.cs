@@ -154,15 +154,16 @@ public sealed class PresentationTests
     }
 
     [TestMethod]
-    public void OversizedQueuedJobHasPersistentWarning()
+    public void WeightAboveCapacityShowsTheClampedSlots()
     {
-        const string expected = "Weight 5 exceeds capacity 4: normal admission will not start this job. Force-start or cancel it.";
-        var flagged = Job("big", JobState.Queued, weight: 5, blocked: BlockedReason.WeightExceedsCapacity);
-        CollectionAssert.Contains(Presentation.Row(flagged, 4, Now, "").Warnings.ToList(), expected);
-        // Derived from weight and capacity even without a per-job reason.
-        var unflagged = Job("big", JobState.Queued, weight: 5);
-        CollectionAssert.AreEqual(new[] { expected }, Presentation.Row(unflagged, 4, Now, "").Warnings.ToList());
-        Assert.IsEmpty(Presentation.Row(Job("ok", JobState.Queued, weight: 4), 4, Now, "").Warnings);
+        var queued = Presentation.Row(Job("big", JobState.Queued, weight: 5), 4, Now, "");
+        Assert.Contains("weight 5 (uses 4)", queued.Summary);
+        Assert.IsEmpty(queued.Warnings);
+        Assert.Contains("weight 4 ·", Presentation.Row(Job("ok", JobState.Queued, weight: 4), 4, Now, "").Summary);
+        var running = Job("big", JobState.Running, weight: 5);
+        running.Grant = new Grant { Weight = 4 };
+        Assert.Contains("weight 5 (uses 4)", Presentation.Row(running, 4, Now, "").Summary);
+        Assert.AreEqual(4u, Presentation.HeldWeight(running));
     }
 
     [TestMethod]

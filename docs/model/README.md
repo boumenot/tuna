@@ -89,7 +89,7 @@ and a crash/restart. Its `Submit`, `NoWait`, `Admit`, `SetPriority` and
 `scheduler.SetPriority`/`storage.Tx.SetPriority`, and
 `scheduler.move`/`storage.Tx.MoveBefore`. Priorities and queue sequences are
 durable across restart; registrations are volatile. Process launch,
-resource sharing, pause, forced admission and oversized jobs are abstracted
+resource sharing, pause and forced admission are abstracted
 here and covered separately by `BrokerRunner.tla` and implementation tests.
 
 The safety profiles check capacity, bounded bypass, unique sequences,
@@ -156,8 +156,8 @@ nix develop -c bash -c \
   'export JAVA_TOOL_OPTIONS=-Xmx256m
    python3 docs/model/check.py \
      BackfillScenarioSafety RecoveryAdmissionSafety \
-     OversizedScenarioSafety BackfillDisconnected RecoveryAdmission \
-     OversizedSkipped NoWaitBackfillSafety NoWaitOrderSafety \
+     BackfillDisconnected RecoveryAdmission \
+     NoWaitBackfillSafety NoWaitOrderSafety \
      NoWaitHeadSafety NoWaitDisconnectedSafety NoWaitStrictSafety \
      NoWaitPausedSafety NoWaitRegistrationSafety NoWaitLaunchSafety \
      NoWaitBackfill NoWaitOrder NoWaitLaunch \
@@ -274,16 +274,12 @@ and whose weight fits. An earlier disconnected or unavailable follower
 retains its position but does not block a later eligible follower. A
 disconnected head still blocks all normal admission. Backfill increments the
 head's durable bypass count, which `BackfillLimit` bounds (0 is strict
-FIFO; the delegated default is 1). A queued job whose weight exceeds
-`Capacity` (one that became oversized after a capacity decrease; submission
-rejects such weights) is skipped: the effective head and backfill followers
-come from `Waiting`, the queue without oversized jobs, so an oversized job
-never blocks, never gains a bypass count and is admitted only by force. With
-every existing configuration's weights within capacity, `Waiting` equals the
-queue.
+FIFO; the delegated default is 1). Weights are within `1..Capacity`: the
+broker clamps a larger weight to its capacity, so the model treats clamping
+as an input restriction rather than a separate state.
 
 `TryNoWait` makes one atomic normal-admission decision for a connected
-candidate treated as if appended to `Waiting`. It records either an issued,
+candidate treated as if appended to the queue. It records either an issued,
 held reservation without a queue entry or a durable `busy` result with no
 job, queue entry or reservation. A busy key cannot be reused by modeled
 ordinary submission. A capacity-blocked head can be bypassed only within its
@@ -845,9 +841,7 @@ recovers, and permits the second reservation only after the crash; it omits
 claims, releases and reconciliation. `BackfillScenarioSpec` fixes the roles
 of one occupied slot, a blocked heavy head, an earlier fitting follower and
 a later fitting follower; it omits reconnect, grace expiry, reorder, force
-and crashes. `OversizedSpec` queues an oversized job (weight 2, capacity 1)
-ahead of a fitting job, admits the fitting job normally and then force-starts
-the oversized job; it omits disconnects, reorder and crashes.
+and crashes.
 The `NoWait*Spec` profiles isolate a no-wait decision and selected scheduler
 transitions: an occupied slot and capacity-blocked head with or without an
 earlier fitting follower, an eligible head, a disconnected head, pause and
@@ -870,7 +864,6 @@ The following checks used TLC 2.18, one worker and `-Xmx256m` on macOS on
 |---|---|---:|---|
 | `BackfillScenarioSafety` | 4 jobs, capacity 2, limit 1; disconnected follower may be skipped, connected fitting follower may not | 24 / 9 | complete |
 | `RecoveryAdmissionSafety` | 2 unit jobs, capacity 2, one crash; held pre-crash reservation and later normal admission | 17 / 10 | complete |
-| `OversizedScenarioSafety` | 2 jobs, capacity 1, limit 1; oversized head never bypass-counted or normally admitted | 13 / 5 | complete |
 | `NoWaitBackfillSafety` | 4 jobs, capacity 2, limit 1; no-wait backfill and head bypass count | 11 / 5 | complete |
 | `NoWaitOrderSafety` | 4 jobs, capacity 2; earlier eligible follower wins and busy key is not reused | 17 / 7 | complete |
 | `NoWaitHeadSafety` | 2 unit jobs, capacity 2; earlier eligible head wins and busy key is not reused | 9 / 4 | complete |
@@ -883,7 +876,6 @@ The following checks used TLC 2.18, one worker and `-Xmx256m` on macOS on
 | Current witness | Deliberately violated invariant | Meaning |
 |---|---|---|
 | `BackfillDisconnected` | `NeverBackfillPastDisconnected` | After a fitting earlier follower disconnects, a later connected fitting follower is backfilled and the head's count increments. |
-| `OversizedSkipped` | `NeverAdmitPastOversized` | With limit 0 (strict FIFO), the fitting follower is still admitted while the oversized job stays queued, because the oversized job is not the effective head. |
 | `RecoveryAdmission` | `NeverAdmissionBesideUncertain` | After a crash and readiness, a second job is normally admitted while the first pre-crash reservation remains unreconciled and held; both weights count toward capacity. |
 | `NoWaitBackfill` | `NeverNoWaitBackfill` | A fitting registered candidate is reserved past a capacity-blocked head, incrementing its bypass count. |
 | `NoWaitOrder` | `NeverNoWaitCandidateBusy` | An earlier eligible fitting follower makes the no-wait candidate busy; the follower can subsequently be reserved. |
@@ -895,10 +887,7 @@ throughout its bounded search. Its witness starts with one pre-crash
 reservation and forbids the second reservation until after the crash; the
 last state has both unit reservations held at capacity two. The backfill
 scenario checks `NoSkippedConnectedFollower` and the same relevant capacity
-and readiness invariants. The oversized scenario checks
-`OversizedNeverBypassed` and `OversizedNeverNormal`; against the previous
-admission rule it fails `OversizedNeverBypassed`, and `OversizedSkipped`
-finds no admission, confirming both cases detect the change. These constrained scenarios exclude many other
+and readiness invariants. These constrained scenarios exclude many other
 interleavings.
 
 The no-wait cases check `NoWaitResultConsistency`, queue/reservation

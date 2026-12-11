@@ -571,8 +571,8 @@ namespace Tuna {
     [pbr::OriginalName("BLOCKED_REASON_RUNNER_DISCONNECTED")] RunnerDisconnected = 5,
     [pbr::OriginalName("BLOCKED_REASON_STORAGE_UNAVAILABLE")] StorageUnavailable = 6,
     /// <summary>
-    /// Per job, not head: weight exceeds the current capacity (lowered across a
-    /// restart). Skipped by normal admission; force-start or cancel to resolve.
+    /// Deprecated; no longer emitted. Brokers clamp a weight above capacity
+    /// (see SubmitJob). Kept for wire compatibility; treat as UNSPECIFIED.
     /// </summary>
     [pbr::OriginalName("BLOCKED_REASON_WEIGHT_EXCEEDS_CAPACITY")] WeightExceedsCapacity = 7,
     [pbr::OriginalName("BLOCKED_REASON_MAINTENANCE")] Maintenance = 8,
@@ -607,8 +607,7 @@ namespace Tuna {
   ///   PAUSED      queue_mode is PAUSED; existing reservations continue
   ///   BLOCKED     queued work exists but no queued job can be admitted now,
   ///               including through bounded backfill; head_blocked_reason
-  ///               gives the head's reason (UNSPECIFIED when every queued job
-  ///               is oversized), even while other work runs
+  ///               gives the head's reason, even while other work runs
   ///   RUNNING     capacity is held (occupied > 0) or a queued job can start
   ///   IDLE        nothing is queued and no capacity is held
   /// A blocked head is not BLOCKED while backfill can admit a follower.
@@ -670,7 +669,7 @@ namespace Tuna {
     /// </summary>
     [pbr::OriginalName("PROCESSES_UNRECONCILED")] ProcessesUnreconciled = 9,
     /// <summary>
-    /// FAILED_PRECONDITION; depends on configuration
+    /// deprecated; no longer returned (weights are clamped)
     /// </summary>
     [pbr::OriginalName("WEIGHT_EXCEEDS_CAPACITY")] WeightExceedsCapacity = 10,
     /// <summary>
@@ -2422,6 +2421,9 @@ namespace Tuna {
     /// <summary>Field number for the "weight" field.</summary>
     public const int WeightFieldNumber = 2;
     private uint weight_;
+    /// <summary>
+    /// reserved: min(Job.weight, capacity at admission)
+    /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public uint Weight {
@@ -3842,6 +3844,9 @@ namespace Tuna {
     /// <summary>Field number for the "weight" field.</summary>
     public const int WeightFieldNumber = 6;
     private uint weight_;
+    /// <summary>
+    /// requested; see Grant.weight
+    /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public uint Weight {
@@ -4254,9 +4259,8 @@ namespace Tuna {
     public const int BlockedReasonFieldNumber = 32;
     private global::Tuna.BlockedReason blockedReason_ = global::Tuna.BlockedReason.Unspecified;
     /// <summary>
-    /// Set while QUEUED and skipped by normal admission, e.g. oversized.
-    /// Oversized takes precedence here even if paused or disconnected; clients
-    /// display those independent conditions from status and runner_connected.
+    /// Per-job admission skip reason. Current brokers leave it UNSPECIFIED;
+    /// clients use the queue's head_blocked_reason, status and runner_connected.
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -5701,7 +5705,7 @@ namespace Tuna {
     public const int WeightFieldNumber = 4;
     private uint weight_;
     /// <summary>
-    /// 1..capacity at submission
+    /// positive; clamped to capacity at admission
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]

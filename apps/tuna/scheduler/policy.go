@@ -10,7 +10,7 @@ import (
 // Entry is one waiting job in durable queue order.
 type Entry struct {
 	JobID       string
-	Weight      uint32
+	Weight      uint32 // requested; admission uses EffectiveWeight
 	Priority    int32
 	Connected   bool // registered by the current stream of its runner
 	BypassCount uint32
@@ -40,32 +40,24 @@ type State struct {
 }
 
 // Decision is the single next normal admission, if any, and the reason the
-// effective head is not being admitted.
+// head is not being admitted.
 type Decision struct {
 	Admit        string
 	BackfillHead string // set when Admit bypasses a capacity-blocked head
-	Head         string // effective head: earliest job that fits capacity
+	Head         string // the first queued job
 	HeadBlocked  pb.BlockedReason
 	Sharing      *Sharing // evaluated sharing result, when consulted
 }
 
-// Decide applies weighted priority order with bounded capacity-only backfill. Oversized
-// jobs are skipped and never become the head; a disconnected head blocks;
-// a disconnected or oversized follower is skipped and keeps its place.
+// Decide applies weighted priority order with bounded capacity-only backfill
+// to effective weights. The first queued job is the head; a disconnected
+// head blocks; a disconnected follower is skipped and keeps its place.
 func Decide(s State) Decision {
 	var d Decision
-	head := -1
-	for i, e := range s.Queue {
-		if !Oversized(e.Weight, s.Capacity) {
-			head = i
-			break
-		}
-	}
-	if head < 0 {
-		// No effective head: oversized jobs report their own reason.
+	if len(s.Queue) == 0 {
 		return d
 	}
-	h := s.Queue[head]
+	h := s.Queue[0]
 	d.Head = h.JobID
 	switch {
 	case !s.Ready:
@@ -99,7 +91,7 @@ func Decide(s State) Decision {
 		}
 		return d.Sharing.Allowed
 	}
-	if h.Weight <= free {
+	if EffectiveWeight(h.Weight, s.Capacity) <= free {
 		if sharingAllowed() {
 			d.Admit = h.JobID
 			return d
@@ -111,8 +103,8 @@ func Decide(s State) Decision {
 	if h.BypassCount >= s.BackfillLimit {
 		return d
 	}
-	for _, e := range s.Queue[head+1:] {
-		if Oversized(e.Weight, s.Capacity) || !e.Connected || e.Weight > free {
+	for _, e := range s.Queue[1:] {
+		if !e.Connected || EffectiveWeight(e.Weight, s.Capacity) > free {
 			continue
 		}
 		// Sharing checks are not weight-specific: if the earliest eligible
@@ -146,6 +138,7 @@ func QueueState(s State, d Decision) pb.QueueState {
 	return pb.QueueState_QUEUE_STATE_IDLE
 }
 
-// Oversized reports a queued job that normal admission skips because a
-// capacity decrease across restarts left its weight above capacity.
-func Oversized(weight, capacity uint32) bool { return weight > capacity }
+// EffectiveWeight is the number of slots a job with the requested weight
+// occupies: its weight, clamped to the current capacity. A job above
+// capacity therefore needs, and holds, every slot.
+func EffectiveWeight(weight, capacity uint32) uint32 { return min(weight, capacity) }

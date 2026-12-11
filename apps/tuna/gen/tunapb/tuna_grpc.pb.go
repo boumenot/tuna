@@ -87,8 +87,9 @@ type RunnerServiceClient interface {
 	// FAILED_PRECONDITION / IDEMPOTENCY_KEY_DELETED and never creates a job.
 	// A deletion event and surviving retry lineage may separately retain its ID.
 	// The runner must not resubmit automatically under a new key.
-	// A weight above the configured capacity fails with FAILED_PRECONDITION /
-	// WEIGHT_EXCEEDS_CAPACITY; it is never clamped.
+	// Any positive weight is accepted. Admission reserves min(weight, current
+	// capacity), so a weight above capacity takes every slot. Job.weight keeps
+	// the requested value; Grant.weight is the reserved one.
 	// A key previously rejected by TrySubmitAndWatch returns
 	// FAILED_PRECONDITION / ADMISSION_BUSY, regardless of payload.
 	// The queue entry commits unregistered: grace starts at this commit and
@@ -376,8 +377,9 @@ type RunnerServiceServer interface {
 	// FAILED_PRECONDITION / IDEMPOTENCY_KEY_DELETED and never creates a job.
 	// A deletion event and surviving retry lineage may separately retain its ID.
 	// The runner must not resubmit automatically under a new key.
-	// A weight above the configured capacity fails with FAILED_PRECONDITION /
-	// WEIGHT_EXCEEDS_CAPACITY; it is never clamped.
+	// Any positive weight is accepted. Admission reserves min(weight, current
+	// capacity), so a weight above capacity takes every slot. Job.weight keeps
+	// the requested value; Grant.weight is the reserved one.
 	// A key previously rejected by TrySubmitAndWatch returns
 	// FAILED_PRECONDITION / ADMISSION_BUSY, regardless of payload.
 	// The queue entry commits unregistered: grace starts at this commit and
@@ -907,8 +909,8 @@ type ControlServiceClient interface {
 	// sequence. FAILED_PRECONDITION / JOB_NOT_WAITING otherwise.
 	SetJobPriority(ctx context.Context, in *SetJobPriorityRequest, opts ...grpc.CallOption) (*Job, error)
 	// Admit a waiting job immediately, bypassing queue order, backfill limits
-	// and resource checks, including a weight above current capacity. Its
-	// weight counts toward occupied capacity, so occupancy may
+	// and capacity and resource checks. Its weight, clamped to capacity like
+	// any admission, counts toward occupied capacity, so occupancy may
 	// exceed capacity. Confirmation is a client UI responsibility. It never
 	// bypasses recovery, storage failure or launch-safety checks.
 	// A confirmed force-start is allowed while normal admissions are paused,
@@ -1245,8 +1247,8 @@ type ControlServiceServer interface {
 	// sequence. FAILED_PRECONDITION / JOB_NOT_WAITING otherwise.
 	SetJobPriority(context.Context, *SetJobPriorityRequest) (*Job, error)
 	// Admit a waiting job immediately, bypassing queue order, backfill limits
-	// and resource checks, including a weight above current capacity. Its
-	// weight counts toward occupied capacity, so occupancy may
+	// and capacity and resource checks. Its weight, clamped to capacity like
+	// any admission, counts toward occupied capacity, so occupancy may
 	// exceed capacity. Confirmation is a client UI responsibility. It never
 	// bypasses recovery, storage failure or launch-safety checks.
 	// A confirmed force-start is allowed while normal admissions are paused,

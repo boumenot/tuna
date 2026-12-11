@@ -356,8 +356,8 @@ public nonisolated enum Tuna_BlockedReason: SwiftProtobuf.Enum, Swift.CaseIterab
   case runnerDisconnected // = 5
   case storageUnavailable // = 6
 
-  /// Per job, not head: weight exceeds the current capacity (lowered across a
-  /// restart). Skipped by normal admission; force-start or cancel to resolve.
+  /// Deprecated; no longer emitted. Brokers clamp a weight above capacity
+  /// (see SubmitJob). Kept for wire compatibility; treat as UNSPECIFIED.
   case weightExceedsCapacity // = 7
   case maintenance // = 8
   case UNRECOGNIZED(Int)
@@ -470,8 +470,7 @@ public nonisolated enum Tuna_QueueMode: SwiftProtobuf.Enum, Swift.CaseIterable {
 ///   PAUSED      queue_mode is PAUSED; existing reservations continue
 ///   BLOCKED     queued work exists but no queued job can be admitted now,
 ///               including through bounded backfill; head_blocked_reason
-///               gives the head's reason (UNSPECIFIED when every queued job
-///               is oversized), even while other work runs
+///               gives the head's reason, even while other work runs
 ///   RUNNING     capacity is held (occupied > 0) or a queued job can start
 ///   IDLE        nothing is queued and no capacity is held
 /// A blocked head is not BLOCKED while backfill can admit a follower.
@@ -570,7 +569,7 @@ public nonisolated enum Tuna_ErrorReason: SwiftProtobuf.Enum, Swift.CaseIterable
   /// FAILED_PRECONDITION
   case processesUnreconciled // = 9
 
-  /// FAILED_PRECONDITION; depends on configuration
+  /// deprecated; no longer returned (weights are clamped)
   case weightExceedsCapacity // = 10
 
   /// INVALID_ARGUMENT
@@ -1158,6 +1157,7 @@ public nonisolated struct Tuna_Grant: Sendable {
 
   public var grantID: String = String()
 
+  /// reserved: min(Job.weight, capacity at admission)
   public var weight: UInt32 = 0
 
   public var forced: Bool = false
@@ -1361,6 +1361,7 @@ public nonisolated struct Tuna_Job: @unchecked Sendable {
   /// Clears the value of `cwd`. Subsequent reads from it will return its default value.
   public mutating func clearCwd() {_uniqueStorage()._cwd = nil}
 
+  /// requested; see Grant.weight
   public var weight: UInt32 {
     get {_storage._weight}
     set {_uniqueStorage()._weight = newValue}
@@ -1578,9 +1579,8 @@ public nonisolated struct Tuna_Job: @unchecked Sendable {
   /// Clears the value of `brokerTermination`. Subsequent reads from it will return its default value.
   public mutating func clearBrokerTermination() {_uniqueStorage()._brokerTermination = nil}
 
-  /// Set while QUEUED and skipped by normal admission, e.g. oversized.
-  /// Oversized takes precedence here even if paused or disconnected; clients
-  /// display those independent conditions from status and runner_connected.
+  /// Per-job admission skip reason. Current brokers leave it UNSPECIFIED;
+  /// clients use the queue's head_blocked_reason, status and runner_connected.
   public var blockedReason: Tuna_BlockedReason {
     get {_storage._blockedReason}
     set {_uniqueStorage()._blockedReason = newValue}
@@ -1698,7 +1698,7 @@ public nonisolated struct Tuna_SubmitJobRequest: @unchecked Sendable {
   /// Clears the value of `cwd`. Subsequent reads from it will return its default value.
   public mutating func clearCwd() {_uniqueStorage()._cwd = nil}
 
-  /// 1..capacity at submission
+  /// positive; clamped to capacity at admission
   public var weight: UInt32 {
     get {_storage._weight}
     set {_uniqueStorage()._weight = newValue}

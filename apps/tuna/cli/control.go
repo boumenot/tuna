@@ -305,6 +305,11 @@ func printJob(w io.Writer, job *pb.Job) error {
 	if job.Forced {
 		forced = " FORCED"
 	}
+	weight := fmt.Sprintf("weight=%d", job.Weight)
+	if job.Grant != nil && job.Grant.Weight != job.Weight {
+		// The broker clamps a weight above its capacity to the capacity.
+		weight += fmt.Sprintf(" effective_weight=%d", job.Grant.Weight)
+	}
 	finished := ""
 	if job.State == pb.JobState_JOB_STATE_FINISHED {
 		finished = " outcome=" + string(contract.ClassifyOutcome(job))
@@ -312,8 +317,8 @@ func printJob(w io.Writer, job *pb.Job) error {
 			finished += fmt.Sprintf(" reason=%q", reason.Text())
 		}
 	}
-	_, err := fmt.Fprintf(w, "%s %s weight=%d priority=%d%s command=%q blocked=%s%s\n", job.JobId,
-		strings.TrimPrefix(job.State.String(), "JOB_STATE_"), job.Weight, job.Priority, forced, job.Command,
+	_, err := fmt.Fprintf(w, "%s %s %s priority=%d%s command=%q blocked=%s%s\n", job.JobId,
+		strings.TrimPrefix(job.State.String(), "JOB_STATE_"), weight, job.Priority, forced, job.Command,
 		strings.TrimPrefix(job.BlockedReason.String(), "BLOCKED_REASON_"), finished)
 	return err
 }

@@ -1400,7 +1400,7 @@
     },
     "tabs": {
       "active": 7,
-      "attention": 2,
+      "attention": 1,
       "queued": 4,
       "running": 3
     },
@@ -1415,24 +1415,13 @@
         "seconds": "2m 0s",
         "status": "Disconnected · 42s grace",
         "weight": 1
-      },
-      {
-        "attention": true,
-        "command": "cargo build --release",
-        "forced": false,
-        "id": "01JF0000000000000000000007",
-        "position": 4,
-        "priority": null,
-        "seconds": "1m 0s",
-        "status": "Exceeds capacity",
-        "weight": 12
       }
     ],
     "queueChips": [
       "1·p100",
       "2",
       "3 ⚠",
-      "4 ⚠"
+      "4"
     ],
     "activity": [
       {
@@ -1702,7 +1691,7 @@
       "Running: 3",
       "Reserved: 0",
       "Queued: 4",
-      "Attention: 2 ⚠",
+      "Attention: 1 ⚠",
       "Longest running: 18m 0s",
       "Oldest wait: 5m 0s",
       "Queued weight: 19",

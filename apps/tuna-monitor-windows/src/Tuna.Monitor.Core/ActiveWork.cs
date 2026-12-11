@@ -107,9 +107,7 @@ public static class ActiveWork
         _ = now;
         if (job.State == JobState.Queued)
         {
-            if (!job.RunnerConnected
-                || (state.Status?.Capacity is { } capacity && job.Weight > capacity)
-                || job.BlockedReason is BlockedReason.WeightExceedsCapacity or BlockedReason.StorageUnavailable)
+            if (!job.RunnerConnected || job.BlockedReason is BlockedReason.StorageUnavailable)
             {
                 return true;
             }
@@ -164,10 +162,6 @@ public static class ActiveWork
             {
                 return "Disconnected" + (job.GraceRemaining is { } grace ? $" · {Presentation.Duration(grace.Seconds)} grace" : "");
             }
-            if (capacity is { } limit && job.Weight > limit)
-            {
-                return "Exceeds capacity";
-            }
             return job.BlockedReason switch
             {
                 BlockedReason.Paused => "Paused",
@@ -177,7 +171,6 @@ public static class ActiveWork
                 BlockedReason.Recovering => "Recovering",
                 BlockedReason.RunnerDisconnected => "Disconnected",
                 BlockedReason.StorageUnavailable => "Storage unavailable",
-                BlockedReason.WeightExceedsCapacity => "Exceeds capacity",
                 _ => "Waiting",
             };
         }
@@ -206,10 +199,10 @@ public static class ActiveWork
     {
         ArgumentNullException.ThrowIfNull(state);
         return state.Active
-            .Where(job => job.Weight > 0)
+            .Where(job => Presentation.HeldWeight(job) > 0)
             .Select(job => new Slot(
                 job.JobId,
-                job.Weight,
+                Presentation.HeldWeight(job),
                 job.State == JobState.Reserved ? SlotKind.Reserved
                     : NeedsAttention(job, state, now) ? SlotKind.Attention : SlotKind.Running))
             .ToArray();

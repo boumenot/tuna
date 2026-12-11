@@ -32,7 +32,10 @@ guide](supervision.md) for manual-check evidence and limitations.
 `min(processors/3, memoryGiB/4)` clamped to 2–8. `--backfill-limit` accepts a non-negative 32-bit
 integer, defaults to 1, and 0 disables backfill. Both are fixed for a broker
 run; changing either requires a restart. Existing reservations remain held
-when capacity changes, and newly submitted weights above capacity are rejected.
+when capacity changes. A weight is the number of capacity slots a job takes:
+the broker accepts any positive weight and clamps one above its current
+capacity to that capacity, so the job takes every slot. A queued job is
+re-evaluated against the capacity of the broker run that admits it.
 The runner:
 
 - accepts `--priority` as a signed 32-bit queue-admission priority; the

@@ -16,7 +16,7 @@ retaining the broker's existing scheduling and control semantics.
   selection must remain available.
 - Show held/free capacity, queue order and meaningful warnings. Lower numerical
   priorities run first; queue position is not a prediction of start time.
-  Preserve forced, backfill, oversized, disconnected and cancellation details.
+  Preserve forced, backfill, clamped-weight, disconnected and cancellation details.
 - Show elapsed runtime and queue wait as open-ended, relative bars, not
   progress, an ETA or a predicted start. Reserved jobs without a start time
   have no fabricated runtime. Missing measurements are not zero, and sampled
@@ -33,4 +33,6 @@ See the separate [Recently finished reference](../recently-finished/README.md)
 for its completion-order window, outcome ribbon and finished-job summary.
 
 Both monitors implement this reference through the shared
-[monitor UI contract](../README.md), which records later decisions.
+[monitor UI contract](../README.md), which records later decisions. The prototype's
+oversized-job warning predates [#177](https://github.com/boumenot/tuna/issues/177):
+the broker now clamps a weight above capacity, so no such warning exists.

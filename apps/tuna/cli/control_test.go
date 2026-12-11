@@ -179,6 +179,24 @@ func TestHumanForcedJobIsDistinct(t *testing.T) {
 	}
 }
 
+func TestHumanJobShowsClampedReservationWeight(t *testing.T) {
+	var out bytes.Buffer
+	clamped := &pb.Job{JobId: "job", Command: "echo", Weight: 8, Grant: &pb.Grant{Weight: 4}}
+	if err := printJob(&out, clamped); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), " weight=8 effective_weight=4 ") {
+		t.Fatalf("output = %q", out.String())
+	}
+	out.Reset()
+	if err := printJob(&out, &pb.Job{JobId: "job", Command: "echo", Weight: 2, Grant: &pb.Grant{Weight: 2}}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "effective_weight") {
+		t.Fatalf("output = %q", out.String())
+	}
+}
+
 func TestHumanFinishedJobShowsFailureReason(t *testing.T) {
 	failed := &pb.Job{JobId: "job", Command: "dart test", State: pb.JobState_JOB_STATE_FINISHED,
 		Outcome: &pb.Outcome{Kind: pb.OutcomeKind_OUTCOME_KIND_EXITED, ExitCode: proto.Int64(127)}}

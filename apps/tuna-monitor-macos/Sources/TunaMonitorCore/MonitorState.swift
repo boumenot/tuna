@@ -109,7 +109,7 @@ public struct MonitorState: Equatable, Sendable {
     public var queuedCount: Int { self.queue.count }
     public var runningCount: Int { self.active.filter { $0.state == .running }.count }
     /// Capacity held by reserved, running and finishing jobs.
-    public var occupied: UInt32 { self.active.reduce(0) { $0 + $1.weight } }
+    public var occupied: UInt32 { self.active.reduce(0) { $0 + Presentation.heldWeight($1) } }
 
     /// Applies one event from `WatchEvents`. Sequence checks are repeated here
     /// so a missing event is never silently skipped.

@@ -97,7 +97,7 @@ choices are explicit user decisions.
 | Cancellation clocks | Acknowledgment clock from the cancel commit, completion clock from the acknowledgment commit; monotonic, restarted in full once a restarted broker is ready; recorded, sticky takeover; explicit failure report allows immediate takeover *(delegated)* |
 | Queued-runner disconnect | Keep place during grace; successful reconnect resets it, and service downtime does not count |
 | Initial registration | A submission is queued unregistered with grace running until its first `WatchJob` registers; never reserved before registration *(delegated)* |
-| Oversized weights | Reject a weight above capacity at submission; a queued job oversized after a capacity decrease is skipped, never blocks and is never bypass-counted, and receives a visible warning *(delegated)* |
+| Weights above capacity | Accept any positive weight; admission reserves `min(weight, current capacity)`, so such a job takes every slot. The requested weight stays visible *(user decision, #177)* |
 | Deleted history and keys | The permanent tombstone retains only the idempotency key; reusing it fails with `IDEMPOTENCY_KEY_DELETED` and never creates a job. A deletion event or surviving retry can separately retain the job ID *(delegated)* |
 | Job history | Sample every five seconds; retain root-command runtime, observed CPU time, sampled peak CPU and combined RSS summaries indefinitely until explicitly deleted |
 | History deletion | Available through REST and gRPC; not a monitor control |
@@ -289,9 +289,9 @@ The current defaults are capacity
 memory, at most 50% CPU load, and 60 seconds since the previous admission
 for sharing. See the [scheduler](scheduler.md).
 The familiar weight option and its values are retained by the delegated
-CLI decision in section 9, but oversized weights are rejected rather than
-clamped. Other configuration option names remain open. Capacity changes
-are covered by the delegated decision below.
+CLI decision in section 9; a weight above capacity is clamped to capacity
+(user decision below). Other configuration option names remain open.
+Capacity changes are covered by the same decision.
 
 **Historical recommendation, later adopted by delegation.** The assistant
 initially recommended bounded backfill; the user chose strict FIFO. The
@@ -302,73 +302,59 @@ delegation adopted it as described above.
 slot accounting and manual exceptions consistently in all clients.
 Use a single serialized scheduling authority and transactional transitions.
 
-**Delegated decision: oversized weights and capacity changes.** Under the
-user's delegation:
+**User decision: weights above capacity are clamped (#177).** The user
+replaced an earlier delegated decision that rejected such weights: weight is
+how many of the broker's concurrency slots a job takes, not a processor
+count, so "if the client has more than the count, it takes the min(broker's
+count, client' count)".
+- **The broker clamps; clients do not.** Any weight of 1 or more is
+  accepted. A job's effective weight is `min(requested weight, current
+  capacity)`, so a job asking for more than capacity occupies every slot
+  once admitted. Clients need not read capacity first, and an older runner
+  that sends a large weight now simply runs.
 - **Capacity is fixed for a broker run.** It is read from configuration
   when the broker starts; there is no live capacity change. A restart with a
-  lower capacity never preempts or releases running work: occupancy above
-  the new capacity simply blocks normal admission until it falls.
-- **Submission rejects oversized weights.** A weight above the current
-  capacity fails with `FAILED_PRECONDITION` / `WEIGHT_EXCEEDS_CAPACITY`
-  (the code is `FAILED_PRECONDITION`, not `INVALID_ARGUMENT`, because the
-  limit is server configuration). The broker never clamps the weight.
-- **A queued job that became oversized is skipped, not a blocker.** If a
-  restart lowers capacity below a waiting job's weight, the job stays queued
-  and visible with `BLOCKED_REASON_WEIGHT_EXCEEDS_CAPACITY`. Normal admission
-  and backfill ignore it: the effective head is the earliest waiting job
-  that fits the configured capacity, the oversized job receives no bypass
-  count, and it never prevents later jobs from being admitted. It keeps its
-  `queue_seq`, so it competes normally again if capacity is raised. An
-  operator can force-start it, which counts its full weight toward
-  occupancy, or cancel it. Its disconnect grace rules are unchanged.
+  lower capacity never preempts or releases running work: reservations keep
+  the weight committed at admission, and occupancy above the new capacity
+  blocks normal admission until it falls.
+- **Effective weight is derived, not stored on the job.** Head, backfill and
+  no-wait decisions compare the effective weight against current free
+  capacity, so a queued job is re-evaluated after a restart that lowers
+  capacity and is never stuck as unadmittable. Normal FIFO, bounded backfill
+  and bypass counting are unchanged; a clamped head simply waits for every
+  slot to be free. Force-start also reserves the clamped weight.
+- **Both weights stay visible.** `Job.weight` keeps the requested weight and
+  the reservation's `Grant.weight` is the effective weight. The CLI appends
+  `effective_weight=N` to a job when they differ, and the monitors show the
+  requested weight with the slots it uses and count occupancy from the
+  grant.
+- **Wire compatibility.** `BLOCKED_REASON_WEIGHT_EXCEEDS_CAPACITY` and
+  `WEIGHT_EXCEEDS_CAPACITY` remain in the contract, marked deprecated and
+  never emitted, so protocol version 1 clients still decode every message;
+  no new field or version is needed because `Grant.weight` already carries
+  the effective weight.
 - **K is broker-wide.** One configurable limit applies to every head; it is
   not set per queue or per job.
 
 Alternatives considered:
-- **Let an oversized job stay the head.** It could never be admitted
-  normally, so after K bypasses it would block the queue indefinitely.
-- **Clamp its weight to capacity.** Admits it, but silently changes the
-  requested machine share, which can overload the machine more than the
-  user asked for.
-- **Remove it automatically with a new outcome.** Frees the queue but
-  discards persisted queued work without a user action, contrary to queued
-  work surviving restarts.
+- **Reject a weight above capacity** (the previous delegated decision). Every
+  client would need to know the machine's capacity, and a capacity decrease
+  across a restart could strand queued work.
+- **Skip a queued job that no longer fits.** Avoids blocking the queue but
+  leaves the job waiting forever unless an operator force-starts it.
+- **Clamp in the client.** Each client would need to read capacity first,
+  and queued jobs would still break when capacity later changed.
 - **Per-job K.** Lets urgent jobs refuse bypasses, but any unauthenticated
   local client could set it, and it adds a fairness knob with no
   demonstrated need.
 
-**Delegated decision: oversized-job visibility.** While a queued job is
-oversized, its per-job `blocked_reason` is
-`BLOCKED_REASON_WEIGHT_EXCEEDS_CAPACITY`, even when the runner is also
-disconnected or the queue is paused; clients can show those separate
-conditions from `runner_connected` and broker status. The reason is derived
-from current capacity, not a stale persisted diagnosis. The monitor shows a
-persistent queue-row warning with the requested weight and capacity, saying
-that normal admission will not start the job. It offers the existing
-confirmed force-start and cancel controls, subject to their normal safety and
-connection requirements; an operator may instead raise capacity and restart
-the broker. The CLI writes the warning to stderr when it first observes this
-condition or observes a transition back to it, not on every heartbeat.
-`GetJob`, `GetQueue`, initial/reconnect snapshots and monitor snapshots expose
-the reason. Before announcing ready after a restart, the broker commits
+The trade-off is that a large request now takes the whole machine share
+Tuna manages instead of failing; the broker's capacity, not the caller,
+bounds how much heavy work runs. After a restart, the broker commits
 `status_changed` and `queue_changed` events from the same current state,
-including the new capacity and recomputed blocked reasons, in the same
-transaction as `service_runs.ready_at_ns`. Admission and event delivery
-serialize with that transition, so the ready state and events are exposed
-only after commit. A monitor resuming `WatchEvents` can then update both its
-capacity and queue; if either event was pruned, the existing resume-floor
-rule requires a fresh snapshot. Replayed events are past observations, not
-proof of liveness: the monitor checks live health on reconnection. A runner's
-reconnected `WatchJob` likewise gets the recomputed snapshot. Failure to
-commit the events is a storage failure, not a successful ready transition.
-No modal, system notification or background alert is sent by default.
-
-This makes a persistent block visible without repeated notifications or a new
-notification service. A user who is not watching the monitor or stderr may
-still miss it; adding alerts would introduce notification permissions,
-deduplication and delivery policy. An initially oversized submission,
-including no-wait, is an explicit `WEIGHT_EXCEEDS_CAPACITY` error, not a
-queued warning or exit 75.
+including the new capacity, in the same transaction as
+`service_runs.ready_at_ns`, so monitors update both before the broker
+reports ready.
 
 **Delegated decision: `--no-wait`.** Preserve the predecessor's contract:
 exit **75** when a valid request cannot be admitted immediately
@@ -387,7 +373,7 @@ waiting for `WatchJob`:
    the candidate only if it is the **next** normal choice at that point:
    older eligible work wins; the effective head and bounded-backfill rules,
    pause, readiness, capacity and live sharing checks are unchanged.
-   An oversized queued job is skipped; a disconnected effective head
+   Weights compare as effective (clamped) weights; a disconnected head
    blocks, and an earlier eligible backfill follower wins. An ineligible
    disconnected follower does not block a later eligible candidate. The
    decision does not first reserve older jobs as a side effect. Even if
@@ -2383,8 +2369,8 @@ explicit option (#33), never a guess.
 This adopts the assistant's recommendation under the user's delegation, not
 an individual user selection. Familiar option names ease updating scripts,
 but do not make the two runners interchangeable: the broker port must still
-be supplied explicitly, and Tuna rejects a weight above capacity rather than
-silently clamping it. Redesigning those options would allow a cleaner break
+be supplied explicitly, and the broker clamps a weight above capacity to
+capacity (section 2). Redesigning those options would allow a cleaner break
 but require more script changes. The port option's spelling, other
 configuration and environment-variable compatibility remain open.
 
@@ -2617,7 +2603,7 @@ user-approved wire formats:
 | Bounded backfill | `Job.admitted_by_backfill` and `Job.backfill_bypass_count`, stored in `jobs`; `BrokerStatus.backfill_limit`. |
 | No-wait admission | `TrySubmitAndWatch` combines registration and a serialized normal-admission decision; a reservation commits without a queue row, or `no_wait_rejections` records a key-only `ADMISSION_BUSY` result. Lost responses are ambiguous, not busy; `GetSubmission` diagnoses a key without submitting. |
 | Opt-in retry | `SubmitJobRequest.retry_of_job_id`; immutable logical `Job.retry_of_job_id` and `Job.attempt`, with `jobs.retry_submitted` recording that an attempt has been retried even if the retry history is later deleted. One retry per attempt; `RETRY_NOT_ELIGIBLE` when eligibility or the attempt limit fails. |
-| Delegated gap decisions | `AcknowledgeCancel` and `ReportCancelFailed`, stored as `jobs.cancel_acknowledged_at_ns` and `jobs.cancel_failure_detail`; a sticky takeover record in `jobs.broker_termination_at_ns`/`_reason` and `Job.broker_termination`. Unregistered queue entries (`runner_connected` defaults to 0). `deleted_idempotency_keys` and `IDEMPOTENCY_KEY_DELETED`. `BLOCKED_REASON_WEIGHT_EXCEEDS_CAPACITY` in `Job.blocked_reason`, and `WEIGHT_EXCEEDS_CAPACITY` as `FAILED_PRECONDITION`. |
+| Delegated gap decisions | `AcknowledgeCancel` and `ReportCancelFailed`, stored as `jobs.cancel_acknowledged_at_ns` and `jobs.cancel_failure_detail`; a sticky takeover record in `jobs.broker_termination_at_ns`/`_reason` and `Job.broker_termination`. Unregistered queue entries (`runner_connected` defaults to 0). `deleted_idempotency_keys` and `IDEMPOTENCY_KEY_DELETED`. `BLOCKED_REASON_WEIGHT_EXCEEDS_CAPACITY` and `WEIGHT_EXCEEDS_CAPACITY`, now deprecated and never emitted because weights are clamped (#177). |
 | Fail closed on storage error | Return an explicit storage error and report not ready; acknowledge mutation only after its commit. Resume through recovery after storage becomes usable. Exact status/error representation is proposed below. |
 
 The per-process UUIDv4 and PID/start time identify a cooperative
@@ -2753,8 +2739,9 @@ service RunnerService {
   // FAILED_PRECONDITION / IDEMPOTENCY_KEY_DELETED and never creates a job.
   // A deletion event and surviving retry lineage may separately retain its ID.
   // The runner must not resubmit automatically under a new key.
-  // A weight above the configured capacity fails with FAILED_PRECONDITION /
-  // WEIGHT_EXCEEDS_CAPACITY; it is never clamped.
+  // Any positive weight is accepted. Admission reserves min(weight, current
+  // capacity), so a weight above capacity takes every slot. Job.weight keeps
+  // the requested value; Grant.weight is the reserved one.
   // A key previously rejected by TrySubmitAndWatch returns
   // FAILED_PRECONDITION / ADMISSION_BUSY, regardless of payload.
   // The queue entry commits unregistered: grace starts at this commit and
@@ -2945,8 +2932,8 @@ service ControlService {
   rpc SetJobPriority(SetJobPriorityRequest) returns (Job);
 
   // Admit a waiting job immediately, bypassing queue order, backfill limits
-  // and resource checks, including a weight above current capacity. Its
-  // weight counts toward occupied capacity, so occupancy may
+  // and capacity and resource checks. Its weight, clamped to capacity like
+  // any admission, counts toward occupied capacity, so occupancy may
   // exceed capacity. Confirmation is a client UI responsibility. It never
   // bypasses recovery, storage failure or launch-safety checks.
   // A confirmed force-start is allowed while normal admissions are paused,
@@ -3069,8 +3056,8 @@ enum BlockedReason {
   BLOCKED_REASON_RECOVERING = 4;
   BLOCKED_REASON_RUNNER_DISCONNECTED = 5;
   BLOCKED_REASON_STORAGE_UNAVAILABLE = 6;
-  // Per job, not head: weight exceeds the current capacity (lowered across a
-  // restart). Skipped by normal admission; force-start or cancel to resolve.
+  // Deprecated; no longer emitted. Brokers clamp a weight above capacity
+  // (see SubmitJob). Kept for wire compatibility; treat as UNSPECIFIED.
   BLOCKED_REASON_WEIGHT_EXCEEDS_CAPACITY = 7;
   BLOCKED_REASON_MAINTENANCE = 8;
 }
@@ -3095,8 +3082,7 @@ enum QueueMode {
 //   PAUSED      queue_mode is PAUSED; existing reservations continue
 //   BLOCKED     queued work exists but no queued job can be admitted now,
 //               including through bounded backfill; head_blocked_reason
-//               gives the head's reason (UNSPECIFIED when every queued job
-//               is oversized), even while other work runs
+//               gives the head's reason, even while other work runs
 //   RUNNING     capacity is held (occupied > 0) or a queued job can start
 //   IDLE        nothing is queued and no capacity is held
 // A blocked head is not BLOCKED while backfill can admit a follower.
@@ -3126,7 +3112,7 @@ enum ErrorReason {
   JOB_NOT_TERMINAL = 7;            // FAILED_PRECONDITION
   GRANT_MISMATCH = 8;              // FAILED_PRECONDITION
   PROCESSES_UNRECONCILED = 9;      // FAILED_PRECONDITION
-  WEIGHT_EXCEEDS_CAPACITY = 10;    // FAILED_PRECONDITION; depends on configuration
+  WEIGHT_EXCEEDS_CAPACITY = 10;    // deprecated; no longer returned (weights are clamped)
   RESERVED_METADATA_KEY = 11;      // INVALID_ARGUMENT
   METADATA_TOO_LARGE = 12;         // RESOURCE_EXHAUSTED
   EVENTS_EXPIRED = 13;             // OUT_OF_RANGE; resume with a fresh snapshot
@@ -3200,7 +3186,7 @@ message RunnerIncarnation {
 
 message Grant {
   string grant_id = 1;
-  uint32 weight = 2;
+  uint32 weight = 2;               // reserved: min(Job.weight, capacity at admission)
   bool forced = 3;
   google.protobuf.Timestamp granted_at = 4;
   // Investigation timeout duration, measured by the broker from the durable
@@ -3239,7 +3225,7 @@ message Job {
   JobState state = 3;
   string command = 4;
   optional string cwd = 5;
-  uint32 weight = 6;
+  uint32 weight = 6;               // requested; see Grant.weight
   bool forced = 7;
   ClientInfo client = 8;
   Attribution attribution = 9;
@@ -3280,9 +3266,8 @@ message Job {
   google.protobuf.Timestamp cancel_acknowledged_at = 29;
   optional string cancel_failure_detail = 30;
   optional BrokerTermination broker_termination = 31;
-  // Set while QUEUED and skipped by normal admission, e.g. oversized.
-  // Oversized takes precedence here even if paused or disconnected; clients
-  // display those independent conditions from status and runner_connected.
+  // Per-job admission skip reason. Current brokers leave it UNSPECIFIED;
+  // clients use the queue's head_blocked_reason, status and runner_connected.
   BlockedReason blocked_reason = 32;
   // Queue admission priority, not OS process priority; lower numbers go first.
   int32 priority = 33;
@@ -3306,7 +3291,7 @@ message SubmitJobRequest {
   string idempotency_key = 1;      // UUIDv4, stable across submission retransmissions
   string command = 2;              // full command line, recorded verbatim
   optional string cwd = 3;
-  uint32 weight = 4;               // 1..capacity at submission
+  uint32 weight = 4;               // positive; clamped to capacity at admission
   ClientInfo client = 5;
   Attribution attribution = 6;
   RunnerIncarnation runner = 7;
@@ -4984,11 +4969,8 @@ skipped in that scenario. `RecoveryDone` no longer waits for reconciliation:
 the `RecoveryAdmission` witness starts a new normal reservation after a
 crash while a pre-crash unreconciled reservation stays held and counted;
 `RecoveryAdmissionSafety` checks the scenario's capacity invariants.
-Normal admission and backfill skip a queued job whose weight exceeds
-capacity: `OversizedSkipped` admits a fitting follower under strict FIFO
-while the oversized job stays queued, and `OversizedScenarioSafety` checks
-that the oversized job is never bypass-counted and is admitted only by
-force. Initial `WatchJob` registration is the modeled reconnect from a
+Modeled weights are within `1..Capacity`, because the broker clamps a
+larger weight to its capacity. Initial `WatchJob` registration is the modeled reconnect from a
 disconnected queued state. Eight tiny `NoWait*Safety` scenarios cover
 candidate registration, pause, effective-head and follower ordering,
 strict FIFO, disconnect, bounded backfill and the one-shot claim on launch;
@@ -5080,8 +5062,8 @@ current results from historical runs and list bounds and unchecked cases.
     unready broker were delegated in #13. The simple predecessor switch
     and lack of legacy status compatibility are decided, and common runner
     options and CLI queue controls are retained by delegation (section 9);
-    no-wait, oversized weights and capacity fixed per broker run are delegated
-    decisions (section 2).
+    no-wait and capacity fixed per broker run are delegated decisions, and
+    clamping weights to capacity is a user decision (section 2).
 13. The [formal review gaps](model/README.md#outcomes-and-actionable-gaps):
     verification under realistic OS/process assumptions, discovery of a
     formerly untracked child after release, and safety versus progress when

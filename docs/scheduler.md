@@ -19,10 +19,13 @@ sharing check:
   or preempt a reservation. Sequence preserves FIFO within a priority level.
   There is no aging, so higher numbers can starve under sustained lower
   priorities. Priority change, reorder and force-start are manual remedies.
-- The **effective head** is the first queued job whose weight fits the
-  configured capacity. Oversized jobs (left above capacity by a restart with
-  a lower capacity) are skipped, never become the head, keep their place
-  and count no bypass. Their job reason is `WEIGHT_EXCEEDS_CAPACITY`.
+- A job's **effective weight** is `min(weight, capacity)` for the current
+  broker run: a weight above capacity takes every slot. The requested weight
+  is kept on the job; the reservation (`Grant.weight`) records the effective
+  weight it was admitted with. A restart that lowers capacity re-evaluates
+  queued jobs but never changes or releases an existing reservation.
+- The **head** is the first queued job. Admission and backfill compare
+  effective weights with free capacity.
 - Head reasons, in order: not ready (`RECOVERING`), paused (`PAUSED`),
   head runner not registered (`RUNNER_DISCONNECTED`, no backfill), head
   fits but sharing fails (`RESOURCE_CHECK`, no backfill), head does not fit
@@ -36,8 +39,8 @@ sharing check:
 - Free capacity is `max(0, capacity - occupied)`; occupied includes forced
   and unreconciled reservations and may exceed capacity.
 - Only a capacity-blocked, registered head is bypassed, at most K times
-  (default 1; 0 disables backfill). The earliest registered, non-oversized
-  follower that fits is chosen; unregistered followers are skipped and keep
+  (default 1; 0 disables backfill). The earliest registered follower whose
+  effective weight fits is chosen; unregistered followers are skipped and keep
   their place. If that follower fails sharing, no later follower is tried.
   The head's durable bypass count increments in the reserving transaction;
   reorder never transfers or resets it.
@@ -87,9 +90,9 @@ the last sample and the settle clock.
   sequence and bypass count; the same value is a no-op. It then runs
   admission and cannot affect a reserved or running job.
 - **Force-start** requires readiness and a queued job whose submitting
-  incarnation's stream is registered. It bypasses pause, capacity
-  (including oversized weight) and sharing; it counts its full weight, is
-  not a backfill bypass, and resets the settle clock.
+  incarnation's stream is registered. It bypasses pause, capacity and
+  sharing; it counts its effective weight, is not a backfill bypass, and
+  resets the settle clock.
 
 ## Registration and grace
 
@@ -260,7 +263,8 @@ events already reflected by its snapshot.
 
 Tests cover the policy table, resource parsing and thresholds, backfill,
 disconnected heads and followers, settling and sampling, durable pause,
-force-start beyond capacity, oversized jobs after a capacity decrease,
+force-start beyond capacity, weights clamped to capacity (including after a
+capacity decrease, by force-start and by no-wait),
 reorder, grace expiry, reconnect and downtime, superseded streams, no-wait
 admission/busy/backfill/closed streams/storage failure, and races between
 same-key no-wait calls, concurrent admissions and reconnect versus expiry.

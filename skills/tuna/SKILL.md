@@ -84,8 +84,9 @@ status; PowerShell's `$LASTEXITCODE` only holds the most recent native exit
 code. Tuna returns the admitted command's exit status.
 
 Heavy weight is the default (2 units); `--weight light` uses 1 unit for medium
-jobs that may share capacity. A positive integer weight is also accepted, but
-the broker rejects weights above its capacity. The runner waits for admission;
+jobs that may share capacity. A positive integer weight is also accepted; the
+broker clamps a weight above its capacity to the capacity, so the job takes
+every slot. The runner waits for admission;
 do not bypass it because it is waiting. `--no-wait` returns 75 if the broker
 does not admit the job immediately.
 
