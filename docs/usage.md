@@ -10,7 +10,7 @@ tuna service [--port 49783] [--data-dir DIR] [--capacity N] [--backfill-limit K]
   [--event-max-count 100000] [--launch-timeout 30s] \
   [--cancel-ack-timeout 5s] [--cancel-completion-timeout 30s]  # per-user broker; one per user
 tuna supervise --log ABSOLUTE_PATH [service options]  # Windows: restart the broker after exit
-tuna --port 49783 [--weight heavy|light|N] [--priority N] [--repository [HOST/]OWNER/NAME] \
+tuna [--port 49783] [--weight heavy|light|N] [--priority N] [--repository [HOST/]OWNER/NAME] \
   [--worklog N|[HOST/]OWNER/NAME#N] [--no-wait] [--retries 0-3] [--no-capture] \
   -- <command> [arguments...]
 ```
@@ -41,9 +41,13 @@ The runner:
 - accepts `--priority` as a signed 32-bit queue-admission priority; the
   default is 1337 and lower numbers go first. Equal priorities follow durable
   queue order. This does not change OS process priority or preempt work.
-- requires an explicit `--port`, a running, ready broker, and a command
-  after `--`; an unreachable, incompatible or recovering broker exits 69.
-  There is no fallback and no implicit broker start.
+- needs a broker port: `--port` if given, otherwise the `TUNA_PORT`
+  environment variable. Both accept 1–65535; an invalid value, or neither,
+  exits 64. The runner has no built-in default port, so for example
+  `export TUNA_PORT=49783` lets `tuna -- npm test` omit `--port`.
+- requires a running, ready broker and a command after `--`; an
+  unreachable, incompatible or recovering broker exits 69. There is no port
+  discovery, no fallback and no implicit broker start.
 - registers a stream with a fresh runner incarnation, waits in the queue
   (or, with `--no-wait`, exits 75 when not admitted), then durably claims
   the grant before it spawns the command once, without a shell. It seals
@@ -173,6 +177,11 @@ REST responds with `Access-Control-Allow-Origin: *` (no credentials), permits
 route-supported methods and the `Accept`/`Content-Type` headers in preflight,
 and acknowledges supported private-network preflights; browser permission
 and local-network restrictions still apply and are not bypassed.
+
+Control commands use `--port` if given, otherwise `TUNA_PORT`, otherwise
+49783; an invalid `TUNA_PORT` exits 64. `tuna service` and `tuna supervise`
+ignore `TUNA_PORT`: the broker listens on its `--port` (default 49783), so
+set the variable to the port the broker was started with.
 
 Control commands:
 

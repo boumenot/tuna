@@ -2025,8 +2025,16 @@ authenticated audit trail. The details of time-based pruning under clock
 changes and its maintenance cadence remain to be verified.
 
 **User decision: broker port.** The broker defaults to TCP port **49783**,
-configurable for both APIs. The runner still takes an explicit port argument;
-there is no automatic port discovery. A broker must report a port conflict,
+configurable for both APIs. The runner takes its port from `--port`, or,
+when that is absent, from the `TUNA_PORT` environment variable; it has no
+built-in default and fails with a usage error when neither is set. Control
+commands read the same variable before their 49783 default. The broker
+(`tuna service`, `tuna supervise`) ignores `TUNA_PORT`; its listening port is
+install configuration passed explicitly. There is no automatic port
+discovery. (Amended 2026-12-10, [#172](https://github.com/boumenot/tuna/issues/172):
+the user chose `--port` then `TUNA_PORT`, without a runner default; ignoring
+the variable in the broker was a delegated decision so a client setting
+cannot silently move the broker.) A broker must report a port conflict,
 not silently pick another port. Different users may need different ports.
 
 The assistant recommended a default to make ordinary broker setup
@@ -2078,7 +2086,7 @@ streaming, status details and client interoperability require continued
 regression checks on upgrades. The probe binds IPv4 `127.0.0.1` only, not
 `::1`, and rejects port zero; an occupied requested port returns
 `ErrPortInUse`, never an automatically chosen port. The runner requires
-exactly one explicit `--port` in 1–65535. Neither CLI mode starts a broker
+one port in 1–65535, from at most one `--port` or else `TUNA_PORT`. Neither CLI mode starts a broker
 or runs work yet.
 
 Validate HTTP Host and gRPC `:authority` as `localhost` (case-insensitive)

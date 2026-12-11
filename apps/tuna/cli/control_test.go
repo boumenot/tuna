@@ -14,6 +14,7 @@ import (
 	"github.com/boumenot/tuna/apps/tuna/attribution"
 	"github.com/boumenot/tuna/apps/tuna/contract"
 	pb "github.com/boumenot/tuna/apps/tuna/gen/tunapb"
+	"github.com/boumenot/tuna/apps/tuna/transport"
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -323,5 +324,43 @@ func TestMaintenanceCommands(t *testing.T) {
 		if code, handled := Run(context.Background(), args, &stdout, &stderr, "3.0.0"); !handled || code != 64 {
 			t.Errorf("%v = %d handled %v", args, code, handled)
 		}
+	}
+}
+
+func TestControlPortFromFlagOrEnvironment(t *testing.T) {
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := grpc.NewServer()
+	pb.RegisterControlServiceServer(server, compatibilityServer{version: contract.ServiceVersion, status: &pb.BrokerStatus{}})
+	go server.Serve(listener)
+	t.Cleanup(server.Stop)
+	port := strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)
+
+	tests := []struct {
+		name      string
+		env       string
+		args      []string
+		code      int
+		wantError string
+	}{
+		{name: "flag only", args: []string{"status", "--port", port}, code: 0},
+		{name: "environment only", env: port, args: []string{"status"}, code: 0},
+		{name: "flag overrides environment", env: "1", args: []string{"status", "--port=" + port}, code: 0},
+		{name: "flag ignores invalid environment", env: "0", args: []string{"status", "--port", port}, code: 0},
+		{name: "environment not a number", env: "abc", args: []string{"status"}, code: 64, wantError: "TUNA_PORT must be between 1 and 65535"},
+		{name: "environment zero", env: "0", args: []string{"queue"}, code: 64, wantError: "TUNA_PORT must be between 1 and 65535"},
+		{name: "environment too large", env: "65536", args: []string{"maintenance", "status"}, code: 64, wantError: "TUNA_PORT must be between 1 and 65535"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv(transport.PortEnv, tt.env)
+			var stdout, stderr bytes.Buffer
+			code, handled := Run(context.Background(), append(tt.args, "--timeout", "2s"), &stdout, &stderr, contract.ServiceVersion)
+			if !handled || code != tt.code || !strings.Contains(stderr.String(), tt.wantError) {
+				t.Fatalf("%v = %d,%v; stdout %q, stderr %q", tt.args, code, handled, stdout.String(), stderr.String())
+			}
+		})
 	}
 }
