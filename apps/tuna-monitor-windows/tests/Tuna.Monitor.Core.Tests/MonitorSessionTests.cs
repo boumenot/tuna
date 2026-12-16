@@ -326,16 +326,14 @@ public sealed class MonitorSessionTests
         var broker = new FakeBroker();
         var stream = broker.OpenStream();
         var session = this.Track(new MonitorSession(broker, TimeSpan.FromSeconds(60), TimeSpan.FromMilliseconds(200), time));
-        var changes = 0;
-        session.Changed += (_, _) => Interlocked.Increment(ref changes);
         session.Start();
         await stream.WriteAsync(Snapshot(1));
         Assert.IsTrue(await Eventually(() => session.State.IsLive));
         for (var index = 0; index < 8; index++)
         {
-            var seen = Volatile.Read(ref changes);
+            var seen = session.Heartbeats;
             await stream.WriteAsync(Heartbeat(1));
-            Assert.IsTrue(await Eventually(() => Volatile.Read(ref changes) > seen), $"heartbeat {index} was not received");
+            Assert.IsTrue(await Eventually(() => session.Heartbeats > seen), $"heartbeat {index} was not received");
             time.Advance(TimeSpan.FromMilliseconds(150));
             var reads = time.Reads;
             Assert.IsTrue(await Eventually(() => time.Reads > reads || !session.State.IsLive), "the heartbeat watchdog did not check the deadline");
@@ -345,6 +343,50 @@ public sealed class MonitorSessionTests
         time.Advance(TimeSpan.FromMilliseconds(100));
         Assert.IsTrue(await Eventually(() => session.State.Connection is { Kind: ConnectionKind.Unavailable } connection
             && connection.Message.Contains("no heartbeat", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public async Task LiveHeartbeatsRebuildNothingButDateTheLastKnownState()
+    {
+        var broker = new FakeBroker();
+        broker.SetRecent(3, [.. Enumerable.Range(0, MonitorState.RecentFetchLimit).Select(index => Job($"f{index}", JobState.Finished))]);
+        var (session, stream) = await this.LiveSession(broker, Snapshot(3, [], [Job("r", JobState.Running)]));
+        Assert.IsTrue(await Eventually(() => session.State.IsRecentCurrent));
+        // Events are handled in order, so once this heartbeat is applied the
+        // snapshot's redraws have all been raised.
+        await stream.WriteAsync(Heartbeat(3));
+        Assert.IsTrue(await Eventually(() => session.Heartbeats == 1));
+        var surface = new CountingSurface(() => session.State);
+        var refresh = new MonitorRefresh(surface, () => session.State, MonitorPage.Finished);
+        session.Changed += (_, _) =>
+        {
+            lock (surface)
+            {
+                refresh.Changed();
+            }
+        };
+        var before = session.State.LastUpdate;
+
+        for (var index = 0; index < 20; index++)
+        {
+            await stream.WriteAsync(Heartbeat(3));
+        }
+        Assert.IsTrue(await Eventually(() => session.Heartbeats == 21));
+        lock (surface)
+        {
+            Assert.AreEqual(0, surface.All);
+            Assert.AreEqual(0, surface.HistoryBuilds);
+            Assert.IsEmpty(surface.Pages);
+        }
+        Assert.AreEqual(before, session.State.LastUpdate);
+
+        stream.Complete();
+        Assert.IsTrue(await Eventually(() => session.State.Connection.Kind == ConnectionKind.Unavailable));
+        Assert.IsGreaterThan(before!.Value, session.State.LastUpdate!.Value);
+        lock (surface)
+        {
+            Assert.IsGreaterThan(0, surface.All);
+        }
     }
 
     [TestMethod]

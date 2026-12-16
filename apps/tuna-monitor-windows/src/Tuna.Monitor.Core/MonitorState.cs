@@ -107,7 +107,11 @@ public sealed class MonitorState
     /// <summary>The last broker event sequence reflected; 0 before the first snapshot.</summary>
     public long LastEventSeq { get; set; }
 
-    /// <summary>When the last stream message (including a heartbeat) arrived.</summary>
+    /// <summary>
+    /// When the state was last known to be current: the last applied event,
+    /// or, once the connection is lost, the last heartbeat if it was later.
+    /// Heartbeats while live leave it unchanged so they cause no redraw.
+    /// </summary>
     public DateTimeOffset? LastUpdate { get; set; }
 
     /// <summary>Whether a snapshot has been applied since the cursor was last reset.</summary>
@@ -218,7 +222,6 @@ public sealed class MonitorState
                 {
                     return ApplyResult.Gap;
                 }
-                this.LastUpdate = time;
                 return ApplyResult.Applied;
             case BrokerEvent.EventOneofCase.None:
                 return ApplyResult.Unrecognized;

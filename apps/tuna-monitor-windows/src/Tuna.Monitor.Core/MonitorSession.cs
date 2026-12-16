@@ -28,6 +28,8 @@ public sealed class MonitorSession : IDisposable
     private TimeSpan lastMessage;
     private TimeSpan heartbeatInterval = TimeSpan.Zero;
     private TimeSpan? timedOut;
+    private DateTimeOffset? heartbeatAt;
+    private int heartbeats;
 
     public MonitorSession(IBrokerClient client, TimeSpan? reconnectDelay = null, TimeSpan? minimumHeartbeatTimeout = null)
         : this(client, new MonitorState(), reconnectDelay, minimumHeartbeatTimeout, TimeProvider.System)
@@ -452,6 +454,7 @@ public sealed class MonitorSession : IDisposable
             }
         }
         var wasSnapshot = brokerEvent.EventCase == BrokerEvent.EventOneofCase.Snapshot;
+        var isHeartbeat = brokerEvent.EventCase == BrokerEvent.EventOneofCase.Heartbeat;
         bool refreshDeletedHistory;
         bool retryUnavailableHistory;
         ApplyResult result;
@@ -460,13 +463,19 @@ public sealed class MonitorSession : IDisposable
             refreshDeletedHistory = brokerEvent.EventCase == BrokerEvent.EventOneofCase.JobDeleted
                 && brokerEvent.EventSeq > this.state.RecentSnapshotSeq
                 && this.state.Recent.Any(job => job.JobId == brokerEvent.JobDeleted);
-            retryUnavailableHistory = brokerEvent.EventCase == BrokerEvent.EventOneofCase.Heartbeat
-                && this.state.RecentLoad == RecentHistoryLoad.Unavailable;
-            result = this.state.Apply(brokerEvent, DateTimeOffset.Now);
+            retryUnavailableHistory = isHeartbeat && this.state.RecentLoad == RecentHistoryLoad.Unavailable;
+            var now = DateTimeOffset.Now;
+            result = this.state.Apply(brokerEvent, now);
+            if (isHeartbeat && result == ApplyResult.Applied)
+            {
+                this.heartbeatAt = now;
+                this.heartbeats++;
+            }
             if (result == ApplyResult.Unrecognized)
             {
                 this.state.RequireSnapshot("Received an unrecognized broker event; refreshing from a new snapshot.");
                 this.state.Connection = Connection.Unavailable("unrecognized broker event; refreshing");
+                this.KeepHeartbeatTime();
             }
         }
         switch (result)
@@ -480,6 +489,17 @@ public sealed class MonitorSession : IDisposable
         if (wasSnapshot || refreshDeletedHistory || retryUnavailableHistory)
         {
             await this.RefreshRecentAsync(cancellationToken).ConfigureAwait(false);
+        }
+        else if (isHeartbeat)
+        {
+            // A heartbeat while live changes nothing shown, so it raises no Changed.
+            lock (this.gate)
+            {
+                if (this.state.IsLive)
+                {
+                    return;
+                }
+            }
         }
         this.Mutate(state =>
         {
@@ -671,13 +691,42 @@ public sealed class MonitorSession : IDisposable
             ? TimeSpan.MaxValue / 4
             : TimeSpan.FromTicks(Math.Max(this.minimumHeartbeatTimeout.Ticks, this.heartbeatInterval.Ticks * 3));
 
+    /// <summary>Heartbeats applied, for tests that must know one was received without a Changed.</summary>
+    internal int Heartbeats
+    {
+        get
+        {
+            lock (this.gate)
+            {
+                return this.heartbeats;
+            }
+        }
+    }
+
     private void Mutate(Action<MonitorState> change)
     {
         lock (this.gate)
         {
             change(this.state);
+            this.KeepHeartbeatTime();
         }
         this.OnChanged();
+    }
+
+    /// <summary>
+    /// Once the connection is lost, the last heartbeat becomes the last
+    /// update, so the age of the last known state counts from it.
+    /// </summary>
+    private void KeepHeartbeatTime()
+    {
+        if (!this.state.IsLive && this.heartbeatAt is { } at)
+        {
+            if (this.state.LastUpdate is not { } last || at > last)
+            {
+                this.state.LastUpdate = at;
+            }
+            this.heartbeatAt = null;
+        }
     }
 
     private void OnChanged() => this.Changed?.Invoke(this, EventArgs.Empty);

@@ -14,7 +14,7 @@ namespace Tuna.Monitor;
 /// The monitor window: connection and queue controls above compact workspaces
 /// for active work, finished history and workload analytics.
 /// </summary>
-internal sealed class MainWindow : Window
+internal sealed class MainWindow : Window, IMonitorSurface
 {
     internal static readonly System.Windows.Media.FontFamily Glyphs = new("Segoe Fluent Icons, Segoe MDL2 Assets");
     internal static readonly System.Windows.Media.FontFamily Mono = new("Cascadia Mono, Consolas");
@@ -46,6 +46,7 @@ internal sealed class MainWindow : Window
     private readonly TextBlock controlError = new() { Foreground = Red, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(10, 6, 10, 8) };
     private readonly Border controlErrorBar;
     private readonly DispatcherTimer clock;
+    private readonly MonitorRefresh refresh;
     private ControlAction? queueAction;
     private Indicator? shownIndicator;
     private ConfirmationDialog? dialog;
@@ -94,13 +95,6 @@ internal sealed class MainWindow : Window
         this.workspaces.Items.Add(new TabItem { Header = "Running & queued", Content = this.active.Root });
         this.workspaces.Items.Add(new TabItem { Header = "Recently finished", Content = this.finished.Root });
         this.workspaces.Items.Add(new TabItem { Header = "Workload", Content = this.workload.Root });
-        this.workspaces.SelectionChanged += (_, args) =>
-        {
-            if (args.OriginalSource == this.workspaces)
-            {
-                this.workload.SetVisible(this.workspaces.SelectedIndex == 2);
-            }
-        };
         this.controlErrorBar = new Border
         {
             BorderBrush = System.Windows.Media.Brushes.LightGray,
@@ -134,13 +128,22 @@ internal sealed class MainWindow : Window
                 _ => 0,
             };
         }
-        this.session.Changed += this.OnChanged;
-        this.clock = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => this.Refresh(), this.Dispatcher);
-        if (fixture is not null)
+        this.refresh = new MonitorRefresh(this, () => this.session.State, this.SelectedPage, clockEnabled: fixture is null);
+        this.clock = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => this.refresh.Tick(), this.Dispatcher);
+        this.clock.Stop();
+        this.ShowWorkload();
+        this.workspaces.SelectionChanged += (_, args) =>
         {
-            this.clock.Stop();
-        }
-        this.Refresh();
+            if (args.OriginalSource == this.workspaces)
+            {
+                this.ShowWorkload();
+                this.refresh.ShowPage(this.SelectedPage);
+            }
+        };
+        this.IsVisibleChanged += (_, _) => this.OnShownChanged();
+        this.StateChanged += (_, _) => this.OnShownChanged();
+        this.session.Changed += this.OnChanged;
+        this.refresh.Changed();
     }
 
     /// <summary>The time the monitor shows; fixture renders fix it.</summary>
@@ -218,24 +221,18 @@ internal sealed class MainWindow : Window
         return template;
     }
 
-    private void OnChanged(object? sender, EventArgs args) =>
-        this.Dispatcher.BeginInvoke(DispatcherPriority.Normal, this.Refresh);
+    private MonitorPage SelectedPage => this.workspaces.SelectedIndex switch
+    {
+        1 => MonitorPage.Finished,
+        2 => MonitorPage.Workload,
+        _ => MonitorPage.Active,
+    };
 
-    private void Refresh()
+    void IMonitorSurface.RefreshAll()
     {
         var state = this.session.State;
         var inFlight = this.session.InFlight;
-        var now = Clock();
-
-        var banner = Presentation.Banner(state, this.Port, now);
-        this.bannerTitle.Text = banner.Title;
-        this.bannerLight.Fill = banner.Tone switch
-        {
-            Tone.Error => Red,
-            Tone.Warning => Orange,
-            _ => state.IsLive ? Green : Secondary,
-        };
-        SetText(this.bannerDetail, banner.Detail);
+        var banner = this.ShowBanner(state);
         var status = Presentation.StatusLine(state)?.Split('\n', 2);
         SetText(this.statusLine, status?[0]);
         SetText(this.queueLine, status is { Length: 2 } ? status[1] : null);
@@ -259,6 +256,60 @@ internal sealed class MainWindow : Window
 
         this.ShowIndicator(Presentation.Indicator(state), banner, state);
         this.ShowConfirmation();
+    }
+
+    void IMonitorSurface.RefreshHeader() => this.ShowBanner(this.session.State);
+
+    void IMonitorSurface.RefreshPage(MonitorPage page)
+    {
+        var state = this.session.State;
+        switch (page)
+        {
+            case MonitorPage.Finished:
+                this.finished.Update(state);
+                break;
+            case MonitorPage.Workload:
+                this.workload.Update(state);
+                break;
+            default:
+                this.active.Update(state, this.session.InFlight);
+                break;
+        }
+    }
+
+    void IMonitorSurface.RefreshIndicator()
+    {
+        var state = this.session.State;
+        this.ShowIndicator(Presentation.Indicator(state), Presentation.Banner(state, this.Port, Clock()), state);
+        this.ShowConfirmation();
+    }
+
+    void IMonitorSurface.SetClockRunning(bool running) => this.clock.IsEnabled = running;
+
+    private void OnChanged(object? sender, EventArgs args) =>
+        this.Dispatcher.BeginInvoke(DispatcherPriority.Normal, this.refresh.Changed);
+
+    /// <summary>Hidden to the tray or minimized: the clock and workload queries stop until it is shown.</summary>
+    private void OnShownChanged()
+    {
+        this.refresh.SetShown(this.IsVisible && this.WindowState != WindowState.Minimized);
+        this.ShowWorkload();
+    }
+
+    private void ShowWorkload() => this.workload.SetVisible(this.workspaces.SelectedIndex == 2 && this.refresh.Shown);
+
+    private Banner ShowBanner(MonitorState state)
+    {
+        var banner = Presentation.Banner(state, this.Port, Clock());
+        this.bannerTitle.Text = banner.Title;
+        this.bannerLight.Fill = banner.Tone switch
+        {
+            Tone.Error => Red,
+            Tone.Warning => Orange,
+            _ => state.IsLive ? Green : Secondary,
+        };
+        SetText(this.bannerDetail, banner.Detail);
+        return banner;
     }
 
     private void ShowIndicator(Indicator indicator, Banner banner, MonitorState state)
