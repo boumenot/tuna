@@ -159,7 +159,13 @@ Once a second, while the condition holds:
 Recently finished and Workload show no time-dependent text and never redraw
 on a clock. Both monitors follow this rule; the macOS monitor's
 `RedrawTests` prove it by counting redraws over several seconds, and the
-Windows monitor implements it in its own worklog.
+Windows Core's `MonitorRefreshTests` prove it with `Presentation.NeedsClock`.
+
+Windows differs natively in two ways. A clock tick on Running & queued
+redraws that visible page as a unit rather than only its time-dependent
+parts. While the window is hidden to the tray or minimized, the clock stops
+and redraws are deferred, keeping only the tray and taskbar indicator and
+confirmations current; showing the window redraws it once.
 
 ### Failure reasons
 

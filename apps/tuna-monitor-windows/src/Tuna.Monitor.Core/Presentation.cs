@@ -64,6 +64,26 @@ public static class Presentation
 
     public static CultureInfo DisplayCulture { get; set; } = CultureInfo.CurrentCulture;
 
+    /// <summary>
+    /// Which parts show the clock: the header only while the broker is
+    /// unavailable with a last update, and the page only on Running &amp;
+    /// queued while live with active or queued jobs.
+    /// </summary>
+    public static ClockParts NeedsClock(MonitorState state, MonitorPage page)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        var parts = ClockParts.None;
+        if (state.Connection.Kind == ConnectionKind.Unavailable && state.LastUpdate is not null)
+        {
+            parts |= ClockParts.Header;
+        }
+        if (page == MonitorPage.Active && state.IsLive && (state.Active.Count > 0 || state.Queue.Count > 0))
+        {
+            parts |= ClockParts.Page;
+        }
+        return parts;
+    }
+
     public static Banner Banner(MonitorState state, int port, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(state);
