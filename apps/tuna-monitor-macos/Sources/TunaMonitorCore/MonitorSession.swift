@@ -28,6 +28,10 @@ public final class MonitorSession {
     @ObservationIgnored private var lastMessage = ContinuousClock.now
     @ObservationIgnored private var heartbeatInterval: Duration = .zero
     @ObservationIgnored private var timedOut: Duration?
+    /// When the latest heartbeat arrived while live. Nothing on screen shows it
+    /// while live, so it reaches `state.lastUpdate` only when the connection
+    /// is lost; heartbeats then do not redraw (docs/design/monitor/README.md, Clock).
+    @ObservationIgnored private var unpublishedHeartbeat: Date?
     @ObservationIgnored private var analyticsGeneration = 0
     @ObservationIgnored private var outputGeneration = 0
 
@@ -49,6 +53,13 @@ public final class MonitorSession {
         self.init(
             client: UnavailableBrokerClient(message: "fixture render"), confirmationPreferences: ConfirmationPreferences())
         self.state = state
+    }
+
+    /// `state` with the latest heartbeat time, for diagnostics.
+    public var currentState: MonitorState {
+        var state = self.state
+        if let heartbeat = self.unpublishedHeartbeat { state.lastUpdate = heartbeat }
+        return state
     }
 
     public func start() {
@@ -264,7 +275,16 @@ public final class MonitorSession {
         }
     }
 
+    private var historyUnavailable: Bool {
+        if case .unavailable = self.state.recentLoad { return true }
+        return false
+    }
+
     private func markUnavailable(_ message: String) {
+        if let heartbeat = self.unpublishedHeartbeat {
+            self.state.lastUpdate = heartbeat
+            self.unpublishedHeartbeat = nil
+        }
         self.state.connection = .unavailable(message)
     }
 
@@ -278,16 +298,22 @@ public final class MonitorSession {
                 try await self.receive(event)
             }
         }
+        // Sleeps until the heartbeat deadline rather than polling, so an idle
+        // monitor wakes about once per heartbeat.
         let watchdog = Task { @MainActor [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(100))
-                guard let self else { return }
-                let timeout = self.heartbeatTimeout
-                if ContinuousClock.now - self.lastMessage > timeout {
-                    self.timedOut = timeout
-                    consumer.cancel()
-                    return
+                let remaining: Duration
+                do {
+                    guard let self else { return }
+                    let timeout = self.heartbeatTimeout
+                    remaining = timeout - (ContinuousClock.now - self.lastMessage)
+                    if remaining <= .zero {
+                        self.timedOut = timeout
+                        consumer.cancel()
+                        return
+                    }
                 }
+                try? await Task.sleep(for: remaining)
             }
         }
         defer {
@@ -319,6 +345,14 @@ public final class MonitorSession {
                 self.heartbeatInterval = .seconds(interval.seconds) + .nanoseconds(Int64(interval.nanos))
             }
         }
+        // While live a heartbeat only proves liveness; it takes the full path
+        // when it reveals a gap or must retry the history.
+        if case .heartbeat = event.event, self.state.isLive, self.state.hasSnapshot,
+            event.eventSeq <= self.state.lastEventSeq, !self.historyUnavailable
+        {
+            self.unpublishedHeartbeat = Date()
+            return
+        }
         let wasSnapshot: Bool
         if case .snapshot = event.event { wasSnapshot = true } else { wasSnapshot = false }
         let needsRefill: Bool
@@ -342,7 +376,9 @@ public final class MonitorSession {
             self.state.requireSnapshot(notice: "Received an unrecognized broker event; refreshing from a new snapshot.")
             self.markUnavailable("unrecognized broker event; refreshing")
             throw Restart.unrecognizedEvent
-        case .applied, .duplicate:
+        case .applied:
+            self.unpublishedHeartbeat = nil
+        case .duplicate:
             break
         }
         if wasSnapshot || needsRefill || retryHistory {

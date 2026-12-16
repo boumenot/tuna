@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import Observation
 import TunaContract
 import Synchronization
 import Testing
@@ -286,6 +287,29 @@ import Testing
         let row = Presentation.row(finished, capacity: 2, now: self.now)
         #expect(row.warnings == ["Outcome unknown"])
         #expect(row.details.contains("Broker took over termination: cancellation not acknowledged in time"))
+    }
+
+    @Test func clockRunsOnlyForTimeDependentText() {
+        var state = MonitorState()
+        state.connection = .live
+        state.lastUpdate = self.now
+        state.recent = [job("done", .finished)]
+        #expect(!Presentation.headerNeedsClock(state))
+        #expect(!Presentation.activeWorkNeedsClock(state))
+        state.queue = [job("q", .queued)]
+        #expect(Presentation.activeWorkNeedsClock(state))
+        state.queue = []
+        state.active = [job("r", .running)]
+        #expect(Presentation.activeWorkNeedsClock(state))
+        // Not live: ages freeze at the last update, but the header shows how old it is.
+        state.connection = .unavailable("down")
+        #expect(!Presentation.activeWorkNeedsClock(state))
+        #expect(Presentation.headerNeedsClock(state))
+        state.lastUpdate = nil
+        #expect(!Presentation.headerNeedsClock(state))
+        state.connection = .brokerError("failed")
+        state.lastUpdate = self.now
+        #expect(!Presentation.headerNeedsClock(state))
     }
 
     @Test func overCapacityIsExplained() {
@@ -716,6 +740,28 @@ import Testing
             return false
         })
         #expect(broker.snapshot.watches.isEmpty)
+    }
+
+    @Test func heartbeatsWhileLiveDoNotRedrawButDateTheLastKnownState() async throws {
+        let broker = FakeBroker()
+        let (session, stream) = await self.liveSession(broker, snapshot: snapshotEvent(seq: 1))
+        defer { session.stop() }
+        #expect(await eventually { session.state.isRecentCurrent })
+        let snapshotAt = try #require(session.state.lastUpdate)
+        let changed = Mutex(false)
+        withObservationTracking { _ = session.state } onChange: { changed.withLock { $0 = true } }
+
+        try await Task.sleep(for: .milliseconds(10))
+        stream.yield(heartbeatEvent(seq: 1))
+        stream.yield(heartbeatEvent(seq: 1))
+        #expect(await eventually { (session.currentState.lastUpdate ?? snapshotAt) > snapshotAt })
+        #expect(!changed.withLock { $0 }, "a heartbeat redrew the monitor")
+        #expect(session.state.lastUpdate == snapshotAt)
+
+        let heartbeatAt = try #require(session.currentState.lastUpdate)
+        stream.finish()
+        #expect(await eventually { !session.state.isLive })
+        #expect(session.state.lastUpdate == heartbeatAt)
     }
 
     @Test func missingHeartbeatsMarkTheBrokerUnavailable() async {

@@ -8,21 +8,22 @@ import TunaMonitorCore
 struct ActiveWorkView<Details: View>: View {
     let session: MonitorSession
     let state: MonitorState
-    /// The observation time; nil before any update.
-    let now: Date?
-    @ViewBuilder let details: (Tuna_Job) -> Details
+    /// The observation time for a clock date; nil before any update.
+    let clock: (Date) -> Date?
+    @ViewBuilder let details: (Tuna_Job, Date?) -> Details
 
     @State private var tab: ActiveTab = .active
     @State private var selectedID: String?
     @State private var matrixOpen = false
 
     init(
-        session: MonitorSession, state: MonitorState, now: Date?, initial: MonitorFixture.View? = nil,
-        @ViewBuilder details: @escaping (Tuna_Job) -> Details
+        session: MonitorSession, state: MonitorState, clock: @escaping (Date) -> Date?,
+        initial: MonitorFixture.View? = nil,
+        @ViewBuilder details: @escaping (Tuna_Job, Date?) -> Details
     ) {
         self.session = session
         self.state = state
-        self.now = now
+        self.clock = clock
         self.details = details
         if let initial {
             self._tab = State(initialValue: initial.tab)
@@ -42,14 +43,26 @@ struct ActiveWorkView<Details: View>: View {
                 Divider()
                 self.matrix
                 Divider()
-                self.tables(jobs, selected: selected?.jobID)
+                self.clocked { now in self.tables(jobs, selected: selected?.jobID, now: now) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             Divider()
-            self.inspector(selected)
+            self.clocked { now in self.inspector(selected, now: now) }
                 .frame(width: 290)
                 .frame(maxHeight: .infinity)
                 .background(Color.secondary.opacity(0.06))
+        }
+    }
+
+    /// The observation time for content without time-dependent text.
+    private var now: Date? { self.clock(Date()) }
+
+    /// Content with time-dependent text; only it redraws on clock ticks, and
+    /// only while there is a runtime or wait to measure.
+    private func clocked<Content: View>(@ViewBuilder _ content: @escaping (Date?) -> Content) -> some View {
+        TimelineView(MonitorClock(ticking: Presentation.activeWorkNeedsClock(self.state))) { context in
+            let _ = RedrawProbe.hit(.activeWorkClock)
+            content(self.clock(context.date))
         }
     }
 
@@ -225,7 +238,7 @@ struct ActiveWorkView<Details: View>: View {
 
     // MARK: Tables
 
-    private func tables(_ jobs: [Tuna_Job], selected: String?) -> some View {
+    private func tables(_ jobs: [Tuna_Job], selected: String?, now: Date?) -> some View {
         let running = jobs.filter { $0.state != .queued }
         let queued = jobs.filter { $0.state == .queued }
         let showRunning = self.tab != .queued && (self.tab != .attention || !running.isEmpty)
@@ -235,12 +248,12 @@ struct ActiveWorkView<Details: View>: View {
                 if showRunning {
                     self.table(
                         "Running", jobs: running, columns: ("Start", "State · weight", "Elapsed so far"),
-                        empty: "No running jobs", selected: selected)
+                        empty: "No running jobs", selected: selected, now: now)
                 }
                 if showQueued {
                     self.table(
                         "Queued", jobs: queued, columns: ("Queued", "Admission status", "Waiting so far"),
-                        empty: "Queue is empty", selected: selected)
+                        empty: "Queue is empty", selected: selected, now: now)
                 }
                 if !showRunning && !showQueued {
                     Text("Nothing needs attention").foregroundStyle(.secondary).padding(12)
@@ -250,9 +263,10 @@ struct ActiveWorkView<Details: View>: View {
     }
 
     private func table(
-        _ title: String, jobs: [Tuna_Job], columns: (String, String, String), empty: String, selected: String?
+        _ title: String, jobs: [Tuna_Job], columns: (String, String, String), empty: String, selected: String?,
+        now: Date?
     ) -> some View {
-        let rows = jobs.map { ActiveWork.compactRow($0, state: self.state, now: self.now) }
+        let rows = jobs.map { ActiveWork.compactRow($0, state: self.state, now: now) }
         let longest = rows.compactMap(\.seconds).max() ?? 0
         return VStack(alignment: .leading, spacing: 0) {
             Text("\(title) · \(jobs.count)")
@@ -419,8 +433,8 @@ struct ActiveWorkView<Details: View>: View {
 
     // MARK: Inspector
 
-    private func inspector(_ selected: Tuna_Job?) -> some View {
-        let overview = ActiveWork.overview(self.state, now: self.now)
+    private func inspector(_ selected: Tuna_Job?, now: Date?) -> some View {
+        let overview = ActiveWork.overview(self.state, now: now)
         return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 5) {
@@ -453,7 +467,7 @@ struct ActiveWorkView<Details: View>: View {
                     Text("Selected job").font(.headline)
                     if let job = selected {
                         Text(job.jobID).font(.callout.monospaced()).foregroundStyle(.secondary)
-                        Text(ActiveWork.headline(job, state: self.state, now: self.now)).font(.callout.bold())
+                        Text(ActiveWork.headline(job, state: self.state, now: now)).font(.callout.bold())
                         Text(job.command)
                             .font(.callout.monospaced())
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -461,7 +475,7 @@ struct ActiveWorkView<Details: View>: View {
                             .background(Color.secondary.opacity(0.08), in: .rect(cornerRadius: 4))
                             .overlay { RoundedRectangle(cornerRadius: 4).stroke(Color.secondary.opacity(0.2)) }
                             .textSelection(.enabled)
-                        self.details(job)
+                        self.details(job, now)
                     } else {
                         Text("Select a running or queued job to see its details.")
                             .font(.callout)
