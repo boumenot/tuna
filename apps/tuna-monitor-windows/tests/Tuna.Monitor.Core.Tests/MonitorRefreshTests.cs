@@ -36,7 +36,7 @@ public sealed class MonitorRefreshTests
         foreach (var page in Enum.GetValues<MonitorPage>())
         {
             var state = State(Connection.Live, recent: recent);
-            var surface = new CountingSurface(state);
+            var surface = new CountingSurface(() => state);
             var refresh = new MonitorRefresh(surface, () => state, page);
             refresh.Changed();
             for (var tick = 0; tick < Ticks; tick++)
@@ -55,7 +55,7 @@ public sealed class MonitorRefreshTests
     public void RunningJobsTickOnlyTheVisibleActivePage()
     {
         var state = State(Connection.Live, active: [Job("r", JobState.Running)]);
-        var surface = new CountingSurface(state);
+        var surface = new CountingSurface(() => state);
         var refresh = new MonitorRefresh(surface, () => state, MonitorPage.Finished);
         refresh.Changed();
         for (var tick = 0; tick < Ticks; tick++)
@@ -87,7 +87,7 @@ public sealed class MonitorRefreshTests
     public void UnavailableBrokerTicksOnlyTheHeader()
     {
         var state = State(Connection.Unavailable("refused"), active: [Job("r", JobState.Running)], lastUpdate: Now);
-        var surface = new CountingSurface(state);
+        var surface = new CountingSurface(() => state);
         var refresh = new MonitorRefresh(surface, () => state, MonitorPage.Active);
         refresh.Changed();
         for (var tick = 0; tick < Ticks; tick++)
@@ -104,7 +104,7 @@ public sealed class MonitorRefreshTests
     public void HiddenWindowStopsTheClockAndDefersRedraws()
     {
         var state = State(Connection.Live, active: [Job("r", JobState.Running)]);
-        var surface = new CountingSurface(state);
+        var surface = new CountingSurface(() => state);
         var refresh = new MonitorRefresh(surface, () => state, MonitorPage.Active);
         refresh.Changed();
         Assert.IsTrue(refresh.ClockRunning);
@@ -135,7 +135,7 @@ public sealed class MonitorRefreshTests
     public void FixtureRendersNeverStartTheClock()
     {
         var state = State(Connection.Live, active: [Job("r", JobState.Running)]);
-        var surface = new CountingSurface(state);
+        var surface = new CountingSurface(() => state);
         var refresh = new MonitorRefresh(surface, () => state, MonitorPage.Active, clockEnabled: false);
         refresh.Changed();
         Assert.IsFalse(refresh.ClockRunning);
@@ -150,47 +150,47 @@ public sealed class MonitorRefreshTests
         Recent = recent ?? [],
         LastUpdate = lastUpdate ?? (connection.Kind == ConnectionKind.Live ? Now : null),
     };
+}
 
-    /// <summary>Counts redraws; a full or Finished redraw builds the history as the window does.</summary>
-    private sealed class CountingSurface(MonitorState state) : IMonitorSurface
+/// <summary>Counts redraws; a full or Finished redraw builds the history as the window does.</summary>
+internal sealed class CountingSurface(Func<MonitorState> state) : IMonitorSurface
+{
+    public int All { get; private set; }
+
+    public int Headers { get; private set; }
+
+    public int Indicators { get; private set; }
+
+    public int HistoryBuilds { get; private set; }
+
+    public List<MonitorPage> Pages { get; } = [];
+
+    public List<bool> Clock { get; } = [];
+
+    public void RefreshAll()
     {
-        public int All { get; private set; }
+        this.All++;
+        this.BuildHistory();
+    }
 
-        public int Headers { get; private set; }
+    public void RefreshHeader() => this.Headers++;
 
-        public int Indicators { get; private set; }
-
-        public int HistoryBuilds { get; private set; }
-
-        public List<MonitorPage> Pages { get; } = [];
-
-        public List<bool> Clock { get; } = [];
-
-        public void RefreshAll()
+    public void RefreshPage(MonitorPage page)
+    {
+        this.Pages.Add(page);
+        if (page == MonitorPage.Finished)
         {
-            this.All++;
             this.BuildHistory();
         }
+    }
 
-        public void RefreshHeader() => this.Headers++;
+    public void RefreshIndicator() => this.Indicators++;
 
-        public void RefreshPage(MonitorPage page)
-        {
-            this.Pages.Add(page);
-            if (page == MonitorPage.Finished)
-            {
-                this.BuildHistory();
-            }
-        }
+    public void SetClockRunning(bool running) => this.Clock.Add(running);
 
-        public void RefreshIndicator() => this.Indicators++;
-
-        public void SetClockRunning(bool running) => this.Clock.Add(running);
-
-        private void BuildHistory()
-        {
-            _ = FinishedHistory.Create(state.Recent, FinishedHistory.DefaultLimit);
-            this.HistoryBuilds++;
-        }
+    private void BuildHistory()
+    {
+        _ = FinishedHistory.Create(state().Recent, FinishedHistory.DefaultLimit);
+        this.HistoryBuilds++;
     }
 }
