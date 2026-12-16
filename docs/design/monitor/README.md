@@ -137,6 +137,29 @@ them on both platforms.
 | C18 | Missing workload data is never shown as 0: unmeasured metrics read `not recorded` with their coverage, and buckets without host samples are chart gaps. |
 | C20 | A selected finished job shows **Job context** (`Cwd`, `Repository`, `Branch`, `Worklog`, `Agent session`, `Commit`, `Purpose`; missing values omitted) and **Output**: the last 20 lines (`Last N lines`) in a monospaced box, stderr tinted red with an `err` badge, capture status and the receive note. The tail itself opens the full viewer by click, Space or Return, with hover, pointer and keyboard-focus feedback; focus is a ring or border around the tail and never restyles its text. There is no separate open button. An incomplete capture reads `Output · incomplete` and its accessible action is `Show retained output`. Empty, expired and uncaptured tails explain their state without activation. The full viewer keeps stream filtering and skipped markers. Both surfaces share persisted timestamp, wrapping and Colors preferences as specified below. |
 | C19 | A finished job that did not succeed has a plain-language reason and optional detail, from the rules in [Failure reasons](#failure-reasons), shown under its command, in the selected-job panel (replacing the summary's raw `exit N`) and by the CLI. Successful jobs have none. |
+| C21 | Clock ticks redraw only time-dependent text, and only while some is shown; see [Clock](#clock). |
+
+### Clock
+
+Periodic redraws are limited to time-dependent content. The monitor does no
+periodic redraw when nothing on screen depends on time. Broker heartbeats
+while live only prove liveness and do not redraw; the last heartbeat's time
+dates the last known state once the connection is lost. Broker events and the
+Workload page's own data refresh are not clock ticks.
+Once a second, while the condition holds:
+
+- the header redraws its last-known age (C1) while the broker is unavailable
+  and some state has been received;
+- Running & queued redraws its runtimes and waits so far (rows, bars,
+  `Longest running`, `Oldest wait`, the selected job's headline and summary)
+  while live with running, reserved, finishing or queued work. The rest of
+  the page (slots, admission order, tabs, the worklog matrix) is not redrawn
+  by the clock.
+
+Recently finished and Workload show no time-dependent text and never redraw
+on a clock. Both monitors follow this rule; the macOS monitor's
+`RedrawTests` prove it by counting redraws over several seconds, and the
+Windows monitor implements it in its own worklog.
 
 ### Failure reasons
 

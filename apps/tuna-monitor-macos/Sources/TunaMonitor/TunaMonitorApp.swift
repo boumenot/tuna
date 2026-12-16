@@ -134,7 +134,7 @@ final class DiagnosticsHost {
                 miniaturized: $0.isMiniaturized, key: $0.isKeyWindow)
         }
         return MonitorDiagnostics(
-            state: self.session.state, brokerPort: self.brokerPort, now: Date(),
+            state: self.session.currentState, brokerPort: self.brokerPort, now: Date(),
             monitor: .init(
                 pid: ProcessInfo.processInfo.processIdentifier,
                 version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,

@@ -44,31 +44,33 @@ struct MonitorView: View {
                 Spacer()
             }
             .padding(.top, 8)
-            TimelineView(.periodic(from: .now, by: 1)) { context in
+            TimelineView(MonitorClock(ticking: Presentation.headerNeedsClock(state))) { context in
+                let _ = RedrawProbe.hit(.header)
                 self.header(state, now: self.fixture?.now ?? context.date)
             }
             Divider()
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                let now = self.fixture?.now ?? context.date
-                let observed = Presentation.observationTime(state, now: now)
-                Group {
-                    switch self.page {
-                    case .active:
-                        ActiveWorkView(session: self.session, state: state, now: observed, initial: self.fixture?.view) {
-                            job in
-                            self.activeDetails(job, state: state, now: observed)
-                        }
-                    case .finished:
-                        FinishedHistoryView(state: state, initial: self.fixture?.view) { job in
-                            self.finishedDetails(job, state: state, now: now)
-                        }
-                    case .workload:
-                        WorkloadView(
-                            session: self.session, state: state, initial: self.fixture?.view, live: self.fixture == nil)
+            Group {
+                let _ = RedrawProbe.hit(.page)
+                switch self.page {
+                case .active:
+                    ActiveWorkView(
+                        session: self.session, state: state,
+                        clock: { Presentation.observationTime(state, now: self.fixture?.now ?? $0) },
+                        initial: self.fixture?.view
+                    ) { job, now in
+                        self.activeDetails(job, state: state, now: now)
                     }
+                case .finished:
+                    // Finished rows show no time-dependent text, so they need no clock.
+                    FinishedHistoryView(state: state, initial: self.fixture?.view) { job in
+                        self.finishedDetails(job, state: state, now: self.fixture?.now ?? Date())
+                    }
+                case .workload:
+                    WorkloadView(
+                        session: self.session, state: state, initial: self.fixture?.view, live: self.fixture == nil)
                 }
-                .opacity(state.isLive ? 1 : 0.6)
             }
+            .opacity(state.isLive ? 1 : 0.6)
             if let error = state.controlError {
                 Divider()
                 Text(error)

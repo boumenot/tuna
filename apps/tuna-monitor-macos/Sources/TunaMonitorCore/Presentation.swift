@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import TunaContract
 
 /// Text the monitor shows, kept separate from SwiftUI so it can be tested.
@@ -351,6 +352,19 @@ public enum Presentation {
         state.isLive ? now : state.lastUpdate
     }
 
+    /// Whether the header shows text that changes with time: the age of the
+    /// last known state while the broker is unavailable.
+    public static func headerNeedsClock(_ state: MonitorState) -> Bool {
+        if case .unavailable = state.connection { return state.lastUpdate != nil }
+        return false
+    }
+
+    /// Whether Running & queued shows text that changes with time: runtimes
+    /// and waits so far, measured only while live.
+    public static func activeWorkNeedsClock(_ state: MonitorState) -> Bool {
+        state.isLive && !(state.active.isEmpty && state.queue.isEmpty)
+    }
+
     /// A memory size in binary units with an invariant decimal point, e.g. `12.3 GB`.
     public static func bytes(_ bytes: Int64) -> String {
         let units = ["bytes", "KB", "MB", "GB", "TB"]
@@ -382,13 +396,34 @@ public enum Presentation {
         Self.format(date, date: .short, time: .medium)
     }
 
+    private struct FormatterKey: Hashable {
+        var locale: Locale
+        var timeZone: TimeZone
+        var date: UInt
+        var time: UInt
+    }
+
+    /// Creating a formatter costs far more than formatting, and rows format
+    /// on every redraw.
+    private static let formatters = Mutex<[FormatterKey: DateFormatter]>([:])
+
     private static func format(_ date: Date, date dateStyle: DateFormatter.Style, time: DateFormatter.Style) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Self.displayLocale
-        formatter.timeZone = Self.displayTimeZone
-        formatter.dateStyle = dateStyle
-        formatter.timeStyle = time
-        return formatter.string(from: date)
+        let key = FormatterKey(
+            locale: Self.displayLocale, timeZone: Self.displayTimeZone, date: dateStyle.rawValue, time: time.rawValue)
+        return Self.formatters.withLock { formatters in
+            let formatter =
+                formatters[key]
+                ?? {
+                    let formatter = DateFormatter()
+                    formatter.locale = key.locale
+                    formatter.timeZone = key.timeZone
+                    formatter.dateStyle = dateStyle
+                    formatter.timeStyle = time
+                    formatters[key] = formatter
+                    return formatter
+                }()
+            return formatter.string(from: date)
+        }
     }
 
     static let invariant = Locale(identifier: "en_US_POSIX")
