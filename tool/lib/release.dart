@@ -78,7 +78,7 @@ class ReleaseAssets {
 Future<String> serviceVersion(String root) async {
   final source = await File('$root/$_healthSource').readAsString();
   final match = RegExp(
-    r'^\s*ServiceVersion\s*=\s*"([^"]*)"',
+    r'^\s*(?:var )?ServiceVersion\s*=\s*"([^"]*)"',
     multiLine: true,
   ).firstMatch(source);
   final version = match?.group(1);
@@ -91,18 +91,19 @@ Future<String> serviceVersion(String root) async {
 }
 
 /// Returns the release version for [tag], or throws unless it is publishable.
-Future<String> verifyReleaseTag(String root, String tag) async {
-  final version = await serviceVersion(root);
-  if (tag != 'v$version') {
+String verifyReleaseTag(String tag) {
+  final version = tag.startsWith('v') ? tag.substring(1) : '';
+  final match = _semVer.firstMatch(version);
+  if (match == null || match.end != version.length) {
     throw ReleaseException(
-      'Tag $tag does not match ServiceVersion $version; expected v$version.',
+      'Invalid release tag ${jsonEncode(tag)}; expected vMAJOR.MINOR.PATCH '
+      'with an optional SemVer prerelease and no build metadata.',
     );
   }
-  final prerelease = _semVer.firstMatch(version)!.group(4) ?? '';
+  final prerelease = match.group(4) ?? '';
   if (prerelease.split('.').any((part) => part.startsWith('dev'))) {
     throw ReleaseException(
-      'ServiceVersion $version is a development version and is not '
-      'publishable; declare the release version first.',
+      'Tag $tag is a development version and is not publishable.',
     );
   }
   return version;
@@ -653,28 +654,66 @@ String? windowsMonitorVersion(String depsJson) {
 
 /// Refuses a packaged monitor whose embedded version is not [version].
 Future<void> _requireMonitorVersion(
+  DevContext context,
   String top,
   String version, {
   required bool macos,
   required bool windows,
 }) async {
-  final String path;
-  final String? actual;
   if (macos) {
-    path = '$top/$_monitorArtifact/Contents/Info.plist';
-    actual = bundleShortVersion(await File(path).readAsString());
+    final bundle = '$top/$_monitorArtifact/Contents';
+    final plist = '$bundle/Info.plist';
+    _requireVersion(
+      plist,
+      bundleShortVersion(await File(plist).readAsString()),
+      version,
+    );
+    final binary = '$bundle/MacOS/TunaMonitor';
+    final reported = await _captureText(context, binary, ['--version']);
+    _requireVersion(binary, reported.trim(), version);
   } else if (windows) {
-    path = '$top/$_windowsMonitorArtifact/TunaMonitor.deps.json';
-    actual = windowsMonitorVersion(await File(path).readAsString());
-  } else {
-    return;
+    final monitor = '$top/$_windowsMonitorArtifact';
+    final deps = '$monitor/TunaMonitor.deps.json';
+    _requireVersion(
+      deps,
+      windowsMonitorVersion(await File(deps).readAsString()),
+      version,
+    );
+    for (final dll in ['TunaMonitor.dll', 'Tuna.Contract.dll']) {
+      final path = '$monitor/$dll';
+      final reported = await _captureText(context, 'powershell.exe', [
+        '-NoProfile',
+        '-File',
+        '${context.root}/tool/release/read-product-version.ps1',
+        '-Path',
+        path,
+      ]);
+      _requireVersion(path, reported.trim(), version);
+    }
   }
+}
+
+void _requireVersion(String path, Object? actual, String version) {
   if (actual != version) {
     throw ReleaseException(
-      '$path declares monitor version ${actual ?? '(none)'}, not $version; '
-      'rerun brokered check all.',
+      '$path reports version ${actual ?? '(none)'}, expected $version.',
     );
   }
+}
+
+/// Checks the staged runner's version without contacting a broker.
+Future<void> verifyPackagedTunaVersion(
+  DevContext context,
+  String executable,
+  String version,
+) async {
+  final text = await _captureText(context, executable, ['version', '--json']);
+  final Object? info = jsonDecode(text);
+  _requireVersion(
+    executable,
+    info is Map<String, dynamic> ? info['service_version'] : null,
+    version,
+  );
 }
 
 Future<int> _packageRelease(DevContext context) async {
@@ -691,7 +730,7 @@ Future<int> _packageRelease(DevContext context) async {
   final output = Directory('${context.buildRoot}/release');
   Directory? staging;
   try {
-    final version = await serviceVersion(context.root);
+    final version = await _buildVersion(context);
     final assets = ReleaseAssets(version);
     final commit = (await _captureText(context, 'git', [
       '-C',
@@ -790,16 +829,24 @@ Future<int> _packageRelease(DevContext context) async {
       );
     }
     await receipt.copy('$top/validated-apps.json');
-    await _requireMonitorVersion(top, version, macos: macos, windows: windows);
     await _validateArtifacts(context, top);
     if (await _checksums(context, top) != expected) {
       throw const ReleaseException('Copied artifacts differ from check all.');
     }
+    await verifyPackagedTunaVersion(context, '$top/tuna/$executable', version);
+    await _requireMonitorVersion(
+      context,
+      top,
+      version,
+      macos: macos,
+      windows: windows,
+    );
 
     final installer = '$top/tuna-install${windows ? '.exe' : ''}';
     var code = await context.shell.run(context.dart, [
       'compile',
       'exe',
+      '-DTUNA_BUILD_VERSION=$version',
       '--output',
       installer,
       '${context.root}/tool/release_install.dart',
@@ -818,6 +865,10 @@ Future<int> _packageRelease(DevContext context) async {
       );
     }
     await _captureText(context, installer, ['--help']);
+    final installerVersion = await _captureText(context, installer, [
+      '--version',
+    ]);
+    _requireVersion(installer, installerVersion.trim(), version);
     if (linux) await _requirePortableElf(['$top/tuna/tuna', installer]);
     if (macos) {
       await _requireNoNixLinks(context, [
@@ -916,6 +967,14 @@ Future<int> runReleaseInstaller(
   DevContext context,
 ) async {
   switch (arguments) {
+    case ['--version']:
+      context.out.writeln(
+        const String.fromEnvironment(
+          'TUNA_BUILD_VERSION',
+          defaultValue: '0.0.0-dev',
+        ),
+      );
+      return 0;
     case ['install']:
       return _withArtifactsLock(context, () => _install(context, 'all'));
     case ['uninstall']:
@@ -947,7 +1006,7 @@ String _installerUsage(String os) {
     _ => '',
   };
   return '''
-Usage: tuna-install <install|uninstall>
+Usage: tuna-install <install|uninstall|--version>
 
   install    Install this archive's validated Tuna apps for the current
              account; refuses running or foreign installations.$supervision
@@ -960,12 +1019,11 @@ Future<int> runRelease(List<String> arguments, DevContext context) async {
   try {
     switch (arguments) {
       case ['verify-tag', final tag]:
-        final version = await verifyReleaseTag(context.root, tag);
-        context.out.writeln('Release version: $version');
+        context.out.writeln(verifyReleaseTag(tag));
         return 0;
       case ['assemble', final tag, ...final paths]
           when paths.length == releasePlatforms.length + 1:
-        final version = await verifyReleaseTag(context.root, tag);
+        final version = verifyReleaseTag(tag);
         final output = paths.last;
         await assembleReleaseSubjects(version, {
           for (final (index, platform) in releasePlatforms.values.indexed)
@@ -974,17 +1032,17 @@ Future<int> runRelease(List<String> arguments, DevContext context) async {
         context.out.writeln('Assembled release assets in $output.');
         return 0;
       case ['attest-checksums', final tag, final directory, final output]:
-        final version = await verifyReleaseTag(context.root, tag);
+        final version = verifyReleaseTag(tag);
         await writeReleaseAttestationChecksums(version, directory, output);
         context.out.writeln('Wrote attestation checksums to $output.');
         return 0;
       case ['sidecars', final tag, final directory]:
-        final version = await verifyReleaseTag(context.root, tag);
+        final version = verifyReleaseTag(tag);
         await writeReleaseSidecars(version, directory);
         context.out.writeln('Wrote per-asset sidecars in $directory.');
         return 0;
       case ['verify-provenance', final tag, final directory, final commit]:
-        final version = await verifyReleaseTag(context.root, tag);
+        final version = verifyReleaseTag(tag);
         await verifyReleaseProvenance(
           version,
           tag,
@@ -995,7 +1053,7 @@ Future<int> runRelease(List<String> arguments, DevContext context) async {
         context.out.writeln('Verified release provenance for $tag.');
         return 0;
       case ['stage', final tag, final directory]:
-        final version = await verifyReleaseTag(context.root, tag);
+        final version = verifyReleaseTag(tag);
         final api = GitHubReleaseApi.fromEnvironment();
         final commit = Platform.environment['GITHUB_SHA'];
         if (commit == null || commit.isEmpty) {

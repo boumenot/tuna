@@ -1,6 +1,6 @@
 name: Release
 
-# A pushed v<ServiceVersion> tag builds, tests and packages every platform with
+# A pushed version tag builds, tests and packages every platform with
 # the CI gates, attests the assets and stages them as a draft prerelease for
 # review. Nothing here publishes; a maintainer publishes the reviewed draft.
 # workflow_dispatch is a rehearsal: it builds and packages but never stages.
@@ -8,6 +8,12 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag-shaped rehearsal version (no tag is created)
+        required: true
+        default: v99.0.0-rc.1
+        type: string
 
 permissions:
   contents: read
@@ -17,12 +23,40 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  version:
+    name: Resolve release version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          sdk: '3.14.0'
+      - id: version
+        env:
+          REHEARSAL_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            tag="$REHEARSAL_TAG"
+          fi
+          version=$(dart tool/dev.dart release verify-tag "$tag")
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+
   macos:
     name: macOS arm64
+    needs: version
     runs-on: xcode-27
     timeout-minutes: 90
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      TUNA_BUILD_VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,8 +79,11 @@ jobs:
 
   windows:
     name: Windows x64
+    needs: version
     runs-on: windows-2025
     timeout-minutes: 90
+    env:
+      TUNA_BUILD_VERSION: ${{ needs.version.outputs.version }}
     defaults:
       run:
         shell: pwsh
@@ -73,8 +110,11 @@ jobs:
 
   linux:
     name: Ubuntu 26.04 x64
+    needs: version
     runs-on: ubuntu-26.04
     timeout-minutes: 90
+    env:
+      TUNA_BUILD_VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

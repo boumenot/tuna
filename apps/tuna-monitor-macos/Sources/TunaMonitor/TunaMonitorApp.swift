@@ -13,6 +13,10 @@ struct TunaMonitorApp: App {
     private let port: Int
 
     init() {
+        if CommandLine.arguments.dropFirst().elementsEqual(["--version"]) {
+            print(TunaContract.serviceVersion)
+            exit(EXIT_SUCCESS)
+        }
         if let request = FixtureRenderer.Request(arguments: CommandLine.arguments) {
             FixtureRenderer.run(request)
         }

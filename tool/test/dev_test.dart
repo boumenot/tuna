@@ -40,6 +40,7 @@ class FakeShell implements Shell {
   int? Function(String executable) schema = (_) => 7;
 
   (int, int)? Function(String executable) protocol = (_) => (2, 2);
+  String serviceVersion = testServiceVersion;
 
   ProcessResult? tuna(String executable, List<String> arguments) {
     final name = executable.split(RegExp(r'[/\\]')).last;
@@ -57,7 +58,9 @@ class FakeShell implements Shell {
       return ProcessResult(
         0,
         schema == null ? 64 : 0,
-        schema == null ? '' : '{"schema_version":$schema$protocols}',
+        schema == null
+            ? ''
+            : '{"schema_version":$schema$protocols,"service_version":"${this.serviceVersion}"}',
         '',
       );
     }
@@ -206,7 +209,7 @@ void main() {
   late StringBuffer out;
   late StringBuffer err;
 
-  DevContext context(String os) => DevContext(
+  DevContext context(String os, {String? releaseVersion}) => DevContext(
     root: root,
     os: os,
     dart: '/sdk/bin/dart',
@@ -214,6 +217,7 @@ void main() {
     shell: shell,
     out: out,
     err: err,
+    releaseVersion: releaseVersion,
   );
 
   Future<int> dev(List<String> arguments, {String os = 'macos'}) =>
@@ -233,6 +237,60 @@ void main() {
   tearDown(() => temporary.delete(recursive: true));
 
   group('targets', () {
+    test('a validated release version reaches both Go builds and Go tests', () async {
+      const version = '7.8.9-rc.2';
+      expect(
+        await runDev([
+          'check',
+          'tuna',
+        ], context('linux', releaseVersion: version)),
+        0,
+      );
+      final calls = shell.calls.where((call) => call.first == 'go');
+      expect(calls, hasLength(3));
+      for (final call in calls) {
+        expect(
+          call,
+          containsAllInOrder([
+            '-ldflags',
+            '-X github.com/boumenot/tuna/apps/tuna/contract.ServiceVersion=$version',
+          ]),
+        );
+      }
+    });
+
+    test('an invalid stamp fails before starting a compiler', () async {
+      expect(
+        await runDev([
+          'build',
+          'tuna',
+        ], context('linux', releaseVersion: '1.2.3-dev')),
+        1,
+      );
+      expect(shell.calls, isEmpty);
+      expect('$err', contains('not publishable'));
+    });
+
+    test('packaging rejects a stale runner despite a successful version command', () async {
+      const version = '7.8.9-rc.2';
+      const binary = '/staged/tuna';
+      await expectLater(
+        verifyPackagedTunaVersion(context('linux'), binary, version),
+        throwsA(
+          isA<ReleaseException>().having(
+            (error) => error.message,
+            'message',
+            contains(
+              '$binary reports version $testServiceVersion, expected $version',
+            ),
+          ),
+        ),
+      );
+      shell.serviceVersion = version;
+      await verifyPackagedTunaVersion(context('linux'), binary, version);
+      expect(shell.captured, everyElement(['tuna', 'version', '--json']));
+    });
+
     test('Go builds and tests disable automatic toolchain downloads', () async {
       expect(await dev(['check', 'tuna'], os: 'windows'), 0);
       for (var index = 0; index < shell.calls.length; index++) {
@@ -291,6 +349,9 @@ void main() {
         'build',
         '$root/packages/tuna-contract-dotnet/src/Tuna.Contract/Tuna.Contract.csproj',
         DotnetContractApp.lockedRestore,
+        '-p:Version=$testServiceVersion',
+        '-p:InformationalVersion=$testServiceVersion',
+        '-p:IncludeSourceRevisionInInformationalVersion=false',
       ]);
       expect(shell.calls[1], contains(DotnetContractApp.lockedRestore));
       expect(shell.directories.take(2), [root, root]);
@@ -323,6 +384,9 @@ void main() {
         'test',
         '$root/apps/tuna-monitor-windows/tests/Tuna.Monitor.Core.Tests/Tuna.Monitor.Core.Tests.csproj',
         DotnetContractApp.lockedRestore,
+        '-p:Version=$testServiceVersion',
+        '-p:InformationalVersion=$testServiceVersion',
+        '-p:IncludeSourceRevisionInInformationalVersion=false',
       ]);
       expect(
         await File('$target/${WindowsMonitorApp.executable}').exists(),

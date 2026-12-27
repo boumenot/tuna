@@ -22,12 +22,14 @@ these assets:
 | `tuna-<V>.sigstore.json` | GitHub build-provenance attestation of those assets (Sigstore bundle; also stored in the repository's attestations) |
 | `<asset>.sha256`, `<asset>.sigstore.json` | Beside each asset above (including `SHA256SUMS`): its SHA-256 line and a byte-identical copy of `tuna-<V>.sigstore.json`, for per-asset verifiers such as `ghr` |
 
-`<V>` is the Go contract's `ServiceVersion`, and the tag must be exactly
-`v<V>`; a `-dev` version is refused. Each archive holds one top-level
+`<V>` comes from the pushed `v<V>` tag. Use `vMAJOR.MINOR.PATCH`, optionally
+with a SemVer prerelease suffix; development identifiers (such as `-dev`
+or `-rc.dev1`) and build metadata are refused. Each archive holds one top-level
 directory, `tuna-<V>-<platform>/`, whose `README.md`
 ([macOS and Windows](../tool/release/README.md),
 [Linux](../tool/release/README.linux.md)) covers verification, installation,
-upgrade, rollback and uninstall. `tuna-install install` is `install all` for
+upgrade, rollback and uninstall. `tuna-install --version` reports the
+archive's version without installing anything. `tuna-install install` is `install all` for
 the archive's apps: it rechecks the receipt and both apps' checksums,
 signature and format before and after staging, refuses running or foreign
 installations and replaces atomically with rollback. On Windows it also
@@ -221,14 +223,16 @@ download does, and Gatekeeper then blocks the ad-hoc-signed executables until
 
 ### Release process
 
-1. Set the Go, Swift and .NET service versions to the chosen SemVer and
-   merge the version change. The first stable baseline is `1.0.0`
-   ([#56](https://github.com/boumenot/tuna/issues/56)). With separate
-   release authorization, push the annotated tag `v<V>` on the matching
-   `master` commit.
+1. Confirm CI passed on the `master` commit you intend to release. With
+   separate release authorization, create the annotated tag `v<V>` on that
+   commit and push just that tag (`git push origin v<V>`). No version-bump
+   commit or PR is needed.
 2. The workflow's macOS, Windows and Ubuntu 26.04 jobs run the full
    [CI gates](development-lifecycle.md#continuous-integration) from the tag with a fresh, uncached
-   toolchain, then `package release`. Packaging refuses a dirty checkout, a
+   toolchain and stamp the validated version into the artifacts. Then
+   `package release` checks the versions reported by `tuna`, the monitor
+   bundle or assemblies and `tuna-install`, and records the version in
+   `BUILD-INFO.json`. Packaging also refuses a dirty checkout, a
    `tuna` binary whose embedded `vcs.revision` is not the commit or is
    `vcs.modified`, artifacts that differ from the `check all` receipt, and
    any executable linking a Nix store library (macOS) or whose ELF
@@ -264,9 +268,11 @@ download does, and Gatekeeper then blocks the ad-hoc-signed executables until
    To redo a version, delete its draft (never a published release) or release
    a new version.
 
-Manual dispatch (`workflow_dispatch`) is a rehearsal: it builds, tests and
-uploads the packaged assets as workflow artifacts but stages nothing. CI also
-runs `package release` on every pull request.
+Manual dispatch (`workflow_dispatch`) is a rehearsal: choose the branch and
+pass a fake tag in the `tag` input (for example, `v99.0.0-rc.1`). It builds
+and checks the stamped packages and uploads them as workflow artifacts, but
+creates no tag and stages nothing. Ordinary pull request CI also runs
+`package release`, using the neutral `0.0.0-dev` version.
 
 ## Linux archive
 

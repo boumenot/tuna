@@ -9,13 +9,15 @@ import (
 
 const (
 	ServiceIdentity = "tuna"
-	// ServiceVersion is informational; compatibility uses the protocol range.
-	ServiceVersion = "1.1.0"
 	// ProtocolVersion is the wire protocol this build speaks.
 	ProtocolVersion uint32 = 1
 	// MinProtocolVersion is the oldest client protocol this broker serves.
 	MinProtocolVersion uint32 = 1
 )
+
+// ServiceVersion is informational; compatibility uses the protocol range.
+// Release builds replace the development default at link time.
+var ServiceVersion = "0.0.0-dev"
 
 // ErrIncompatible reports a broker that does not serve this client's
 // protocol. Retrying does not help.

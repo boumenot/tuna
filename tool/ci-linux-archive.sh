@@ -120,6 +120,15 @@ directory="$HOME/$1"
 hash="$(sha256sum "$directory/tuna/tuna" | cut -d" " -f1)"
 grep -q "$hash" "$directory/validated-apps.json"
 "$directory/tuna-install" --help >/dev/null
+expected="${1#tuna-}"
+expected="${expected%-linux-x64}"
+build_version="$(jq -er .version "$directory/BUILD-INFO.json")"
+installer_version="$("$directory/tuna-install" --version)"
+if [[ $build_version != "$expected" || $installer_version != "$expected" ||
+      $expected != "${2:-$expected}" ]]; then
+  echo "Archive, BUILD-INFO and installer versions disagree." >&2
+  exit 1
+fi
 unit=com.github.boumenot.tuna.service
 tuna="$HOME/.local/bin/tuna"
 
@@ -134,6 +143,12 @@ ready() {
 
 exercise() {
   ready
+  if [[ $("$tuna" version --json | jq -er .service_version) != "$expected" ||
+        $(curl --fail --silent --show-error --max-time 2 http://127.0.0.1:49783/health |
+          jq -er .serviceVersion) != "$expected" ]]; then
+    echo "Installed runner or broker does not report $expected." >&2
+    return 1
+  fi
   "$tuna" status --port 49783
   "$tuna" --port 49783 -- /bin/sh -c "test -n \"\$TUNA_JOB_ID\""
   # A nested runner inherits the job instead of queueing behind it.
@@ -167,5 +182,5 @@ if systemctl --user is-active --quiet "$unit"; then
   exit 1
 fi
 test -d "$HOME/.local/state/tuna"
-' bash "$name"
+' bash "$name" "${TUNA_BUILD_VERSION:-}"
 echo "Linux archive install smoke passed as disposable account $user."

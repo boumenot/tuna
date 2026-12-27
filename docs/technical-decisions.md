@@ -50,12 +50,9 @@ prerelease binaries, including development builds whose old protocol
 number happens to match. Later released upgrades keep the normal protocol
 compatibility and migration guarantees.
 
-Both monitors embed the same `ServiceVersion`: builds stamp the macOS
-bundle's `CFBundleShortVersionString` and publish the Windows monitor with
-`-p:Version`, and `package release` refuses a monitor that declares another
-version. `v1.0.0-rc.1` predates this and ships monitors that report `0.1`
-(macOS) and `1.0.0` (Windows); the next tag is the first with agreeing
-monitor versions.
+Both monitors embed the same version as the broker (see
+[releases](#releases)). `v1.0.0-rc.1` predates this and
+ships monitors that report `0.1` (macOS) and `1.0.0` (Windows).
 
 ## Queue admission priority
 
@@ -879,9 +876,18 @@ draft for review; the user publishes it, first as a prerelease.
   [ReleasePublication](model/README.md#release-publication). The publishing
   job runs on Ubuntu with the only write, OIDC and attestation permissions;
   build jobs are read-only and use no caches.
-- The release version is the contract's `ServiceVersion`; the tag must be
-  `v<ServiceVersion>` and `-dev` versions are refused, so a release cannot
-  disagree with the version brokers, runners and monitors negotiate.
+- [#186](https://github.com/boumenot/tuna/issues/186): the pushed tag is
+  the only release-version input. A read-only workflow job validates it
+  before starting the platform jobs; a manual rehearsal takes a synthetic
+  tag and never stages. Untagged builds default to `0.0.0-dev`, and
+  development versions cannot publish. The orchestrator passes the selected
+  version into the Go linker, the Swift contract's C compilation and macOS
+  bundle metadata, .NET assembly metadata, and the Dart installer
+  compilation without editing tracked sources. Before packaging, it checks
+  the staged binaries and monitor metadata against that version. Archive
+  and asset names and `BUILD-INFO.json` use the same value. This removes a
+  release-only source bump and keeps the informational version separate
+  from protocol compatibility and storage schema.
 
 **Consequences.** Downloads are not notarized; Gatekeeper quarantines
 browser downloads, so the docs prefer `gh release download`. On Windows the

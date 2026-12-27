@@ -488,39 +488,21 @@ void main() {
   });
 
   group('versions', () {
-    Future<void> declare(String version) async {
-      final file = File('${temp.path}/apps/tuna/contract/health.go');
-      await file.parent.create(recursive: true);
-      await file.writeAsString(
-        'package contract\n\nconst (\n\tServiceVersion = "$version"\n)\n',
-      );
-    }
-
-    test('a tag must name the declared publishable version', () async {
-      await declare('3.0.0-rc.1');
-      expect(await verifyReleaseTag(temp.path, 'v3.0.0-rc.1'), '3.0.0-rc.1');
-      await expectLater(
-        verifyReleaseTag(temp.path, 'v3.0.0'),
-        throwsA(isA<ReleaseException>()),
-      );
-      await expectLater(
-        verifyReleaseTag(temp.path, '3.0.0-rc.1'),
-        throwsA(isA<ReleaseException>()),
-      );
+    test('accepts publishable tags without a source version', () {
+      expect(verifyReleaseTag('v3.0.0-rc.1'), '3.0.0-rc.1');
+      expect(verifyReleaseTag('v3.0.0'), '3.0.0');
     });
 
-    for (final version in [
-      '3.0.0-dev.3',
-      '1.0.0-rc.dev1',
-      '01.0.0',
-      '1.0.0+b',
+    for (final tag in [
+      'v3.0.0-dev.3',
+      'v1.0.0-rc.dev1',
+      'v01.0.0',
+      'v1.0.0+b',
+      '1.0.0-rc.1',
+      'v1.0.0\n',
     ]) {
-      test('refuses $version', () async {
-        await declare(version);
-        await expectLater(
-          verifyReleaseTag(temp.path, 'v$version'),
-          throwsA(isA<ReleaseException>()),
-        );
+      test('refuses ${jsonEncode(tag)}', () {
+        expect(() => verifyReleaseTag(tag), throwsA(isA<ReleaseException>()));
       });
     }
 
@@ -730,16 +712,6 @@ void main() {
       linux = await Directory(child(temp.path, 'linux')).create();
       output = Directory(child(temp.path, 'output'));
       errors = StringBuffer();
-      final health = File(
-        child(
-          child(child(child(temp.path, 'apps'), 'tuna'), 'contract'),
-          'health.go',
-        ),
-      );
-      await health.parent.create(recursive: true);
-      await health.writeAsString(
-        'package contract\n\nconst (\n  ServiceVersion = "$version"\n)\n',
-      );
       expected = {
         assets.archive('macos-arm64'): utf8.encode('macOS archive'),
         assets.sbom('macos-arm64'): utf8.encode('macOS SBOM'),
@@ -863,9 +835,12 @@ void main() {
       expect(await output.list().length, 1);
     });
 
-    test('rejects a tag that does not match the fixture version', () async {
+    test('rejects assets named for another valid tag', () async {
       expect(await assemble('v9.9.9'), 1);
-      expect(errors.toString(), contains('does not match'));
+      expect(
+        errors.toString(),
+        contains('input must contain exactly the files'),
+      );
       expect(await output.exists(), isFalse);
     });
   });
@@ -1011,16 +986,6 @@ void main() {
       directory = await Directory(child(temp.path, 'assets')).create();
       attestationInput = File(child(temp.path, 'attestation-input.sha256'));
       errors = StringBuffer();
-      final health = File(
-        child(
-          child(child(child(root.path, 'apps'), 'tuna'), 'contract'),
-          'health.go',
-        ),
-      );
-      await health.parent.create(recursive: true);
-      await health.writeAsString(
-        'package contract\n\nconst (\n  ServiceVersion = "$version"\n)\n',
-      );
       files = {
         for (final name in assets.subjects) name: utf8.encode('bytes:$name'),
       };
