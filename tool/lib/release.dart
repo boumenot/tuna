@@ -121,7 +121,12 @@ class ReleaseAssets {
 
 /// The neutral `ServiceVersion` declared by the checkout's Go contract.
 Future<String> _developmentVersion(String root) async {
-  final source = await File('$root/$_healthSource').readAsString();
+  final String source;
+  try {
+    source = await File('$root/$_healthSource').readAsString();
+  } on FileSystemException catch (error) {
+    throw ReleaseException('Cannot read $_healthSource: ${error.message}.');
+  }
   final match = RegExp(
     r'^\s*(?:var )?ServiceVersion\s*=\s*"([^"]*)"',
     multiLine: true,

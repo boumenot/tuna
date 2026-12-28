@@ -5,6 +5,18 @@ import 'package:test/test.dart';
 
 const testServiceVersion = '9.9.9-dev.1';
 const testCommit = '0123456789abcdef0123456789abcdef01234567';
+ProcessResult? fakeBuildGit(
+  String executable,
+  List<String> arguments, {
+  String status = '',
+}) {
+  if (executable != 'git') return null;
+  if (arguments.contains('rev-parse'))
+    return ProcessResult(0, 0, '$testCommit\n', '');
+  if (arguments.contains('status')) return ProcessResult(0, 0, status, '');
+  return null;
+}
+
 const healthSource =
     'package contract\n\nconst (\n\tServiceVersion = "$testServiceVersion"\n)\n';
 const monitorPlist =
@@ -84,12 +96,8 @@ class FakeShell implements Shell {
     final call = [executable.split('/').last, ...arguments];
     this.captured.add(call);
     this.onCapture?.call(call);
-    if (executable == 'git' && arguments.contains('rev-parse')) {
-      return ProcessResult(0, 0, '$testCommit\n', '');
-    }
-    if (executable == 'git' && arguments.contains('status')) {
-      return ProcessResult(0, 0, this.gitStatus, '');
-    }
+    final git = fakeBuildGit(executable, arguments, status: this.gitStatus);
+    if (git != null) return git;
     final tuna = this.tuna(executable, arguments);
     if (tuna != null) return tuna;
     if (call.first == 'pgrep') {
