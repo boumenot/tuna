@@ -123,10 +123,12 @@ grep -q "$hash" "$directory/validated-apps.json"
 expected="${1#tuna-}"
 expected="${expected%-linux-x64}"
 build_version="$(jq -er .version "$directory/BUILD-INFO.json")"
+commit="$(jq -er ".commit | select(test(\"^([0-9a-f]{40}|[0-9a-f]{64})$\"))" "$directory/BUILD-INFO.json")"
+full_version="$expected+${commit:0:12}"
 installer_version="$("$directory/tuna-install" --version)"
-if [[ $build_version != "$expected" || $installer_version != "$expected" ||
-      $expected != "${2:-$expected}" ]]; then
-  echo "Archive, BUILD-INFO and installer versions disagree." >&2
+if [[ $build_version != "$expected" || $installer_version != "$full_version" ||
+      $expected != "${2:-$expected}" || $commit != "${3:-$commit}" ]]; then
+  echo "Archive, BUILD-INFO and installer build identities disagree." >&2
   exit 1
 fi
 unit=com.github.boumenot.tuna.service
@@ -143,10 +145,10 @@ ready() {
 
 exercise() {
   ready
-  if [[ $("$tuna" version --json | jq -er .service_version) != "$expected" ||
+  if [[ $("$tuna" version --json | jq -er .service_version) != "$full_version" ||
         $(curl --fail --silent --show-error --max-time 2 http://127.0.0.1:49783/health |
-          jq -er .serviceVersion) != "$expected" ]]; then
-    echo "Installed runner or broker does not report $expected." >&2
+          jq -er .serviceVersion) != "$full_version" ]]; then
+    echo "Installed runner or broker does not report $full_version." >&2
     return 1
   fi
   "$tuna" status --port 49783
@@ -182,5 +184,5 @@ if systemctl --user is-active --quiet "$unit"; then
   exit 1
 fi
 test -d "$HOME/.local/state/tuna"
-' bash "$name" "${TUNA_BUILD_VERSION:-}"
+' bash "$name" "${TUNA_BUILD_VERSION:-}" "${TUNA_BUILD_COMMIT:-}"
 echo "Linux archive install smoke passed as disposable account $user."

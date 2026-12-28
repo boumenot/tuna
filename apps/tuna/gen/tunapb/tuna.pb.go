@@ -3492,8 +3492,7 @@ type Health struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Live  bool                   `protobuf:"varint,1,opt,name=live,proto3" json:"live,omitempty"`
 	Ready bool                   `protobuf:"varint,2,opt,name=ready,proto3" json:"ready,omitempty"` // false during recovery or storage failure
-	// SemVer: stable clients require the same major and their minimum minor;
-	// if either peer is a prerelease, their complete versions must match.
+	// Informational SemVer, may include +build metadata; never used for compatibility.
 	ServiceVersion  string                 `protobuf:"bytes,3,opt,name=service_version,json=serviceVersion,proto3" json:"service_version,omitempty"`
 	StartedAt       *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
 	SchemaVersion   int64                  `protobuf:"varint,5,opt,name=schema_version,json=schemaVersion,proto3" json:"schema_version,omitempty"`

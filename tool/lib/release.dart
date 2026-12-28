@@ -20,6 +20,51 @@ final _semVer = RegExp(
   r'(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?$',
 );
 
+final _gitCommit = RegExp(r'^(?:[0-9a-f]{40}|[0-9a-f]{64})$');
+
+class _BuildStamp {
+  const _BuildStamp(this.version, this.commit, this.dirty);
+
+  final String version;
+  final String commit;
+  final bool dirty;
+
+  String get fullVersion =>
+      '${this.version}+${this.commit.substring(0, 12)}${this.dirty ? '.dirty' : ''}';
+}
+
+Future<_BuildStamp> _readBuildStamp(DevContext context) async {
+  final release = context.releaseVersion;
+  final version = release ?? await _developmentVersion(context.root);
+  final commit = (await _captureText(context, 'git', [
+    '-C',
+    context.root,
+    'rev-parse',
+    'HEAD',
+  ])).trim();
+  if (!_gitCommit.hasMatch(commit)) {
+    throw const ReleaseException('Cannot determine the checkout commit.');
+  }
+  final expected = context._releaseCommit;
+  if (expected != null && (release == null || commit != expected)) {
+    throw ReleaseException(
+      'Checkout commit $commit does not match release commit $expected.',
+    );
+  }
+  final changes = await _captureText(context, 'git', [
+    '-C',
+    context.root,
+    'status',
+    '--porcelain',
+    '--untracked-files=normal',
+  ]);
+  final dirty = changes.trim().isNotEmpty;
+  if (release != null && dirty) {
+    throw const ReleaseException('A release build requires a clean checkout.');
+  }
+  return _BuildStamp(version, commit, dirty);
+}
+
 class ReleaseException implements Exception {
   const ReleaseException(this.message);
 
@@ -74,8 +119,8 @@ class ReleaseAssets {
       [...this.attested, this.bundle, ...this.sidecars]..sort();
 }
 
-/// The `ServiceVersion` declared by the checkout's Go contract.
-Future<String> serviceVersion(String root) async {
+/// The neutral `ServiceVersion` declared by the checkout's Go contract.
+Future<String> _developmentVersion(String root) async {
   final source = await File('$root/$_healthSource').readAsString();
   final match = RegExp(
     r'^\s*(?:var )?ServiceVersion\s*=\s*"([^"]*)"',
@@ -656,28 +701,31 @@ String? windowsMonitorVersion(String depsJson) {
 Future<void> _requireMonitorVersion(
   DevContext context,
   String top,
-  String version, {
+  _BuildStamp stamp, {
   required bool macos,
   required bool windows,
 }) async {
   if (macos) {
     final bundle = '$top/$_monitorArtifact/Contents';
     final plist = '$bundle/Info.plist';
+    final info = await File(plist).readAsString();
+    _requireVersion(plist, bundleShortVersion(info), stamp.version);
+    final commits = _bundleCommit.allMatches(info).toList();
     _requireVersion(
-      plist,
-      bundleShortVersion(await File(plist).readAsString()),
-      version,
+      '$plist (TunaCommit)',
+      commits.length == 1 ? commits.single[2] : null,
+      stamp.commit,
     );
     final binary = '$bundle/MacOS/TunaMonitor';
     final reported = await _captureText(context, binary, ['--version']);
-    _requireVersion(binary, reported.trim(), version);
+    _requireVersion(binary, reported.trim(), stamp.fullVersion);
   } else if (windows) {
     final monitor = '$top/$_windowsMonitorArtifact';
     final deps = '$monitor/TunaMonitor.deps.json';
     _requireVersion(
       deps,
       windowsMonitorVersion(await File(deps).readAsString()),
-      version,
+      stamp.version,
     );
     for (final dll in ['TunaMonitor.dll', 'Tuna.Contract.dll']) {
       final path = '$monitor/$dll';
@@ -688,7 +736,7 @@ Future<void> _requireMonitorVersion(
         '-Path',
         path,
       ]);
-      _requireVersion(path, reported.trim(), version);
+      _requireVersion(path, reported.trim(), stamp.fullVersion);
     }
   }
 }
@@ -730,22 +778,11 @@ Future<int> _packageRelease(DevContext context) async {
   final output = Directory('${context.buildRoot}/release');
   Directory? staging;
   try {
-    final version = await _buildVersion(context);
+    final stamp = await context._buildStamp;
+    final version = stamp.version;
+    final commit = stamp.commit;
     final assets = ReleaseAssets(version);
-    final commit = (await _captureText(context, 'git', [
-      '-C',
-      context.root,
-      'rev-parse',
-      'HEAD',
-    ])).trim();
-    final changes = await _captureText(context, 'git', [
-      '-C',
-      context.root,
-      'status',
-      '--porcelain',
-      '--untracked-files=no',
-    ]);
-    if (changes.trim().isNotEmpty) {
+    if (stamp.dirty) {
       throw const ReleaseException(
         'The checkout has uncommitted changes; release assets must come from '
         'a commit.',
@@ -833,11 +870,15 @@ Future<int> _packageRelease(DevContext context) async {
     if (await _checksums(context, top) != expected) {
       throw const ReleaseException('Copied artifacts differ from check all.');
     }
-    await verifyPackagedTunaVersion(context, '$top/tuna/$executable', version);
+    await verifyPackagedTunaVersion(
+      context,
+      '$top/tuna/$executable',
+      stamp.fullVersion,
+    );
     await _requireMonitorVersion(
       context,
       top,
-      version,
+      stamp,
       macos: macos,
       windows: windows,
     );
@@ -846,7 +887,7 @@ Future<int> _packageRelease(DevContext context) async {
     var code = await context.shell.run(context.dart, [
       'compile',
       'exe',
-      '-DTUNA_BUILD_VERSION=$version',
+      '-DTUNA_BUILD_VERSION=${stamp.fullVersion}',
       '--output',
       installer,
       '${context.root}/tool/release_install.dart',
@@ -868,7 +909,7 @@ Future<int> _packageRelease(DevContext context) async {
     final installerVersion = await _captureText(context, installer, [
       '--version',
     ]);
-    _requireVersion(installer, installerVersion.trim(), version);
+    _requireVersion(installer, installerVersion.trim(), stamp.fullVersion);
     if (linux) await _requirePortableElf(['$top/tuna/tuna', installer]);
     if (macos) {
       await _requireNoNixLinks(context, [
@@ -971,7 +1012,7 @@ Future<int> runReleaseInstaller(
       context.out.writeln(
         const String.fromEnvironment(
           'TUNA_BUILD_VERSION',
-          defaultValue: '0.0.0-dev',
+          defaultValue: '0.0.0-dev+unknown',
         ),
       );
       return 0;

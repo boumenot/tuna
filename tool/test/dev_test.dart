@@ -4,12 +4,14 @@ import 'package:tuna_tool/dev.dart';
 import 'package:test/test.dart';
 
 const testServiceVersion = '9.9.9-dev.1';
+const testCommit = '0123456789abcdef0123456789abcdef01234567';
 const healthSource =
     'package contract\n\nconst (\n\tServiceVersion = "$testServiceVersion"\n)\n';
 const monitorPlist =
     '<plist><dict>'
     '<key>CFBundleIdentifier</key><string>com.boumenot.tuna-monitor</string>'
     '<key>CFBundleShortVersionString</key>\n<string>0.1</string>'
+    '<key>TunaCommit</key><string>unknown</string>'
     '</dict></plist>';
 
 /// Records commands; `go build` creates its output so the orchestrator's
@@ -41,6 +43,7 @@ class FakeShell implements Shell {
 
   (int, int)? Function(String executable) protocol = (_) => (2, 2);
   String serviceVersion = testServiceVersion;
+  String gitStatus = '';
 
   ProcessResult? tuna(String executable, List<String> arguments) {
     final name = executable.split(RegExp(r'[/\\]')).last;
@@ -81,6 +84,12 @@ class FakeShell implements Shell {
     final call = [executable.split('/').last, ...arguments];
     this.captured.add(call);
     this.onCapture?.call(call);
+    if (executable == 'git' && arguments.contains('rev-parse')) {
+      return ProcessResult(0, 0, '$testCommit\n', '');
+    }
+    if (executable == 'git' && arguments.contains('status')) {
+      return ProcessResult(0, 0, this.gitStatus, '');
+    }
     final tuna = this.tuna(executable, arguments);
     if (tuna != null) return tuna;
     if (call.first == 'pgrep') {
@@ -209,7 +218,11 @@ void main() {
   late StringBuffer out;
   late StringBuffer err;
 
-  DevContext context(String os, {String? releaseVersion}) => DevContext(
+  DevContext context(
+    String os, {
+    String? releaseVersion,
+    String? releaseCommit,
+  }) => DevContext(
     root: root,
     os: os,
     dart: '/sdk/bin/dart',
@@ -218,6 +231,7 @@ void main() {
     out: out,
     err: err,
     releaseVersion: releaseVersion,
+    releaseCommit: releaseCommit,
   );
 
   Future<int> dev(List<String> arguments, {String os = 'macos'}) =>
@@ -253,10 +267,21 @@ void main() {
           call,
           containsAllInOrder([
             '-ldflags',
-            '-X github.com/boumenot/tuna/apps/tuna/contract.ServiceVersion=$version',
+            '-X github.com/boumenot/tuna/apps/tuna/contract.ServiceVersion=$version+0123456789ab',
           ]),
         );
       }
+    });
+
+    test('development builds mark dirty snapshots in the full version', () async {
+      shell.gitStatus = ' M docs/design.md\n';
+      expect(await dev(['build', 'tuna'], os: 'linux'), 0);
+      expect(
+        shell.calls.first,
+        contains(
+          '-X github.com/boumenot/tuna/apps/tuna/contract.ServiceVersion=$testServiceVersion+0123456789ab.dirty',
+        ),
+      );
     });
 
     test('an invalid stamp fails before starting a compiler', () async {
@@ -271,25 +296,53 @@ void main() {
       expect('$err', contains('not publishable'));
     });
 
-    test('packaging rejects a stale runner despite a successful version command', () async {
-      const version = '7.8.9-rc.2';
-      const binary = '/staged/tuna';
-      await expectLater(
-        verifyPackagedTunaVersion(context('linux'), binary, version),
-        throwsA(
-          isA<ReleaseException>().having(
-            (error) => error.message,
-            'message',
-            contains(
-              '$binary reports version $testServiceVersion, expected $version',
+    test('refuses a release stamp from a different checkout commit', () async {
+      expect(
+        await runDev([
+          'build',
+          'tuna',
+        ], context('linux', releaseVersion: '1.2.3', releaseCommit: 'f' * 40)),
+        1,
+      );
+      expect(shell.calls, isEmpty);
+      expect('$err', contains('does not match release commit'));
+    });
+
+    test('refuses a release stamp from a dirty checkout', () async {
+      shell.gitStatus = '?? untracked.txt\n';
+      expect(
+        await runDev(
+          ['build', 'tuna'],
+          context('linux', releaseVersion: '1.2.3', releaseCommit: testCommit),
+        ),
+        1,
+      );
+      expect(shell.calls, isEmpty);
+      expect('$err', contains('requires a clean checkout'));
+    });
+
+    test(
+      'packaging rejects a stale runner despite a successful version command',
+      () async {
+        const version = '7.8.9-rc.2+0123456789ab';
+        const stale = '7.8.9-rc.2+123456789abc';
+        const binary = '/staged/tuna';
+        shell.serviceVersion = stale;
+        await expectLater(
+          verifyPackagedTunaVersion(context('linux'), binary, version),
+          throwsA(
+            isA<ReleaseException>().having(
+              (error) => error.message,
+              'message',
+              contains('$binary reports version $stale, expected $version'),
             ),
           ),
-        ),
-      );
-      shell.serviceVersion = version;
-      await verifyPackagedTunaVersion(context('linux'), binary, version);
-      expect(shell.captured, everyElement(['tuna', 'version', '--json']));
-    });
+        );
+        shell.serviceVersion = version;
+        await verifyPackagedTunaVersion(context('linux'), binary, version);
+        expect(shell.captured, everyElement(['tuna', 'version', '--json']));
+      },
+    );
 
     test('Go builds and tests disable automatic toolchain downloads', () async {
       expect(await dev(['check', 'tuna'], os: 'windows'), 0);
@@ -350,7 +403,7 @@ void main() {
         '$root/packages/tuna-contract-dotnet/src/Tuna.Contract/Tuna.Contract.csproj',
         DotnetContractApp.lockedRestore,
         '-p:Version=$testServiceVersion',
-        '-p:InformationalVersion=$testServiceVersion',
+        '-p:InformationalVersion=$testServiceVersion+0123456789ab',
         '-p:IncludeSourceRevisionInInformationalVersion=false',
       ]);
       expect(shell.calls[1], contains(DotnetContractApp.lockedRestore));
@@ -385,7 +438,7 @@ void main() {
         '$root/apps/tuna-monitor-windows/tests/Tuna.Monitor.Core.Tests/Tuna.Monitor.Core.Tests.csproj',
         DotnetContractApp.lockedRestore,
         '-p:Version=$testServiceVersion',
-        '-p:InformationalVersion=$testServiceVersion',
+        '-p:InformationalVersion=$testServiceVersion+0123456789ab',
         '-p:IncludeSourceRevisionInInformationalVersion=false',
       ]);
       expect(
@@ -587,7 +640,9 @@ void main() {
       final bundle = '$root/build/tuna-monitor-macos/Tuna Monitor.app';
       expect(
         await File('$bundle/Contents/Info.plist').readAsString(),
-        monitorPlist.replaceFirst('0.1', testServiceVersion),
+        monitorPlist
+            .replaceFirst('0.1', testServiceVersion)
+            .replaceFirst('unknown', testCommit),
       );
       expect(await File('$bundle/Contents/MacOS/TunaMonitor').exists(), isTrue);
       expect(

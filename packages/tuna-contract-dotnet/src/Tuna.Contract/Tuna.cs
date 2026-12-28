@@ -12869,8 +12869,7 @@ namespace Tuna {
     public const int ServiceVersionFieldNumber = 3;
     private string serviceVersion_ = "";
     /// <summary>
-    /// SemVer: stable clients require the same major and their minimum minor;
-    /// if either peer is a prerelease, their complete versions must match.
+    /// Informational SemVer, may include +build metadata; never used for compatibility.
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]

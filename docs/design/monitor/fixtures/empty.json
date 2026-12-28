@@ -10,7 +10,7 @@
   "health": {
     "live": true,
     "ready": true,
-    "serviceVersion": "2.4.0",
+    "serviceVersion": "2.4.0+0123456789ab",
     "startedAt": "2026-12-03T12:30:00Z",
     "schemaVersion": "9",
     "serviceIdentity": "tuna",
@@ -57,7 +57,7 @@
   "expect": {
     "banner": {
       "detail": null,
-      "title": "Live · broker 2.4.0",
+      "title": "Live · broker 2.4.0+0123456789ab",
       "tone": "normal"
     },
     "statusLine": "Capacity 0/8 · 0 running · 0 queued · queue idle · 23.5 GB free · load 1m 3.42 / 5m 2.87 / 15m 2.15",

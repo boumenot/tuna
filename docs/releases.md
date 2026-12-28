@@ -29,7 +29,8 @@ directory, `tuna-<V>-<platform>/`, whose `README.md`
 ([macOS and Windows](../tool/release/README.md),
 [Linux](../tool/release/README.linux.md)) covers verification, installation,
 upgrade, rollback and uninstall. `tuna-install --version` reports the
-archive's version without installing anything. `tuna-install install` is `install all` for
+archive's full version, including the `+<12-digit commit>` build metadata,
+without installing anything. `tuna-install install` is `install all` for
 the archive's apps: it rechecks the receipt and both apps' checksums,
 signature and format before and after staging, refuses running or foreign
 installations and replaces atomically with rollback. On Windows it also
@@ -230,9 +231,11 @@ download does, and Gatekeeper then blocks the ad-hoc-signed executables until
 2. The workflow's macOS, Windows and Ubuntu 26.04 jobs run the full
    [CI gates](development-lifecycle.md#continuous-integration) from the tag with a fresh, uncached
    toolchain and stamp the validated version into the artifacts. Then
-   `package release` checks the versions reported by `tuna`, the monitor
-   bundle or assemblies and `tuna-install`, and records the version in
-   `BUILD-INFO.json`. Packaging also refuses a dirty checkout, a
+   `package release` checks that `tuna`, the monitor and `tuna-install`
+   report `<V>+<12-digit commit>` for the tag's commit. The macOS short
+   bundle version and .NET project version omit the build metadata;
+   `BUILD-INFO.json` records the version and full commit separately.
+   Packaging also refuses a dirty checkout, a
    `tuna` binary whose embedded `vcs.revision` is not the commit or is
    `vcs.modified`, artifacts that differ from the `check all` receipt, and
    any executable linking a Nix store library (macOS) or whose ELF
@@ -272,7 +275,9 @@ Manual dispatch (`workflow_dispatch`) is a rehearsal: choose the branch and
 pass a fake tag in the `tag` input (for example, `v99.0.0-rc.1`). It builds
 and checks the stamped packages and uploads them as workflow artifacts, but
 creates no tag and stages nothing. Ordinary pull request CI also runs
-`package release`, using the neutral `0.0.0-dev` version.
+`package release`, using the neutral `0.0.0-dev` version and the checkout's
+commit. A development build from an edited or untracked checkout reports
+`0.0.0-dev+<12-digit commit>.dirty` and cannot be packaged.
 
 ## Linux archive
 

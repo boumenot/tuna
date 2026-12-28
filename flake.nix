@@ -326,6 +326,9 @@
             version = "0.0.0";
             src = ./apps/tuna;
             vendorHash = "sha256-KlOqqkJ2bk6cT6BgjoZ7TLy5MICUfaZW5YPoaZ1srEE=";
+            ldflags = [
+              "-X github.com/boumenot/tuna/apps/tuna/contract.buildRevision=${self.rev or self.dirtyRev or "unknown"}"
+            ];
             env.CGO_ENABLED = 0;
             # Tests run through `dart tool/dev.dart test tuna`.
             doCheck = false;

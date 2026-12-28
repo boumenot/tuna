@@ -315,6 +315,10 @@ Ordinary waiting for capacity is not attention.
 
 These are deliberate; screenshots are not expected to match pixel for pixel.
 
+Both window titles identify the monitor's own build with its full
+informational version. The connection banner displays the broker's reported
+version verbatim; neither display is used for compatibility.
+
 | Area | macOS | Windows |
 |---|---|---|
 | Window | Unified title bar, Dock icon and badge | Standard title bar, taskbar and notification-area icon |

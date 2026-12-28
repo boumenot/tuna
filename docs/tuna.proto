@@ -809,8 +809,7 @@ message GetHealthRequest {}
 message Health {
   bool live = 1;
   bool ready = 2;                  // false during recovery or storage failure
-  // SemVer: stable clients require the same major and their minimum minor;
-  // if either peer is a prerelease, their complete versions must match.
+  // Informational SemVer, may include +build metadata; never used for compatibility.
   string service_version = 3;
   google.protobuf.Timestamp started_at = 4;
   int64 schema_version = 5;

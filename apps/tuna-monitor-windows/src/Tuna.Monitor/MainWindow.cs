@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
@@ -61,7 +62,10 @@ internal sealed class MainWindow : Window, IMonitorSurface
         this.active = new ActiveWorkView(session, this.home);
         this.finished = new FinishedHistoryView(session, this.home, live: fixture is null, new OutputPreferences(fixture?.View));
         this.workload = new WorkloadView(session, live: fixture is null);
-        this.Title = "Tuna monitor";
+        var version = typeof(MainWindow).Assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+            ?? throw new InvalidOperationException("Tuna Monitor has no informational version.");
+        this.Title = $"Tuna Monitor {version}";
         this.Width = 1080;
         this.Height = 760;
         this.MinWidth = 760;

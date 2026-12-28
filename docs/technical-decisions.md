@@ -409,8 +409,8 @@ appearance and interaction need the user's manual check on Windows.
 and cleartext HTTP/2. It routes gRPC to `grpc.Server.ServeHTTP` and REST to
 explicit handlers sharing one broker interface. The requested port must be
 1–65535 and an occupied port reports an error, not a replacement. Identity
-checks use `tuna`, SemVer compatibility and liveness, not port discovery
-or authentication. Prerelease peers must match the complete version. The
+checks use `tuna`, the advertised protocol range and liveness, not port discovery
+or authentication. Service versions are informational. The
 versioned SHA-256 submission encoding, POSIX-style
 argv display, REST mappings, errors and CORS are specified in
 [design sections 6 and 11.2](design.md#6-apis-port-and-local-access-risks).
@@ -888,6 +888,15 @@ draft for review; the user publishes it, first as a prerelease.
   and asset names and `BUILD-INFO.json` use the same value. This removes a
   release-only source bump and keeps the informational version separate
   from protocol compatibility and storage schema.
+- Informational versions use `<version>+<commit>` (and `.dirty` when the
+  build starts with an edited or untracked checkout). The 12 lowercase hex
+  digits are a fixed, compact diagnostic identifier, not proof of source
+  identity. `BUILD-INFO.json` and `TunaCommit` in the macOS plist retain the
+  full Git commit; GitHub provenance still verifies that full digest.
+  Tags, archive and asset names, `CFBundleShortVersionString`, and the .NET
+  project version omit metadata. Builds without Git identity outside the
+  checkout orchestrator report `+unknown`; release packaging never accepts
+  it or `.dirty`.
 
 **Consequences.** Downloads are not notarized; Gatekeeper quarantines
 browser downloads, so the docs prefer `gh release download`. On Windows the
