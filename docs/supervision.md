@@ -184,8 +184,13 @@ Quit the monitor first. `install all` asks the installed `tuna` for broker
 status and compares the installed and replacement executables' protocol
 ranges. It refuses a live swap if either range is unavailable or the new
 range does not contain the entire old range. With quiescent maintenance and
-the agent loaded it tolerates waiting runners, boots the agent out, replaces
-the apps, bootstraps the same plist and waits for readiness. It re-checks
+the agent loaded it tolerates waiting runners, boots the agent out, waits up
+to 60 seconds until the old broker process has exited and launchd has
+unloaded the job (a stopping broker closes its port first), replaces the
+apps, bootstraps the same plist and waits for readiness. If the old broker
+does not exit in time, nothing is replaced; the installer bootstraps the
+previous broker once it has exited, or reports the `launchctl bootstrap`
+command to run after inspection. It re-checks
 quiescence before stopping the broker and refuses if it was lost.
 Maintenance is durable, so the new broker starts in maintenance; the waiting
 runners reconnect (they wait up to 30 minutes after a maintenance or shutdown

@@ -133,9 +133,11 @@ class DevContext {
     LinuxServices? linuxServices,
     StringSink? out,
     StringSink? err,
+    Future<void> Function(Duration)? pause,
   }) : this._releaseVersion = releaseVersion,
        this._releaseCommit = releaseCommit,
        this.buildRoot = buildRoot ?? '$root/build',
+       this.pause = pause ?? _delay,
        this.windowsServices =
            windowsServices ?? PowerShellWindowsServices(shell),
        this.linuxServices = linuxServices ?? SystemctlLinuxServices(shell),
@@ -171,9 +173,14 @@ class DevContext {
   final StringSink out;
   final StringSink err;
 
+  /// Waits between polls; tests replace it to run polling loops instantly.
+  final Future<void> Function(Duration) pause;
+
   /// Artifact directory: `build/` in a checkout, or an extracted release.
   final String buildRoot;
 }
+
+Future<void> _delay(Duration duration) => Future<void>.delayed(duration);
 
 enum Support { implemented, future }
 

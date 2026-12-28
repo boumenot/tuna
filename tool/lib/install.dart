@@ -321,22 +321,29 @@ Future<void> _requireBrokerStopped(DevContext context) async {
     }
     return;
   }
-  final broker = await context.shell.capture('/usr/bin/pgrep', [
-    '-f',
-    r'(^|/)tuna (service|supervise)( |$)',
-  ]);
-  if (broker.exitCode == 0) {
+  final broker = await _brokerProcessRunning(context);
+  if (broker) {
     throw const FileSystemException(
       'A tuna broker is running after the LaunchAgent stopped. Stop it '
       'before retrying.',
     );
   }
+  await _requireMacMonitorStopped(context);
+}
+
+/// Whether a macOS `tuna service` or `tuna supervise` process is running.
+Future<bool> _brokerProcessRunning(DevContext context) async {
+  final broker = await context.shell.capture('/usr/bin/pgrep', [
+    '-f',
+    r'(^|/)tuna (service|supervise)( |$)',
+  ]);
+  if (broker.exitCode == 0) return true;
   if (broker.exitCode != 1) {
     throw FileSystemException(
       'Cannot determine whether a tuna broker is running: ${broker.stderr}',
     );
   }
-  await _requireMacMonitorStopped(context);
+  return false;
 }
 
 Future<void> _requireMacMonitorStopped(DevContext context) async {
@@ -363,6 +370,9 @@ const _brokerPort = 49783;
 /// Interval between broker status polls during a macOS live swap.
 const _brokerPollInterval = Duration(milliseconds: 250);
 const _brokerPolls = 120;
+
+/// Polls (60 s) for a booted-out broker to exit and launchd to unload its job.
+const _brokerExitPolls = 240;
 
 Future<ProcessResult?> _brokerStatus(
   DevContext context,
@@ -484,7 +494,9 @@ class _MacAgent {
     return _MacAgent._(context, 'gui/$id', plist);
   }
 
-  /// Boots the agent out and waits until the broker stops answering.
+  /// Boots the agent out and waits until the broker has exited, not merely
+  /// stopped answering: a broker closes its port before it finishes shutting
+  /// down, and launchd keeps the job until the process exits.
   Future<void> stop(String executable) async {
     this.stopped = true;
     final result = await this.context.shell.capture('/bin/launchctl', [
@@ -496,20 +508,43 @@ class _MacAgent {
         'launchctl bootout ${this.service} failed: ${result.stderr}',
       );
     }
-    for (var poll = 0; poll < _brokerPolls; poll++) {
+    await this._awaitExit(executable);
+  }
+
+  /// Waits until the broker does not answer, no broker process remains and
+  /// launchd no longer has the job, so the job can be bootstrapped again.
+  Future<void> _awaitExit(String executable) async {
+    var waiting = '';
+    for (var poll = 0; poll < _brokerExitPolls; poll++) {
       final status = await _brokerStatus(this.context, executable);
-      if (status == null || status.exitCode != 0) return;
-      await Future<void>.delayed(_brokerPollInterval);
+      if (status != null && status.exitCode == 0) {
+        waiting = 'still answers on port $_brokerPort';
+      } else if (await _brokerProcessRunning(this.context)) {
+        waiting = 'process is still running';
+      } else if ((await this.context.shell.capture('/bin/launchctl', [
+            'print',
+            this.service,
+          ])).exitCode ==
+          0) {
+        waiting = 'job is still loaded in launchd';
+      } else {
+        return;
+      }
+      await this.context.pause(_brokerPollInterval);
     }
     throw FileSystemException(
-      'The broker still answers on port $_brokerPort after booting out '
-      '${this.service}',
+      'The previous broker $waiting '
+      '${_brokerExitPolls * _brokerPollInterval.inMilliseconds ~/ 1000}s '
+      'after booting out ${this.service}. Wait for it to exit, then run '
+      'launchctl bootstrap ${this.domain} ${this.plist}',
     );
   }
 
-  /// Bootstraps the agent and waits for the broker to answer.
+  /// Bootstraps the agent once the previous broker has exited and waits for
+  /// the broker to answer.
   Future<void> start(String executable) async {
     this.stopped = false;
+    await this._awaitExit(executable);
     final result = await this.context.shell.capture('/bin/launchctl', [
       'bootstrap',
       this.domain,
@@ -529,7 +564,7 @@ class _MacAgent {
         );
         return;
       }
-      await Future<void>.delayed(_brokerPollInterval);
+      await this.context.pause(_brokerPollInterval);
     }
     throw FileSystemException(
       'The broker did not answer on port $_brokerPort within '

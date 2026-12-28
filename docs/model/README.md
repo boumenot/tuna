@@ -789,6 +789,13 @@ keeps the new executable stopped when they differ.
 Timing is abstract: the long window is assumed to outlast the swap, and the
 operator is assumed not to end maintenance between the installer's
 quiescence check and activation (the installer re-probes before stopping).
+`Stop` is atomic: `broker = "down"` means the old broker process has exited.
+On macOS the installer establishes this only after the broker stops
+answering, no `tuna service` process remains and launchd has unloaded the
+job, never from the closed port alone; it also waits for that before any
+bootstrap, including the rollback restart (#188, covered by
+`tool/test/dev_test.dart`). The Windows and Linux installers wait for the
+broker process to exit.
 Backup creation, protocol negotiation and the first drain-only upgrade off
 v6 are covered by tests, not the model. Run with:
 
