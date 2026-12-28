@@ -176,8 +176,10 @@ See [AGENTS.md](../AGENTS.md), the
 
 ### Development with Nix
 
-macOS/Linux development uses the [flake](../flake.nix) dev shell with **host-installed
-Go, Dart and C compiler**. Go must satisfy `apps/tuna/go.mod` (>= 1.27.3);
+macOS/Linux development uses the [flake](../flake.nix) dev shell with
+**host-installed Go and C compiler**. On macOS, the default shell provides
+pinned Dart; on Linux (including WSL), it uses host Dart. Go must satisfy
+`apps/tuna/go.mod` (>= 1.27.3);
 development commands use `GOTOOLCHAIN=local`, never an automatic SDK download.
 Dart must satisfy the workspace range `>=3.13.0 <4.0.0`, enforced by
 `dart pub get`. The shell requires Nix with `nix-command` and `flakes`

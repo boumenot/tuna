@@ -288,10 +288,8 @@
                   pkgs.mkShellNoCC {
                     env.GOTOOLCHAIN = "local";
                     packages =
-                      lib.optionals pinned [
-                        pkgs.dart
-                        pkgs.go
-                      ]
+                      lib.optional (pinned || pkgs.stdenv.hostPlatform.isDarwin) pkgs.dart
+                      ++ lib.optional pinned pkgs.go
                       ++ [
                         (dotnetSdk pkgs)
                         pkgs.protobuf
@@ -309,7 +307,7 @@
             );
         in
         {
-          # Development retains the user's Go, Dart and C compiler on PATH.
+          # Both platforms keep host Go and C; only Linux also needs host Dart.
           default = shell false;
           # Hosted CI continues to use the locked SDKs.
           ci = shell true;

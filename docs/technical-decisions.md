@@ -106,8 +106,10 @@ archive as a disposable account outside the Nix shell (#96).
 
 **Decision.** On macOS/Linux, repository development uses a flake dev shell
 (`flake.nix`, pinned by `flake.lock`) providing `protoc` and the Go
-plugins, .NET, Python 3, git, gh and jq. As decided in #99 on 2026-11-29,
-development Go, Dart and C compiler come from the host. Go must satisfy
+plugins, .NET, Python 3, git, gh and jq. The default shell keeps host Go
+and C compiler on macOS and Linux. It provides pinned Dart on macOS so the
+orchestrator can run without a separate Dart installation; Linux (including
+WSL) still uses host Dart as introduced by #100. Go must satisfy
 `go.mod` with `GOTOOLCHAIN=local`, preventing automatic toolchain downloads;
 `dart pub get` enforces the workspace SDK range. A direct
 `tool/check-host-toolchain.sh --race` preflight checks the Go minimum and

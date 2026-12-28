@@ -73,9 +73,10 @@ its own safety rules:
 
 On macOS, run gates inside the Nix dev shell (`nix develop`, or prefix each
 command with `nix develop -c`); see [flake.nix](../flake.nix). It provides
-the pinned protoc and .NET SDK toolchains; development Go, Dart and the C
-compiler come from the host. Hosted CI uses `nix develop .#ci` to retain
-pinned Go/Dart. Swift comes from system Xcode.
+pinned Dart, protoc and .NET SDK toolchains; development Go and the C
+compiler come from the host. The default Linux shell also uses host Dart.
+Hosted CI uses `nix develop .#ci` for pinned Go and Dart. Swift comes from
+system Xcode.
 
 ```bash
 dart pub get
