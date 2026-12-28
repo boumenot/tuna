@@ -2433,8 +2433,7 @@ public nonisolated struct Tuna_Health: Sendable {
   /// false during recovery or storage failure
   public var ready: Bool = false
 
-  /// SemVer: stable clients require the same major and their minimum minor;
-  /// if either peer is a prerelease, their complete versions must match.
+  /// Informational SemVer, may include +build metadata; never used for compatibility.
   public var serviceVersion: String = String()
 
   public var startedAt: SwiftProtobuf.Google_Protobuf_Timestamp {

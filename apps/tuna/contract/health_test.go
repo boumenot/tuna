@@ -33,7 +33,7 @@ func TestCheckServiceIdentityAndProtocol(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			health := &tunapb.Health{Live: tt.live, ServiceIdentity: tt.identity, ServiceVersion: "any",
+			health := &tunapb.Health{Live: tt.live, ServiceIdentity: tt.identity, ServiceVersion: "4.0.0-rc.1+0123456789ab.dirty",
 				MinProtocolVersion: tt.low, ProtocolVersion: tt.high}
 			err := CheckService(health, tt.client)
 			if (err == nil) != tt.want || errors.Is(err, ErrIncompatible) != tt.incompatible {

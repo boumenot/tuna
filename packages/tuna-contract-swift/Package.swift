@@ -15,9 +15,11 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-protobuf.git", exact: "1.41.0"),
     ],
     targets: [
+        .target(name: "TunaContractVersion"),
         .target(
             name: "TunaContract",
             dependencies: [
+                "TunaContractVersion",
                 .product(name: "GRPCCore", package: "grpc-swift-2"),
                 .product(name: "GRPCProtobuf", package: "grpc-swift-protobuf"),
                 .product(name: "SwiftProtobuf", package: "swift-protobuf"),

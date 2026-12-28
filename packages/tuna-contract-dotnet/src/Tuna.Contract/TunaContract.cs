@@ -1,3 +1,4 @@
+using System.Reflection;
 using Google.Protobuf.Reflection;
 using Google.Rpc;
 using Grpc.Core;
@@ -16,7 +17,9 @@ public static class TunaContract
     public const string ServiceIdentity = "tuna";
 
     /// <summary>Informational; compatibility uses the protocol range.</summary>
-    public const string ServiceVersion = "1.1.0";
+    public static string ServiceVersion { get; } = typeof(TunaContract).Assembly
+        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+        ?? throw new InvalidOperationException("Tuna.Contract has no informational version.");
 
     /// <summary>The wire protocol this client speaks.</summary>
     public const uint ProtocolVersion = 1;

@@ -13,6 +13,10 @@ struct TunaMonitorApp: App {
     private let port: Int
 
     init() {
+        if CommandLine.arguments.dropFirst().elementsEqual(["--version"]) {
+            print(TunaContract.serviceVersion)
+            exit(EXIT_SUCCESS)
+        }
         if let request = FixtureRenderer.Request(arguments: CommandLine.arguments) {
             FixtureRenderer.run(request)
         }
@@ -36,7 +40,7 @@ struct TunaMonitorApp: App {
     }
 
     var body: some Scene {
-        Window("Tuna Monitor", id: "main") {
+        Window("Tuna Monitor \(TunaContract.serviceVersion)", id: "main") {
             MonitorView(
                 session: self.session, port: self.port, diagnostics: self.diagnostics.status, metadata: self.metadata)
                 .frame(minWidth: 560, minHeight: 420)
@@ -137,7 +141,7 @@ final class DiagnosticsHost {
             state: self.session.currentState, brokerPort: self.brokerPort, now: Date(),
             monitor: .init(
                 pid: ProcessInfo.processInfo.processIdentifier,
-                version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+                version: TunaContract.serviceVersion,
                 bundlePath: Bundle.main.bundlePath, startedAt: self.startedAt, diagnosticsPort: port),
             dock: .init(installed: dockView != nil, shown: dockView?.tile, badgeLabel: NSApp.dockTile.badgeLabel),
             application: .init(active: NSApp.isActive, hidden: NSApp.isHidden, windows: windows))

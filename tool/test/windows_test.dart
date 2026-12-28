@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:tuna_tool/dev.dart';
 
-import 'dev_test.dart' show healthSource;
+import 'dev_test.dart' show fakeBuildGit, healthSource;
 
 const _maintenance =
     '{"queueMode":"QUEUE_MODE_MAINTENANCE","maintenanceQuiescent":true}';
@@ -59,6 +59,8 @@ class WindowsShell implements Shell {
     String? workingDirectory,
   }) async {
     this.captured.add([executable, ...arguments]);
+    final git = fakeBuildGit(executable, arguments);
+    if (git != null) return git;
     final tuna = this.tuna(executable, arguments);
     if (tuna != null) return tuna;
     if (executable == 'certutil.exe') {

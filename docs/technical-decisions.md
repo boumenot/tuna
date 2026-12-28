@@ -50,12 +50,9 @@ prerelease binaries, including development builds whose old protocol
 number happens to match. Later released upgrades keep the normal protocol
 compatibility and migration guarantees.
 
-Both monitors embed the same `ServiceVersion`: builds stamp the macOS
-bundle's `CFBundleShortVersionString` and publish the Windows monitor with
-`-p:Version`, and `package release` refuses a monitor that declares another
-version. `v1.0.0-rc.1` predates this and ships monitors that report `0.1`
-(macOS) and `1.0.0` (Windows); the next tag is the first with agreeing
-monitor versions.
+Both monitors embed the same version as the broker (see
+[releases](#releases)). `v1.0.0-rc.1` predates this and
+ships monitors that report `0.1` (macOS) and `1.0.0` (Windows).
 
 ## Queue admission priority
 
@@ -412,8 +409,8 @@ appearance and interaction need the user's manual check on Windows.
 and cleartext HTTP/2. It routes gRPC to `grpc.Server.ServeHTTP` and REST to
 explicit handlers sharing one broker interface. The requested port must be
 1–65535 and an occupied port reports an error, not a replacement. Identity
-checks use `tuna`, SemVer compatibility and liveness, not port discovery
-or authentication. Prerelease peers must match the complete version. The
+checks use `tuna`, the advertised protocol range and liveness, not port discovery
+or authentication. Service versions are informational. The
 versioned SHA-256 submission encoding, POSIX-style
 argv display, REST mappings, errors and CORS are specified in
 [design sections 6 and 11.2](design.md#6-apis-port-and-local-access-risks).
@@ -879,9 +876,27 @@ draft for review; the user publishes it, first as a prerelease.
   [ReleasePublication](model/README.md#release-publication). The publishing
   job runs on Ubuntu with the only write, OIDC and attestation permissions;
   build jobs are read-only and use no caches.
-- The release version is the contract's `ServiceVersion`; the tag must be
-  `v<ServiceVersion>` and `-dev` versions are refused, so a release cannot
-  disagree with the version brokers, runners and monitors negotiate.
+- [#186](https://github.com/boumenot/tuna/issues/186): the pushed tag is
+  the only release-version input. A read-only workflow job validates it
+  before starting the platform jobs; a manual rehearsal takes a synthetic
+  tag and never stages. Untagged builds default to `0.0.0-dev`, and
+  development versions cannot publish. The orchestrator passes the selected
+  version into the Go linker, the Swift contract's C compilation and macOS
+  bundle metadata, .NET assembly metadata, and the Dart installer
+  compilation without editing tracked sources. Before packaging, it checks
+  the staged binaries and monitor metadata against that version. Archive
+  and asset names and `BUILD-INFO.json` use the same value. This removes a
+  release-only source bump and keeps the informational version separate
+  from protocol compatibility and storage schema.
+- Informational versions use `<version>+<commit>` (and `.dirty` when the
+  build starts with an edited or untracked checkout). The 12 lowercase hex
+  digits are a fixed, compact diagnostic identifier, not proof of source
+  identity. `BUILD-INFO.json` and `TunaCommit` in the macOS plist retain the
+  full Git commit; GitHub provenance still verifies that full digest.
+  Tags, archive and asset names, `CFBundleShortVersionString`, and the .NET
+  project version omit metadata. Builds without Git identity outside the
+  checkout orchestrator report `+unknown`; release packaging never accepts
+  it or `.dirty`.
 
 **Consequences.** Downloads are not notarized; Gatekeeper quarantines
 browser downloads, so the docs prefer `gh release download`. On Windows the

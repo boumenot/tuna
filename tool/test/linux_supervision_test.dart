@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:tuna_tool/dev.dart';
 
+import 'dev_test.dart' show fakeBuildGit, healthSource;
+
 const executable = '/home/user name/.local/bin/tuna';
 
 /// Records systemd operations instead of performing them.
@@ -181,6 +183,8 @@ class LinuxShell implements Shell {
     String? workingDirectory,
   }) async {
     this.captured.add([executable, ...arguments]);
+    final git = fakeBuildGit(executable, arguments);
+    if (git != null) return git;
     final tuna = this.tuna(executable, arguments);
     if (tuna != null) return tuna;
     if (executable != '/usr/bin/sha256sum') {
@@ -677,7 +681,9 @@ void main() {
     setUp(() async {
       temp = await Directory.systemTemp.createTemp('tuna-linux-install-');
       root = '${temp.path}/checkout';
-      await Directory(root).create(recursive: true);
+      await File('$root/apps/tuna/contract/health.go')
+          .create(recursive: true)
+          .then((file) => file.writeAsString(healthSource));
       home = '${posix(temp)}/home';
       runner = '$home/.local/bin/tuna';
       unitFile = '$home/.config/systemd/user/$linuxUnitName';
@@ -718,7 +724,7 @@ void main() {
       expect('$out', contains('Broker ready on 127.0.0.1:49783'));
       expect(
         shell.captured.map((c) => c.first),
-        everyElement('/usr/bin/sha256sum'),
+        everyElement(isIn(['git', '/usr/bin/sha256sum'])),
       );
 
       // An upgrade stops only the supervised broker and keeps the unit.

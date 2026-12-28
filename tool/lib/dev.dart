@@ -42,8 +42,7 @@ Commands:
   package release              Package the unchanged artifacts from check all
                                as this platform's versioned release assets in
                                build/release/; requires a clean checkout.
-  release verify-tag <tag>     Require <tag> to name this checkout's
-                               publishable ServiceVersion.
+  release verify-tag <tag>     Validate <tag> and print its release version.
   release assemble <tag> <mac> <win> <linux> <dir>
                                Assemble the platform assets and checksums.
   release attest-checksums <tag> <dir> <file>
@@ -126,13 +125,17 @@ class DevContext {
     required this.dart,
     this.home,
     this.localAppData,
+    String? releaseVersion,
+    String? releaseCommit,
     String? buildRoot,
     this.shell = const ProcessShell(),
     WindowsServices? windowsServices,
     LinuxServices? linuxServices,
     StringSink? out,
     StringSink? err,
-  }) : this.buildRoot = buildRoot ?? '$root/build',
+  }) : this._releaseVersion = releaseVersion,
+       this._releaseCommit = releaseCommit,
+       this.buildRoot = buildRoot ?? '$root/build',
        this.windowsServices =
            windowsServices ?? PowerShellWindowsServices(shell),
        this.linuxServices = linuxServices ?? SystemctlLinuxServices(shell),
@@ -146,6 +149,8 @@ class DevContext {
     dart: Platform.resolvedExecutable,
     home: Platform.environment[Platform.isWindows ? 'USERPROFILE' : 'HOME'],
     localAppData: Platform.environment['LOCALAPPDATA'],
+    releaseVersion: Platform.environment['TUNA_BUILD_VERSION'],
+    releaseCommit: Platform.environment['TUNA_BUILD_COMMIT'],
   );
 
   final String root;
@@ -153,6 +158,13 @@ class DevContext {
   final String dart;
   final String? home;
   final String? localAppData;
+  final String? _releaseVersion;
+  final String? _releaseCommit;
+  late final Future<_BuildStamp> _buildStamp = _readBuildStamp(this);
+  String? get releaseVersion => switch (this._releaseVersion) {
+    final value? => verifyReleaseTag('v$value'),
+    null => null,
+  };
   final Shell shell;
   final WindowsServices windowsServices;
   final LinuxServices linuxServices;
@@ -243,6 +255,9 @@ Future<int> _withArtifactsLock(
         .open(mode: FileMode.append);
     await lock.lock(FileLock.exclusive);
     return await action();
+  } on ReleaseException catch (error) {
+    context.err.writeln('Orchestrator failed: ${error.message}');
+    return 1;
   } on FileSystemException catch (error) {
     context.err.writeln(
       'Orchestrator failed: ${error.message}. '
@@ -399,6 +414,7 @@ class TunaApp extends App {
 
   @override
   Future<int> build(DevContext context) async {
+    final version = (await context._buildStamp).fullVersion;
     final output = Directory('${context.buildRoot}/tuna');
     await output.create(recursive: true);
     final extension = context.os == 'windows' ? '.exe' : '';
@@ -414,7 +430,15 @@ class TunaApp extends App {
         staged[executable] = temporary;
         final code = await context.shell.run(
           'go',
-          ['build', '-trimpath', '-o', temporary, ...flags, '.'],
+          [
+            'build',
+            '-trimpath',
+            '-o',
+            temporary,
+            ...flags,
+            ..._goVersionArgs(version),
+            '.',
+          ],
           workingDirectory: this._package(context),
           environment: {
             'GOTOOLCHAIN': 'local',
@@ -452,7 +476,11 @@ class TunaApp extends App {
   Future<int> test(DevContext context) async {
     final code = await context.shell.run(
       'go',
-      ['test', './...'],
+      [
+        'test',
+        ..._goVersionArgs((await context._buildStamp).fullVersion),
+        './...',
+      ],
       workingDirectory: this._package(context),
       environment: {'GOTOOLCHAIN': 'local'},
     );
@@ -573,6 +601,22 @@ class TunaApp extends App {
   }
 }
 
+List<String> _goVersionArgs(String version) => [
+  '-ldflags',
+  '-X github.com/boumenot/tuna/apps/tuna/contract.ServiceVersion=$version',
+];
+
+List<String> _swiftVersionArgs(String version) => [
+  '-Xcc',
+  '-DTUNA_SWIFT_SERVICE_VERSION="$version"',
+];
+
+List<String> _dotnetVersionArgs(_BuildStamp stamp) => [
+  '-p:Version=${stamp.version}',
+  '-p:InformationalVersion=${stamp.fullVersion}',
+  '-p:IncludeSourceRevisionInInformationalVersion=false',
+];
+
 /// Generated Swift bindings for the Tuna contract, consumed by the monitor.
 class SwiftContractApp extends App {
   const SwiftContractApp();
@@ -592,17 +636,19 @@ class SwiftContractApp extends App {
       '${context.root}/packages/tuna-contract-swift';
 
   @override
-  Future<int> build(DevContext context) => context.shell.run('swift', [
+  Future<int> build(DevContext context) async => context.shell.run('swift', [
     'build',
     resolvedOnly,
+    ..._swiftVersionArgs((await context._buildStamp).fullVersion),
     '--package-path',
     this._package(context),
   ]);
 
   @override
-  Future<int> test(DevContext context) => context.shell.run('swift', [
+  Future<int> test(DevContext context) async => context.shell.run('swift', [
     'test',
     resolvedOnly,
+    ..._swiftVersionArgs((await context._buildStamp).fullVersion),
     '--package-path',
     this._package(context),
   ]);
@@ -635,10 +681,11 @@ class DotnetContractApp extends App {
   static const lockedRestore = '-p:RestoreLockedMode=true';
 
   @override
-  Future<int> build(DevContext context) => context.shell.run('dotnet', [
+  Future<int> build(DevContext context) async => context.shell.run('dotnet', [
     'build',
     '${context.root}/$_package/src/Tuna.Contract/Tuna.Contract.csproj',
     lockedRestore,
+    ..._dotnetVersionArgs(await context._buildStamp),
   ], workingDirectory: context.root);
 
   /// Runs the unit tests, then the shared-port probe that drives the .NET
@@ -649,12 +696,14 @@ class DotnetContractApp extends App {
       'test',
       '${context.root}/$_package/tests/Tuna.Contract.Tests/Tuna.Contract.Tests.csproj',
       lockedRestore,
+      ..._dotnetVersionArgs(await context._buildStamp),
     ], workingDirectory: context.root);
     if (code != 0) return code;
     return context.shell.run(
       'go',
       [
         'test',
+        ..._goVersionArgs((await context._buildStamp).fullVersion),
         './transport',
         '-run',
         '^TestDotnetGRPCCompatibility\$',
@@ -685,8 +734,7 @@ class WindowsMonitorApp extends App {
 
   @override
   Future<int> build(DevContext context) async {
-    final version = await _monitorVersion(context);
-    if (version == null) return 1;
+    final stamp = await context._buildStamp;
     final target = '${context.buildRoot}/${this.name}';
     final output = Directory(File(target).parent.path);
     await output.create(recursive: true);
@@ -699,7 +747,7 @@ class WindowsMonitorApp extends App {
         'Release',
         '-o',
         staging.path,
-        '-p:Version=$version',
+        ..._dotnetVersionArgs(stamp),
         DotnetContractApp.lockedRestore,
       ], workingDirectory: context.root);
       if (code != 0) return code;
@@ -720,10 +768,11 @@ class WindowsMonitorApp extends App {
   }
 
   @override
-  Future<int> test(DevContext context) => context.shell.run('dotnet', [
+  Future<int> test(DevContext context) async => context.shell.run('dotnet', [
     'test',
     '${context.root}/$_package/tests/Tuna.Monitor.Core.Tests/Tuna.Monitor.Core.Tests.csproj',
     DotnetContractApp.lockedRestore,
+    ..._dotnetVersionArgs(await context._buildStamp),
   ], workingDirectory: context.root);
 }
 
@@ -745,15 +794,18 @@ class TunaMonitorApp extends App {
 
   @override
   Future<int> build(DevContext context) async {
-    final version = await _monitorVersion(context);
-    if (version == null) return 1;
+    final stamp = await context._buildStamp;
     return buildMacBundle(
       context,
       package: this._package(context),
       executable: 'TunaMonitor',
       bundle: '${context.buildRoot}/tuna-monitor-macos/$bundleName',
-      swiftArguments: const [SwiftContractApp.resolvedOnly],
-      version: version,
+      swiftArguments: [
+        SwiftContractApp.resolvedOnly,
+        ..._swiftVersionArgs(stamp.fullVersion),
+      ],
+      version: stamp.version,
+      commit: stamp.commit,
     );
   }
 
@@ -771,26 +823,18 @@ class TunaMonitorApp extends App {
     return context.shell.run('swift', [
       'test',
       SwiftContractApp.resolvedOnly,
+      ..._swiftVersionArgs((await context._buildStamp).fullVersion),
       '--package-path',
       this._package(context),
     ], environment: integration ? {'TUNA_MONITOR_TEST_TUNA': tuna.path} : null);
   }
 }
 
-/// The checkout's `ServiceVersion`, which both monitors embed so their
-/// version agrees with the broker and any release tag; null after reporting
-/// why it is unavailable.
-Future<String?> _monitorVersion(DevContext context) async {
-  try {
-    return await serviceVersion(context.root);
-  } on ReleaseException catch (error) {
-    context.err.writeln(error.message);
-    return null;
-  }
-}
-
 final _bundleShortVersion = RegExp(
   r'(<key>CFBundleShortVersionString</key>\s*<string>)([^<]*)(</string>)',
+);
+final _bundleCommit = RegExp(
+  r'(<key>TunaCommit</key>\s*<string>)([^<]*)(</string>)',
 );
 
 /// [plist] with its `CFBundleShortVersionString` set to [version], or null
@@ -819,6 +863,7 @@ Future<int> buildMacBundle(
   required String bundle,
   List<String> swiftArguments = const [],
   String? version,
+  String? commit,
 }) async {
   var code = await context.shell.run('swift', [
     'build',
@@ -844,13 +889,25 @@ Future<int> buildMacBundle(
     final info = File('$staged/Contents/Info.plist');
     await File('$package/Info.plist').copy(info.path);
     if (version != null) {
-      final stamped = stampBundleVersion(await info.readAsString(), version);
+      var stamped = stampBundleVersion(await info.readAsString(), version);
       if (stamped == null) {
         context.err.writeln(
           '$package/Info.plist must declare one CFBundleShortVersionString; '
           'previous build kept.',
         );
         return 1;
+      }
+      if (commit != null) {
+        if (_bundleCommit.allMatches(stamped).length != 1) {
+          context.err.writeln(
+            '$package/Info.plist must declare one TunaCommit; previous build kept.',
+          );
+          return 1;
+        }
+        stamped = stamped.replaceFirstMapped(
+          _bundleCommit,
+          (match) => '${match[1]}$commit${match[3]}',
+        );
       }
       await info.writeAsString(stamped);
     }

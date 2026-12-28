@@ -3,19 +3,56 @@ package contract
 import (
 	"errors"
 	"fmt"
+	"runtime/debug"
+	"strings"
 
 	tunapb "github.com/boumenot/tuna/apps/tuna/gen/tunapb"
 )
 
 const (
 	ServiceIdentity = "tuna"
-	// ServiceVersion is informational; compatibility uses the protocol range.
-	ServiceVersion = "1.1.0"
 	// ProtocolVersion is the wire protocol this build speaks.
 	ProtocolVersion uint32 = 1
 	// MinProtocolVersion is the oldest client protocol this broker serves.
 	MinProtocolVersion uint32 = 1
 )
+
+// ServiceVersion is informational; compatibility uses the protocol range.
+// Release builds replace the development default at link time.
+var ServiceVersion = "0.0.0-dev"
+
+// Nix supplies the revision explicitly because its Go build has no .git.
+var buildRevision string
+
+func init() {
+	if strings.Contains(ServiceVersion, "+") {
+		return
+	}
+	revision, dirty := buildRevision, false
+	if revision == "" {
+		if info, ok := debug.ReadBuildInfo(); ok {
+			for _, setting := range info.Settings {
+				switch setting.Key {
+				case "vcs.revision":
+					revision = setting.Value
+				case "vcs.modified":
+					dirty = setting.Value == "true"
+				}
+			}
+		}
+	}
+	// Nix dirtyRev ends in "-dirty".
+	dirty = dirty || strings.HasSuffix(revision, "-dirty")
+	if len(revision) >= 12 {
+		revision = revision[:12]
+	} else {
+		revision = "unknown"
+	}
+	ServiceVersion += "+" + revision
+	if dirty {
+		ServiceVersion += ".dirty"
+	}
+}
 
 // ErrIncompatible reports a broker that does not serve this client's
 // protocol. Retrying does not help.

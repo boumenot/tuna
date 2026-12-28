@@ -2098,18 +2098,12 @@ preflight. Native HTTP preflight tests passed; a real browser check was
 Host checks are **not authentication** and do not block the intentionally
 permitted cross-origin access.
 
-**Delegated decision: service compatibility.** `GetHealth` reports
-`service_identity = "tuna"` and a SemVer `service_version`; major
-versions change for incompatible releases, minor versions for additive
-changes, and patch versions for fixes. Minor 1 added explicit queue mode and
-state (#32); minor 2 added `ClientInfo.os_version` (#33). Stable Go and Swift
-clients require the same major and at least the minor they need; the CLI and
-monitor require minor 1 for explicit queue state, and runners require minor 2
-because older brokers reject unknown submission fields.
-If either peer is a prerelease, their complete version strings must match.
-The unreleased timestamp/duration contract is `2.2.0-dev.34`, distinct from
-the previous `2.0.0-dev`, so mixed versions fail compatibility checks.
-Clients also require `live = true`.
+**Delegated decision: service compatibility (superseded by #89).** The
+original compatibility rule compared SemVer major/minor or exact prerelease
+strings. Clients now check `service_identity = "tuna"`, require `live = true`,
+and check that their protocol lies in the reported protocol range.
+`service_version` is informational SemVer and may carry build metadata; it
+is never compared for compatibility.
 `ready = false` is a recognized but not-ready service, not an identity
 failure. The check detects some unrelated or incompatible services; it is
 neither authentication nor port discovery.
@@ -3501,8 +3495,7 @@ message GetHealthRequest {}
 message Health {
   bool live = 1;
   bool ready = 2;                  // false during recovery or storage failure
-  // SemVer: stable clients require the same major and their minimum minor;
-  // if either peer is a prerelease, their complete versions must match.
+  // Informational SemVer, may include +build metadata; never used for compatibility.
   string service_version = 3;
   google.protobuf.Timestamp started_at = 4;
   int64 schema_version = 5;
