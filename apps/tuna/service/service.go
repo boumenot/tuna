@@ -84,7 +84,7 @@ func Run(ctx context.Context, o Options) (err error) {
 		logMu.Lock()
 		defer logMu.Unlock()
 		if o.Log != nil {
-			_, _ = fmt.Fprintf(o.Log, "tuna service: "+format+"\n", args...)
+			_, _ = fmt.Fprintf(o.Log, logTime(time.Now())+" tuna service: "+format+"\n", args...)
 		}
 	}
 	if o.LockDir == "" {
@@ -124,6 +124,7 @@ func Run(ctx context.Context, o Options) (err error) {
 	defer func() { err = errors.Join(err, store.Close()) }()
 
 	hub := broker.NewHub()
+	lifecycle := newLifecycleLog(logf)
 	cfg := scheduler.DefaultConfig(o.Capacity)
 	if o.BackfillLimit != nil {
 		cfg.BackfillLimit = *o.BackfillLimit
@@ -146,11 +147,15 @@ func Run(ctx context.Context, o Options) (err error) {
 		ServiceVersion: o.ServiceVersion,
 		PID:            int64(os.Getpid()),
 		Sampler:        o.Sampler,
-		Publish:        hub.Publish,
-		Processes:      procid.Probe{},
-		Terminator:     procid.Terminator{},
-		Containment:    containment,
-		Warnf:          logf,
+		Publish: func(events []*pb.BrokerEvent) {
+			hub.Publish(events)
+			lifecycle.observe(events)
+		},
+		Processes:   procid.Probe{},
+		Terminator:  procid.Terminator{},
+		Containment: containment,
+		Warnf:       logf,
+		Infof:       logf,
 	})
 	if err != nil {
 		return err
@@ -219,6 +224,12 @@ func Run(ctx context.Context, o Options) (err error) {
 
 // sampleHost records whole-machine CPU and memory every minute for workload
 // analytics and keeps 30 days. Failures are logged once until recovery.
+// logTime is the UTC, millisecond-precision timestamp prefixing every
+// service log line.
+func logTime(t time.Time) string {
+	return t.UTC().Format("2006-01-02T15:04:05.000Z07:00")
+}
+
 func sampleHost(ctx context.Context, store *storage.Store, source hostmetrics.Source, logf func(string, ...any)) {
 	sampler := hostmetrics.NewSampler(source)
 	ticker := time.NewTicker(hostmetrics.Interval)

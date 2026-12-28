@@ -36,6 +36,18 @@ func (r *runner) killChild(p *os.Process) error { return r.stopTree(p, nil) }
 
 func forwardSignal(syscall.Signal) bool { return false }
 
+// signalName names a console event by its Go signal: Ctrl+C is SIGINT and
+// a console close, logoff or shutdown is SIGTERM.
+func signalName(sig syscall.Signal) string {
+	switch sig {
+	case syscall.SIGINT:
+		return "SIGINT"
+	case syscall.SIGTERM:
+		return "SIGTERM"
+	}
+	return "SIG" + strconv.Itoa(int(sig))
+}
+
 func commandIdentity(cmd *exec.Cmd) (*pb.ProcessIdentity, error) {
 	value, ok := windowsCommands.Load(cmd.Process)
 	if !ok {

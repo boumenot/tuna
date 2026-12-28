@@ -118,6 +118,18 @@ queued while the broker is upgraded and runs afterwards; keep waiting. Do
 not run `tuna maintenance end`, `resume` or `force-start` to get past it
 unless the user asks.
 
+## Queued runs
+
+A queued run keeps its place only while its runner is alive. Do not stop,
+kill or time out a waiting runner in order to resubmit it: the job is
+cancelled, and the new submission joins the back of the queue. Run tuna
+commands with a timeout long enough to cover the wait, or in the background,
+and let a queued run wait until it is admitted. To abandon a run on
+purpose, cancel it with its job ID (`tuna cancel --port 49783 --job JOB_ID
+--reason '...'`), or stop its runner once and don't resubmit. Interrupting
+a runner before launch exits 128+N and records the job as cancelled before
+start, with the signal as the reason.
+
 ## Safety
 
 - Never use another gate or a repository-local runner unless it delegates to

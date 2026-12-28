@@ -227,6 +227,9 @@ service ControlService {
   // specified in the design. ReportCancelFailed allows takeover immediately
   // but is never an outcome. Neither the request, a termination attempt nor
   // a report alone releases the reservation; the release checks still apply.
+  // A runner signalled before launch calls this for its own job, with a
+  // reason naming the signal, instead of leaving a queued job to the
+  // disconnect grace.
   // Disconnection never stops a job. After OS-verified death of the
   // assigned runner incarnation (never a disconnect or timeout alone), the
   // broker force-stops the job's verified processes through the same path,
@@ -330,7 +333,7 @@ enum OutcomeKind {
   OUTCOME_KIND_SIGNALED = 2;               // POSIX signal termination
   OUTCOME_KIND_CANCELLED_BEFORE_START = 3; // cancelled while queued, or reserved
                                            // with confirmed no launch
-  OUTCOME_KIND_REMOVED_DISCONNECTED = 4;   // grace period expired while queued
+  OUTCOME_KIND_REMOVED_DISCONNECTED = 4;   // grace expired while queued; detail says why
   OUTCOME_KIND_LAUNCH_FAILED = 5;          // grant issued, launch failed
   OUTCOME_KIND_UNKNOWN = 6;                // outcome is uncertain; may remain held
 }

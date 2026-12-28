@@ -247,14 +247,23 @@ func (b *Runner) serve(ctx context.Context, stream grpc.ServerStreamingServer[pb
 	b.track(1)
 	defer b.track(-1)
 	seq := b.sched.EventSeq()
+	// kind records why the stream ended, for a queued job's removal detail.
+	kind := scheduler.DisconnectClosed
 	if reg != nil {
 		seq = reg.Seq
-		defer func() { _, _ = b.sched.Disconnect(context.WithoutCancel(ctx), reg) }()
+		defer func() { _, _ = b.sched.Disconnect(context.WithoutCancel(ctx), reg, kind) }()
 	}
 	now := func() int64 { return time.Now().UnixNano() }
+	sendRaw := func(e *pb.JobEvent) error {
+		err := stream.Send(e)
+		if err != nil && ctx.Err() == nil {
+			kind = scheduler.DisconnectSendFailed
+		}
+		return err
+	}
 	send := func(e *pb.JobEvent) error {
 		e.EventSeq, e.At = seq, contract.Timestamp(now())
-		return stream.Send(e)
+		return sendRaw(e)
 	}
 	if err := send(&pb.JobEvent{Event: &pb.JobEvent_Snapshot{Snapshot: job}}); err != nil {
 		return err
@@ -278,6 +287,7 @@ func (b *Runner) serve(ctx context.Context, stream grpc.ServerStreamingServer[pb
 		case <-b.shutdown:
 			return send(notice(pb.BrokerNoticeKind_BROKER_NOTICE_KIND_SHUTDOWN))
 		case <-sub.Overflowed():
+			kind = scheduler.DisconnectFellBehind
 			return contract.Error(codes.OutOfRange, pb.ErrorReason_EVENTS_EXPIRED,
 				"runner stream fell behind; watch the job again for a fresh snapshot", nil)
 		case <-ticker.C:
@@ -298,7 +308,7 @@ func (b *Runner) serve(ctx context.Context, stream grpc.ServerStreamingServer[pb
 			out, done := t.apply(e, job.JobId)
 			for _, o := range out {
 				o.EventSeq, o.At = seq, e.At
-				if err := stream.Send(o); err != nil {
+				if err := sendRaw(o); err != nil {
 					return err
 				}
 			}

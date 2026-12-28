@@ -97,7 +97,9 @@ type testBroker struct {
 	store  *storage.Store
 	server *transport.Server
 	domain *composite
-	stop   func()
+	// journal receives the lifecycle lines the service log would show.
+	journal *syncBuffer
+	stop    func()
 }
 
 func startBroker(t *testing.T, capacity uint32) *testBroker {
@@ -113,11 +115,15 @@ func startBrokerAt(t *testing.T, capacity uint32, path string, port int) *testBr
 		t.Fatal(err)
 	}
 	hub := broker.NewHub()
+	journal := &syncBuffer{}
+	note := func(format string, args ...any) { _, _ = fmt.Fprintf(journal, format+"\n", args...) }
+	lifecycle := newLifecycleLog(note)
 	cfg := scheduler.DefaultConfig(capacity)
 	cfg.Settle = 0
 	sched, _, err := scheduler.Start(ctx, store, scheduler.Options{
 		Config: cfg, ServiceVersion: contract.ServiceVersion, PID: int64(os.Getpid()), Sampler: idleSampler{},
-		Publish: hub.Publish, Processes: procid.Probe{},
+		Publish:   func(events []*pb.BrokerEvent) { hub.Publish(events); lifecycle.observe(events) },
+		Processes: procid.Probe{}, Infof: note,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -141,7 +147,7 @@ func startBrokerAt(t *testing.T, capacity uint32, path string, port int) *testBr
 	wg.Add(2)
 	go func() { defer wg.Done(); maintain(ctx, sched, b, t.Logf) }()
 	go func() { defer wg.Done(); b.resources.run(ctx, t.Logf) }()
-	tb := &testBroker{port: server.Port(), sched: sched, store: store, server: server, domain: b}
+	tb := &testBroker{port: server.Port(), sched: sched, store: store, server: server, domain: b, journal: journal}
 	var once sync.Once
 	tb.stop = func() {
 		once.Do(func() {
@@ -791,10 +797,17 @@ func TestQueuedRunnerInterruptAndCancel(t *testing.T) {
 
 	marker := filepath.Join(t.TempDir(), "ran")
 	interrupted := b.start(t, nil, "/usr/bin/touch", marker)
-	b.waitState(t, interrupted.log.jobID(t), pb.JobState_JOB_STATE_QUEUED)
+	interruptedID := interrupted.log.jobID(t)
+	b.waitState(t, interruptedID, pb.JobState_JOB_STATE_QUEUED)
 	interrupted.sigs <- syscall.SIGINT
 	if code := interrupted.wait(t); code != 130 {
 		t.Fatalf("interrupted queued runner exit %d; log:\n%s", code, interrupted.log.String())
+	}
+	// The runner cancels its own job before exiting rather than leaving it
+	// to the disconnect grace, so the slot is free and the cause recorded.
+	if j, err := b.sched.Job(context.Background(), interruptedID); err != nil || j.State != pb.JobState_JOB_STATE_FINISHED ||
+		j.GetOutcome().GetKind() != pb.OutcomeKind_OUTCOME_KIND_CANCELLED_BEFORE_START || !strings.Contains(j.GetCancelReason(), "SIGINT") {
+		t.Fatalf("interrupted queued job: %v, %v; log:\n%s", j, err, interrupted.log.String())
 	}
 
 	cancelled := b.start(t, nil, "/usr/bin/touch", marker)
@@ -810,6 +823,47 @@ func TestQueuedRunnerInterruptAndCancel(t *testing.T) {
 	holder.wait(t)
 	if _, err := os.Stat(marker); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("an interrupted or cancelled queued command ran")
+	}
+}
+
+// The service log records each job's committed lifecycle, so the cause of
+// an outcome can be reconstructed afterwards.
+func TestLifecycleLog(t *testing.T) {
+	b := startBroker(t, 2)
+	holder := b.start(t, nil, "/bin/sleep", "30")
+	holderID := holder.log.jobID(t)
+	b.waitState(t, holderID, pb.JobState_JOB_STATE_RUNNING)
+	queued := b.start(t, nil, "/usr/bin/true")
+	queuedID := queued.log.jobID(t)
+	b.waitState(t, queuedID, pb.JobState_JOB_STATE_QUEUED)
+	queued.sigs <- syscall.SIGTERM
+	queued.wait(t)
+	holder.sigs <- syscall.SIGTERM
+	holder.wait(t)
+	b.waitState(t, holderID, pb.JobState_JOB_STATE_FINISHED)
+	for _, want := range []string{
+		`job ` + holderID + ` submitted: weight 2, attempt 1, .*command "/bin/sleep 30"`,
+		`job ` + holderID + ` granted: weight 2`,
+		`job ` + holderID + ` started: pid \d+`,
+		`job ` + holderID + ` finished: signaled SIGTERM`,
+		`job ` + queuedID + ` submitted: weight 2`,
+		`job ` + queuedID + ` runner connected`,
+		`job ` + queuedID + ` cancel requested: runner interrupted by SIGTERM before launch`,
+		`job ` + queuedID + ` finished: cancelled_before_start`,
+	} {
+		if !regexp.MustCompile(want).MatchString(b.journal.String()) {
+			t.Fatalf("log lacks %s:\n%s", want, b.journal.String())
+		}
+	}
+	if strings.Count(b.journal.String(), "job "+holderID+" submitted") != 1 {
+		t.Fatalf("duplicate submission lines:\n%s", b.journal.String())
+	}
+}
+
+func TestLogTime(t *testing.T) {
+	at := time.Date(2026, 12, 28, 13, 28, 50, 123456789, time.FixedZone("PST", -8*3600))
+	if got := logTime(at); got != "2026-12-28T21:28:50.123Z" {
+		t.Fatalf("logTime %q", got)
 	}
 }
 

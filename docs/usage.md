@@ -22,7 +22,13 @@ tuna [--port 49783] [--weight heavy|light|N] [--priority N] [--repository [HOST/
 Local AppData `Tuna` directory on Windows), then serves control gRPC,
 unary REST and the runner service on one IPv4 loopback port using plaintext
 HTTP/2 and HTTP/1.1. It logs `ready on 127.0.0.1:PORT` once
-admission is open and stops cleanly on SIGINT/SIGTERM. A second broker exits
+admission is open and stops cleanly on SIGINT/SIGTERM. Every log line
+starts with a UTC timestamp (`2026-12-28T21:28:50.123Z tuna service: ...`).
+The log records each job's committed lifecycle: submission (weight,
+attempt, repository, agent session and command), runner connection, grant,
+start, cancellation request and reason, a queued runner's disconnect and its
+kind, and the finish outcome with its detail, including removal at grace
+expiry. A second broker exits
 75 on the lock even with a different port or data directory (the design leaves
 the exit code unspecified); a port conflict exits 70. A per-user launchd agent
 on macOS, or a per-user logon task running `tuna supervise` on Windows, can
@@ -61,7 +67,13 @@ The runner:
   126 not executable). Cancellation kills the command root with SIGKILL.
   SIGTERM/SIGHUP are forwarded to the command; SIGINT is left to the
   terminal's process group. A signal before launch exits 128+N and the
-  command never starts.
+  command never starts; the runner first cancels its job, which finishes at
+  once as cancelled before start with a reason naming the signal (for
+  example `runner interrupted by SIGTERM before launch`) and frees its
+  place. Only if the broker cannot record the cancellation is a queued job
+  left to the disconnect grace below. Resubmitting joins the back of the
+  queue, so let a queued run wait, or cancel it deliberately with
+  `tuna cancel`.
 - captures the command's stdout and stderr for the broker while still
   passing every byte through, unless `--no-capture` is given. A stream that
   is a terminal passes straight through and is not captured; stdin is

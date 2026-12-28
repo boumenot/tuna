@@ -184,8 +184,9 @@ func (tx *Tx) CheckpointGrace(id string, elapsedUS, run int64) error {
 }
 
 // RemoveDisconnected rechecks connection state after the broker evaluates the
-// grace deadline; a reconnect committed first prevents removal.
-func (tx *Tx) RemoveDisconnected(id string) error {
+// grace deadline; a reconnect committed first prevents removal. detail, which
+// describes the disconnect, is stored as the outcome detail.
+func (tx *Tx) RemoveDisconnected(id, detail string) error {
 	j, err := tx.Job(id)
 	if err != nil {
 		return err
@@ -196,13 +197,22 @@ func (tx *Tx) RemoveDisconnected(id string) error {
 	if err := tx.exec("DELETE FROM queue_entries WHERE job_id=?", id); err != nil {
 		return err
 	}
-	if err := tx.exec("UPDATE jobs SET state='finished',finished_at_ns=?,outcome_kind='removed_disconnected' WHERE id=?", tx.at, id); err != nil {
+	if err := tx.exec("UPDATE jobs SET state='finished',finished_at_ns=?,outcome_kind='removed_disconnected',outcome_detail=? WHERE id=?",
+		tx.at, optionalText(detail), id); err != nil {
 		return err
 	}
 	if err := tx.jobChanged(id); err != nil {
 		return err
 	}
 	return tx.queueChanged()
+}
+
+// optionalText stores an empty string as NULL.
+func optionalText(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
 }
 
 // MoveBefore uses an empty before ID for the back. The moved job's priority

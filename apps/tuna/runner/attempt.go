@@ -712,13 +712,27 @@ func (a *attempt) finished(job *pb.Job) (result, bool) {
 	return result{code: ExitSoftware, jobID: a.jobID}, true
 }
 
-// abandon handles a runner signal while no command runs. An existing grant
-// is claimed and fenced with no spawn so its capacity can be released;
-// a queued job is left to the broker's disconnect grace.
+// abandon handles a runner signal while no command runs. The job is
+// cancelled with the signal as its reason, so it finishes at once as
+// CANCELLED_BEFORE_START instead of waiting out the disconnect grace: a
+// queued job leaves the queue and an unclaimed grant is closed by the
+// broker. A grant this runner may have claimed is claimed (idempotently)
+// and fenced with no spawn so its capacity can be released. If the broker
+// cannot record the cancellation, a queued job is left to the grace and a
+// claimed grant is reported as a launch failure.
 func (a *attempt) abandon(ctx context.Context) result {
 	sig, _ := a.r.interrupted()
 	c, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
+	reason := "runner interrupted by " + signalName(sig) + " before launch"
+	cancelled := false
+	if a.jobID != "" && !a.ran && !a.running && a.r.control != nil {
+		if _, err := a.r.control.CancelJob(c, &pb.CancelJobRequest{JobId: a.jobID, Reason: &reason}); err != nil {
+			a.r.logf("could not cancel job %s: %s", a.jobID, describe(err))
+		} else {
+			cancelled = true
+		}
+	}
 	if a.grant != nil && !a.ran && (!a.fenced || a.claimed) && !a.running {
 		a.fenced = true
 		if !a.claimed {
@@ -727,10 +741,19 @@ func (a *attempt) abandon(ctx context.Context) result {
 			}
 		}
 		if a.claimed {
-			a.reportNoLaunch(c, time.Second, false, "runner interrupted before launch")
+			if cancelled {
+				if _, err := a.r.client.AcknowledgeCancel(c, &pb.AcknowledgeCancelRequest{JobId: a.jobID, GrantId: a.grant.GetGrantId(), Runner: a.r.inc}); err != nil {
+					a.r.logf("cancellation acknowledgment for job %s not delivered: %s", a.jobID, describe(err))
+				}
+			}
+			a.reportNoLaunch(c, time.Second, cancelled, reason)
 		}
 	}
-	if a.jobID != "" {
+	switch {
+	case a.jobID == "":
+	case cancelled:
+		a.r.logf("interrupted; job %s was cancelled before launch", a.jobID)
+	default:
 		a.r.logf("interrupted; job %s was not launched", a.jobID)
 	}
 	return result{code: 128 + int(sig), jobID: a.jobID}

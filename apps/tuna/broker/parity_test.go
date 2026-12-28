@@ -486,7 +486,7 @@ func TestForceStartPausedAndControlErrorParity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Disconnect(context.Background(), reg)
+	defer s.Disconnect(context.Background(), reg, scheduler.DisconnectClosed)
 	code, data := rest(t, port, http.MethodPost, "/jobs/"+result.Job.JobId+"/force-start", "{}")
 	var forced pb.Job
 	if code != 200 || protojson.Unmarshal(data, &forced) != nil || !forced.Forced || forced.State != pb.JobState_JOB_STATE_RESERVED {
