@@ -47,6 +47,15 @@ class FakeShell implements Shell {
   int launchctlExitCode = 113;
   int? modeOverride;
 
+  /// Whether launchd has the broker job; `bootout` unloads and `bootstrap`
+  /// loads it, and bootstrapping a loaded job fails as launchd does.
+  bool agentLoaded = true;
+
+  /// `launchctl print` calls after `bootout` that still report the job while
+  /// launchd tears it down.
+  int unloadLag = 0;
+  int _unloading = 0;
+
   /// The installed broker's `status --json` output, or null when unreachable.
   String? brokerStatus;
 
@@ -109,6 +118,23 @@ class FakeShell implements Shell {
       );
     }
     if (call.first == 'launchctl') {
+      switch (arguments.first) {
+        case 'bootout' when this.launchctlExitCode == 0:
+          this.agentLoaded = false;
+          this._unloading = this.unloadLag;
+        case 'print' when !this.agentLoaded:
+          if (this._unloading == 0) return ProcessResult(0, 113, '', '');
+          this._unloading--;
+        case 'bootstrap' when this.agentLoaded || this._unloading > 0:
+          return ProcessResult(
+            0,
+            5,
+            '',
+            'Bootstrap failed: 5: Input/output error',
+          );
+        case 'bootstrap' when this.launchctlExitCode == 0:
+          this.agentLoaded = true;
+      }
       return ProcessResult(0, this.launchctlExitCode, '', '');
     }
     if (Platform.isWindows && call.first == 'id') {
@@ -238,6 +264,7 @@ void main() {
     shell: shell,
     out: out,
     err: err,
+    pause: (_) async {},
     releaseVersion: releaseVersion,
     releaseCommit: releaseCommit,
   );
@@ -865,7 +892,7 @@ void main() {
         shell.captured
             .where((call) => call.first == 'launchctl')
             .map((call) => call[1]),
-        ['print', 'bootout', 'bootstrap'],
+        ['print', 'bootout', 'print', 'print', 'bootstrap'],
       );
       expect('$out', contains('Broker ready on 127.0.0.1:49783'));
       expect('$out', contains('tuna maintenance end'));
@@ -873,6 +900,124 @@ void main() {
         Directory(bin).listSync().map((entry) => entry.path),
         everyElement(isNot(matches(r'\.tuna-(install|retired)-'))),
       );
+    });
+
+    group('a booted-out broker that closes its port before exiting', () {
+      const brokerPattern = r'(^|/)tuna (service|supervise)( |$)';
+      late File plist;
+
+      setUp(() async {
+        await checkedApps();
+        expect(await dev(['install', 'all']), 0);
+        await File(installedTuna()).writeAsString('old runner');
+        await File(installedMonitor()).writeAsString('old monitor');
+        plist = File(
+          '${temporary.path}/home/Library/LaunchAgents/com.github.boumenot.tuna.plist',
+        );
+        await plist.create(recursive: true);
+        shell.running.add('tuna');
+        shell.launchctlExitCode = 0;
+        shell.brokerStatus = _maintenance;
+        shell.protocol = (_) => (1, 1);
+        shell.unloadLag = 2;
+        shell.captured.clear();
+        out.clear();
+        err.clear();
+      });
+
+      /// Closes the port at `bootout`, keeps the process for [exitAfter]
+      /// broker process probes (forever when null) and answers again once
+      /// bootstrapped.
+      void broker({int? exitAfter, void Function(List<String>)? also}) {
+        var probes = 0;
+        shell.onCapture = (call) {
+          also?.call(call);
+          if (call.first == 'launchctl' && call[1] == 'bootout') {
+            shell.brokerStatus = null;
+            shell.running.add(brokerPattern);
+          }
+          if (call.first == 'pgrep' &&
+              call.last == brokerPattern &&
+              shell.running.contains(brokerPattern) &&
+              exitAfter != null &&
+              ++probes > exitAfter) {
+            shell.running.remove(brokerPattern);
+          }
+          if (call.first == 'launchctl' && call[1] == 'bootstrap') {
+            expect(shell.running, isNot(contains(brokerPattern)));
+            shell.brokerStatus = _maintenance;
+          }
+        };
+      }
+
+      List<String> verbs() => [
+        for (final call in shell.captured)
+          if (call.first == 'launchctl') call[1],
+      ];
+
+      test('is awaited before the swap and the bootstrap', () async {
+        broker(exitAfter: 3);
+        expect(await dev(['install', 'all']), 0, reason: '$err');
+        expect(await File(installedTuna()).readAsString(), 'tuna');
+        expect('$out', contains('Broker ready on 127.0.0.1:49783'));
+        expect(verbs().where((verb) => verb == 'bootstrap'), hasLength(1));
+        expect(verbs().last, 'bootstrap');
+      });
+
+      test(
+        'that never exits fails with a clear error and no bootstrap',
+        () async {
+          broker();
+          expect(await dev(['install', 'all']), 1);
+          expect(
+            '$err',
+            contains('The previous broker process is still running'),
+          );
+          expect('$err', contains('launchctl bootstrap gui/'));
+          expect(verbs(), isNot(contains('bootstrap')));
+          expect(await File(installedTuna()).readAsString(), 'old runner');
+          expect(await File(installedMonitor()).readAsString(), 'old monitor');
+        },
+      );
+
+      test('is restarted by rollback after a failed swap', () async {
+        broker(
+          exitAfter: 3,
+          also: (call) {
+            if (call.first != 'launchctl' || call[1] != 'bootout') return;
+            final staging = Directory('${temporary.path}/home/Applications')
+                .listSync()
+                .whereType<Directory>()
+                .singleWhere(
+                  (entry) => entry.path
+                      .split(RegExp(r'[/\\]'))
+                      .last
+                      .startsWith('.tuna-install-'),
+                );
+            Directory('${staging.path}/Tuna Monitor.app')
+                .deleteSync(recursive: true);
+          },
+        );
+        expect(await dev(['install', 'all']), 1);
+        expect('$err', contains('Restarted the previous broker LaunchAgent'));
+        expect('$err', isNot(contains('Cannot restart')));
+        expect(verbs().last, 'bootstrap');
+        expect(await File(installedTuna()).readAsString(), 'old runner');
+        expect(await File(installedMonitor()).readAsString(), 'old monitor');
+      });
+
+      test('that exits only after the stop timed out is restarted', () async {
+        broker(exitAfter: 250);
+        expect(await dev(['install', 'all']), 1);
+        expect(
+          '$err',
+          contains('The previous broker process is still running'),
+        );
+        expect('$err', contains('Restarted the previous broker LaunchAgent'));
+        expect(verbs().where((verb) => verb == 'bootstrap'), hasLength(1));
+        expect(await File(installedTuna()).readAsString(), 'old runner');
+        expect(await File(installedMonitor()).readAsString(), 'old monitor');
+      });
     });
 
     test('incompatible or unknown protocol ranges refuse a live swap', () async {
