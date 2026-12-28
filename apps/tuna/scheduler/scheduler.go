@@ -62,6 +62,10 @@ type Options struct {
 	// RPC results or native outcomes. It runs outside the scheduler lock, must
 	// be safe for concurrent calls, and defaults to the standard logger.
 	Warnf func(string, ...any)
+	// Infof, when set, receives job lifecycle notes that committed events do
+	// not carry, such as why a queued runner's stream ended. It runs under
+	// the scheduler lock and must not call back into the scheduler.
+	Infof func(string, ...any)
 }
 
 // Registration is one accepted job stream. Only the latest registration of
@@ -78,6 +82,76 @@ type Registration struct {
 type disconnected struct {
 	base  time.Duration // elapsed grace carried from durable checkpoints
 	since time.Duration // clock reading when counting resumed
+	// kind and at describe the disconnect for the removal detail; they are
+	// not durable, so a restart reports the restart instead.
+	kind DisconnectKind
+	at   time.Time
+}
+
+// DisconnectKind is why a queued job has no registered runner stream. The
+// broker sends heartbeats but does not expect them from the runner, so a
+// silent runner is never detected; a runner that dies closes its connection.
+type DisconnectKind int
+
+const (
+	// DisconnectClosed: the runner's stream ended (the runner cancelled it,
+	// exited or its connection closed).
+	DisconnectClosed DisconnectKind = iota
+	// DisconnectSendFailed: the broker could not deliver an event or
+	// heartbeat on the stream.
+	DisconnectSendFailed
+	// DisconnectFellBehind: the broker ended a stream that fell behind its
+	// events; a live runner reconnects at once.
+	DisconnectFellBehind
+	// DisconnectNeverConnected: no stream registered after the submission.
+	DisconnectNeverConnected
+	// DisconnectBrokerRestarted: the stream was lost when the broker
+	// restarted.
+	DisconnectBrokerRestarted
+	// DisconnectBeforeRestart: the runner was already disconnected when the
+	// broker restarted; the original cause is not retained.
+	DisconnectBeforeRestart
+)
+
+func (k DisconnectKind) String() string {
+	switch k {
+	case DisconnectClosed:
+		return "connection closed"
+	case DisconnectSendFailed:
+		return "send failed"
+	case DisconnectFellBehind:
+		return "stream fell behind"
+	case DisconnectNeverConnected:
+		return "never connected"
+	case DisconnectBrokerRestarted:
+		return "broker restarted"
+	case DisconnectBeforeRestart:
+		return "disconnected before broker restart"
+	}
+	return "unknown"
+}
+
+// removalDetail is the outcome detail of a job removed at grace expiry.
+func (g disconnected) removalDetail(grace time.Duration) string {
+	at := g.at.UTC().Format(time.RFC3339)
+	var what string
+	switch g.kind {
+	case DisconnectClosed:
+		what = "runner connection closed at " + at
+	case DisconnectSendFailed:
+		what = "broker could not send to the runner at " + at
+	case DisconnectFellBehind:
+		what = "runner stream fell behind and was ended at " + at
+	case DisconnectNeverConnected:
+		what = "runner never connected after submission at " + at
+	case DisconnectBrokerRestarted:
+		what = "runner did not reconnect after the broker restarted at " + at
+	case DisconnectBeforeRestart:
+		what = "runner was already disconnected when the broker restarted at " + at
+	default:
+		what = "runner disconnected at " + at
+	}
+	return what + "; removed after " + grace.String() + " grace"
 }
 
 // Scheduler is the single serialized scheduling authority for one broker
@@ -107,6 +181,7 @@ type Scheduler struct {
 	publish       func([]*pb.BrokerEvent)
 	processes     ProcessProbe
 	warnf         func(string, ...any)
+	infof         func(string, ...any)
 	probeFailures map[string]map[probeIdentity]string
 	discovery     map[string]discoveryState
 	terminator    ProcessTerminator
@@ -137,9 +212,9 @@ func Start(ctx context.Context, store *storage.Store, o Options) (*Scheduler, []
 	s := &Scheduler{store: store, cfg: o.Config, version: o.ServiceVersion, clock: o.Clock,
 		sampler: o.Sampler, streams: map[string]*Registration{}, grace: map[string]disconnected{},
 		launch: map[string]time.Duration{}, cancellation: map[string]cancelClock{}, publish: o.Publish, processes: o.Processes,
-		warnf: o.Warnf, probeFailures: map[string]map[probeIdentity]string{}, discovery: map[string]discoveryState{},
+		warnf: o.Warnf, infof: o.Infof, probeFailures: map[string]map[probeIdentity]string{}, discovery: map[string]discoveryState{},
 		terminator: o.Terminator, containment: o.Containment, termination: map[string]*terminationState{}}
-	now := s.clock()
+	now, wall := s.clock(), time.Now()
 	// The previous admission time is unknown after a restart; settle from now.
 	s.lastAdmission = now
 	events, err := s.write(ctx, func(tx *storage.Tx) error {
@@ -159,10 +234,11 @@ func Start(ctx context.Context, store *storage.Store, o Options) (*Scheduler, []
 				return err
 			}
 			if g.Connected {
-				s.grace[j.JobId] = disconnected{since: now}
+				s.grace[j.JobId] = disconnected{since: now, kind: DisconnectBrokerRestarted, at: wall}
 				err = tx.SetQueueConnection(j.JobId, g.Runner, false, s.run)
 			} else {
-				s.grace[j.JobId] = disconnected{base: time.Duration(g.ElapsedUS) * time.Microsecond, since: now}
+				s.grace[j.JobId] = disconnected{base: time.Duration(g.ElapsedUS) * time.Microsecond, since: now,
+					kind: DisconnectBeforeRestart, at: wall}
 				err = tx.CheckpointGrace(j.JobId, g.ElapsedUS, s.run)
 			}
 			if err != nil {
@@ -173,6 +249,9 @@ func Start(ctx context.Context, store *storage.Store, o Options) (*Scheduler, []
 	})
 	if err != nil {
 		return nil, nil, err
+	}
+	for _, id := range s.graceIDs() {
+		s.info("job %s runner disconnected (%s); waiting %s for it to reconnect", id, s.grace[id].kind, s.cfg.Grace)
 	}
 	return s, events, nil
 }
@@ -352,7 +431,7 @@ func (s *Scheduler) Submit(ctx context.Context, req *pb.SubmitJobRequest) (stora
 		return result, events, storage.ErrAdmissionBusy
 	}
 	if result.Created {
-		s.grace[result.Job.JobId] = disconnected{since: now}
+		s.grace[result.Job.JobId] = disconnected{since: now, kind: DisconnectNeverConnected, at: time.Now()}
 	}
 	return result, events, nil
 }
@@ -541,8 +620,9 @@ func (s *Scheduler) Watch(ctx context.Context, id string, runner *pb.RunnerIncar
 // ignored. A queued job keeps its place and starts a fresh grace period;
 // other jobs keep their reservations: disconnection never releases capacity.
 // The stream's own context is usually already cancelled, so the durable
-// update ignores cancellation. If it fails, Tick reconciles the job.
-func (s *Scheduler) Disconnect(ctx context.Context, r *Registration) ([]*pb.BrokerEvent, error) {
+// update ignores cancellation. If it fails, Tick reconciles the job. kind
+// and the disconnect time become the outcome detail if grace expires.
+func (s *Scheduler) Disconnect(ctx context.Context, r *Registration, kind DisconnectKind) ([]*pb.BrokerEvent, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if r == nil || s.streams[r.JobID] != r {
@@ -564,7 +644,8 @@ func (s *Scheduler) Disconnect(ctx context.Context, r *Registration) ([]*pb.Brok
 		return nil, err
 	}
 	if disconnectedQueued {
-		s.grace[r.JobID] = disconnected{since: now}
+		s.grace[r.JobID] = disconnected{since: now, kind: kind, at: time.Now()}
+		s.info("job %s runner disconnected (%s); waiting %s for it to reconnect", r.JobID, kind, s.cfg.Grace)
 	}
 	return events, nil
 }
@@ -590,6 +671,12 @@ func (s *Scheduler) disconnectQueued(tx *storage.Tx, id string, now time.Duratio
 		delete(s.grace, id)
 	}
 	return err == nil, err
+}
+
+func (s *Scheduler) info(format string, args ...any) {
+	if s.infof != nil {
+		s.infof(format, args...)
+	}
 }
 
 func (s *Scheduler) graceIDs() []string {
@@ -652,7 +739,7 @@ func (s *Scheduler) Tick(ctx context.Context) ([]*pb.BrokerEvent, error) {
 			}
 			elapsed := s.elapsed(id, now)
 			if elapsed >= s.cfg.Grace {
-				if err := tx.RemoveDisconnected(id); err != nil {
+				if err := tx.RemoveDisconnected(id, s.grace[id].removalDetail(s.cfg.Grace)); err != nil {
 					return err
 				}
 				drop = append(drop, id)
@@ -684,7 +771,8 @@ func (s *Scheduler) Tick(ctx context.Context) ([]*pb.BrokerEvent, error) {
 		delete(s.grace, id)
 	}
 	for _, id := range started {
-		s.grace[id] = disconnected{since: now}
+		s.grace[id] = disconnected{since: now, kind: DisconnectClosed, at: time.Now()}
+		s.info("job %s runner disconnected (%s); waiting %s for it to reconnect", id, DisconnectClosed, s.cfg.Grace)
 	}
 	more, err := s.admitLocked(ctx)
 	return append(events, more...), err

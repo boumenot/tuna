@@ -891,6 +891,9 @@ type ControlServiceClient interface {
 	// specified in the design. ReportCancelFailed allows takeover immediately
 	// but is never an outcome. Neither the request, a termination attempt nor
 	// a report alone releases the reservation; the release checks still apply.
+	// A runner signalled before launch calls this for its own job, with a
+	// reason naming the signal, instead of leaving a queued job to the
+	// disconnect grace.
 	// Disconnection never stops a job. After OS-verified death of the
 	// assigned runner incarnation (never a disconnect or timeout alone), the
 	// broker force-stops the job's verified processes through the same path,
@@ -1229,6 +1232,9 @@ type ControlServiceServer interface {
 	// specified in the design. ReportCancelFailed allows takeover immediately
 	// but is never an outcome. Neither the request, a termination attempt nor
 	// a report alone releases the reservation; the release checks still apply.
+	// A runner signalled before launch calls this for its own job, with a
+	// reason naming the signal, instead of leaving a queued job to the
+	// disconnect grace.
 	// Disconnection never stops a job. After OS-verified death of the
 	// assigned runner incarnation (never a disconnect or timeout alone), the
 	// broker force-stops the job's verified processes through the same path,

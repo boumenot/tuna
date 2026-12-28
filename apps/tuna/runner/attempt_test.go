@@ -803,3 +803,88 @@ func TestReconnectRefusesIncompatibleBroker(t *testing.T) {
 		t.Fatal("runner kept retrying an incompatible broker")
 	}
 }
+
+type abandonRecorder struct {
+	pb.RunnerServiceClient
+	pb.ControlServiceClient
+	cancelErr error
+	claimErr  error
+	calls     []string
+	reason    string
+	cancelled bool
+	detail    string
+}
+
+func (c *abandonRecorder) CancelJob(_ context.Context, req *pb.CancelJobRequest, _ ...grpc.CallOption) (*pb.Job, error) {
+	c.calls = append(c.calls, "cancel")
+	c.reason = req.GetReason()
+	return &pb.Job{}, c.cancelErr
+}
+
+func (c *abandonRecorder) ClaimLaunch(context.Context, *pb.ClaimLaunchRequest, ...grpc.CallOption) (*pb.ClaimLaunchResponse, error) {
+	c.calls = append(c.calls, "claim")
+	if c.claimErr != nil {
+		return nil, c.claimErr
+	}
+	return &pb.ClaimLaunchResponse{}, nil
+}
+
+func (c *abandonRecorder) AcknowledgeCancel(context.Context, *pb.AcknowledgeCancelRequest, ...grpc.CallOption) (*pb.Job, error) {
+	c.calls = append(c.calls, "ack")
+	return &pb.Job{}, nil
+}
+
+func (c *abandonRecorder) SealLaunch(context.Context, *pb.SealLaunchRequest, ...grpc.CallOption) (*pb.Job, error) {
+	c.calls = append(c.calls, "seal")
+	return &pb.Job{}, nil
+}
+
+func (c *abandonRecorder) ReportLaunchFailed(_ context.Context, req *pb.ReportLaunchFailedRequest, _ ...grpc.CallOption) (*pb.Job, error) {
+	c.calls = append(c.calls, "failed")
+	c.cancelled, c.detail = req.GetCancelled(), req.GetError()
+	return &pb.Job{}, nil
+}
+
+// An interrupted runner cancels its job with the signal as the reason; a
+// grant it may have claimed is fenced as cancelled before launch, and only a
+// refused cancellation falls back to a launch failure.
+func TestAbandonCancelsWithSignal(t *testing.T) {
+	refused := status.Error(codes.Unavailable, "down")
+	fenced := status.Error(codes.FailedPrecondition, "grant fenced")
+	for _, tc := range []struct {
+		name      string
+		grant     bool
+		cancelErr error
+		claimErr  error
+		calls     string
+		cancelled bool
+	}{
+		{name: "queued", calls: "cancel"},
+		{name: "queued broker down", cancelErr: refused, calls: "cancel"},
+		{name: "unclaimed grant closed by cancel", grant: true, claimErr: fenced, calls: "cancel claim"},
+		{name: "claimed grant", grant: true, calls: "cancel claim ack seal failed", cancelled: true},
+		{name: "claimed grant broker refuses cancel", grant: true, cancelErr: refused, calls: "cancel claim seal failed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := &abandonRecorder{cancelErr: tc.cancelErr, claimErr: tc.claimErr}
+			r := &runner{client: c, control: c, logf: func(string, ...any) {}, inc: &pb.RunnerIncarnation{}, signal: syscall.SIGTERM}
+			a := &attempt{r: r, jobID: "job"}
+			if tc.grant {
+				a.grant = &pb.Grant{GrantId: "grant"}
+			}
+			res := a.abandon(context.Background())
+			if res.code != 128+int(syscall.SIGTERM) {
+				t.Fatalf("exit %d", res.code)
+			}
+			if got := strings.Join(c.calls, " "); got != tc.calls {
+				t.Fatalf("calls %q, want %q", got, tc.calls)
+			}
+			if c.reason != "runner interrupted by SIGTERM before launch" {
+				t.Fatalf("cancel reason %q", c.reason)
+			}
+			if c.cancelled != tc.cancelled || strings.Contains(tc.calls, "failed") && c.detail != c.reason {
+				t.Fatalf("launch failure cancelled=%v detail=%q", c.cancelled, c.detail)
+			}
+		})
+	}
+}

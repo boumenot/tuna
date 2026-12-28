@@ -1612,6 +1612,37 @@ skips an unregistered follower. A retransmitted `SubmitJob` returns the
 existing job but does not reset grace; only a stream registers. Force-start
 rules are unchanged.
 
+**Delegated decision: interrupted queued runner.** Grace exists for a live
+runner's transient stream loss. A runner signalled before launch exits and
+can never reconnect, so it calls `CancelJob` with the reason
+`runner interrupted by SIG<NAME> before launch` before exiting: a queued job
+finishes at once as `CANCELLED_BEFORE_START` and frees its place, and an
+unclaimed grant is closed by the broker. A grant the runner may have claimed
+is claimed again (idempotently), acknowledged and fenced with no spawn, then
+reported as `ReportLaunchFailed(cancelled)`, the same path as any
+cancellation before launch. Only if the broker cannot record the
+cancellation within five seconds does a queued job fall back to grace, and
+a claimed grant to a plain launch failure. Before this, a signalled queued
+runner exited silently and its job was removed as `REMOVED_DISCONNECTED`
+after grace, losing the cause.
+
+**Delegated decision: recorded disconnect cause.** When grace expires, the
+removed job's `outcome.detail` records when and why its runner's stream
+ended, for example `runner connection closed at 2026-12-28T21:28:50Z;
+removed after 30s grace`. The kinds are: connection closed (the runner
+ended the stream, exited or its connection closed), send failed (the broker
+could not deliver an event or heartbeat), stream fell behind (the broker
+ended a lagging stream), never connected (no stream registered after
+submission), broker restarted (the stream was lost to a broker restart),
+and already disconnected when the broker restarted (the earlier cause is
+not retained). Heartbeats flow only from broker to runner and there is no
+transport keepalive, so the broker cannot observe a "heartbeat timeout";
+a runner that dies closes its connection. The kind and time are kept with
+the in-memory grace entry, not in a new field or column, so the contract and
+schema are unchanged; clients already show the detail with the
+`Runner disconnected` reason. The service log records each disconnect with
+its kind when it happens.
+
 For `--no-wait`, `TrySubmitAndWatch` instead combines the first registration
 and immediate decision without committing a waiting entry (section 2). The
 latest accepted registration is authoritative: a disconnect callback from
@@ -2912,6 +2943,9 @@ service ControlService {
   // specified in the design. ReportCancelFailed allows takeover immediately
   // but is never an outcome. Neither the request, a termination attempt nor
   // a report alone releases the reservation; the release checks still apply.
+  // A runner signalled before launch calls this for its own job, with a
+  // reason naming the signal, instead of leaving a queued job to the
+  // disconnect grace.
   // Disconnection never stops a job. After OS-verified death of the
   // assigned runner incarnation (never a disconnect or timeout alone), the
   // broker force-stops the job's verified processes through the same path,
@@ -3016,7 +3050,7 @@ enum OutcomeKind {
   OUTCOME_KIND_SIGNALED = 2;               // POSIX signal termination
   OUTCOME_KIND_CANCELLED_BEFORE_START = 3; // cancelled while queued, or reserved
                                            // with confirmed no launch
-  OUTCOME_KIND_REMOVED_DISCONNECTED = 4;   // grace period expired while queued
+  OUTCOME_KIND_REMOVED_DISCONNECTED = 4;   // grace expired while queued; detail says why
   OUTCOME_KIND_LAUNCH_FAILED = 5;          // grant issued, launch failed
   OUTCOME_KIND_UNKNOWN = 6;                // outcome is uncertain; may remain held
 }

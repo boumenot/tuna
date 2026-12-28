@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -64,6 +66,7 @@ type harness struct {
 	signals ProcessTerminator
 	publish func([]*pb.BrokerEvent)
 	warnf   func(string, ...any)
+	infos   []string
 	s       *Scheduler
 }
 
@@ -89,7 +92,8 @@ func (h *harness) start() {
 	}
 	h.clock = &fakeClock{}
 	if h.s, _, err = Start(h.ctx, h.store, Options{Config: h.cfg, ServiceVersion: "test", PID: 1, Clock: h.clock.read, Sampler: h.sampler,
-		Processes: h.probe, Terminator: h.signals, Publish: h.publish, Warnf: h.warnf}); err != nil {
+		Processes: h.probe, Terminator: h.signals, Publish: h.publish, Warnf: h.warnf,
+		Infof: func(format string, args ...any) { h.infos = append(h.infos, fmt.Sprintf(format, args...)) }}); err != nil {
 		h.t.Fatal(err)
 	}
 	if _, err := h.s.MarkReady(h.ctx); err != nil {
@@ -590,13 +594,13 @@ func TestGraceExpiryReconnectAndDowntime(t *testing.T) {
 	}
 
 	req, id, reg := h.queued(1)
-	if _, err := h.s.Disconnect(h.ctx, reg); err != nil {
+	if _, err := h.s.Disconnect(h.ctx, reg, DisconnectClosed); err != nil {
 		t.Fatal(err)
 	}
 	h.tick(25 * time.Second)
 	reg = h.watch(req, id)
 	h.tick(time.Hour)
-	if _, err := h.s.Disconnect(h.ctx, reg); err != nil {
+	if _, err := h.s.Disconnect(h.ctx, reg, DisconnectClosed); err != nil {
 		t.Fatal(err)
 	}
 	h.tick(25 * time.Second)
@@ -616,6 +620,73 @@ func TestGraceExpiryReconnectAndDowntime(t *testing.T) {
 	h.expectState(dupID, pb.JobState_JOB_STATE_FINISHED)
 }
 
+// A job removed at grace expiry records when and why its runner
+// disconnected, as the outcome detail.
+func TestGraceExpiryRecordsDisconnect(t *testing.T) {
+	stamp := `\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ`
+	for _, tc := range []struct {
+		name   string
+		setup  func(h *harness) string
+		detail string
+		info   string // the logged disconnect kind; empty when no stream ended
+	}{
+		{"connection closed", func(h *harness) string {
+			_, id, reg := h.queued(1)
+			if _, err := h.s.Disconnect(h.ctx, reg, DisconnectClosed); err != nil {
+				t.Fatal(err)
+			}
+			return id
+		}, "runner connection closed at " + stamp, "connection closed"},
+		{"send failed", func(h *harness) string {
+			_, id, reg := h.queued(1)
+			if _, err := h.s.Disconnect(h.ctx, reg, DisconnectSendFailed); err != nil {
+				t.Fatal(err)
+			}
+			return id
+		}, "broker could not send to the runner at " + stamp, "send failed"},
+		{"fell behind", func(h *harness) string {
+			_, id, reg := h.queued(1)
+			if _, err := h.s.Disconnect(h.ctx, reg, DisconnectFellBehind); err != nil {
+				t.Fatal(err)
+			}
+			return id
+		}, "runner stream fell behind and was ended at " + stamp, "stream fell behind"},
+		{"never connected", func(h *harness) string {
+			_, id := h.submit(1)
+			return id
+		}, "runner never connected after submission at " + stamp, ""},
+		{"broker restarted", func(h *harness) string {
+			_, id, _ := h.queued(1)
+			h.restart(1)
+			return id
+		}, "runner did not reconnect after the broker restarted at " + stamp, "broker restarted"},
+		{"disconnected before restart", func(h *harness) string {
+			_, id := h.submit(1)
+			h.tick(10 * time.Second)
+			h.restart(1)
+			return id
+		}, "runner was already disconnected when the broker restarted at " + stamp, "disconnected before broker restart"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t, 1, nil)
+			if _, err := h.s.SetQueueMode(h.ctx, pb.QueueMode_QUEUE_MODE_PAUSED); err != nil {
+				t.Fatal(err)
+			}
+			id := tc.setup(h)
+			logged := strings.Join(h.infos, "\n")
+			if line := "job " + id + " runner disconnected (" + tc.info + "); waiting 30s for it to reconnect"; tc.info != "" && !strings.Contains(logged, line) {
+				t.Fatalf("log %q, want %q", logged, line)
+			}
+			h.tick(time.Hour)
+			j := h.expectState(id, pb.JobState_JOB_STATE_FINISHED)
+			want := regexp.MustCompile("^" + tc.detail + "; removed after 30s grace$")
+			if j.Outcome.GetKind() != pb.OutcomeKind_OUTCOME_KIND_REMOVED_DISCONNECTED || !want.MatchString(j.Outcome.GetDetail()) {
+				t.Fatalf("outcome %v, want detail %s", j.Outcome, want)
+			}
+		})
+	}
+}
+
 func TestLatestRegistrationIsAuthoritative(t *testing.T) {
 	h := newHarness(t, 1, nil)
 	if _, err := h.s.SetQueueMode(h.ctx, pb.QueueMode_QUEUE_MODE_PAUSED); err != nil {
@@ -623,7 +694,7 @@ func TestLatestRegistrationIsAuthoritative(t *testing.T) {
 	}
 	req, id, old := h.queued(1)
 	current := h.watch(req, id)
-	if _, err := h.s.Disconnect(h.ctx, old); err != nil {
+	if _, err := h.s.Disconnect(h.ctx, old, DisconnectClosed); err != nil {
 		t.Fatal(err)
 	}
 	if !h.job(id).RunnerConnected || h.s.Current(old) || !h.s.Current(current) {
@@ -635,7 +706,7 @@ func TestLatestRegistrationIsAuthoritative(t *testing.T) {
 	}
 	streamDone, cancel := context.WithCancel(h.ctx)
 	cancel()
-	if _, err := h.s.Disconnect(streamDone, current); err != nil || h.job(id).RunnerConnected {
+	if _, err := h.s.Disconnect(streamDone, current, DisconnectClosed); err != nil || h.job(id).RunnerConnected {
 		t.Fatalf("current disconnect with the closed stream context not recorded: %v", err)
 	}
 }

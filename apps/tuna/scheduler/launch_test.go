@@ -686,7 +686,7 @@ func TestRunnerDeathFencesUnknownRootIndependentlyOfDisconnect(t *testing.T) {
 		t.Fatal(err)
 	}
 	reg := h.watch(l.req, l.id)
-	if _, err := h.s.Disconnect(h.ctx, reg); err != nil {
+	if _, err := h.s.Disconnect(h.ctx, reg, DisconnectClosed); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.s.Reconcile(h.ctx); err != nil {

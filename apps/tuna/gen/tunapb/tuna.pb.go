@@ -106,7 +106,7 @@ const (
 	OutcomeKind_OUTCOME_KIND_SIGNALED               OutcomeKind = 2 // POSIX signal termination
 	OutcomeKind_OUTCOME_KIND_CANCELLED_BEFORE_START OutcomeKind = 3 // cancelled while queued, or reserved
 	// with confirmed no launch
-	OutcomeKind_OUTCOME_KIND_REMOVED_DISCONNECTED OutcomeKind = 4 // grace period expired while queued
+	OutcomeKind_OUTCOME_KIND_REMOVED_DISCONNECTED OutcomeKind = 4 // grace expired while queued; detail says why
 	OutcomeKind_OUTCOME_KIND_LAUNCH_FAILED        OutcomeKind = 5 // grant issued, launch failed
 	OutcomeKind_OUTCOME_KIND_UNKNOWN              OutcomeKind = 6 // outcome is uncertain; may remain held
 )
