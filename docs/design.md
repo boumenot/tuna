@@ -2559,6 +2559,16 @@ updates promptly; polling avoids a long-lived stream but trades request volume
 against update latency. Streaming requires connection, heartbeat and
 reconnection handling.
 
+`tuna wait JOB` observes an already-submitted job; it is not the runner's
+lifecycle stream. `WatchJob` registers the owning runner and can affect
+admission and disconnect grace. The wait command instead reads `GetJob` on
+one connection, checking immediately and then once a second. It waits for
+the durable `FINISHED` state, not a provisional outcome while a reservation
+is still held. This works for retained finished history without an event
+replay or snapshot handoff, and it leaves runner ownership and reservation
+state unchanged. A lost connection ends the wait rather than reconnecting
+across a broker restart.
+
 **User decision: initial timers.** The broker-to-runner heartbeat interval
 defaults to a configurable 5 seconds. The queued-runner grace defaults to
 30 seconds from the broker's detection of disconnection, or for a new

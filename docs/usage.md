@@ -203,6 +203,7 @@ tuna queue --json
 tuna jobs --page-size 50                    # newest-first history and live jobs
 tuna jobs --page-token TOKEN                # next page, with unchanged filters
 tuna job JOB_UUID                           # or --job JOB_UUID; adds capture and last 10 lines
+tuna wait JOB_UUID [--timeout DURATION] [--port PORT]
 tuna logs JOB_UUID [--streams] [--timestamps[=elapsed|wall|utc]] [--tail N] [--stdout|--stderr]
 tuna pause
 tuna resume
@@ -235,9 +236,9 @@ monitors' wording from
 shows job times in the local time zone and reports available load averages;
 only the 1-minute load affects admission. These are the last values sampled
 for an admission decision, not a continuous poll; the monitor sees updates
-when a status event is published, so readings can lag. Usage errors exit 64,
-failed/unavailable/incompatible RPCs or output failures exit 70, successful
-controls exit 0. Error output
+when a status event is published, so readings can lag. Usage errors exit 64.
+Ordinary controls exit 70 on RPC or output failure and 0 on success; see
+the maintenance timeout above and the job wait statuses below. Error output
 includes the gRPC code and stable reason. All CLI controls execute without
 confirmation, including cancel and force-start; monitor confirmations
 remain the monitor's responsibility.
@@ -267,6 +268,33 @@ order remains `(queued_at, job_id)` descending. Each page includes the
 event sequence read atomically with that page. Cursors are keyset-based, not
 cross-page snapshots, and completion timestamps are wall-clock observations
 that can move backwards.
+
+### Wait for an existing job
+
+If you're submitting the command yourself, use `tuna -- COMMAND`; it already
+blocks until the command exits. If the job was submitted elsewhere, run
+`tuna wait JOB_UUID` as a single blocking command (or as a background tool
+call that notifies you on completion) instead of sleep-polling. Use the full
+UUID from `tuna jobs`. The waiter checks immediately and then once a second
+until the broker reports the job finished. It returns immediately for
+retained finished jobs, does not print job output, and does not change the
+job, including if you interrupt the wait. The default total timeout is
+`1h`; override it with a positive duration such as `--timeout 10m`.
+
+| Result | Exit status |
+|---|---|
+| Process exited or was signaled | Recorded native code, or `128 + signal` |
+| Job cancelled before start or waiter interrupted | `130` |
+| Job missing or history already deleted | `66` |
+| Broker unavailable, incompatible, or connection lost | `69` |
+| Launch failed, removed after disconnect, unknown or invalid outcome, or unexpected broker response | `70` |
+| Wait deadline expired | `75` |
+| Invalid arguments | `64` |
+
+Observer errors and broker-only outcomes print a diagnostic to stderr;
+the recorded process code can overlap those statuses. The waiter does not
+reconnect after broker loss. Once the broker is back, run a new wait for
+the same job ID to read its current outcome.
 
 ### Captured output
 

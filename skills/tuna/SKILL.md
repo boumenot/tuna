@@ -130,6 +130,15 @@ purpose, cancel it with its job ID (`tuna cancel --port 49783 --job JOB_ID
 a runner before launch exits 128+N and records the job as cancelled before
 start, with the signal as the reason.
 
+To wait for an existing job submitted elsewhere, run
+`tuna wait JOB_UUID --port 49783` with the full UUID. Use one blocking
+background tool call that notifies you on completion instead of alternating
+`sleep` and status checks. The command returns the job's recorded result,
+times out after `1h` by default (override with `--timeout`), and never
+cancels the job. Inspect stderr to distinguish a wait error from an
+overlapping job exit code. For a command you submit yourself, keep using
+the blocking `tuna -- COMMAND` runner.
+
 ## Safety
 
 - Never use another gate or a repository-local runner unless it delegates to
