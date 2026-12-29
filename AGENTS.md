@@ -16,8 +16,9 @@ Follow [docs/development-lifecycle.md](docs/development-lifecycle.md).
   future platforms.
 - Develop inside the Nix dev shell on macOS/Linux: `nix develop` (or
   `nix develop -c <command>`). On Windows x64, use the native pinned
-  toolchain and version check described in README. Development uses host Go,
-  Dart and C compiler; use `GOTOOLCHAIN=local` and
+  toolchain and version check described in README. The default shell uses
+  host Go and C compiler on both platforms, and host Dart on Linux only.
+  Use `GOTOOLCHAIN=local` and
   `bash tool/check-host-toolchain.sh --race` before cgo/race gates.
   Nix pins release/CI Go/Dart and development protoc via `flake.lock`;
   hosted CI uses `nix develop .#ci`. macOS Swift comes from Xcode. Keep `flake.nix` and
