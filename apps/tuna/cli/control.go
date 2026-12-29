@@ -27,6 +27,7 @@ import (
 const Usage = "Controls: tuna <status|queue|jobs|job|pause|resume|reorder|priority|cancel|force-start> [options]\n" +
 	"          tuna maintenance <begin|end|status> [options]\n" +
 	"          tuna logs JOB [options]\n" +
+	"          tuna wait JOB [--timeout DURATION] [--port PORT]\n" +
 	"  --port PORT (default TUNA_PORT, else 49783), --json,\n" +
 	"  --timeout DURATION (default 5s)\n" +
 	"  job/cancel/force-start: --job UUID; cancel: --reason TEXT\n" +
@@ -34,6 +35,8 @@ const Usage = "Controls: tuna <status|queue|jobs|job|pause|resume|reorder|priori
 	"  logs: --streams (out │/err │ prefixes), --timestamps[=wall|utc] (elapsed,\n" +
 	"    local or UTC receive times), --tail N, --stdout or --stderr\n" +
 	"    (no --json; default --timeout 30s)\n" +
+	"  wait: wait for a full job UUID to finish without modifying it\n" +
+	"    (no --json; default --timeout 1h; exits 75 on timeout)\n" +
 	"  reorder: --job UUID and one of --front, --back, --before UUID, --after UUID\n" +
 	"  priority: --job UUID --priority INTEGER\n" +
 	"  jobs: --page-size N, --page-token TOKEN (newest first)\n" +
@@ -48,7 +51,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 	}
 	command := args[0]
 	switch command {
-	case "status", "queue", "jobs", "job", "logs", "pause", "resume", "reorder", "priority", "cancel", "force-start":
+	case "status", "queue", "jobs", "job", "logs", "wait", "pause", "resume", "reorder", "priority", "cancel", "force-start":
 	case "maintenance":
 		if len(args) > 1 && (args[1] == "begin" || args[1] == "end" || args[1] == "status") {
 			command, args = "maintenance "+args[1], args[1:]
@@ -63,7 +66,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 		return code, true
 	}
 	var job, before, after, reason, token string
-	if (command == "job" || command == "logs") && len(args) > 1 && !strings.HasPrefix(args[1], "-") {
+	if (command == "job" || command == "logs" || command == "wait") && len(args) > 1 && !strings.HasPrefix(args[1], "-") {
 		job, args = args[1], append([]string{args[0]}, args[2:]...)
 	}
 	positional := job != ""
@@ -71,10 +74,13 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 	fs.SetOutput(io.Discard)
 	port := fs.Int("port", transport.DefaultPort, "broker port")
 	jsonOutput := new(bool)
-	if command != "logs" {
+	if command != "logs" && command != "wait" {
 		fs.BoolVar(jsonOutput, "json", false, "protobuf JSON")
 	}
 	timeout := fs.Duration("timeout", 5*time.Second, "total RPC deadline")
+	if command == "wait" {
+		*timeout = time.Hour
+	}
 	var logs logOptions
 	var timestamps timestampFlag
 	var tail uint
@@ -164,6 +170,9 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 	if command == "logs" && job == "" {
 		return fail(64, fmt.Errorf("logs needs a job"))
 	}
+	if command == "wait" && !waitUUID.MatchString(job) {
+		return fail(64, fmt.Errorf("wait requires a full lowercase job UUIDv4"))
+	}
 	if (command == "job" || command == "cancel" || command == "force-start" || command == "reorder" || command == "priority") && job == "" {
 		return fail(64, fmt.Errorf("--job is required"))
 	}
@@ -183,7 +192,11 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 	}
 	ctx, cancel := context.WithTimeout(ctx, *timeout)
 	defer cancel()
-	conn, err := grpc.NewClient("127.0.0.1:"+strconv.Itoa(*port), grpc.WithTransportCredentials(insecure.NewCredentials()))
+	dialOptions := []grpc.DialOption{grpc.WithTransportCredentials(insecure.NewCredentials())}
+	if command == "wait" {
+		dialOptions = append(dialOptions, waitConnection())
+	}
+	conn, err := grpc.NewClient("127.0.0.1:"+strconv.Itoa(*port), dialOptions...)
 	if err != nil {
 		return fail(70, err)
 	}
@@ -194,7 +207,18 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 		err = contract.CheckService(health, contract.ProtocolVersion)
 	}
 	if err != nil {
+		if command == "wait" {
+			code, err := waitError(ctx, job, fmt.Errorf("broker unavailable or incompatible: %w", err))
+			return fail(code, err)
+		}
 		return fail(70, fmt.Errorf("broker unavailable or incompatible: %w", err))
+	}
+	if command == "wait" {
+		code, err := waitForJob(ctx, client, job)
+		if err != nil {
+			return fail(code, err)
+		}
+		return code, true
 	}
 	if command == "logs" {
 		logs.timestamps, logs.tail, logs.tint = string(timestamps), uint32(tail), isTerminal(stdout)
