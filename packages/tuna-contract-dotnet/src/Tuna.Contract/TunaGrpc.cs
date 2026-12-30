@@ -1120,7 +1120,8 @@ namespace Tuna {
   /// ControlService carries broker operations shared by runners, the monitor
   /// and other clients. Every functional REST endpoint maps to exactly one RPC
   /// here; transport-level CORS preflights do not map to RPCs.
-  /// All unary ControlService queries and controls also have REST endpoints.
+  /// Unary ControlService queries and controls also have REST endpoints except
+  /// the runtime admission-setting controls (SetCapacity and SetLoadLimit).
   /// WatchEvents is also exposed as the REST SSE /events endpoint.
   /// </summary>
   public static partial class ControlService
@@ -1218,6 +1219,10 @@ namespace Tuna {
     static readonly grpc::Marshaller<global::Tuna.WatchEventsRequest> __Marshaller_tuna_WatchEventsRequest = grpc::Marshallers.Create(__Helper_SerializeMessage, context => __Helper_DeserializeMessage(context, global::Tuna.WatchEventsRequest.Parser));
     [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
     static readonly grpc::Marshaller<global::Tuna.BrokerEvent> __Marshaller_tuna_BrokerEvent = grpc::Marshallers.Create(__Helper_SerializeMessage, context => __Helper_DeserializeMessage(context, global::Tuna.BrokerEvent.Parser));
+    [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+    static readonly grpc::Marshaller<global::Tuna.SetCapacityRequest> __Marshaller_tuna_SetCapacityRequest = grpc::Marshallers.Create(__Helper_SerializeMessage, context => __Helper_DeserializeMessage(context, global::Tuna.SetCapacityRequest.Parser));
+    [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+    static readonly grpc::Marshaller<global::Tuna.SetLoadLimitRequest> __Marshaller_tuna_SetLoadLimitRequest = grpc::Marshallers.Create(__Helper_SerializeMessage, context => __Helper_DeserializeMessage(context, global::Tuna.SetLoadLimitRequest.Parser));
 
     [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
     static readonly grpc::Method<global::Tuna.GetHealthRequest, global::Tuna.Health> __Method_GetHealth = new grpc::Method<global::Tuna.GetHealthRequest, global::Tuna.Health>(
@@ -1370,6 +1375,22 @@ namespace Tuna {
         "WatchEvents",
         __Marshaller_tuna_WatchEventsRequest,
         __Marshaller_tuna_BrokerEvent);
+
+    [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+    static readonly grpc::Method<global::Tuna.SetCapacityRequest, global::Tuna.BrokerStatus> __Method_SetCapacity = new grpc::Method<global::Tuna.SetCapacityRequest, global::Tuna.BrokerStatus>(
+        grpc::MethodType.Unary,
+        __ServiceName,
+        "SetCapacity",
+        __Marshaller_tuna_SetCapacityRequest,
+        __Marshaller_tuna_BrokerStatus);
+
+    [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+    static readonly grpc::Method<global::Tuna.SetLoadLimitRequest, global::Tuna.BrokerStatus> __Method_SetLoadLimit = new grpc::Method<global::Tuna.SetLoadLimitRequest, global::Tuna.BrokerStatus>(
+        grpc::MethodType.Unary,
+        __ServiceName,
+        "SetLoadLimit",
+        __Marshaller_tuna_SetLoadLimitRequest,
+        __Marshaller_tuna_BrokerStatus);
 
     /// <summary>Service descriptor</summary>
     public static global::Google.Protobuf.Reflection.ServiceDescriptor Descriptor
@@ -2475,6 +2496,106 @@ namespace Tuna {
       public virtual grpc::AsyncServerStreamingCall<global::Tuna.BrokerEvent> WatchEvents(global::Tuna.WatchEventsRequest request, grpc::CallOptions options)
       {
         return CallInvoker.AsyncServerStreamingCall(__Method_WatchEvents, null, options, request);
+      }
+      /// <summary>
+      /// Change the running broker's admission capacity until restart. This does
+      /// not change queue mode or the weight of an already held reservation.
+      /// </summary>
+      /// <param name="request">The request to send to the server.</param>
+      /// <param name="headers">The initial metadata to send with the call. This parameter is optional.</param>
+      /// <param name="deadline">An optional deadline for the call. The call will be cancelled if deadline is hit.</param>
+      /// <param name="cancellationToken">An optional token for canceling the call.</param>
+      /// <returns>The response received from the server.</returns>
+      [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+      public virtual global::Tuna.BrokerStatus SetCapacity(global::Tuna.SetCapacityRequest request, grpc::Metadata headers = null, global::System.DateTime? deadline = null, global::System.Threading.CancellationToken cancellationToken = default(global::System.Threading.CancellationToken))
+      {
+        return SetCapacity(request, new grpc::CallOptions(headers, deadline, cancellationToken));
+      }
+      /// <summary>
+      /// Change the running broker's admission capacity until restart. This does
+      /// not change queue mode or the weight of an already held reservation.
+      /// </summary>
+      /// <param name="request">The request to send to the server.</param>
+      /// <param name="options">The options for the call.</param>
+      /// <returns>The response received from the server.</returns>
+      [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+      public virtual global::Tuna.BrokerStatus SetCapacity(global::Tuna.SetCapacityRequest request, grpc::CallOptions options)
+      {
+        return CallInvoker.BlockingUnaryCall(__Method_SetCapacity, null, options, request);
+      }
+      /// <summary>
+      /// Change the running broker's admission capacity until restart. This does
+      /// not change queue mode or the weight of an already held reservation.
+      /// </summary>
+      /// <param name="request">The request to send to the server.</param>
+      /// <param name="headers">The initial metadata to send with the call. This parameter is optional.</param>
+      /// <param name="deadline">An optional deadline for the call. The call will be cancelled if deadline is hit.</param>
+      /// <param name="cancellationToken">An optional token for canceling the call.</param>
+      /// <returns>The call object.</returns>
+      [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+      public virtual grpc::AsyncUnaryCall<global::Tuna.BrokerStatus> SetCapacityAsync(global::Tuna.SetCapacityRequest request, grpc::Metadata headers = null, global::System.DateTime? deadline = null, global::System.Threading.CancellationToken cancellationToken = default(global::System.Threading.CancellationToken))
+      {
+        return SetCapacityAsync(request, new grpc::CallOptions(headers, deadline, cancellationToken));
+      }
+      /// <summary>
+      /// Change the running broker's admission capacity until restart. This does
+      /// not change queue mode or the weight of an already held reservation.
+      /// </summary>
+      /// <param name="request">The request to send to the server.</param>
+      /// <param name="options">The options for the call.</param>
+      /// <returns>The call object.</returns>
+      [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+      public virtual grpc::AsyncUnaryCall<global::Tuna.BrokerStatus> SetCapacityAsync(global::Tuna.SetCapacityRequest request, grpc::CallOptions options)
+      {
+        return CallInvoker.AsyncUnaryCall(__Method_SetCapacity, null, options, request);
+      }
+      /// <summary>
+      /// Change the CPU sharing limit until restart without changing queue mode.
+      /// </summary>
+      /// <param name="request">The request to send to the server.</param>
+      /// <param name="headers">The initial metadata to send with the call. This parameter is optional.</param>
+      /// <param name="deadline">An optional deadline for the call. The call will be cancelled if deadline is hit.</param>
+      /// <param name="cancellationToken">An optional token for canceling the call.</param>
+      /// <returns>The response received from the server.</returns>
+      [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+      public virtual global::Tuna.BrokerStatus SetLoadLimit(global::Tuna.SetLoadLimitRequest request, grpc::Metadata headers = null, global::System.DateTime? deadline = null, global::System.Threading.CancellationToken cancellationToken = default(global::System.Threading.CancellationToken))
+      {
+        return SetLoadLimit(request, new grpc::CallOptions(headers, deadline, cancellationToken));
+      }
+      /// <summary>
+      /// Change the CPU sharing limit until restart without changing queue mode.
+      /// </summary>
+      /// <param name="request">The request to send to the server.</param>
+      /// <param name="options">The options for the call.</param>
+      /// <returns>The response received from the server.</returns>
+      [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+      public virtual global::Tuna.BrokerStatus SetLoadLimit(global::Tuna.SetLoadLimitRequest request, grpc::CallOptions options)
+      {
+        return CallInvoker.BlockingUnaryCall(__Method_SetLoadLimit, null, options, request);
+      }
+      /// <summary>
+      /// Change the CPU sharing limit until restart without changing queue mode.
+      /// </summary>
+      /// <param name="request">The request to send to the server.</param>
+      /// <param name="headers">The initial metadata to send with the call. This parameter is optional.</param>
+      /// <param name="deadline">An optional deadline for the call. The call will be cancelled if deadline is hit.</param>
+      /// <param name="cancellationToken">An optional token for canceling the call.</param>
+      /// <returns>The call object.</returns>
+      [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+      public virtual grpc::AsyncUnaryCall<global::Tuna.BrokerStatus> SetLoadLimitAsync(global::Tuna.SetLoadLimitRequest request, grpc::Metadata headers = null, global::System.DateTime? deadline = null, global::System.Threading.CancellationToken cancellationToken = default(global::System.Threading.CancellationToken))
+      {
+        return SetLoadLimitAsync(request, new grpc::CallOptions(headers, deadline, cancellationToken));
+      }
+      /// <summary>
+      /// Change the CPU sharing limit until restart without changing queue mode.
+      /// </summary>
+      /// <param name="request">The request to send to the server.</param>
+      /// <param name="options">The options for the call.</param>
+      /// <returns>The call object.</returns>
+      [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+      public virtual grpc::AsyncUnaryCall<global::Tuna.BrokerStatus> SetLoadLimitAsync(global::Tuna.SetLoadLimitRequest request, grpc::CallOptions options)
+      {
+        return CallInvoker.AsyncUnaryCall(__Method_SetLoadLimit, null, options, request);
       }
       /// <summary>Creates a new instance of client from given <c>ClientBaseConfiguration</c>.</summary>
       [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]

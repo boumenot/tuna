@@ -39,6 +39,8 @@ type Options struct {
 	LockDir string
 	// Capacity 0 selects the default for this machine.
 	Capacity uint32
+	// LoadLimitPercent 0 selects the default CPU sharing limit.
+	LoadLimitPercent uint32
 	// BackfillLimit nil selects the default; a pointer to zero disables backfill.
 	BackfillLimit  *uint32
 	ServiceVersion string
@@ -126,6 +128,9 @@ func Run(ctx context.Context, o Options) (err error) {
 	hub := broker.NewHub()
 	lifecycle := newLifecycleLog(logf)
 	cfg := scheduler.DefaultConfig(o.Capacity)
+	if o.LoadLimitPercent != 0 {
+		cfg.MaxCPULoadPercent = o.LoadLimitPercent
+	}
 	if o.BackfillLimit != nil {
 		cfg.BackfillLimit = *o.BackfillLimit
 	}

@@ -316,7 +316,7 @@ import Testing
         var state = MonitorState()
         state.status = status(capacity: 2, occupied: 0)
         state.active = [job("a", .running, weight: 2, forced: true), job("b", .running, weight: 1)]
-        #expect(Presentation.statusLine(state)?.hasPrefix("Capacity 3/2 · over capacity (force-started work)") == true)
+        #expect(Presentation.statusLine(state)?.hasPrefix("Capacity 3/2 · over capacity ·") == true)
     }
 
     @Test func countsFollowJobEventsWithoutStatusChanged() {
@@ -403,6 +403,33 @@ import Testing
         _ = state.apply(statusEvent, at: self.now)
         #expect(state.queueState == .paused)
         #expect(state.headBlockedReason == .paused)
+    }
+
+    @Test func resourceBlockFollowsLatestEventAndClearsWhenOmitted() {
+        var state = MonitorState()
+        var initial = status()
+        initial.cpuLoadPercent = 301.67
+        initial.processorCount = 6
+        initial.loadAverage1M = 18.10
+        initial.loadLimitPercent = 100
+        _ = state.apply(snapshotEvent(seq: 1, status: initial), at: self.now)
+        #expect(Presentation.statusLine(state)?.contains("load 1m 302% of 6 cores (limit 100%)") == true)
+
+        var queueEvent = Tuna_BrokerEvent()
+        queueEvent.eventSeq = 2
+        queueEvent.queueChanged.headBlockedReason = .resourceCheck
+        queueEvent.queueChanged.headResourceBlock.check = .freeMemory
+        queueEvent.queueChanged.headResourceBlock.observedPercent = 23.5
+        queueEvent.queueChanged.headResourceBlock.thresholdPercent = 25
+        _ = state.apply(queueEvent, at: self.now)
+        #expect(Presentation.statusLine(state)?.contains("Queue head: Free memory 23.5% (floor 25.0%)") == true)
+
+        var statusEvent = Tuna_BrokerEvent()
+        statusEvent.eventSeq = 3
+        statusEvent.statusChanged = initial
+        statusEvent.statusChanged.headBlockedReason = .resourceCheck
+        _ = state.apply(statusEvent, at: self.now)
+        #expect(Presentation.statusLine(state)?.contains("Queue head: Waiting for memory/load checks") == true)
     }
 
     @Test func controlsConfirmOnlyCancelAndForceStart() {

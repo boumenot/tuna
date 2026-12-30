@@ -155,7 +155,7 @@ public static class Presentation
         var parts = new List<string> { $"Capacity {occupied}/{status.Capacity}" };
         if (occupied > status.Capacity)
         {
-            parts.Add("over capacity (force-started work)");
+            parts.Add("over capacity");
         }
         parts.Add($"{state.RunningCount} running");
         parts.Add($"{state.QueuedCount} queued");
@@ -164,6 +164,37 @@ public static class Presentation
         {
             parts.Add($"{Bytes(status.FreeMemoryBytes)} free");
         }
+        if (status.HasCpuLoadPercent)
+        {
+            var percent = string.Create(CultureInfo.InvariantCulture, $"{status.CpuLoadPercent:0}%");
+            var cpu = status.HasLoadAverage1M && status.ProcessorCount > 0
+                ? $"load 1m {percent} of {status.ProcessorCount} cores" : $"CPU {percent}";
+            parts.Add(status.HasLoadLimitPercent ? $"{cpu} (limit {status.LoadLimitPercent}%)" : cpu);
+        }
+        else
+        {
+            if (LegacyLoad(status) is { } load)
+            {
+                parts.Add(load);
+            }
+            if (status.HasLoadLimitPercent)
+            {
+                parts.Add($"CPU limit {status.LoadLimitPercent}%");
+            }
+        }
+        var line = string.Join(" · ", parts);
+        if ((HeadResourceText(state) ?? BlockedText(state.HeadBlockedReason, null, status.Capacity)) is { } head)
+        {
+            line += $"\nQueue head: {head}";
+        }
+        return line;
+    }
+
+    internal static string? HeadResourceText(MonitorState state) =>
+        state.HeadBlockedReason == BlockedReason.ResourceCheck ? ResourceBlockText(state.HeadResourceBlock) : null;
+
+    private static string? LegacyLoad(BrokerStatus status)
+    {
         var loads = new List<string>();
         if (status.HasLoadAverage1M)
         {
@@ -177,17 +208,20 @@ public static class Presentation
         {
             loads.Add(string.Create(CultureInfo.InvariantCulture, $"15m {status.LoadAverage15M:0.00}"));
         }
-        if (loads.Count > 0)
-        {
-            parts.Add("load " + string.Join(" / ", loads));
-        }
-        var line = string.Join(" · ", parts);
-        if (BlockedText(state.HeadBlockedReason, null, status.Capacity) is { } head)
-        {
-            line += $"\nQueue head: {head}";
-        }
-        return line;
+        return loads.Count > 0 ? "load " + string.Join(" / ", loads) : null;
     }
+
+    private static string? ResourceBlockText(ResourceBlock? block) => block switch
+    {
+        { Check: ResourceBlock.Types.Check.CpuLoad } =>
+            string.Create(CultureInfo.InvariantCulture, $"CPU load {block.ObservedPercent:0.0}% (limit {block.ThresholdPercent:0.0}%)"),
+        { Check: ResourceBlock.Types.Check.FreeMemory } =>
+            string.Create(CultureInfo.InvariantCulture, $"Free memory {block.ObservedPercent:0.0}% (floor {block.ThresholdPercent:0.0}%)"),
+        { Check: ResourceBlock.Types.Check.Settling, SettleInterval: { } interval } =>
+            $"Waiting for {interval.Seconds} s between admissions",
+        { Check: ResourceBlock.Types.Check.SampleUnavailable } => "Waiting for resource readings",
+        _ => null,
+    };
 
     public static Indicator Indicator(MonitorState state)
     {

@@ -35,6 +35,7 @@ const (
 	softwareExitCode = runner.ExitSoftware
 	serviceUsage     = "Service: tuna service [--port PORT (default 49783)] [--data-dir DIR]\n" +
 		"  [--capacity N (positive; default automatic)] [--backfill-limit K (default 1; 0 is FIFO)]\n" +
+		"  [--load-limit PERCENT (positive; default 100)]\n" +
 		"  [--event-max-age DURATION (default 24h)] [--event-max-count N (default 100000)]\n" +
 		"  [--launch-timeout DURATION (default 30s)]\n" +
 		"  [--cancel-ack-timeout DURATION (default 5s)]\n" +
@@ -237,7 +238,7 @@ func dispatchService(args []string, stdout, stderr io.Writer, l launcher) int {
 	fs.SetOutput(io.Discard)
 	port := fs.Int("port", transport.DefaultPort, "broker port")
 	dataDir := fs.String("data-dir", "", "broker state directory")
-	var capacity uint32
+	var capacity, loadLimit uint32
 	var backfillLimit *uint32
 	fs.Func("capacity", "positive broker capacity", func(value string) error {
 		n, err := strconv.ParseUint(value, 10, 32)
@@ -254,6 +255,14 @@ func dispatchService(args []string, stdout, stderr io.Writer, l launcher) int {
 		}
 		limit := uint32(n)
 		backfillLimit = &limit
+		return nil
+	})
+	fs.Func("load-limit", "maximum CPU load percent for sharing", func(value string) error {
+		n, err := strconv.ParseUint(value, 10, 32)
+		if err != nil || n == 0 {
+			return errors.New("load limit must be a positive 32-bit integer percent")
+		}
+		loadLimit = uint32(n)
 		return nil
 	})
 	maxAge := fs.Duration("event-max-age", 24*time.Hour, "event replay age limit")
@@ -277,6 +286,7 @@ func dispatchService(args []string, stdout, stderr io.Writer, l launcher) int {
 		Port:                    *port,
 		DataDir:                 *dataDir,
 		Capacity:                capacity,
+		LoadLimitPercent:        loadLimit,
 		BackfillLimit:           backfillLimit,
 		ServiceVersion:          version,
 		Log:                     stderr,

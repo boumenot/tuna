@@ -82,7 +82,7 @@ func (tx *Tx) SetQueueMode(mode pb.QueueMode) error {
 	if err := tx.exec("UPDATE broker_state SET queue_mode=?,paused_at_ns=? WHERE id=1", value, at); err != nil {
 		return err
 	}
-	return tx.queueModeChanged()
+	return tx.QueueAndStatusChanged()
 }
 
 // BeginMaintenance durably enters maintenance, remembering the current mode
@@ -112,14 +112,7 @@ func (tx *Tx) changeMaintenance(begin bool, statement string, args ...any) error
 	if err := tx.exec(statement, args...); err != nil {
 		return err
 	}
-	return tx.queueModeChanged()
-}
-
-func (tx *Tx) queueModeChanged() error {
-	if err := tx.statusChanged(); err != nil {
-		return err
-	}
-	return tx.queueChanged()
+	return tx.QueueAndStatusChanged()
 }
 
 // SetQueueConnection must be invoked only for the current stream registration;

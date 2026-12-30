@@ -137,12 +137,15 @@ Do not treat a GUI login agent as proof of availability in an SSH-only session.
 
 Capacity defaults to an automatic value from the machine's processors and
 memory (clamped to 2-8); `--capacity` accepts a
-positive 32-bit integer. Backfill defaults to 1; `--backfill-limit` accepts a
-non-negative 32-bit integer and 0 disables backfill. These settings are fixed
-for one broker run. Change an existing agent only with separate authorization
-and after draining jobs; retain reservations and state across restart. A lower
-capacity does not release existing reservations; a queued job whose weight
-is above the new capacity is clamped to it when admitted.
+positive 32-bit integer. Use `tuna capacity N` to change capacity until the
+next restart without draining or editing the launch agent. A lower capacity
+does not release existing reservations; newly admitted weights are clamped
+to the current capacity. `--load-limit PERCENT` sets the startup CPU sharing
+limit (default 100); `tuna load-limit PERCENT` overrides it until restart.
+Backfill defaults to 1; `--backfill-limit` accepts a
+non-negative 32-bit integer and 0 disables backfill. Change startup arguments
+only with separate authorization and after draining jobs; retain reservations
+and state across restart.
 
 ## Upgrade and uninstall
 
@@ -408,7 +411,9 @@ AppUserModelID `Tuna.Monitor`, so taskbar grouping and pinning match the
 running monitor. Reinstalling rewrites the same shortcut, correcting a stale
 target.
 
-To change broker options such as `--capacity` or the port, edit the task's
+Use `tuna capacity N` or `tuna load-limit PERCENT` for runtime-only changes.
+To change persistent startup options such as `--capacity`, `--load-limit`
+or the port, edit the task's
 arguments after `supervise --log "..."` in Task Scheduler with separate
 authorization, after draining jobs; clients must use the same port. To
 replace the task with the default definition, uninstall and install again.

@@ -105,7 +105,8 @@ func (c *Control) GetStatus(ctx context.Context, _ *pb.GetStatusRequest) (*pb.Br
 		// Durable mode and counts are unknown; only configuration is trusted.
 		config := c.s.Config()
 		return &pb.BrokerStatus{Capacity: config.Capacity, BackfillLimit: config.BackfillLimit,
-			Recovering: !c.s.Ready(), StorageUnavailable: true,
+			LoadLimitPercent: &config.MaxCPULoadPercent,
+			Recovering:       !c.s.Ready(), StorageUnavailable: true,
 			HeadBlockedReason: pb.BlockedReason_BLOCKED_REASON_STORAGE_UNAVAILABLE,
 			QueueState:        pb.QueueState_QUEUE_STATE_ERROR}, nil
 	}
@@ -171,6 +172,26 @@ func (c *Control) ListJobs(ctx context.Context, req *pb.ListJobsRequest) (*pb.Li
 	}
 	result, err := c.s.ListJobs(ctx, req)
 	return result, controlError(err)
+}
+
+func (c *Control) SetCapacity(ctx context.Context, req *pb.SetCapacityRequest) (*pb.BrokerStatus, error) {
+	if req.GetCapacity() == 0 {
+		return nil, invalid("capacity", "capacity must be positive")
+	}
+	if _, err := c.s.SetCapacity(ctx, req.GetCapacity()); err != nil {
+		return nil, controlError(err)
+	}
+	return c.GetStatus(ctx, &pb.GetStatusRequest{})
+}
+
+func (c *Control) SetLoadLimit(ctx context.Context, req *pb.SetLoadLimitRequest) (*pb.BrokerStatus, error) {
+	if req.GetLoadLimitPercent() == 0 {
+		return nil, invalid("load_limit_percent", "load limit must be positive")
+	}
+	if _, err := c.s.SetLoadLimit(ctx, req.GetLoadLimitPercent()); err != nil {
+		return nil, controlError(err)
+	}
+	return c.GetStatus(ctx, &pb.GetStatusRequest{})
 }
 
 func (c *Control) PauseQueue(ctx context.Context, _ *pb.PauseQueueRequest) (*pb.BrokerStatus, error) {

@@ -28,14 +28,15 @@ func TestServiceAdmissionSettings(t *testing.T) {
 	port := freePort(t)
 	dir := filepath.Join(t.TempDir(), "state")
 	for _, tt := range []struct {
-		name     string
-		args     []string
-		capacity uint32
-		backfill uint32
+		name      string
+		args      []string
+		capacity  uint32
+		backfill  uint32
+		loadLimit uint32
 	}{
-		{name: "explicit strict FIFO", args: []string{"--capacity", "4", "--backfill-limit", "0"}, capacity: 4, backfill: 0},
-		{name: "restarted with different settings", args: []string{"--capacity", "2", "--backfill-limit", "3"}, capacity: 2, backfill: 3},
-		{name: "default backfill", args: []string{"--capacity", "3"}, capacity: 3, backfill: 1},
+		{name: "explicit strict FIFO and CPU limit", args: []string{"--capacity", "4", "--backfill-limit", "0", "--load-limit", "160"}, capacity: 4, backfill: 0, loadLimit: 160},
+		{name: "restarted with different settings", args: []string{"--capacity", "2", "--backfill-limit", "3"}, capacity: 2, backfill: 3, loadLimit: 100},
+		{name: "default backfill", args: []string{"--capacity", "3"}, capacity: 3, backfill: 1, loadLimit: 100},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			broker := startService(t, port, dir, tt.args...)
@@ -44,14 +45,15 @@ func TestServiceAdmissionSettings(t *testing.T) {
 				t.Fatalf("status = %d: %s", code, body)
 			}
 			var status struct {
-				Capacity      uint32 `json:"capacity"`
-				BackfillLimit uint32 `json:"backfillLimit"`
+				Capacity         uint32 `json:"capacity"`
+				BackfillLimit    uint32 `json:"backfillLimit"`
+				LoadLimitPercent uint32 `json:"loadLimitPercent"`
 			}
 			if err := json.Unmarshal([]byte(body), &status); err != nil {
 				t.Fatal(err)
 			}
-			if status.Capacity != tt.capacity || status.BackfillLimit != tt.backfill {
-				t.Fatalf("status = %+v, want capacity %d and backfill %d", status, tt.capacity, tt.backfill)
+			if status.Capacity != tt.capacity || status.BackfillLimit != tt.backfill || status.LoadLimitPercent != tt.loadLimit {
+				t.Fatalf("status = %+v, want capacity %d, backfill %d, and load limit %d", status, tt.capacity, tt.backfill, tt.loadLimit)
 			}
 			broker.stop(t)
 		})

@@ -11,15 +11,18 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	pb "github.com/boumenot/tuna/apps/tuna/gen/tunapb"
+	"google.golang.org/protobuf/types/known/durationpb"
 )
 
-// Config is fixed for one broker run; there is no live capacity change.
+// Config holds the scheduling settings. Capacity and CPU load limit can change at runtime.
 type Config struct {
 	Capacity uint32
 	// BackfillLimit (K) is broker-wide; 0 disables backfill.
 	BackfillLimit        uint32
 	MinFreeMemoryPercent float64
-	MaxCPULoadPercent    float64
+	MaxCPULoadPercent    uint32
 	// Settle is the minimum time since the previous admission before
 	// sharing, so that the previous job's load appears in the next sample.
 	Settle time.Duration
@@ -44,7 +47,7 @@ func DefaultConfig(capacity uint32) Config {
 		Capacity:                capacity,
 		BackfillLimit:           1,
 		MinFreeMemoryPercent:    25,
-		MaxCPULoadPercent:       50,
+		MaxCPULoadPercent:       100,
 		Settle:                  60 * time.Second,
 		Grace:                   30 * time.Second,
 		LaunchTimeout:           LaunchTimeout,
@@ -67,7 +70,7 @@ func (c Config) validate() error {
 		c.CancelCompletionTimeout < time.Millisecond || c.CancelCompletionTimeout%time.Millisecond != 0 {
 		return errors.New("cancellation timeouts must be positive whole numbers of milliseconds")
 	}
-	if c.MinFreeMemoryPercent < 0 || c.MinFreeMemoryPercent > 100 || c.MaxCPULoadPercent < 0 {
+	if c.MinFreeMemoryPercent < 0 || c.MinFreeMemoryPercent > 100 || c.MaxCPULoadPercent == 0 {
 		return errors.New("invalid sharing thresholds")
 	}
 	return nil
@@ -100,19 +103,22 @@ type Sampler interface {
 	Sample(context.Context) (Sample, error)
 }
 
-// SharingRefusal returns why a job that would not run alone must wait, or
-// an empty string to allow sharing.
-func (c Config) SharingRefusal(sample *Sample, sinceLastAdmission time.Duration) string {
+func (c Config) sharing(sample *Sample, sinceLastAdmission time.Duration) Sharing {
 	if sinceLastAdmission < c.Settle {
-		return "letting the previous admission settle"
+		return Sharing{Block: &pb.ResourceBlock{Check: pb.ResourceBlock_SETTLING, SettleInterval: durationpb.New(c.Settle)}}
 	}
 	if sample == nil {
-		return "machine load unavailable; waiting to run alone"
+		return Sharing{Block: &pb.ResourceBlock{Check: pb.ResourceBlock_SAMPLE_UNAVAILABLE}}
 	}
-	if sample.FreeMemoryPercent() < c.MinFreeMemoryPercent || sample.CPULoadPercent > c.MaxCPULoadPercent {
-		return "waiting for free resources (" + sample.String() + ")"
+	if free := sample.FreeMemoryPercent(); free < c.MinFreeMemoryPercent {
+		return Sharing{Block: &pb.ResourceBlock{Check: pb.ResourceBlock_FREE_MEMORY,
+			ObservedPercent: free, ThresholdPercent: c.MinFreeMemoryPercent}}
 	}
-	return ""
+	if limit := float64(c.MaxCPULoadPercent); sample.CPULoadPercent > limit {
+		return Sharing{Block: &pb.ResourceBlock{Check: pb.ResourceBlock_CPU_LOAD,
+			ObservedPercent: sample.CPULoadPercent, ThresholdPercent: limit}}
+	}
+	return Sharing{Allowed: true}
 }
 
 // DarwinSampler reads `sysctl -n hw.memsize vm.loadavg kern.memorystatus_level`

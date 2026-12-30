@@ -205,13 +205,14 @@ func TestDispatchSupervise(t *testing.T) {
 
 func TestDispatchServiceAdmissionSettings(t *testing.T) {
 	tests := []struct {
-		name     string
-		args     []string
-		wantCode int
-		capacity uint32
-		backfill uint32
+		name      string
+		args      []string
+		wantCode  int
+		capacity  uint32
+		backfill  uint32
+		loadLimit uint32
 	}{
-		{name: "configured", args: []string{"--capacity", "4", "--backfill-limit", "0"}, capacity: 4, backfill: 0},
+		{name: "configured", args: []string{"--capacity", "4", "--backfill-limit", "0", "--load-limit", "160"}, capacity: 4, backfill: 0, loadLimit: 160},
 		{name: "max values", args: []string{"--capacity=4294967295", "--backfill-limit=4294967295"}, capacity: 4294967295, backfill: 4294967295},
 		{name: "zero capacity", args: []string{"--capacity", "0"}, wantCode: usageExitCode},
 		{name: "negative capacity", args: []string{"--capacity=-1"}, wantCode: usageExitCode},
@@ -220,6 +221,8 @@ func TestDispatchServiceAdmissionSettings(t *testing.T) {
 		{name: "negative backfill", args: []string{"--backfill-limit=-1"}, wantCode: usageExitCode},
 		{name: "backfill overflow", args: []string{"--backfill-limit=4294967296"}, wantCode: usageExitCode},
 		{name: "empty backfill", args: []string{"--backfill-limit="}, wantCode: usageExitCode},
+		{name: "zero load limit", args: []string{"--load-limit", "0"}, wantCode: usageExitCode},
+		{name: "fractional load limit", args: []string{"--load-limit", "1.5"}, wantCode: usageExitCode},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -231,6 +234,9 @@ func TestDispatchServiceAdmissionSettings(t *testing.T) {
 			}
 			if r.service != nil && r.service.Capacity != tt.capacity {
 				t.Fatalf("capacity = %d, want %d", r.service.Capacity, tt.capacity)
+			}
+			if r.service != nil && r.service.LoadLimitPercent != tt.loadLimit {
+				t.Fatalf("load limit = %d, want %d", r.service.LoadLimitPercent, tt.loadLimit)
 			}
 			if r.service != nil && (r.service.BackfillLimit == nil || *r.service.BackfillLimit != tt.backfill) {
 				t.Fatalf("backfill limit = %v, want %d", r.service.BackfillLimit, tt.backfill)

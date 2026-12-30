@@ -2365,6 +2365,32 @@ public enum Tuna_ControlService: Sendable {
                 type: .serverStreaming
             )
         }
+        /// Namespace for "SetCapacity" metadata.
+        public enum SetCapacity: Sendable {
+            /// Request type for "SetCapacity".
+            public typealias Input = Tuna_SetCapacityRequest
+            /// Response type for "SetCapacity".
+            public typealias Output = Tuna_BrokerStatus
+            /// Descriptor for "SetCapacity".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "tuna.ControlService"),
+                method: "SetCapacity",
+                type: .unary
+            )
+        }
+        /// Namespace for "SetLoadLimit" metadata.
+        public enum SetLoadLimit: Sendable {
+            /// Request type for "SetLoadLimit".
+            public typealias Input = Tuna_SetLoadLimitRequest
+            /// Response type for "SetLoadLimit".
+            public typealias Output = Tuna_BrokerStatus
+            /// Descriptor for "SetLoadLimit".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "tuna.ControlService"),
+                method: "SetLoadLimit",
+                type: .unary
+            )
+        }
         /// Descriptors for all methods in the "tuna.ControlService" service.
         public static let descriptors: [GRPCCore.MethodDescriptor] = [
             GetHealth.descriptor,
@@ -2385,7 +2411,9 @@ public enum Tuna_ControlService: Sendable {
             DeleteHistory.descriptor,
             GetJobAnalytics.descriptor,
             GetJobOutput.descriptor,
-            WatchEvents.descriptor
+            WatchEvents.descriptor,
+            SetCapacity.descriptor,
+            SetLoadLimit.descriptor
         ]
     }
 }
@@ -2410,7 +2438,8 @@ extension Tuna_ControlService {
     /// > ControlService carries broker operations shared by runners, the monitor
     /// > and other clients. Every functional REST endpoint maps to exactly one RPC
     /// > here; transport-level CORS preflights do not map to RPCs.
-    /// > All unary ControlService queries and controls also have REST endpoints.
+    /// > Unary ControlService queries and controls also have REST endpoints except
+    /// > the runtime admission-setting controls (SetCapacity and SetLoadLimit).
     /// > WatchEvents is also exposed as the REST SSE /events endpoint.
     public protocol ClientProtocol: Sendable {
         /// Call the "GetHealth" method.
@@ -2915,6 +2944,53 @@ extension Tuna_ControlService {
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.StreamingClientResponse<Tuna_BrokerEvent>) async throws -> Result
         ) async throws -> Result where Result: Sendable
+
+        /// Call the "SetCapacity" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Change the running broker's admission capacity until restart. This does
+        /// > not change queue mode or the weight of an already held reservation.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Tuna_SetCapacityRequest` message.
+        ///   - serializer: A serializer for `Tuna_SetCapacityRequest` messages.
+        ///   - deserializer: A deserializer for `Tuna_BrokerStatus` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func setCapacity<Result>(
+            request: GRPCCore.ClientRequest<Tuna_SetCapacityRequest>,
+            serializer: some GRPCCore.MessageSerializer<Tuna_SetCapacityRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Tuna_BrokerStatus>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Tuna_BrokerStatus>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "SetLoadLimit" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Change the CPU sharing limit until restart without changing queue mode.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Tuna_SetLoadLimitRequest` message.
+        ///   - serializer: A serializer for `Tuna_SetLoadLimitRequest` messages.
+        ///   - deserializer: A deserializer for `Tuna_BrokerStatus` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func setLoadLimit<Result>(
+            request: GRPCCore.ClientRequest<Tuna_SetLoadLimitRequest>,
+            serializer: some GRPCCore.MessageSerializer<Tuna_SetLoadLimitRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Tuna_BrokerStatus>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Tuna_BrokerStatus>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
     }
 
     /// Generated client for the "tuna.ControlService" service.
@@ -2928,7 +3004,8 @@ extension Tuna_ControlService {
     /// > ControlService carries broker operations shared by runners, the monitor
     /// > and other clients. Every functional REST endpoint maps to exactly one RPC
     /// > here; transport-level CORS preflights do not map to RPCs.
-    /// > All unary ControlService queries and controls also have REST endpoints.
+    /// > Unary ControlService queries and controls also have REST endpoints except
+    /// > the runtime admission-setting controls (SetCapacity and SetLoadLimit).
     /// > WatchEvents is also exposed as the REST SSE /events endpoint.
     public struct Client<Transport>: ClientProtocol where Transport: GRPCCore.ClientTransport {
         private let client: GRPCCore.GRPCClient<Transport>
@@ -3650,6 +3727,75 @@ extension Tuna_ControlService {
                 onResponse: handleResponse
             )
         }
+
+        /// Call the "SetCapacity" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Change the running broker's admission capacity until restart. This does
+        /// > not change queue mode or the weight of an already held reservation.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Tuna_SetCapacityRequest` message.
+        ///   - serializer: A serializer for `Tuna_SetCapacityRequest` messages.
+        ///   - deserializer: A deserializer for `Tuna_BrokerStatus` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func setCapacity<Result>(
+            request: GRPCCore.ClientRequest<Tuna_SetCapacityRequest>,
+            serializer: some GRPCCore.MessageSerializer<Tuna_SetCapacityRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Tuna_BrokerStatus>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Tuna_BrokerStatus>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Tuna_ControlService.Method.SetCapacity.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "SetLoadLimit" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Change the CPU sharing limit until restart without changing queue mode.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Tuna_SetLoadLimitRequest` message.
+        ///   - serializer: A serializer for `Tuna_SetLoadLimitRequest` messages.
+        ///   - deserializer: A deserializer for `Tuna_BrokerStatus` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func setLoadLimit<Result>(
+            request: GRPCCore.ClientRequest<Tuna_SetLoadLimitRequest>,
+            serializer: some GRPCCore.MessageSerializer<Tuna_SetLoadLimitRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Tuna_BrokerStatus>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Tuna_BrokerStatus>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Tuna_ControlService.Method.SetLoadLimit.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
     }
 }
 
@@ -4266,6 +4412,65 @@ extension Tuna_ControlService.ClientProtocol {
             request: request,
             serializer: GRPCProtobuf.ProtobufSerializer<Tuna_WatchEventsRequest>(),
             deserializer: GRPCProtobuf.ProtobufDeserializer<Tuna_BrokerEvent>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "SetCapacity" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Change the running broker's admission capacity until restart. This does
+    /// > not change queue mode or the weight of an already held reservation.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Tuna_SetCapacityRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func setCapacity<Result>(
+        request: GRPCCore.ClientRequest<Tuna_SetCapacityRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Tuna_BrokerStatus>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.setCapacity(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Tuna_SetCapacityRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Tuna_BrokerStatus>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "SetLoadLimit" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Change the CPU sharing limit until restart without changing queue mode.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Tuna_SetLoadLimitRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func setLoadLimit<Result>(
+        request: GRPCCore.ClientRequest<Tuna_SetLoadLimitRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Tuna_BrokerStatus>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.setLoadLimit(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Tuna_SetLoadLimitRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Tuna_BrokerStatus>(),
             options: options,
             onResponse: handleResponse
         )
@@ -4960,6 +5165,73 @@ extension Tuna_ControlService.ClientProtocol {
             metadata: metadata
         )
         return try await self.watchEvents(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "SetCapacity" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Change the running broker's admission capacity until restart. This does
+    /// > not change queue mode or the weight of an already held reservation.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func setCapacity<Result>(
+        _ message: Tuna_SetCapacityRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Tuna_BrokerStatus>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Tuna_SetCapacityRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.setCapacity(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "SetLoadLimit" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Change the CPU sharing limit until restart without changing queue mode.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func setLoadLimit<Result>(
+        _ message: Tuna_SetLoadLimitRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Tuna_BrokerStatus>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Tuna_SetLoadLimitRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.setLoadLimit(
             request: request,
             options: options,
             onResponse: handleResponse

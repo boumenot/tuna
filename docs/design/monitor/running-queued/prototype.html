@@ -326,7 +326,7 @@ function brokerHeader(qs){
  const tone=qs.state==="blocked"?"warn":"";
  const loads="load 1m 7.82 / 5m 6.10 / 15m 5.44";
  return `<div class="broker"><span class="icon ${tone?"cancel":S.mode==="paused"?"unknown":"ok"}">${tone?"⚠":S.mode==="paused"?"‖":"●"}</span><div class="text"><div class="title">Live · broker 2.4.0 <span class="qs ${qs.state}">Queue ${qsName[qs.state].toLowerCase()}</span></div>
- <div class="detail">Capacity ${s.occupied}/${s.capacity}${s.occupied>s.capacity?' · <span class="cancel">over capacity (force-started work)</span>':""} · ${s.running} running · ${s.queued} queued · 18.4 GB free · ${loads}</div>
+ <div class="detail">Capacity ${s.occupied}/${s.capacity}${s.occupied>s.capacity?' · <span class="cancel">over capacity</span>':""} · ${s.running} running · ${s.queued} queued · 18.4 GB free · ${loads}</div>
  ${S.mode==="paused"?`<div class="detail line2">Paused ${dur((now()-S.pausedAt)/1000)} ago · reservations continue; no new normal admissions.</div>`:qs.head?`<div class="detail line2 ${qs.state==="blocked"?"warn":""}">Queue head: ${esc(qs.head)}</div>`:qs.allOversized?`<div class="detail line2 warn">Every queued job exceeds capacity; normal admission cannot start any of them.</div>`:""}
  </div><button class="pausebtn" data-act="${S.mode==="paused"?"resume":"pause"}">${S.mode==="paused"?"Resume Queue":"Pause Queue"}</button></div>`;
 }

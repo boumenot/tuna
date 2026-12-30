@@ -67,12 +67,25 @@ func (tx *Tx) jobAndStatusChanged(id string) error {
 	return tx.statusChanged()
 }
 
+// QueueAndStatusChanged records a change affecting both projected views.
+func (tx *Tx) QueueAndStatusChanged() error {
+	if err := tx.statusChanged(); err != nil {
+		return err
+	}
+	return tx.queueChanged()
+}
+
 func (tx *Tx) queueChanged() error {
 	q, err := tx.Queue()
 	if err != nil {
 		return err
 	}
 	return tx.event(&pb.BrokerEvent{Event: &pb.BrokerEvent_QueueChanged{QueueChanged: q}}, "queue_changed", nil)
+}
+
+// RefreshStatus publishes a projection change without changing durable queue state.
+func (tx *Tx) RefreshStatus() error {
+	return tx.statusChanged()
 }
 
 func (tx *Tx) statusChanged() error {

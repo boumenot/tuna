@@ -834,6 +834,8 @@ const (
 	ControlService_GetJobAnalytics_FullMethodName  = "/tuna.ControlService/GetJobAnalytics"
 	ControlService_GetJobOutput_FullMethodName     = "/tuna.ControlService/GetJobOutput"
 	ControlService_WatchEvents_FullMethodName      = "/tuna.ControlService/WatchEvents"
+	ControlService_SetCapacity_FullMethodName      = "/tuna.ControlService/SetCapacity"
+	ControlService_SetLoadLimit_FullMethodName     = "/tuna.ControlService/SetLoadLimit"
 )
 
 // ControlServiceClient is the client API for ControlService service.
@@ -843,7 +845,8 @@ const (
 // ControlService carries broker operations shared by runners, the monitor
 // and other clients. Every functional REST endpoint maps to exactly one RPC
 // here; transport-level CORS preflights do not map to RPCs.
-// All unary ControlService queries and controls also have REST endpoints.
+// Unary ControlService queries and controls also have REST endpoints except
+// the runtime admission-setting controls (SetCapacity and SetLoadLimit).
 // WatchEvents is also exposed as the REST SSE /events endpoint.
 type ControlServiceClient interface {
 	GetHealth(ctx context.Context, in *GetHealthRequest, opts ...grpc.CallOption) (*Health, error)
@@ -968,6 +971,11 @@ type ControlServiceClient interface {
 	// reasons; publish them only after the ready transition commits.
 	// Replayed events describe past state, not proof the broker is live.
 	WatchEvents(ctx context.Context, in *WatchEventsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[BrokerEvent], error)
+	// Change the running broker's admission capacity until restart. This does
+	// not change queue mode or the weight of an already held reservation.
+	SetCapacity(ctx context.Context, in *SetCapacityRequest, opts ...grpc.CallOption) (*BrokerStatus, error)
+	// Change the CPU sharing limit until restart without changing queue mode.
+	SetLoadLimit(ctx context.Context, in *SetLoadLimitRequest, opts ...grpc.CallOption) (*BrokerStatus, error)
 }
 
 type controlServiceClient struct {
@@ -1177,6 +1185,26 @@ func (c *controlServiceClient) WatchEvents(ctx context.Context, in *WatchEventsR
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type ControlService_WatchEventsClient = grpc.ServerStreamingClient[BrokerEvent]
 
+func (c *controlServiceClient) SetCapacity(ctx context.Context, in *SetCapacityRequest, opts ...grpc.CallOption) (*BrokerStatus, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BrokerStatus)
+	err := c.cc.Invoke(ctx, ControlService_SetCapacity_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *controlServiceClient) SetLoadLimit(ctx context.Context, in *SetLoadLimitRequest, opts ...grpc.CallOption) (*BrokerStatus, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BrokerStatus)
+	err := c.cc.Invoke(ctx, ControlService_SetLoadLimit_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ControlServiceServer is the server API for ControlService service.
 // All implementations must embed UnimplementedControlServiceServer
 // for forward compatibility.
@@ -1184,7 +1212,8 @@ type ControlService_WatchEventsClient = grpc.ServerStreamingClient[BrokerEvent]
 // ControlService carries broker operations shared by runners, the monitor
 // and other clients. Every functional REST endpoint maps to exactly one RPC
 // here; transport-level CORS preflights do not map to RPCs.
-// All unary ControlService queries and controls also have REST endpoints.
+// Unary ControlService queries and controls also have REST endpoints except
+// the runtime admission-setting controls (SetCapacity and SetLoadLimit).
 // WatchEvents is also exposed as the REST SSE /events endpoint.
 type ControlServiceServer interface {
 	GetHealth(context.Context, *GetHealthRequest) (*Health, error)
@@ -1309,6 +1338,11 @@ type ControlServiceServer interface {
 	// reasons; publish them only after the ready transition commits.
 	// Replayed events describe past state, not proof the broker is live.
 	WatchEvents(*WatchEventsRequest, grpc.ServerStreamingServer[BrokerEvent]) error
+	// Change the running broker's admission capacity until restart. This does
+	// not change queue mode or the weight of an already held reservation.
+	SetCapacity(context.Context, *SetCapacityRequest) (*BrokerStatus, error)
+	// Change the CPU sharing limit until restart without changing queue mode.
+	SetLoadLimit(context.Context, *SetLoadLimitRequest) (*BrokerStatus, error)
 	mustEmbedUnimplementedControlServiceServer()
 }
 
@@ -1375,6 +1409,12 @@ func (UnimplementedControlServiceServer) GetJobOutput(context.Context, *GetJobOu
 }
 func (UnimplementedControlServiceServer) WatchEvents(*WatchEventsRequest, grpc.ServerStreamingServer[BrokerEvent]) error {
 	return status.Error(codes.Unimplemented, "method WatchEvents not implemented")
+}
+func (UnimplementedControlServiceServer) SetCapacity(context.Context, *SetCapacityRequest) (*BrokerStatus, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetCapacity not implemented")
+}
+func (UnimplementedControlServiceServer) SetLoadLimit(context.Context, *SetLoadLimitRequest) (*BrokerStatus, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetLoadLimit not implemented")
 }
 func (UnimplementedControlServiceServer) mustEmbedUnimplementedControlServiceServer() {}
 func (UnimplementedControlServiceServer) testEmbeddedByValue()                        {}
@@ -1732,6 +1772,42 @@ func _ControlService_WatchEvents_Handler(srv interface{}, stream grpc.ServerStre
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type ControlService_WatchEventsServer = grpc.ServerStreamingServer[BrokerEvent]
 
+func _ControlService_SetCapacity_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetCapacityRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ControlServiceServer).SetCapacity(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ControlService_SetCapacity_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ControlServiceServer).SetCapacity(ctx, req.(*SetCapacityRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ControlService_SetLoadLimit_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetLoadLimitRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ControlServiceServer).SetLoadLimit(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ControlService_SetLoadLimit_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ControlServiceServer).SetLoadLimit(ctx, req.(*SetLoadLimitRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // ControlService_ServiceDesc is the grpc.ServiceDesc for ControlService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1810,6 +1886,14 @@ var ControlService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetJobOutput",
 			Handler:    _ControlService_GetJobOutput_Handler,
+		},
+		{
+			MethodName: "SetCapacity",
+			Handler:    _ControlService_SetCapacity_Handler,
+		},
+		{
+			MethodName: "SetLoadLimit",
+			Handler:    _ControlService_SetLoadLimit_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

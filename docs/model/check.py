@@ -170,6 +170,9 @@ CASES = {
     "MaintenanceUpgradeForceStart": "QuiescentSwap",
     "MaintenanceUpgradeRollbackRestart": "NoOldOnNewSchema",
     "MaintenanceUpgradeSwapReached": "NeverWaitingRunnerResumes",
+    "LiveCapacitySafe": None,
+    "LiveCapacityNoGuard": "ValidAdmission",
+    "LiveCapacityDrainReached": "NeverAdmitAfterShrink",
 }
 
 
@@ -262,6 +265,7 @@ def main():
                         else "StorageInitialization.tla" if case.startswith("StorageInitialization")
                         else "ReleasePublication.tla" if case.startswith("ReleasePublication")
                         else "MaintenanceUpgrade.tla" if case.startswith("MaintenanceUpgrade")
+                        else "LiveCapacity.tla" if case.startswith("LiveCapacity")
                         else "BrokerRunner.tla"
                     ),
                 ])

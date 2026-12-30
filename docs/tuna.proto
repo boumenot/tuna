@@ -177,7 +177,8 @@ service RunnerService {
 // ControlService carries broker operations shared by runners, the monitor
 // and other clients. Every functional REST endpoint maps to exactly one RPC
 // here; transport-level CORS preflights do not map to RPCs.
-// All unary ControlService queries and controls also have REST endpoints.
+// Unary ControlService queries and controls also have REST endpoints except
+// the runtime admission-setting controls (SetCapacity and SetLoadLimit).
 // WatchEvents is also exposed as the REST SSE /events endpoint.
 service ControlService {
   rpc GetHealth(GetHealthRequest) returns (Health);
@@ -314,6 +315,13 @@ service ControlService {
   // reasons; publish them only after the ready transition commits.
   // Replayed events describe past state, not proof the broker is live.
   rpc WatchEvents(WatchEventsRequest) returns (stream BrokerEvent);
+
+  // Change the running broker's admission capacity until restart. This does
+  // not change queue mode or the weight of an already held reservation.
+  rpc SetCapacity(SetCapacityRequest) returns (BrokerStatus);
+
+  // Change the CPU sharing limit until restart without changing queue mode.
+  rpc SetLoadLimit(SetLoadLimitRequest) returns (BrokerStatus);
 }
 
 // ---------------------------------------------------------------- enums
@@ -379,6 +387,22 @@ enum BlockedReason {
   // (see SubmitJob). Kept for wire compatibility; treat as UNSPECIFIED.
   BLOCKED_REASON_WEIGHT_EXCEEDS_CAPACITY = 7;
   BLOCKED_REASON_MAINTENANCE = 8;
+}
+
+// Additional detail for RESOURCE_CHECK. Older clients still see the
+// existing generic blocked reason.
+message ResourceBlock {
+  enum Check {
+    CHECK_UNSPECIFIED = 0;
+    CPU_LOAD = 1;
+    FREE_MEMORY = 2;
+    SETTLING = 3;
+    SAMPLE_UNAVAILABLE = 4;
+  }
+  Check check = 1;
+  double observed_percent = 2;  // CPU_LOAD or FREE_MEMORY
+  double threshold_percent = 3; // CPU_LOAD or FREE_MEMORY
+  google.protobuf.Duration settle_interval = 4; // SETTLING
 }
 
 // Durable admission mode: the operator's intent for normal admission. It
@@ -834,7 +858,7 @@ message GetStatusRequest {}
 
 message BrokerStatus {
   uint32 capacity = 1;
-  uint32 occupied = 2;             // may exceed capacity after force-start
+  uint32 occupied = 2;             // may exceed capacity after a decrease or force-start
   // Deprecated since API 2.1: use queue_mode. Still set for older clients:
   // true while queue_mode is PAUSED or MAINTENANCE.
   bool paused = 3 [deprecated = true];
@@ -865,17 +889,22 @@ message BrokerStatus {
   // swapped. Waiting runners keep their places.
   bool maintenance_quiescent = 21;
   string machine_id = 22;          // durable broker identity (UUIDv4)
+  optional uint32 load_limit_percent = 23; // effective CPU sharing limit
+  optional uint32 processor_count = 24; // processor count used by the load sampler
+  optional double cpu_load_percent = 25; // normalized 1m load or Windows utilization
+  ResourceBlock head_resource_block = 26;
 }
 
 message GetQueueRequest {}
 
-// queue_state and head_blocked_reason are also in BrokerStatus. Each
+// queue_state, head_blocked_reason and head_resource_block are also in BrokerStatus. Each
 // queue_changed and status_changed event is projected when it commits, so a
 // client keeps the values from whichever of the two it received last.
 message Queue {
   repeated Job jobs = 1;           // priority ascending, then queue sequence; head first
   BlockedReason head_blocked_reason = 2;
   QueueState queue_state = 3;      // since API 2.1
+  ResourceBlock head_resource_block = 4;
 }
 
 message ListJobsRequest {
@@ -937,6 +966,12 @@ message ForceStartJobRequest {
 
 message PauseQueueRequest {}
 message ResumeQueueRequest {}
+message SetCapacityRequest {
+  uint32 capacity = 1;             // positive explicit capacity
+}
+message SetLoadLimitRequest {
+  uint32 load_limit_percent = 1;   // positive whole percent; may exceed 100
+}
 message BeginMaintenanceRequest {}
 message EndMaintenanceRequest {}
 

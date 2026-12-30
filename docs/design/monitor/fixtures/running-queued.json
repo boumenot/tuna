@@ -1,5 +1,5 @@
 {
-  "description": "Live and busy: three running jobs (one force-started), four queued with a non-default priority, a disconnected runner and a job whose weight exceeds capacity; the longest-running job is selected.",
+  "description": "Live and busy: a status event lowers capacity beneath held work. Three jobs are running (one force-started), four are queued, and the longest-running job is selected.",
   "now": "2026-12-04T14:30:00Z",
   "window": {
     "width": 1080,
@@ -260,10 +260,32 @@
           }
         ]
       }
+    },
+    {
+      "eventSeq": "1201",
+      "at": "2026-12-04T14:30:00Z",
+      "statusChanged": {
+        "capacity": 7,
+        "processorCount": 6,
+        "cpuLoadPercent": 301.6666666667,
+        "loadLimitPercent": 100,
+        "occupied": 8,
+        "queuedJobs": 4,
+        "runningJobs": 3,
+        "headBlockedReason": "BLOCKED_REASON_INSUFFICIENT_SLOTS",
+        "freeMemoryBytes": "25232932864",
+        "loadAverage1m": 18.10,
+        "loadAverage5m": 2.87,
+        "loadAverage15m": 2.15,
+        "backfillLimit": 3,
+        "queueMode": "QUEUE_MODE_ENABLED",
+        "queueState": "QUEUE_STATE_BLOCKED",
+        "machineId": "6f1d2c3b-4a5e-4f60-8a71-92b3c4d5e6f7"
+      }
     }
   ],
   "recent": {
-    "eventSeq": "1200",
+    "eventSeq": "1201",
     "jobs": [
       {
         "jobId": "01JF0000000000000000000101",
@@ -1390,7 +1412,7 @@
       "title": "Live · broker 2.4.0",
       "tone": "normal"
     },
-    "statusLine": "Capacity 8/8 · 3 running · 4 queued · queue blocked · 23.5 GB free · load 1m 3.42 / 5m 2.87 / 15m 2.15\nQueue head: Waiting for capacity",
+    "statusLine": "Capacity 8/7 · over capacity · 3 running · 4 queued · queue blocked · 23.5 GB free · load 1m 302% of 6 cores (limit 100%)\nQueue head: Waiting for capacity",
     "indicator": {
       "badge": "4",
       "label": "#91",
@@ -1746,9 +1768,9 @@
       "w2 running",
       "w2 running"
     ],
-    "slotSummary": "8/8 held · 0 free",
+    "slotSummary": "8/7 held · over capacity",
     "overview": [
-      "Now · capacity 8/8",
+      "Now · capacity 8/7",
       "Running: 3",
       "Reserved: 0",
       "Queued: 4",

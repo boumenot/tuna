@@ -8,7 +8,7 @@ import (
 
 func TestDecide(t *testing.T) {
 	allow := func() Sharing { return Sharing{Allowed: true} }
-	deny := func() Sharing { return Sharing{Reason: "busy"} }
+	deny := func() Sharing { return Sharing{Block: &pb.ResourceBlock{Check: pb.ResourceBlock_CPU_LOAD}} }
 	e := func(id string, weight uint32, connected bool, bypass uint32) Entry {
 		return Entry{JobID: id, Weight: weight, Connected: connected, BypassCount: bypass}
 	}
@@ -79,14 +79,17 @@ func TestDecide(t *testing.T) {
 
 func TestDecideSamplesSharingAtMostOnceAndOnlyWhenSharing(t *testing.T) {
 	calls := 0
-	sharing := func() Sharing { calls++; return Sharing{Reason: "busy"} }
+	sharing := func() Sharing {
+		calls++
+		return Sharing{Block: &pb.ResourceBlock{Check: pb.ResourceBlock_CPU_LOAD}}
+	}
 	Decide(State{Capacity: 4, BackfillLimit: 1, Ready: true, Sharing: sharing, Queue: []Entry{{JobID: "a", Weight: 1, Connected: true}}})
 	if calls != 0 {
 		t.Fatalf("job running alone consulted sharing %d times", calls)
 	}
 	d := Decide(State{Capacity: 4, BackfillLimit: 1, Ready: true, Occupied: 1, Sharing: sharing,
 		Queue: []Entry{{JobID: "a", Weight: 1, Connected: true}}})
-	if calls != 1 || d.Sharing == nil || d.Sharing.Reason != "busy" {
+	if calls != 1 || d.Sharing == nil || d.Sharing.Block.GetCheck() != pb.ResourceBlock_CPU_LOAD {
 		t.Fatalf("calls=%d sharing=%v", calls, d.Sharing)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"slices"
 	"sync"
 	"time"
@@ -13,6 +14,7 @@ import (
 	pb "github.com/boumenot/tuna/apps/tuna/gen/tunapb"
 	"github.com/boumenot/tuna/apps/tuna/procid"
 	"github.com/boumenot/tuna/apps/tuna/storage"
+	"google.golang.org/protobuf/proto"
 )
 
 var (
@@ -160,37 +162,38 @@ func (g disconnected) removalDetail(grace time.Duration) string {
 // are totally ordered. Returned events are committed and publishable; they
 // are returned even when a later step of the same call fails.
 type Scheduler struct {
-	mu            sync.Mutex
-	discoveryMu   sync.Mutex
-	store         *storage.Store
-	cfg           Config
-	version       string
-	run           int64
-	clock         Clock
-	sampler       Sampler
-	ready         bool
-	stopped       bool
-	lastAdmission time.Duration
-	streams       map[string]*Registration
-	tokens        uint64
-	grace         map[string]disconnected
-	launch        map[string]time.Duration
-	cancellation  map[string]cancelClock
-	lastSample    *Sample
-	lastSharing   *Sharing
-	publish       func([]*pb.BrokerEvent)
-	processes     ProcessProbe
-	warnf         func(string, ...any)
-	infof         func(string, ...any)
-	probeFailures map[string]map[probeIdentity]string
-	discovery     map[string]discoveryState
-	terminator    ProcessTerminator
-	containment   procid.JobContainment
-	termination   map[string]*terminationState
-	lastSeq       int64
+	mu                sync.Mutex
+	discoveryMu       sync.Mutex
+	store             *storage.Store
+	cfg               Config
+	version           string
+	run               int64
+	clock             Clock
+	sampler           Sampler
+	ready             bool
+	stopped           bool
+	lastAdmission     time.Duration
+	streams           map[string]*Registration
+	tokens            uint64
+	grace             map[string]disconnected
+	launch            map[string]time.Duration
+	cancellation      map[string]cancelClock
+	lastSample        *Sample
+	lastResourceBlock *pb.ResourceBlock
+	lastResourceEvent time.Duration
+	publish           func([]*pb.BrokerEvent)
+	processes         ProcessProbe
+	warnf             func(string, ...any)
+	infof             func(string, ...any)
+	probeFailures     map[string]map[probeIdentity]string
+	discovery         map[string]discoveryState
+	terminator        ProcessTerminator
+	containment       procid.JobContainment
+	termination       map[string]*terminationState
+	lastSeq           int64
 }
 
-// Start records a new broker run with capacity fixed for that run. Every
+// Start records a new broker run with its initial capacity. Every
 // queued runner's stream from the previous run is gone: connected entries
 // become disconnected with a fresh grace period, and unregistered entries
 // resume from their durable checkpoint without charging downtime. Grace
@@ -329,8 +332,12 @@ func (s *Scheduler) Stop(ctx context.Context) error {
 
 func (s *Scheduler) ServiceRunID() int64 { return s.run }
 
-// Config returns the scheduler's fixed configuration.
-func (s *Scheduler) Config() Config { return s.cfg }
+// Config returns a snapshot of the scheduler's current settings.
+func (s *Scheduler) Config() Config {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cfg
+}
 
 // Ready reports whether normal admission is open (MarkReady committed and
 // the scheduler is not stopped).
@@ -350,6 +357,10 @@ func (s *Scheduler) write(ctx context.Context, mutate func(*storage.Tx) error) (
 	}
 	if err == nil {
 		for _, event := range events {
+			if status := event.GetStatusChanged(); status != nil {
+				s.lastResourceBlock = status.GetHeadResourceBlock()
+				s.lastResourceEvent = s.clock()
+			}
 			if job := event.GetJobChanged(); job != nil && job.State == pb.JobState_JOB_STATE_FINISHED {
 				delete(s.probeFailures, job.JobId)
 				delete(s.discovery, job.JobId)
@@ -491,7 +502,6 @@ func (s *Scheduler) TrySubmitAndWatch(ctx context.Context, req *pb.SubmitJobRequ
 				// Nothing has been written; the rollback leaves no record.
 				return ErrStreamClosed
 			}
-			s.remember(d)
 			if d.Admit == candidateID {
 				options.Admission = &storage.Admission{BackfillHead: d.BackfillHead, Capacity: s.cfg.Capacity, FreeMemoryBytes: p.freeMemory()}
 			}
@@ -812,6 +822,13 @@ func (s *Scheduler) ForceStart(ctx context.Context, id string) (*pb.Job, []*pb.B
 		if !j.RunnerConnected || s.streams[id] == nil {
 			return fmt.Errorf("%w: runner is not registered", ErrNotWaiting)
 		}
+		status, err := tx.Status()
+		if err != nil {
+			return err
+		}
+		if min(j.Weight, s.cfg.Capacity) > math.MaxUint32-status.Occupied {
+			return fmt.Errorf("%w: reservation would exceed the maximum representable occupancy", ErrNotWaiting)
+		}
 		s.lastAdmission = s.clock()
 		if err := tx.Reserve(id, s.run, storage.Admission{Forced: true, Capacity: s.cfg.Capacity, FreeMemoryBytes: p.freeMemory()}); err != nil {
 			return err
@@ -826,6 +843,54 @@ func (s *Scheduler) ForceStart(ctx context.Context, id string) (*pb.Job, []*pb.B
 		return nil, nil, err
 	}
 	return job, events, nil
+}
+
+// SetCapacity overrides the admission limit until restart without changing
+// the queue mode or held reservations.
+func (s *Scheduler) SetCapacity(ctx context.Context, capacity uint32) ([]*pb.BrokerEvent, error) {
+	if capacity == 0 {
+		return nil, errors.New("capacity must be positive")
+	}
+	return s.setAdmissionLimits(ctx, capacity, 0)
+}
+
+// SetLoadLimit overrides the CPU sharing threshold until restart.
+func (s *Scheduler) SetLoadLimit(ctx context.Context, percent uint32) ([]*pb.BrokerEvent, error) {
+	if percent == 0 {
+		return nil, errors.New("load limit must be positive")
+	}
+	return s.setAdmissionLimits(ctx, 0, percent)
+}
+
+func (s *Scheduler) setAdmissionLimits(ctx context.Context, capacity, loadLimit uint32) ([]*pb.BrokerEvent, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.usable(false); err != nil {
+		return nil, err
+	}
+	previous := s.cfg
+	if capacity != 0 {
+		s.cfg.Capacity = capacity
+	}
+	if loadLimit != 0 {
+		s.cfg.MaxCPULoadPercent = loadLimit
+	}
+	if s.cfg == previous {
+		return nil, nil
+	}
+	events, err := s.write(ctx, func(tx *storage.Tx) error {
+		tx.ProjectEvent = s.project(s.ready)
+		return tx.QueueAndStatusChanged()
+	})
+	if err != nil {
+		s.cfg = previous
+		return events, err
+	}
+	if s.cfg.Capacity <= previous.Capacity && s.cfg.MaxCPULoadPercent <= previous.MaxCPULoadPercent {
+		return events, nil
+	}
+	more, err := s.admitLocked(ctx)
+	return append(events, more...), err
 }
 
 // SetQueueMode persistently pauses or resumes normal admission. Running and
@@ -965,8 +1030,13 @@ func (s *Scheduler) admitLocked(ctx context.Context) ([]*pb.BrokerEvent, error) 
 				return err
 			}
 			d := Decide(state)
-			s.remember(d)
 			if d.Admit == "" {
+				block := d.resourceBlock()
+				// Report a changed check immediately; throttle changes to sample values.
+				if block != nil && !proto.Equal(block, s.lastResourceBlock) &&
+					(block.GetCheck() != s.lastResourceBlock.GetCheck() || s.clock()-s.lastResourceEvent >= 5*time.Second) {
+					return tx.RefreshStatus()
+				}
 				return nil
 			}
 			admitted = true
@@ -979,13 +1049,6 @@ func (s *Scheduler) admitLocked(ctx context.Context) ([]*pb.BrokerEvent, error) 
 		}
 	}
 	return all, nil
-}
-
-func (s *Scheduler) remember(d Decision) {
-	if d.Sharing != nil {
-		sharing := *d.Sharing
-		s.lastSharing = &sharing
-	}
 }
 
 func (s *Scheduler) state(r *storage.Reader, ready bool, sharing func() Sharing) (State, error) {
@@ -1041,8 +1104,7 @@ func (p *probe) sharing() Sharing {
 	if since >= p.s.cfg.Settle {
 		sample = p.read()
 	}
-	reason := p.s.cfg.SharingRefusal(sample, since)
-	return Sharing{Allowed: reason == "", Reason: reason}
+	return p.s.cfg.sharing(sample, since)
 }
 
 func (p *probe) freeMemory() *int64 {

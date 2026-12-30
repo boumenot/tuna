@@ -141,19 +141,22 @@ func TestStatusLoadPresenceTracksLatestSample(t *testing.T) {
 		}
 		return snapshot.Status
 	}
-	if status := readStatus(); status.LoadAverage_1M != nil || status.LoadAverage_5M != nil || status.LoadAverage_15M != nil {
+	if status := readStatus(); status.CpuLoadPercent != nil ||
+		status.LoadAverage_1M != nil || status.LoadAverage_5M != nil || status.LoadAverage_15M != nil {
 		t.Fatalf("no sample should have no load averages: %v", status)
 	}
 	h.sampler.set(Sample{TotalMemoryBytes: 100, AvailableMemoryBytes: 90, LoadAverage1m: 0, LoadAverage5m: 2, LoadAverage15m: 3}, nil)
 	(&probe{s: h.s, ctx: h.ctx}).read()
-	if status := readStatus(); status.LoadAverage_1M == nil || status.GetLoadAverage_1M() != 0 ||
+	if status := readStatus(); status.CpuLoadPercent == nil || status.GetCpuLoadPercent() != 0 ||
+		status.GetProcessorCount() == 0 || status.LoadAverage_1M == nil || status.GetLoadAverage_1M() != 0 ||
 		status.LoadAverage_5M == nil || status.GetLoadAverage_5M() != 2 ||
 		status.LoadAverage_15M == nil || status.GetLoadAverage_15M() != 3 {
 		t.Fatalf("sampled loads lost values or presence: %v", status)
 	}
 	h.sampler.set(Sample{}, errors.New("sampling unavailable"))
 	(&probe{s: h.s, ctx: h.ctx}).read()
-	if status := readStatus(); status.LoadAverage_1M != nil || status.LoadAverage_5M != nil || status.LoadAverage_15M != nil {
+	if status := readStatus(); status.CpuLoadPercent != nil ||
+		status.LoadAverage_1M != nil || status.LoadAverage_5M != nil || status.LoadAverage_15M != nil {
 		t.Fatalf("failed sampling reported stale loads: %v", status)
 	}
 }
@@ -554,6 +557,129 @@ func TestWeightAboveCapacityIsClampedAfterCapacityDecrease(t *testing.T) {
 	}
 }
 
+func TestLiveCapacityResizesWithoutChangingHeldWeights(t *testing.T) {
+	h := newHarness(t, 2, nil)
+	_, first, _ := h.queued(2)
+	_, second, _ := h.queued(2)
+	h.expectState(second, pb.JobState_JOB_STATE_QUEUED)
+	if _, err := h.s.SetCapacity(h.ctx, 4); err != nil {
+		t.Fatal(err)
+	}
+	h.expectState(second, pb.JobState_JOB_STATE_RESERVED)
+	_, waiting, _ := h.queued(3)
+
+	events, err := h.s.SetCapacity(h.ctx, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 2 || events[0].GetStatusChanged().GetCapacity() != 2 ||
+		events[0].GetStatusChanged().GetOccupied() != 4 ||
+		events[1].GetQueueChanged().GetHeadBlockedReason() != pb.BlockedReason_BLOCKED_REASON_INSUFFICIENT_SLOTS {
+		t.Fatalf("resize events: %v", events)
+	}
+	for _, id := range []string{first, second} {
+		if got := h.expectState(id, pb.JobState_JOB_STATE_RESERVED).GetGrant().GetWeight(); got != 2 {
+			t.Fatalf("held weight = %d, want 2", got)
+		}
+	}
+	h.cancel(first)
+	h.expectState(waiting, pb.JobState_JOB_STATE_QUEUED)
+	h.cancel(second)
+	if got := h.expectState(waiting, pb.JobState_JOB_STATE_RESERVED).GetGrant().GetWeight(); got != 2 {
+		t.Fatalf("new grant weight = %d, want 2", got)
+	}
+}
+
+func TestLiveLoadLimitStillRequiresMemoryAndSettling(t *testing.T) {
+	h := newHarness(t, 4, func(c *Config) { c.Settle = time.Minute })
+	h.queued(1)
+	sample := idle
+	sample.CPULoadPercent = 155
+	h.sampler.set(sample, nil)
+	_, waiting, _ := h.queued(1)
+	if _, err := h.s.SetLoadLimit(h.ctx, 160); err != nil {
+		t.Fatal(err)
+	}
+	h.expectState(waiting, pb.JobState_JOB_STATE_QUEUED)
+	sample.AvailableMemoryBytes = 100
+	h.sampler.set(sample, nil)
+	h.tick(time.Minute)
+	h.expectState(waiting, pb.JobState_JOB_STATE_QUEUED)
+	sample.AvailableMemoryBytes = idle.AvailableMemoryBytes
+	h.sampler.set(sample, nil)
+	if _, err := h.s.SetLoadLimit(h.ctx, 150); err != nil {
+		t.Fatal(err)
+	}
+	h.expectState(waiting, pb.JobState_JOB_STATE_QUEUED)
+	if _, err := h.s.SetLoadLimit(h.ctx, 155); err != nil {
+		t.Fatal(err)
+	}
+	h.expectState(waiting, pb.JobState_JOB_STATE_RESERVED)
+}
+
+func TestTickPublishesResourceBlockWithoutAdmitting(t *testing.T) {
+	h := newHarness(t, 4, func(c *Config) { c.Settle = time.Minute })
+	h.queued(1)
+	_, waiting, _ := h.queued(1)
+	if got := h.snapshot().Queue.GetHeadResourceBlock().GetCheck(); got != pb.ResourceBlock_SETTLING {
+		t.Fatalf("initial block = %v, want settling", got)
+	}
+	sample := idle
+	sample.CPULoadPercent = 302
+	h.sampler.set(sample, nil)
+	h.clock.advance(time.Minute)
+	events, err := h.s.Tick(h.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 {
+		t.Fatalf("events = %v, want one status change", events)
+	}
+	block := events[0].GetStatusChanged().GetHeadResourceBlock()
+	if block.GetCheck() != pb.ResourceBlock_CPU_LOAD || block.GetObservedPercent() != 302 || block.GetThresholdPercent() != 100 {
+		t.Fatalf("published block = %v, want CPU load 302%%, limit 100%%", block)
+	}
+	sample.CPULoadPercent = 300
+	h.sampler.set(sample, nil)
+	h.clock.advance(time.Second)
+	if events, err := h.s.Tick(h.ctx); err != nil || len(events) != 0 {
+		t.Fatalf("same check refreshed before interval: events %v, error %v", events, err)
+	}
+	h.clock.advance(4 * time.Second)
+	events, err = h.s.Tick(h.ctx)
+	if err != nil || len(events) != 1 || events[0].GetStatusChanged().GetHeadResourceBlock().GetObservedPercent() != 300 {
+		t.Fatalf("same check did not refresh after interval: events %v, error %v", events, err)
+	}
+	h.expectState(waiting, pb.JobState_JOB_STATE_QUEUED)
+}
+
+func TestLiveCapacityDoesNotLiftQueueBarriers(t *testing.T) {
+	h := newHarness(t, 1, nil)
+	if _, err := h.s.SetQueueMode(h.ctx, pb.QueueMode_QUEUE_MODE_PAUSED); err != nil {
+		t.Fatal(err)
+	}
+	_, waiting, _ := h.queued(2)
+	if _, err := h.s.SetCapacity(h.ctx, 2); err != nil {
+		t.Fatal(err)
+	}
+	h.expectState(waiting, pb.JobState_JOB_STATE_QUEUED)
+	if _, err := h.s.BeginMaintenance(h.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.s.SetCapacity(h.ctx, 3); err != nil {
+		t.Fatal(err)
+	}
+	h.expectState(waiting, pb.JobState_JOB_STATE_QUEUED)
+	if _, err := h.s.EndMaintenance(h.ctx); err != nil {
+		t.Fatal(err)
+	}
+	h.expectState(waiting, pb.JobState_JOB_STATE_QUEUED)
+	if _, err := h.s.SetQueueMode(h.ctx, pb.QueueMode_QUEUE_MODE_ENABLED); err != nil {
+		t.Fatal(err)
+	}
+	h.expectState(waiting, pb.JobState_JOB_STATE_RESERVED)
+}
+
 func TestForceStartAndNoWaitReserveClampedWeight(t *testing.T) {
 	h := newHarness(t, 2, nil)
 	if _, err := h.s.SetQueueMode(h.ctx, pb.QueueMode_QUEUE_MODE_PAUSED); err != nil {
@@ -574,6 +700,26 @@ func TestForceStartAndNoWaitReserveClampedWeight(t *testing.T) {
 	if s := h.snapshot().Status; s.Occupied != 2 {
 		t.Fatalf("no-wait occupancy %d", s.Occupied)
 	}
+}
+
+func TestForceStartBeyondRepresentableOccupancyKeepsBrokerUsable(t *testing.T) {
+	h := newHarness(t, 1, nil)
+	_, running, _ := h.queued(1)
+	const maxWeight uint32 = 1<<32 - 1
+	_, waiting, _ := h.queued(maxWeight)
+	if _, err := h.s.SetCapacity(h.ctx, maxWeight); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := h.s.ForceStart(h.ctx, waiting); !errors.Is(err, ErrNotWaiting) {
+		t.Fatalf("force-start with unrepresentable occupancy: %v", err)
+	}
+	if !h.s.Ready() {
+		t.Fatal("rejected force-start made the broker unavailable")
+	}
+	h.expectState(running, pb.JobState_JOB_STATE_RESERVED)
+	h.expectState(waiting, pb.JobState_JOB_STATE_QUEUED)
+	h.cancel(running)
+	h.expectState(waiting, pb.JobState_JOB_STATE_RESERVED)
 }
 
 func TestGraceExpiryReconnectAndDowntime(t *testing.T) {

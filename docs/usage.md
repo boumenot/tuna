@@ -34,14 +34,15 @@ the exit code unspecified); a port conflict exits 70. A per-user launchd agent
 on macOS, or a per-user logon task running `tuna supervise` on Windows, can
 start and supervise it at login; see the [supervision and installation
 guide](supervision.md) for manual-check evidence and limitations.
-`--capacity` accepts a positive 32-bit integer; absent it, capacity is
-`min(processors/3, memoryGiB/4)` clamped to 2–8. `--backfill-limit` accepts a non-negative 32-bit
-integer, defaults to 1, and 0 disables backfill. Both are fixed for a broker
-run; changing either requires a restart. Existing reservations remain held
-when capacity changes. A weight is the number of capacity slots a job takes:
-the broker accepts any positive weight and clamps one above its current
-capacity to that capacity, so the job takes every slot. A queued job is
-re-evaluated against the capacity of the broker run that admits it.
+`--capacity` sets the startup capacity: a positive 32-bit unsigned integer.
+Without it, the broker uses `min(processors/3, memoryGiB/4)` clamped to 2–8.
+Use [`tuna capacity N`](#live-capacity) to change it until restart.
+`--load-limit PERCENT` sets the startup CPU sharing threshold (default 100).
+Use [`tuna load-limit PERCENT`](#live-load-limit) to override it until restart.
+`--backfill-limit` accepts a non-negative 32-bit integer, defaults to 1,
+and 0 disables backfill. The backfill limit is fixed for the broker run.
+Existing reservations remain held when capacity changes. The broker accepts
+any positive job weight and clamps it to the current capacity at admission.
 The runner:
 
 - accepts `--priority` as a signed 32-bit queue-admission priority; the
@@ -199,6 +200,8 @@ Control commands:
 
 ```bash
 tuna status --port 49783
+tuna capacity 4 --port 49783              # change admission capacity until restart
+tuna load-limit 160 --port 49783          # change the CPU sharing limit until restart
 tuna queue --json
 tuna jobs --page-size 50                    # newest-first history and live jobs
 tuna jobs --page-token TOKEN                # next page, with unchanged filters
@@ -268,6 +271,36 @@ order remains `(queued_at, job_id)` descending. Each page includes the
 event sequence read atomically with that page. Cursors are keyset-based, not
 cross-page snapshots, and completion timestamps are wall-clock observations
 that can move backwards.
+
+### Live capacity
+
+`tuna capacity N` accepts a positive 32-bit unsigned integer. Increasing
+capacity immediately checks queued work against the existing scheduling
+rules. Decreasing it keeps all held reservations and admits new work only
+when it fits; a new reservation's weight is clamped to the current capacity.
+The command does not change pause, maintenance, recovery, or force-start
+behavior. Restarting reapplies the startup `--capacity` or the automatic
+default; there is no reset command. Upgrade the broker if it does not
+support the command.
+
+### Live load limit
+
+`tuna load-limit PERCENT` accepts a positive whole percent and reports the
+effective setting in status. macOS and Linux compare the one-minute load
+average with the processor count times `PERCENT / 100`; 100 means one unit
+of load per logical CPU, and values above 100 allow more sharing. Windows
+uses the existing sampled CPU utilization instead. An increase rechecks
+admission immediately, but the 25% free-memory floor and 60-second settling
+period still apply. The limit affects jobs that would share the machine,
+not the first job or already held reservations. Restart restores the
+startup flag or the default. Older brokers require an upgrade.
+
+`tuna status` and both monitors show normalized CPU load alongside the
+effective limit, for example `load 1m 302% of 6 cores (limit 100%)`. On
+Windows the headline shows sampled CPU utilization instead. When a job
+at the queue head fits the remaining slots but cannot share the machine,
+the queue-head message identifies the CPU limit, free-memory floor,
+settling interval, or unavailable resource readings.
 
 ### Wait for an existing job
 

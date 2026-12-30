@@ -204,7 +204,7 @@ public sealed class PresentationTests
             Status = Status(capacity: 2),
             Active = [Job("a", JobState.Running, weight: 2, forced: true), Job("b", JobState.Running, weight: 1)],
         };
-        Assert.StartsWith("Capacity 3/2 · over capacity (force-started work)", Presentation.StatusLine(state)!);
+        Assert.StartsWith("Capacity 3/2 · over capacity ·", Presentation.StatusLine(state)!);
     }
 
     [TestMethod]
@@ -299,6 +299,34 @@ public sealed class PresentationTests
         var banner = Presentation.Banner(state, 1, Now);
         Assert.AreEqual(Tone.Warning, banner.Tone);
         Assert.AreEqual("Recovering; admissions are held.", banner.Detail);
+    }
+
+    [TestMethod]
+    public void ResourceBlockFollowsLatestEventAndClearsWhenOmitted()
+    {
+        var state = new MonitorState();
+        var initial = Status();
+        initial.CpuLoadPercent = 91.4;
+        initial.LoadLimitPercent = 80;
+        state.Apply(Snapshot(1, status: initial), Now);
+        Assert.Contains("CPU 91% (limit 80%)", Presentation.StatusLine(state)!);
+
+        var queue = new Queue
+        {
+            HeadBlockedReason = BlockedReason.ResourceCheck,
+            HeadResourceBlock = new ResourceBlock
+            {
+                Check = ResourceBlock.Types.Check.FreeMemory,
+                ObservedPercent = 23.5,
+                ThresholdPercent = 25,
+            },
+        };
+        state.Apply(new BrokerEvent { EventSeq = 2, QueueChanged = queue }, Now);
+        Assert.Contains("Queue head: Free memory 23.5% (floor 25.0%)", Presentation.StatusLine(state)!);
+
+        initial.HeadBlockedReason = BlockedReason.ResourceCheck;
+        state.Apply(new BrokerEvent { EventSeq = 3, StatusChanged = initial }, Now);
+        Assert.Contains("Queue head: Waiting for memory/load checks", Presentation.StatusLine(state)!);
     }
 
     [TestMethod]

@@ -77,6 +77,7 @@ public sealed class MonitorState
     public List<Job> Queue { get; set; } = [];
 
     public BlockedReason HeadBlockedReason { get; set; }
+    public ResourceBlock? HeadResourceBlock { get; set; }
 
     /// <summary>
     /// The broker's operational queue state, from whichever status or queue
@@ -174,6 +175,7 @@ public sealed class MonitorState
         Status = this.Status,
         Queue = [.. this.Queue],
         HeadBlockedReason = this.HeadBlockedReason,
+        HeadResourceBlock = this.HeadResourceBlock,
         QueueState = this.QueueState,
         Active = [.. this.Active],
         Recent = [.. this.Recent],
@@ -209,6 +211,7 @@ public sealed class MonitorState
                 this.Status = snapshot.Status;
                 this.Queue = [.. snapshot.Queue?.Jobs ?? []];
                 this.HeadBlockedReason = snapshot.Queue?.HeadBlockedReason ?? BlockedReason.Unspecified;
+                this.HeadResourceBlock = snapshot.Queue?.HeadResourceBlock;
                 this.QueueState = snapshot.Queue?.QueueState ?? QueueState.Unspecified;
                 this.Active = SortedActive(snapshot.ActiveJobs);
                 this.LastEventSeq = brokerEvent.EventSeq;
@@ -247,6 +250,7 @@ public sealed class MonitorState
                 var queue = brokerEvent.QueueChanged;
                 this.Queue = [.. queue.Jobs];
                 this.HeadBlockedReason = queue.HeadBlockedReason;
+                this.HeadResourceBlock = queue.HeadResourceBlock;
                 this.QueueState = queue.QueueState;
                 var queued = queue.Jobs.Select(job => job.JobId).ToHashSet();
                 this.Active.RemoveAll(job => queued.Contains(job.JobId));
@@ -255,6 +259,7 @@ public sealed class MonitorState
                 var status = brokerEvent.StatusChanged;
                 this.Status = status;
                 this.HeadBlockedReason = status.HeadBlockedReason;
+                this.HeadResourceBlock = status.HeadResourceBlock;
                 this.QueueState = status.QueueState;
                 break;
             case BrokerEvent.EventOneofCase.JobDeleted:

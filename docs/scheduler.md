@@ -46,8 +46,10 @@ sharing check:
   reorder never transfers or resets it.
 - Sharing checks, in order and with these defaults: settle 60 s since the
   previous admission, then a live sample (unavailable means wait to run
-  alone), then at least 25% free memory and at most 50% CPU load. A job that
-  would run alone (occupied 0) is exempt.
+  alone), then at least 25% free memory and at most 100% CPU load by default.
+  CPU load is the one-minute load average divided by processor count on
+  macOS/Linux, and sampled CPU utilization on Windows. A job that would run
+  alone (occupied 0) is exempt.
 
 `DefaultCapacity` is `min(processors/3, memoryGiB/4)` clamped to
 2..8. `DarwinSampler` reads `sysctl -n hw.memsize vm.loadavg
@@ -77,6 +79,18 @@ the last sample and the settle clock.
 
 ## Controls
 
+- **Set capacity** changes only this broker run and publishes both status
+  and queue changes. The scheduler serializes resize with reservation
+  decisions; an increase runs normal admission immediately, while a
+  decrease leaves existing grants unchanged. Above or at the new limit,
+  normal and no-wait admissions hold until a reservation releases enough
+  weight. Pause, maintenance, recovery and explicit force-start rules are
+  unchanged.
+- **Set load limit** changes the CPU sharing threshold for this run, emits
+  status and queue events, and rechecks admission immediately when the
+  threshold increases. It does not change the memory floor, settle delay,
+  active reservations or queue mode. `BrokerStatus.load_limit_percent`
+  reports the threshold; it is absent on older brokers.
 - **Pause/resume** set the durable `QueueMode` (survives restarts and
   recovery), are idempotent, emit status and queue events, and resume runs
   admission.

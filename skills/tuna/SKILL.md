@@ -146,7 +146,10 @@ the blocking `tuna -- COMMAND` runner.
   one another. Report conflicting repository instructions instead of
   bypassing the shared broker.
 - Do not change broker port, capacity, or scheduling settings ad hoc, launch a
-  second broker, or delete broker state or lock files.
+  second broker, or delete broker state or lock files. `tuna capacity N`
+  and `tuna load-limit PERCENT` override the shared broker's admission
+  settings until restart; use them only when the user explicitly asks for
+  the corresponding change, never to get a job admitted.
 - The runner sets `TUNA_JOB_ID` in the admitted command. Nested tuna calls
   with that marker run directly under the existing admission. Never forge the
   marker or use it for unrelated or detached work.

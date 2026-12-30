@@ -1,5 +1,5 @@
 {
-  "description": "The Queued tab with the head of the queue selected, showing the queued job's controls.",
+  "description": "The Queued tab with its selected head waiting on CPU load despite spare capacity.",
   "now": "2026-12-04T14:30:00Z",
   "window": {
     "width": 1080,
@@ -23,13 +23,21 @@
       "at": "2026-12-04T14:30:00Z",
       "snapshot": {
         "status": {
-          "capacity": 8,
+          "capacity": 10,
           "occupied": 8,
           "queuedJobs": 4,
           "runningJobs": 3,
-          "headBlockedReason": "BLOCKED_REASON_INSUFFICIENT_SLOTS",
+          "headBlockedReason": "BLOCKED_REASON_RESOURCE_CHECK",
+          "headResourceBlock": {
+            "check": "CPU_LOAD",
+            "observedPercent": 301.6666666667,
+            "thresholdPercent": 100
+          },
           "freeMemoryBytes": "25232932864",
-          "loadAverage1m": 3.42,
+          "processorCount": 6,
+          "cpuLoadPercent": 301.6666666667,
+          "loadLimitPercent": 100,
+          "loadAverage1m": 18.10,
           "loadAverage5m": 2.87,
           "loadAverage15m": 2.15,
           "backfillLimit": 3,
@@ -63,8 +71,7 @@
                 "repository": "boumenot/tuna",
                 "worklog": "#88"
               },
-              "queuePosition": 0,
-              "blockedReason": "BLOCKED_REASON_INSUFFICIENT_SLOTS"
+              "queuePosition": 0
             },
             {
               "jobId": "01JF0000000000000000000005",
@@ -142,7 +149,12 @@
               "queuePosition": 3
             }
           ],
-          "headBlockedReason": "BLOCKED_REASON_INSUFFICIENT_SLOTS",
+          "headBlockedReason": "BLOCKED_REASON_RESOURCE_CHECK",
+          "headResourceBlock": {
+            "check": "CPU_LOAD",
+            "observedPercent": 301.6666666667,
+            "thresholdPercent": 100
+          },
           "queueState": "QUEUE_STATE_BLOCKED"
         },
         "activeJobs": [
@@ -1390,7 +1402,7 @@
       "title": "Live · broker 2.4.0",
       "tone": "normal"
     },
-    "statusLine": "Capacity 8/8 · 3 running · 4 queued · queue blocked · 23.5 GB free · load 1m 3.42 / 5m 2.87 / 15m 2.15\nQueue head: Waiting for capacity",
+    "statusLine": "Capacity 8/10 · 3 running · 4 queued · queue blocked · 23.5 GB free · load 1m 302% of 6 cores (limit 100%)\nQueue head: CPU load 301.7% (limit 100.0%)",
     "indicator": {
       "badge": "4",
       "label": "#91",
@@ -1413,7 +1425,7 @@
         "position": 1,
         "priority": 100,
         "seconds": "5m 0s",
-        "status": "Needs capacity",
+        "status": "Waiting",
         "weight": 2
       },
       {
@@ -1516,9 +1528,7 @@
       "cwd": "~/src/tuna",
       "id": "01JF0000000000000000000004",
       "summary": "Queued #1 · weight 2 · priority 100 · queued 5m 0s ago",
-      "warnings": [
-        "Waiting for capacity"
-      ],
+      "warnings": [],
       "headline": "Queued #1 · 5m 0s so far",
       "reason": null,
       "detail": null
@@ -1717,9 +1727,9 @@
       "w2 running",
       "w2 running"
     ],
-    "slotSummary": "8/8 held · 0 free",
+    "slotSummary": "8/10 held · 2 free",
     "overview": [
-      "Now · capacity 8/8",
+      "Now · capacity 8/10",
       "Running: 3",
       "Reserved: 0",
       "Queued: 4",
@@ -1727,8 +1737,8 @@
       "Longest running: 18m 0s",
       "Oldest wait: 5m 0s",
       "Queued weight: 19",
-      "Free slots: 0",
-      "Queue head: Needs capacity"
+      "Free slots: 2",
+      "Queue head: CPU load 301.7% (limit 100.0%)"
     ]
   }
 }

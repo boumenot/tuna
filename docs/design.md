@@ -286,8 +286,9 @@ CPU/memory caps or continuous enforcement.
 
 The current defaults are capacity
 `min(processors ~/ 3, totalMemoryGiB ~/ 4)`, clamped to 2-8, with 25% free
-memory, at most 50% CPU load, and 60 seconds since the previous admission
-for sharing. See the [scheduler](scheduler.md).
+memory, at most 100% CPU load by default, and 60 seconds since the previous
+admission for sharing. Both capacity and the CPU sharing limit can be
+overridden at runtime. See the [scheduler](scheduler.md).
 The familiar weight option and its values are retained by the delegated
 CLI decision in section 9; a weight above capacity is clamped to capacity
 (user decision below). Other configuration option names remain open.
@@ -312,15 +313,15 @@ count, client' count)".
   capacity)`, so a job asking for more than capacity occupies every slot
   once admitted. Clients need not read capacity first, and an older runner
   that sends a large weight now simply runs.
-- **Capacity is fixed for a broker run.** It is read from configuration
-  when the broker starts; there is no live capacity change. A restart with a
-  lower capacity never preempts or releases running work: reservations keep
+- **Capacity starts from broker configuration.** A live override applies
+  until the next broker restart. Decreasing capacity never preempts or
+  releases running work: reservations keep
   the weight committed at admission, and occupancy above the new capacity
   blocks normal admission until it falls.
 - **Effective weight is derived, not stored on the job.** Head, backfill and
   no-wait decisions compare the effective weight against current free
-  capacity, so a queued job is re-evaluated after a restart that lowers
-  capacity and is never stuck as unadmittable. Normal FIFO, bounded backfill
+  capacity, so a queued job is re-evaluated after a capacity change and is
+  never stuck solely because of its requested weight. Normal FIFO, bounded backfill
   and bypass counting are unchanged; a clamped head simply waits for every
   slot to be free. Force-start also reserves the clamped weight.
 - **Both weights stay visible.** `Job.weight` keeps the requested weight and
@@ -456,9 +457,8 @@ Alternatives considered:
   uncommitted 75. As with other local APIs, unauthenticated callers can
   deliberately consume storage.
 
-**Open.** Priorities or reservations, if ever added, and their interaction
-with queue order and backfill; and live capacity changes, if ever added.
-These are not approved features.
+**Open.** Further changes to priorities or reservations and their
+interaction with queue order and backfill.
 
 ## 3. Monitor controls
 
@@ -2016,10 +2016,11 @@ avoid a gRPC runtime in Swift. The selected gRPC approach shares typed
 contracts and streaming semantics across clients, but adds gRPC-Swift,
 code-generation and runtime/version compatibility work.
 
-**User decision: REST control scope.** Expose all unary `ControlService`
+**User decision: REST control scope.** Expose unary `ControlService`
 queries and controls over REST as well as gRPC, so `curl` can inspect state,
 cancel and reorder jobs, pause and resume the queue, force-start and delete
-history. Each REST endpoint still maps to the corresponding gRPC operation;
+history. The later runtime admission settings `SetCapacity` and
+`SetLoadLimit` are gRPC-only. Each REST endpoint maps to the corresponding gRPC operation;
 runner lifecycle RPCs are not REST endpoints.
 
 The assistant recommended full query and control access for convenient
@@ -2511,7 +2512,7 @@ delegated starting defaults, not user-selected values.
 | `ClientInfo` | Name, version, OS and architecture; explicitly reported only |
 | Idempotency | Client-generated UUIDv4 per logical submission; reuse with a different payload is rejected while the job is retained. After history deletion a key-only tombstone rejects every reuse *(delegated)*; see [section 11.3](#113-sqlite-schema). |
 | Outcome | Native `int64` exit code, optional POSIX signal number and name, and `outcome_kind` |
-| API parity | Every functional REST endpoint maps to a `ControlService` RPC; all unary queries and controls have REST endpoints, and `/events` streams `WatchEvents`; CORS preflights are transport handling |
+| API parity | Each functional REST endpoint maps to a `ControlService` RPC; admission-setting mutations are gRPC-only, and `/events` streams `WatchEvents`; CORS preflights are transport handling |
 | Runner updates | `WatchJob` push stream with a current-state snapshot on reconnect |
 | Monitor updates | gRPC controls and resumable live event streaming |
 | SQLite journal | WAL with `synchronous = FULL` on all platforms and `fullfsync` on macOS; measure commit latency |
@@ -2903,7 +2904,8 @@ service RunnerService {
 // ControlService carries broker operations shared by runners, the monitor
 // and other clients. Every functional REST endpoint maps to exactly one RPC
 // here; transport-level CORS preflights do not map to RPCs.
-// All unary ControlService queries and controls also have REST endpoints.
+// Unary ControlService queries and controls also have REST endpoints except
+// the runtime admission-setting controls (SetCapacity and SetLoadLimit).
 // WatchEvents is also exposed as the REST SSE /events endpoint.
 service ControlService {
   rpc GetHealth(GetHealthRequest) returns (Health);
@@ -3041,6 +3043,13 @@ service ControlService {
   // reasons; publish them only after the ready transition commits.
   // Replayed events describe past state, not proof the broker is live.
   rpc WatchEvents(WatchEventsRequest) returns (stream BrokerEvent);
+
+  // Change the running broker's admission capacity until restart. This does
+  // not change queue mode or the weight of an already held reservation.
+  rpc SetCapacity(SetCapacityRequest) returns (BrokerStatus);
+
+  // Change the CPU sharing limit until restart without changing queue mode.
+  rpc SetLoadLimit(SetLoadLimitRequest) returns (BrokerStatus);
 }
 
 // ---------------------------------------------------------------- enums
@@ -3106,6 +3115,22 @@ enum BlockedReason {
   // (see SubmitJob). Kept for wire compatibility; treat as UNSPECIFIED.
   BLOCKED_REASON_WEIGHT_EXCEEDS_CAPACITY = 7;
   BLOCKED_REASON_MAINTENANCE = 8;
+}
+
+// Additional detail for RESOURCE_CHECK. Older clients still see the
+// existing generic blocked reason.
+message ResourceBlock {
+  enum Check {
+    CHECK_UNSPECIFIED = 0;
+    CPU_LOAD = 1;
+    FREE_MEMORY = 2;
+    SETTLING = 3;
+    SAMPLE_UNAVAILABLE = 4;
+  }
+  Check check = 1;
+  double observed_percent = 2;  // CPU_LOAD or FREE_MEMORY
+  double threshold_percent = 3; // CPU_LOAD or FREE_MEMORY
+  google.protobuf.Duration settle_interval = 4; // SETTLING
 }
 
 // Durable admission mode: the operator's intent for normal admission. It
@@ -3561,7 +3586,7 @@ message GetStatusRequest {}
 
 message BrokerStatus {
   uint32 capacity = 1;
-  uint32 occupied = 2;             // may exceed capacity after force-start
+  uint32 occupied = 2;             // may exceed capacity after a decrease or force-start
   // Deprecated since API 2.1: use queue_mode. Still set for older clients:
   // true while queue_mode is PAUSED or MAINTENANCE.
   bool paused = 3 [deprecated = true];
@@ -3592,17 +3617,22 @@ message BrokerStatus {
   // swapped. Waiting runners keep their places.
   bool maintenance_quiescent = 21;
   string machine_id = 22;          // durable broker identity (UUIDv4)
+  optional uint32 load_limit_percent = 23; // effective CPU sharing limit
+  optional uint32 processor_count = 24; // processor count used by the load sampler
+  optional double cpu_load_percent = 25; // normalized 1m load or Windows utilization
+  ResourceBlock head_resource_block = 26;
 }
 
 message GetQueueRequest {}
 
-// queue_state and head_blocked_reason are also in BrokerStatus. Each
+// queue_state, head_blocked_reason and head_resource_block are also in BrokerStatus. Each
 // queue_changed and status_changed event is projected when it commits, so a
 // client keeps the values from whichever of the two it received last.
 message Queue {
   repeated Job jobs = 1;           // priority ascending, then queue sequence; head first
   BlockedReason head_blocked_reason = 2;
   QueueState queue_state = 3;      // since API 2.1
+  ResourceBlock head_resource_block = 4;
 }
 
 message ListJobsRequest {
@@ -3664,6 +3694,12 @@ message ForceStartJobRequest {
 
 message PauseQueueRequest {}
 message ResumeQueueRequest {}
+message SetCapacityRequest {
+  uint32 capacity = 1;             // positive explicit capacity
+}
+message SetLoadLimitRequest {
+  uint32 load_limit_percent = 1;   // positive whole percent; may exceed 100
+}
 message BeginMaintenanceRequest {}
 message EndMaintenanceRequest {}
 
@@ -3867,9 +3903,9 @@ message BrokerSnapshot {
 ### 11.2 REST API for curl and other HTTP clients
 
 The REST API is JSON on the same loopback port. Each functional endpoint maps
-to exactly one `ControlService` RPC and calls the same broker domain logic,
-and all unary `ControlService` queries and controls have REST endpoints, as
-the user chose. CORS preflight is transport handling, not a separate RPC.
+to exactly one `ControlService` RPC and calls the same broker domain logic.
+`SetCapacity` and `SetLoadLimit` are gRPC-only; their effective settings are
+visible in `/status`. CORS preflight is transport handling, not a separate RPC.
 Runner lifecycle RPCs have no REST endpoints. The paths, JSON encoding and
 error mapping below are the delegated contract. `/events` is the streaming
 exception to the unary JSON responses.
@@ -3899,7 +3935,7 @@ lexically first such key is reported.
 |---|---|---|---|
 | `GET` | `/health` | `GetHealth` | Liveness, readiness, versions, recovery detail |
 | `GET` | `/events` | `WatchEvents` | SSE snapshot, replay, changes and heartbeats; see below |
-| `GET` | `/status` | `GetStatus` | Capacity, occupancy (may exceed capacity after force-start), pause, blocked-head reason, live readings |
+| `GET` | `/status` | `GetStatus` | Capacity, occupancy (may exceed capacity after a decrease or force-start), pause, blocked-head reason, live readings |
 | `GET` | `/queue` | `GetQueue` | Waiting jobs in queue order, head first |
 | `GET` | `/jobs` | `ListJobs` | Query: `states` (repeatable), `repository`, `clientName`, `queuedAfter`, `queuedBefore`, `pageSize`, `pageToken`, `orderByFinishedAt` |
 | `GET` | `/jobs/{job_id}` | `GetJob` | Full job record |
@@ -5107,8 +5143,9 @@ current results from historical runs and list bounds and unchecked cases.
     unready broker were delegated in #13. The simple predecessor switch
     and lack of legacy status compatibility are decided, and common runner
     options and CLI queue controls are retained by delegation (section 9);
-    no-wait and capacity fixed per broker run are delegated decisions, and
-    clamping weights to capacity is a user decision (section 2).
+    no-wait is a delegated decision, and clamping weights to capacity is a
+    user decision (section 2). The later [live capacity control](scheduler.md#controls)
+    supersedes the original fixed-per-run capacity.
 13. The [formal review gaps](model/README.md#outcomes-and-actionable-gaps):
     verification under realistic OS/process assumptions, discovery of a
     formerly untracked child after release, and safety versus progress when
