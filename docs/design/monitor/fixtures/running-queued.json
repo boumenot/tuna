@@ -1412,7 +1412,7 @@
       "title": "Live · broker 2.4.0",
       "tone": "normal"
     },
-    "statusLine": "Capacity 8/7 · over capacity · 3 running · 4 queued · queue blocked · 23.5 GB free · load 1m 302% of 6 cores (limit 100%)\nQueue head: Waiting for capacity",
+    "statusLine": "Capacity 8/7 · over capacity · 3 running · 4 queued · queue blocked · 23.5 GB free · load 1m 18.10 / 5m 2.87 / 15m 2.15\nQueue head: Waiting for capacity",
     "indicator": {
       "badge": "4",
       "label": "#91",

@@ -164,23 +164,9 @@ public static class Presentation
         {
             parts.Add($"{Bytes(status.FreeMemoryBytes)} free");
         }
-        if (status.HasCpuLoadPercent)
+        if (RawLoad(status) is { } load)
         {
-            var percent = string.Create(CultureInfo.InvariantCulture, $"{status.CpuLoadPercent:0}%");
-            var cpu = status.HasLoadAverage1M && status.ProcessorCount > 0
-                ? $"load 1m {percent} of {status.ProcessorCount} cores" : $"CPU {percent}";
-            parts.Add(status.HasLoadLimitPercent ? $"{cpu} (limit {status.LoadLimitPercent}%)" : cpu);
-        }
-        else
-        {
-            if (LegacyLoad(status) is { } load)
-            {
-                parts.Add(load);
-            }
-            if (status.HasLoadLimitPercent)
-            {
-                parts.Add($"CPU limit {status.LoadLimitPercent}%");
-            }
+            parts.Add(load);
         }
         var line = string.Join(" · ", parts);
         if ((HeadResourceText(state) ?? BlockedText(state.HeadBlockedReason, null, status.Capacity)) is { } head)
@@ -190,10 +176,7 @@ public static class Presentation
         return line;
     }
 
-    internal static string? HeadResourceText(MonitorState state) =>
-        state.HeadBlockedReason == BlockedReason.ResourceCheck ? ResourceBlockText(state.HeadResourceBlock) : null;
-
-    private static string? LegacyLoad(BrokerStatus status)
+    private static string? RawLoad(BrokerStatus status)
     {
         var loads = new List<string>();
         if (status.HasLoadAverage1M)
@@ -211,17 +194,29 @@ public static class Presentation
         return loads.Count > 0 ? "load " + string.Join(" / ", loads) : null;
     }
 
-    private static string? ResourceBlockText(ResourceBlock? block) => block switch
+    private static string? HeadResourceText(MonitorState state)
     {
-        { Check: ResourceBlock.Types.Check.CpuLoad } =>
-            string.Create(CultureInfo.InvariantCulture, $"CPU load {block.ObservedPercent:0.0}% (limit {block.ThresholdPercent:0.0}%)"),
-        { Check: ResourceBlock.Types.Check.FreeMemory } =>
-            string.Create(CultureInfo.InvariantCulture, $"Free memory {block.ObservedPercent:0.0}% (floor {block.ThresholdPercent:0.0}%)"),
-        { Check: ResourceBlock.Types.Check.Settling, SettleInterval: { } interval } =>
-            $"Waiting for {interval.Seconds} s between admissions",
-        { Check: ResourceBlock.Types.Check.SampleUnavailable } => "Waiting for resource readings",
-        _ => null,
-    };
+        if (state.HeadBlockedReason != BlockedReason.ResourceCheck || state.HeadResourceBlock is not { } block)
+        {
+            return null;
+        }
+        return block.Check switch
+        {
+            ResourceBlock.Types.Check.CpuLoad when state.Status is { HasLoadAverage1M: true, ProcessorCount: > 0 } status =>
+                string.Create(CultureInfo.InvariantCulture,
+                    $"Waiting for CPU load: {block.ObservedPercent:0}% of {status.ProcessorCount} cores (limit {block.ThresholdPercent:0}%)"),
+            ResourceBlock.Types.Check.CpuLoad =>
+                string.Create(CultureInfo.InvariantCulture,
+                    $"Waiting for CPU utilization: {block.ObservedPercent:0}% (limit {block.ThresholdPercent:0}%)"),
+            ResourceBlock.Types.Check.FreeMemory =>
+                string.Create(CultureInfo.InvariantCulture,
+                    $"Waiting for free memory: {block.ObservedPercent:0.0}% (floor {block.ThresholdPercent:G}%)"),
+            ResourceBlock.Types.Check.Settling when block.SettleInterval is { } interval =>
+                $"Waiting for {interval.Seconds} s between admissions",
+            ResourceBlock.Types.Check.SampleUnavailable => "Waiting for resource readings",
+            _ => null,
+        };
+    }
 
     public static Indicator Indicator(MonitorState state)
     {

@@ -1402,7 +1402,7 @@
       "title": "Live · broker 2.4.0",
       "tone": "normal"
     },
-    "statusLine": "Capacity 8/10 · 3 running · 4 queued · queue blocked · 23.5 GB free · load 1m 302% of 6 cores (limit 100%)\nQueue head: CPU load 301.7% (limit 100.0%)",
+    "statusLine": "Capacity 8/10 · 3 running · 4 queued · queue blocked · 23.5 GB free · load 1m 18.10 / 5m 2.87 / 15m 2.15\nQueue head: Waiting for CPU load: 302% of 6 cores (limit 100%)",
     "indicator": {
       "badge": "4",
       "label": "#91",
@@ -1738,7 +1738,7 @@
       "Oldest wait: 5m 0s",
       "Queued weight: 19",
       "Free slots: 2",
-      "Queue head: CPU load 301.7% (limit 100.0%)"
+      "Queue head: Waiting"
     ]
   }
 }

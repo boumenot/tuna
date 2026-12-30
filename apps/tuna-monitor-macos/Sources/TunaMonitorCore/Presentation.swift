@@ -127,20 +127,12 @@ public enum Presentation {
         if status.hasFreeMemoryBytes {
             parts.append("\(Self.bytes(status.freeMemoryBytes)) free")
         }
-        if status.hasCpuLoadPercent {
-            let percent = String(format: "%.0f%%", status.cpuLoadPercent)
-            let cpu = status.hasLoadAverage1M && status.processorCount > 0
-                ? "load 1m \(percent) of \(status.processorCount) cores" : "CPU \(percent)"
-            parts.append(cpu + (status.hasLoadLimitPercent ? " (limit \(status.loadLimitPercent)%)" : ""))
-        } else {
-            let loads = [
-                status.hasLoadAverage1M ? String(format: "1m %.2f", status.loadAverage1M) : nil,
-                status.hasLoadAverage5M ? String(format: "5m %.2f", status.loadAverage5M) : nil,
-                status.hasLoadAverage15M ? String(format: "15m %.2f", status.loadAverage15M) : nil,
-            ].compactMap { $0 }
-            if !loads.isEmpty { parts.append("load " + loads.joined(separator: " / ")) }
-            if status.hasLoadLimitPercent { parts.append("CPU limit \(status.loadLimitPercent)%") }
-        }
+        let loads = [
+            status.hasLoadAverage1M ? String(format: "1m %.2f", status.loadAverage1M) : nil,
+            status.hasLoadAverage5M ? String(format: "5m %.2f", status.loadAverage5M) : nil,
+            status.hasLoadAverage15M ? String(format: "15m %.2f", status.loadAverage15M) : nil,
+        ].compactMap { $0 }
+        if !loads.isEmpty { parts.append("load " + loads.joined(separator: " / ")) }
         var line = parts.joined(separator: " · ")
         if let head = Self.headResourceText(state) ?? Self.blockedText(state.headBlockedReason, job: nil, capacity: status.capacity) {
             line += "\nQueue head: \(head)"
@@ -148,21 +140,23 @@ public enum Presentation {
         return line
     }
 
-    static func headResourceText(_ state: MonitorState) -> String? {
-        state.headBlockedReason == .resourceCheck ? state.headResourceBlock.flatMap(Self.resourceBlockText) : nil
-    }
-
-    private static func resourceBlockText(_ block: Tuna_ResourceBlock) -> String? {
+    private static func headResourceText(_ state: MonitorState) -> String? {
+        guard state.headBlockedReason == .resourceCheck, let block = state.headResourceBlock else { return nil }
         switch block.check {
         case .cpuLoad:
-            String(format: "CPU load %.1f%% (limit %.1f%%)", block.observedPercent, block.thresholdPercent)
+            let percent = String(format: "%.0f%%", block.observedPercent)
+            let limit = String(format: "%.0f%%", block.thresholdPercent)
+            if let status = state.status, status.hasLoadAverage1M, status.processorCount > 0 {
+                return "Waiting for CPU load: \(percent) of \(status.processorCount) cores (limit \(limit))"
+            }
+            return "Waiting for CPU utilization: \(percent) (limit \(limit))"
         case .freeMemory:
-            String(format: "Free memory %.1f%% (floor %.1f%%)", block.observedPercent, block.thresholdPercent)
+            return String(format: "Waiting for free memory: %.1f%% (floor %g%%)", block.observedPercent, block.thresholdPercent)
         case .settling:
-            block.hasSettleInterval ? "Waiting for \(block.settleInterval.seconds) s between admissions" : nil
+            return block.hasSettleInterval ? "Waiting for \(block.settleInterval.seconds) s between admissions" : nil
         case .sampleUnavailable:
-            "Waiting for resource readings"
-        default: nil
+            return "Waiting for resource readings"
+        default: return nil
         }
     }
 

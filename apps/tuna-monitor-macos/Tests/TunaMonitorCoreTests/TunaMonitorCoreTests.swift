@@ -411,9 +411,11 @@ import Testing
         initial.cpuLoadPercent = 301.67
         initial.processorCount = 6
         initial.loadAverage1M = 18.10
+        initial.loadAverage5M = 2.87
+        initial.loadAverage15M = 2.15
         initial.loadLimitPercent = 100
         _ = state.apply(snapshotEvent(seq: 1, status: initial), at: self.now)
-        #expect(Presentation.statusLine(state)?.contains("load 1m 302% of 6 cores (limit 100%)") == true)
+        #expect(Presentation.statusLine(state)?.contains("load 1m 18.10 / 5m 2.87 / 15m 2.15") == true)
 
         var queueEvent = Tuna_BrokerEvent()
         queueEvent.eventSeq = 2
@@ -422,7 +424,7 @@ import Testing
         queueEvent.queueChanged.headResourceBlock.observedPercent = 23.5
         queueEvent.queueChanged.headResourceBlock.thresholdPercent = 25
         _ = state.apply(queueEvent, at: self.now)
-        #expect(Presentation.statusLine(state)?.contains("Queue head: Free memory 23.5% (floor 25.0%)") == true)
+        #expect(Presentation.statusLine(state)?.contains("Queue head: Waiting for free memory: 23.5% (floor 25%)") == true)
 
         var statusEvent = Tuna_BrokerEvent()
         statusEvent.eventSeq = 3

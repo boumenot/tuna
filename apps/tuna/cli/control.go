@@ -247,6 +247,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 		return 0, true
 	}
 	var result proto.Message
+	var changedLoadLimit *pb.BrokerStatus
 	switch command {
 	case "status":
 		result, err = client.GetStatus(ctx, &pb.GetStatusRequest{})
@@ -262,7 +263,8 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 			return fail(70, fmt.Errorf("broker does not support live capacity changes; upgrade the broker"))
 		}
 	case "load-limit":
-		result, err = client.SetLoadLimit(ctx, &pb.SetLoadLimitRequest{LoadLimitPercent: limit})
+		changedLoadLimit, err = client.SetLoadLimit(ctx, &pb.SetLoadLimitRequest{LoadLimitPercent: limit})
+		result = changedLoadLimit
 		if status.Code(err) == codes.Unimplemented {
 			return fail(70, fmt.Errorf("broker does not support live load limit changes; upgrade the broker"))
 		}
@@ -323,6 +325,11 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 	}
 	if result == nil || !result.ProtoReflect().IsValid() {
 		return fail(70, fmt.Errorf("broker returned an empty response"))
+	}
+	if !*jsonOutput && changedLoadLimit != nil && changedLoadLimit.LoadLimitPercent != nil {
+		if _, err := fmt.Fprintf(stdout, "Sharing CPU load limit: %d%%\n", changedLoadLimit.GetLoadLimitPercent()); err != nil {
+			return fail(70, err)
+		}
 	}
 	if *jsonOutput {
 		data, err := (protojson.MarshalOptions{EmitDefaultValues: true}).Marshal(result)
@@ -447,7 +454,7 @@ func printResult(w io.Writer, result proto.Message) error {
 			return err
 		}
 		if value.HeadBlockedReason == pb.BlockedReason_BLOCKED_REASON_RESOURCE_CHECK {
-			if _, err := fmt.Fprintln(w, "Queue head:", resourceBlockText(value.GetHeadResourceBlock())); err != nil {
+			if _, err := fmt.Fprintln(w, "Queue head:", resourceBlockText(value.GetHeadResourceBlock(), nil)); err != nil {
 				return err
 			}
 		}
@@ -472,11 +479,7 @@ func printResult(w io.Writer, result proto.Message) error {
 			value.Capacity, value.Occupied, value.QueuedJobs, value.RunningJobs, value.Recovering, value.StorageUnavailable); err != nil {
 			return err
 		}
-		if value.LoadLimitPercent != nil && value.CpuLoadPercent == nil {
-			if _, err := fmt.Fprintf(w, "Sharing CPU load limit: %d%%\n", value.GetLoadLimitPercent()); err != nil {
-				return err
-			}
-		}
+		block := value.GetHeadResourceBlock()
 		if value.QueueMode == pb.QueueMode_QUEUE_MODE_MAINTENANCE {
 			since := "unknown"
 			if value.MaintenanceAt.CheckValid() == nil {
@@ -487,22 +490,6 @@ func printResult(w io.Writer, result proto.Message) error {
 				value.MaintenanceQuiescent); err != nil {
 				return err
 			}
-		}
-		if value.HeadBlockedReason == pb.BlockedReason_BLOCKED_REASON_RESOURCE_CHECK {
-			if _, err := fmt.Fprintln(w, "Queue head:", resourceBlockText(value.GetHeadResourceBlock())); err != nil {
-				return err
-			}
-		}
-		if value.CpuLoadPercent != nil {
-			label := fmt.Sprintf("CPU %.0f%%", value.GetCpuLoadPercent())
-			if cores := value.GetProcessorCount(); value.LoadAverage_1M != nil && cores > 0 {
-				label = fmt.Sprintf("load 1m %.0f%% of %d cores", value.GetCpuLoadPercent(), cores)
-			}
-			if value.LoadLimitPercent != nil {
-				label += fmt.Sprintf(" (limit %d%%)", value.GetLoadLimitPercent())
-			}
-			_, err := fmt.Fprintln(w, label)
-			return err
 		}
 		var loads []string
 		for _, field := range []struct {
@@ -517,23 +504,36 @@ func printResult(w io.Writer, result proto.Message) error {
 				loads = append(loads, fmt.Sprintf("%s=%.2f", field.label, *field.value))
 			}
 		}
-		if len(loads) == 0 {
-			return nil
+		if len(loads) > 0 {
+			if _, err := fmt.Fprintln(w, "Load averages:", strings.Join(loads, " ")); err != nil {
+				return err
+			}
 		}
-		_, err := fmt.Fprintln(w, "Load averages:", strings.Join(loads, " "))
-		return err
+		if value.HeadBlockedReason == pb.BlockedReason_BLOCKED_REASON_RESOURCE_CHECK {
+			_, err := fmt.Fprintln(w, "Queue head:", resourceBlockText(block, value))
+			return err
+		}
 	default:
 		return fmt.Errorf("unsupported response %T", result)
 	}
 	return nil
 }
 
-func resourceBlockText(block *pb.ResourceBlock) string {
+func resourceBlockText(block *pb.ResourceBlock, status *pb.BrokerStatus) string {
 	switch block.GetCheck() {
 	case pb.ResourceBlock_CPU_LOAD:
-		return fmt.Sprintf("CPU load %.1f%% (limit %.1f%%)", block.ObservedPercent, block.ThresholdPercent)
+		if status == nil {
+			return fmt.Sprintf("Waiting for CPU: %.0f%% (limit %.0f%%)", block.ObservedPercent, block.ThresholdPercent)
+		}
+		if status.LoadAverage_1M == nil {
+			return fmt.Sprintf("Waiting for CPU utilization: %.0f%% (limit %.0f%%)", block.ObservedPercent, block.ThresholdPercent)
+		}
+		if cores := status.GetProcessorCount(); cores > 0 {
+			return fmt.Sprintf("Waiting for CPU load: %.0f%% of %d cores (limit %.0f%%)", block.ObservedPercent, cores, block.ThresholdPercent)
+		}
+		return fmt.Sprintf("Waiting for CPU load: %.0f%% (limit %.0f%%)", block.ObservedPercent, block.ThresholdPercent)
 	case pb.ResourceBlock_FREE_MEMORY:
-		return fmt.Sprintf("free memory %.1f%% (floor %.1f%%)", block.ObservedPercent, block.ThresholdPercent)
+		return fmt.Sprintf("Waiting for free memory: %.1f%% (floor %g%%)", block.ObservedPercent, block.ThresholdPercent)
 	case pb.ResourceBlock_SETTLING:
 		return fmt.Sprintf("waiting for %g s between admissions", block.GetSettleInterval().AsDuration().Seconds())
 	case pb.ResourceBlock_SAMPLE_UNAVAILABLE:

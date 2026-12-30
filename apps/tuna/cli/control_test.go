@@ -215,6 +215,8 @@ func TestHumanStatusShowsEffectiveLoadAndHeadBlock(t *testing.T) {
 		ProcessorCount:    proto.Uint32(6),
 		CpuLoadPercent:    proto.Float64(301.67),
 		LoadAverage_1M:    proto.Float64(18.10),
+		LoadAverage_5M:    proto.Float64(2.87),
+		LoadAverage_15M:   proto.Float64(2.15),
 		LoadLimitPercent:  proto.Uint32(100),
 		HeadBlockedReason: pb.BlockedReason_BLOCKED_REASON_RESOURCE_CHECK,
 		HeadResourceBlock: &pb.ResourceBlock{
@@ -225,13 +227,19 @@ func TestHumanStatusShowsEffectiveLoadAndHeadBlock(t *testing.T) {
 	if err := printResult(&out, status); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"load 1m 302% of 6 cores (limit 100%)", "Queue head: CPU load 301.7% (limit 100.0%)"} {
+	for _, want := range []string{"Load averages: 1m=18.10 5m=2.87 15m=2.15\n", "Queue head: Waiting for CPU load: 302% of 6 cores (limit 100%)"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("status output %q missing %q", out.String(), want)
 		}
 	}
-	if strings.Contains(out.String(), "18.10") {
-		t.Errorf("raw load in normalized status: %q", out.String())
+	out.Reset()
+	status.HeadBlockedReason = pb.BlockedReason_BLOCKED_REASON_UNSPECIFIED
+	status.HeadResourceBlock = nil
+	if err := printResult(&out, status); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "%") {
+		t.Errorf("unblocked status should not display CPU percentages: %q", out.String())
 	}
 }
 

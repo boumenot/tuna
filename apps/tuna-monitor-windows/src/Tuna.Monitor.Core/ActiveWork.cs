@@ -241,8 +241,7 @@ public static class ActiveWork
             new("Oldest wait", Longest(state.Queue), false),
             new("Queued weight", state.Queue.Sum(job => (long)job.Weight).ToString(CultureInfo.InvariantCulture), false),
             new("Free slots", capacity is { } limit ? (limit > held ? limit - held : 0).ToString(CultureInfo.InvariantCulture) : "—", false),
-            new("Queue head", Presentation.HeadResourceText(state) ??
-                (state.Queue.Count > 0 ? Status(state.Queue[0], capacity) : "—"), false),
+            new("Queue head", state.Queue.Count > 0 ? Status(state.Queue[0], capacity) : "—", false),
         ];
         return new Overview(
             capacity is { } total ? $"Now · capacity {held}/{total}" : "Now",

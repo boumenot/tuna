@@ -201,8 +201,7 @@ public enum ActiveWork {
             OverviewItem(
                 label: "Free slots", value: capacity.map { "\($0 > held ? $0 - held : 0)" } ?? "—", attention: false),
             OverviewItem(
-                label: "Queue head",
-                value: Presentation.headResourceText(state) ?? state.queue.first.map { Self.status($0, capacity: capacity) } ?? "—",
+                label: "Queue head", value: state.queue.first.map { Self.status($0, capacity: capacity) } ?? "—",
                 attention: false),
         ]
         return Overview(

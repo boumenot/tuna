@@ -286,8 +286,9 @@ support the command.
 ### Live load limit
 
 `tuna load-limit PERCENT` accepts a positive whole percent and reports the
-effective setting in status. macOS and Linux compare the one-minute load
-average with the processor count times `PERCENT / 100`; 100 means one unit
+effective setting on success and in `tuna status --json`. macOS and Linux
+compare the one-minute load average with the processor count times
+`PERCENT / 100`; 100 means one unit
 of load per logical CPU, and values above 100 allow more sharing. Windows
 uses the existing sampled CPU utilization instead. An increase rechecks
 admission immediately, but the 25% free-memory floor and 60-second settling
@@ -295,12 +296,12 @@ period still apply. The limit affects jobs that would share the machine,
 not the first job or already held reservations. Restart restores the
 startup flag or the default. Older brokers require an upgrade.
 
-`tuna status` and both monitors show normalized CPU load alongside the
-effective limit, for example `load 1m 302% of 6 cores (limit 100%)`. On
-Windows the headline shows sampled CPU utilization instead. When a job
-at the queue head fits the remaining slots but cannot share the machine,
-the queue-head message identifies the CPU limit, free-memory floor,
-settling interval, or unavailable resource readings.
+`tuna status` and both monitors keep the raw 1m, 5m, and 15m load averages
+where available. When the head fits the remaining slots but cannot share
+the machine, the queue-head message gives the relevant percentages, for
+example `Waiting for CPU load: 302% of 6 cores (limit 100%)`. On Windows
+that warning uses CPU utilization instead. Other warnings identify the
+free-memory floor, settling interval, or unavailable resource readings.
 
 ### Wait for an existing job
 
