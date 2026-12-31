@@ -3,12 +3,9 @@ import SwiftUI
 import TunaContract
 import TunaMonitorCore
 
-/// The Workload page: job, concurrency and host charts per time bucket and
-/// completed-job statistics for the window, from `GetJobAnalytics`.
 struct WorkloadView: View {
     let session: MonitorSession
     let state: MonitorState
-    /// False for fixture renders, which never query the broker.
     let live: Bool
 
     @State private var window: WorkloadWindow
@@ -181,7 +178,6 @@ struct WorkloadView: View {
         Text(title).font(.headline)
     }
 
-    /// About eight evenly spaced labels, so the axis stays readable.
     private static func axisLabels(_ buckets: [Workload.Bucket]) -> [String] {
         let step = max(1, Int((Double(buckets.count) / 8).rounded(.up)))
         return buckets.enumerated().filter { $0.offset % step == 0 }.map(\.element.label)

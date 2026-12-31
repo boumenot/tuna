@@ -26,8 +26,6 @@ const monitorPlist =
     '<key>TunaCommit</key><string>unknown</string>'
     '</dict></plist>';
 
-/// Records commands; `go build` creates its output so the orchestrator's
-/// staging and replacement can be observed.
 const _maintenance =
     '{"queueMode":"QUEUE_MODE_MAINTENANCE","maintenanceQuiescent":true}';
 const _draining =
@@ -59,7 +57,6 @@ class FakeShell implements Shell {
   /// The installed broker's `status --json` output, or null when unreachable.
   String? brokerStatus;
 
-  /// The storage schema reported by `version --json` per executable path.
   int? Function(String executable) schema = (_) => 7;
 
   (int, int)? Function(String executable) protocol = (_) => (2, 2);

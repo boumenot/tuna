@@ -29,8 +29,6 @@
     url = "github:apple/swift-protobuf/1.41.0";
     flake = false;
   };
-  # Transitive SwiftPM dependencies are pinned so every resolved package is
-  # also defined by the flake.
   inputs.swift-algorithms = {
     url = "github:apple/swift-algorithms/1.2.1";
     flake = false;
@@ -247,7 +245,6 @@
       # Windows cannot evaluate Nix natively. This mirror is checked against
       # the locked nixpkgs packages whenever the flake is evaluated.
       windowsToolchainPins = builtins.fromJSON (builtins.readFile ./tool/windows-toolchain.json);
-      # The upstream Linux Dart SDK that compiles the clean-machine installer.
       linuxToolchainPins = builtins.fromJSON (builtins.readFile ./tool/linux-toolchain.json);
       globalJsonSdk = (lib.importJSON ./global.json).sdk.version;
       checkWindowsToolchainPins =
@@ -307,9 +304,7 @@
             );
         in
         {
-          # Both platforms keep host Go and C; only Linux also needs host Dart.
           default = shell false;
-          # Hosted CI continues to use the locked SDKs.
           ci = shell true;
         }
       );
@@ -328,13 +323,11 @@
               "-X github.com/boumenot/tuna/apps/tuna/contract.buildRevision=${self.rev or self.dirtyRev or "unknown"}"
             ];
             env.CGO_ENABLED = 0;
-            # Tests run through `dart tool/dev.dart test tuna`.
             doCheck = false;
           }
         ));
       });
 
-      # `nix flake check` also reports Swift pin drift.
       checks = forAllSystems (
         pkgs:
         checkWindowsToolchainPins pkgs (checkGoPins (checkSwiftPins {

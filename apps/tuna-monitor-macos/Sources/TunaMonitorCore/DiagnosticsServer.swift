@@ -166,7 +166,6 @@ struct Response: Equatable {
             && lhs.extraHeaders.map { "\($0.0): \($0.1)" } == rhs.extraHeaders.map { "\($0.0): \($0.1)" }
     }
 
-    /// The refusal for `request`, or nil when it should get the snapshot.
     static func check(_ request: Request, port: UInt16) -> Response? {
         guard !request.method.isEmpty else { return Response(status: 400, text: "Bad request\n") }
         let allowedHosts: Set<String> = ["127.0.0.1:\(port)", "localhost:\(port)"]

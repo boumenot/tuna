@@ -25,7 +25,6 @@ const launchInvestigationDetail = "launch investigation expired without a report
 
 const takeoverDetail = "broker takeover: force-stopping tracked job processes with fingerprint-checked signals; the reservation is held until their exit is verified"
 
-// probeTimeout bounds one OS process check inside a release transaction.
 const probeTimeout = 2 * time.Second
 
 // ErrGrantFenced rejects a claim whose grant can no longer launch: it was

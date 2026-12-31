@@ -4,10 +4,6 @@ using Grpc.Net.Client;
 
 namespace Tuna.Monitor;
 
-/// <summary>
-/// The broker operations the monitor uses. The gRPC implementation talks to a
-/// <c>tuna service</c> broker; tests substitute a scripted client.
-/// </summary>
 public interface IBrokerClient
 {
     Task<Health> HealthAsync(CancellationToken cancellationToken);
@@ -40,7 +36,7 @@ public sealed class UnavailableBrokerClient(string message) : IBrokerClient
     {
         await Task.Yield();
         throw this.Failure();
-#pragma warning disable CS0162 // An iterator needs a yield to be one.
+#pragma warning disable CS0162
         yield break;
 #pragma warning restore CS0162
     }

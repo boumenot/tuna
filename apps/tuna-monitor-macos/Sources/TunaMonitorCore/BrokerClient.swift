@@ -4,8 +4,6 @@ import GRPCNIOTransportHTTP2TransportServices
 import GRPCProtobuf
 import TunaContract
 
-/// The broker operations the monitor uses. The gRPC implementation talks to
-/// a `tuna service` broker; tests substitute a scripted client.
 public protocol BrokerClient: Sendable {
     func health() async throws -> Tuna_Health
     /// Broker events after `afterEventSeq`; 0 starts with a fresh snapshot.
@@ -19,7 +17,6 @@ public protocol BrokerClient: Sendable {
     func jobOutput(_ request: Tuna_GetJobOutputRequest) async throws -> Tuna_GetJobOutputResponse
 }
 
-/// A broker or transport failure reduced to what the monitor presents.
 public struct BrokerFailure: Error, Equatable, Sendable, CustomStringConvertible {
     /// The gRPC status code name, e.g. `unavailable`.
     public var code: String

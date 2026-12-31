@@ -36,7 +36,6 @@ public sealed class MonitorSession : IDisposable
     {
     }
 
-    /// <summary>A session whose heartbeat deadline is measured by <paramref name="time"/>.</summary>
     internal MonitorSession(IBrokerClient client, TimeSpan? reconnectDelay, TimeSpan? minimumHeartbeatTimeout, TimeProvider time)
         : this(client, new MonitorState(), reconnectDelay, minimumHeartbeatTimeout, time)
     {
@@ -148,7 +147,6 @@ public sealed class MonitorSession : IDisposable
         }
     }
 
-    // Controls
 
     /// <summary>
     /// Sends a routine control at once; a cancellation or force-start waits
@@ -245,7 +243,6 @@ public sealed class MonitorSession : IDisposable
         });
     }
 
-    // Connection loop
 
     private enum RestartKind
     {
@@ -492,7 +489,6 @@ public sealed class MonitorSession : IDisposable
         }
         else if (isHeartbeat)
         {
-            // A heartbeat while live changes nothing shown, so it raises no Changed.
             lock (this.gate)
             {
                 if (this.state.IsLive)
@@ -685,7 +681,6 @@ public sealed class MonitorSession : IDisposable
         this.OnChanged();
     }
 
-    /// <summary>Three missed broker heartbeats, but never less than the minimum.</summary>
     private TimeSpan HeartbeatTimeout =>
         this.heartbeatInterval > TimeSpan.MaxValue / 4
             ? TimeSpan.MaxValue / 4

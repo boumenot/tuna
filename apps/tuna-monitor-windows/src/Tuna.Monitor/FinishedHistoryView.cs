@@ -9,11 +9,6 @@ using System.Windows.Shapes;
 
 namespace Tuna.Monitor;
 
-/// <summary>
-/// The Recently finished page (docs/design/monitor/README.md): window size,
-/// outcome ribbon, outcome tabs, the worklog outcome matrix, the finished
-/// table, the window summary and the selected job.
-/// </summary>
 internal sealed class FinishedHistoryView
 {
     private const double TimeWidth = 64;
@@ -177,7 +172,6 @@ internal sealed class FinishedHistoryView
 
     public DockPanel Root { get; }
 
-    /// <summary>Shows a fixture's outcome filter, window, selection and matrix.</summary>
     public void ShowFixture(MonitorFixtureView view)
     {
         this.filter = view.Outcome switch
@@ -272,7 +266,6 @@ internal sealed class FinishedHistoryView
         args.Handled = true;
     }
 
-    // Ribbon, tabs and matrix
 
     private void ShowRibbon(IReadOnlyList<FinishedHistoryEntry> visible, FinishedHistoryEntry? selected)
     {
@@ -436,7 +429,6 @@ internal sealed class FinishedHistoryView
         }
     }
 
-    // Rows
 
     private void ShowRows(IReadOnlyList<FinishedHistoryEntry> visible, FinishedHistoryEntry? selected)
     {
@@ -539,9 +531,6 @@ internal sealed class FinishedHistoryView
         };
     }
 
-    // The command, and for a job that did not succeed its reason (C19) on a
-    // second line; later per-row facts (such as captured output, #145)
-    // belong on that line too.
     private static FrameworkElement CommandCell(FinishedHistoryEntry entry, SolidColorBrush color)
     {
         var cell = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -614,7 +603,6 @@ internal sealed class FinishedHistoryView
         return grid;
     }
 
-    // Inspector
 
     private void ShowSummary()
     {
@@ -815,7 +803,6 @@ internal sealed class FinishedHistoryView
         }
     }
 
-    // Fixtures can scroll the inspector so the output panel's end is visible.
     private void RevealOutput()
     {
         if (!this.revealOutput || this.outputPanel is not { Visibility: Visibility.Visible, ActualHeight: > 0 } panel

@@ -7,13 +7,10 @@ part of 'dev.dart';
 // broker and short-lived helpers, so the default control-group `KillMode`
 // never reaches runners or jobs. The unit must share the PID, cgroup, time and
 // mount view of runners (see [linuxForbiddenUnitDirectives]).
-// `install all`/`uninstall all` use it on Linux.
 
-/// The per-user unit; the name matches the macOS launchd label.
 const linuxUnitName = 'com.github.boumenot.tuna.service';
 const linuxDefaultPort = 49783;
 
-/// Seconds between a broker exit and its restart, and the stop timeout.
 const _linuxRestartSeconds = 30;
 
 /// The unit's runtime state as reported by `systemctl --user show`.
@@ -83,7 +80,6 @@ abstract class LinuxServices {
   Future<void> pause(Duration duration);
 }
 
-/// Parses `systemctl show` `KEY=VALUE` lines.
 Map<String, String> parseSystemctlShow(String output) => {
   for (final line in const LineSplitter().convert(output))
     if (line.contains('='))
@@ -255,7 +251,6 @@ class SystemctlLinuxServices implements LinuxServices {
   Future<void> pause(Duration duration) => Future.delayed(duration);
 }
 
-/// Rejects paths that the unit cannot represent unambiguously.
 void _checkUnitPath(String what, String path) {
   if (!path.startsWith('/') ||
       path.trim() != path ||
@@ -389,8 +384,6 @@ List<String>? linuxUnitExecStart(String unit) {
   return arguments;
 }
 
-/// Whether a tuna process is (or may be) a broker rather than a runner or a
-/// control command.
 bool _linuxBrokerProcess(LinuxProcess process) =>
     process.arguments.isEmpty ||
     const {'service', 'supervise'}.contains(process.arguments.first);
@@ -673,7 +666,6 @@ class LinuxSupervision {
     );
   }
 
-  /// Stops and disables the unit before uninstall moves its file aside.
   Future<void> disable() async {
     final unit = this.unit;
     if (unit == null) return;

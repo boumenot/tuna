@@ -61,7 +61,6 @@ func (c *outputClient) AppendOutput(_ context.Context, req *pb.AppendOutputReque
 	return &pb.AppendOutputResponse{}, nil
 }
 
-// runCaptured runs the helper in mode with buffered (non-terminal) output.
 func runCaptured(t *testing.T, client *outputClient, mode string, noCapture bool) (stdout, stderr *bytes.Buffer, exit childExit) {
 	t.Helper()
 	r := &runner{client: client, o: Options{NoCapture: noCapture, ReconnectWindow: time.Second},

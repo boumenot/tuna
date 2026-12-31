@@ -101,11 +101,8 @@ class ReleaseAssets {
   /// Every attestation subject: the payloads and [sums].
   List<String> get attested => [...this.subjects, sums]..sort();
 
-  /// Per-asset `<asset>.sha256` checksum sidecar, as ghr and Zeven publish.
   static String checksumSidecar(String name) => '$name.sha256';
 
-  /// Per-asset `<asset>.sigstore.json` copy of [bundle], as ghr and Zeven
-  /// publish; the one bundle covers every [attested] subject by name.
   static String bundleSidecar(String name) => '$name.sigstore.json';
 
   List<String> get sidecars => [
@@ -119,7 +116,6 @@ class ReleaseAssets {
       [...this.attested, this.bundle, ...this.sidecars]..sort();
 }
 
-/// The neutral `ServiceVersion` declared by the checkout's Go contract.
 Future<String> _developmentVersion(String root) async {
   final String source;
   try {
@@ -159,7 +155,6 @@ String verifyReleaseTag(String tag) {
   return version;
 }
 
-/// Parsed `go version -m` output.
 class GoBuildInfo {
   GoBuildInfo(this.goVersion, this.modules, this.settings);
 
@@ -227,7 +222,6 @@ final _licenseFile = RegExp(
   caseSensitive: false,
 );
 
-/// License and notice files at the top of [directory], sorted by name.
 Future<List<File>> _licenseFiles(String directory, String component) async {
   final files = [
     await for (final entry in Directory(directory).list(followLinks: false))
@@ -241,7 +235,6 @@ Future<List<File>> _licenseFiles(String directory, String component) async {
   return files;
 }
 
-/// A third-party component shipped in a release archive.
 class _Component {
   _Component(
     this.name,
@@ -702,7 +695,6 @@ String? windowsMonitorVersion(String depsJson) {
   return versions.length == 1 ? versions.single : null;
 }
 
-/// Refuses a packaged monitor whose embedded version is not [version].
 Future<void> _requireMonitorVersion(
   DevContext context,
   String top,
@@ -1575,7 +1567,6 @@ uninstall. The Linux archive has no monitor.''';
 
 String _stagingName(String tag) => '$tag (staging: incomplete, do not publish)';
 
-/// A GitHub release as returned by the REST API.
 class GitHubRelease {
   GitHubRelease({
     required this.id,
@@ -1610,7 +1601,6 @@ class GitHubRelease {
   final Map<String, String> assets;
 }
 
-/// The release API calls staging makes; each is one GitHub request.
 abstract class ReleaseApi {
   Future<List<GitHubRelease>> list();
   Future<GitHubRelease?> get(int id);
@@ -1791,7 +1781,6 @@ Future<GitHubRelease> stageRelease(
   return staged;
 }
 
-/// [ReleaseApi] over the GitHub REST API with the workflow's token.
 class GitHubReleaseApi implements ReleaseApi {
   GitHubReleaseApi(this.repository, this.token);
 

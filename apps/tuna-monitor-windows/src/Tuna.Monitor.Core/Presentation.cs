@@ -53,7 +53,6 @@ public enum QueueLight
 /// </summary>
 public sealed record Indicator(TileStyle Style, string Label, int OtherRunning, string? Badge, QueueLight Light);
 
-/// <summary>Text the monitor shows, kept separate from WPF so it can be tested.</summary>
 public static class Presentation
 {
     /// <summary>
@@ -346,7 +345,6 @@ public static class Presentation
             {
                 facts.Add(attribution.CommitSha.Length > 7 ? attribution.CommitSha[..7] : attribution.CommitSha);
             }
-            // A worklog that is not an issue reference cannot be linked.
             if (attribution.HasWorklog && worklog is null)
             {
                 facts.Add($"worklog {attribution.Worklog}");

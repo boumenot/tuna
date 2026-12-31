@@ -7,7 +7,6 @@ import 'dev_test.dart' show fakeBuildGit, healthSource;
 
 const executable = '/home/user name/.local/bin/tuna';
 
-/// Records systemd operations instead of performing them.
 class FakeLinuxServices implements LinuxServices {
   FakeLinuxServices(this.unitPathEntries);
 
@@ -123,7 +122,6 @@ List<int> linuxExecutable() {
   return bytes;
 }
 
-/// Builds ELF executables and hashes with a deterministic digest.
 const _maintenance =
     '{"queueMode":"QUEUE_MODE_MAINTENANCE","maintenanceQuiescent":true}';
 const _draining =
@@ -140,7 +138,6 @@ class LinuxShell implements Shell {
   /// The installed broker's `status --json` output, or null when unreachable.
   String? brokerStatus;
 
-  /// The storage schema reported by `version --json` per executable path.
   int? Function(String executable) schema = (_) => 7;
 
   (int, int)? Function(String executable) protocol = (_) => (2, 2);
@@ -663,7 +660,6 @@ void main() {
       ),
     );
 
-    /// The state the user manager reports after a successful install.
     void supervised() {
       services.current = LinuxUnit(
         loadState: 'loaded',

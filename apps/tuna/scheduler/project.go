@@ -55,8 +55,6 @@ func (s *Scheduler) projectJob(r *storage.Reader, j *pb.Job) error {
 	return nil
 }
 
-// queueView projects the head's blocked reason and the operational queue
-// state from one decision over committed state.
 func (s *Scheduler) queueView(status *pb.BrokerStatus, queue *pb.Queue, ready bool) (pb.BlockedReason, pb.QueueState, *pb.ResourceBlock) {
 	view := func() Sharing {
 		since := s.clock() - s.lastAdmission

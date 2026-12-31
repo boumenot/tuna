@@ -21,7 +21,6 @@ public enum OutputFilter
     Stderr,
 }
 
-/// <summary>A labelled job context value.</summary>
 public sealed record ContextItem(string Label, string Value);
 
 /// <summary>One output line: consecutive records of a stream that did not end their line are joined.</summary>
@@ -43,7 +42,6 @@ public sealed record OutputTimestampLabel(string? Text, string? Tooltip);
 /// <summary>A viewer row: a line, or the skipped marker when <see cref="Line"/> is null.</summary>
 public sealed record OutputRow(OutputText? Line, string? Skipped);
 
-/// <summary>The inspector's output block.</summary>
 public sealed record OutputPanel(
     string? Subtitle,
     IReadOnlyList<OutputText> Lines,
@@ -55,10 +53,6 @@ public sealed record OutputPanel(
 /// <summary>A finished job's retained output, loaded for the viewer.</summary>
 public sealed record FullOutput(OutputSummary? Summary, IReadOnlyList<OutputLine> Lines);
 
-/// <summary>
-/// A finished job's context and captured output (C20), shared with the macOS
-/// monitor and the CLI through <c>docs/design/monitor/output-status.json</c>.
-/// </summary>
 public static class JobOutput
 {
     /// <summary>How many trailing records the inspector requests.</summary>
@@ -146,7 +140,6 @@ public static class JobOutput
         return items;
     }
 
-    /// <summary>The capture status, mirroring the CLI's <c>CaptureStatus</c>.</summary>
     public static IReadOnlyList<string> Status(OutputSummary summary, bool finished)
     {
         ArgumentNullException.ThrowIfNull(summary);

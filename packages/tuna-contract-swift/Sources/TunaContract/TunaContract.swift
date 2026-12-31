@@ -1,14 +1,11 @@
 import Foundation
 import TunaContractVersion
 
-/// Constants shared by every Tuna client. The protobuf messages and
-/// gRPC clients in this module are generated from docs/tuna.proto.
 public enum TunaContract {
     /// The `google.rpc.ErrorInfo` domain attached to every non-OK status.
     public static let errorDomain = "tuna"
     /// Informational; compatibility uses the protocol range.
     public static let serviceVersion = String(cString: tuna_contract_service_version())
-    /// The wire protocol this client speaks.
     public static let protocolVersion: UInt32 = 1
 
     public enum ServiceCompatibilityError: Error, Equatable {

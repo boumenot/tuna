@@ -56,7 +56,6 @@ public struct WorklogReference: Hashable, Sendable {
         self.init(repository: repository, number: number, url: url)
     }
 
-    /// The short label, e.g. `#18`.
     public var label: String { "#\(self.number)" }
 
     /// The label naming the repository when known, e.g. `owner/repo#18`.
@@ -97,7 +96,6 @@ public struct IssueMetadata: Equatable, Sendable, Decodable {
     }
 }
 
-/// The checkout containing a job's working directory.
 public struct Checkout: Equatable, Sendable {
     /// The checkout's top-level directory, or nil when it is not a git checkout.
     public var directory: String?

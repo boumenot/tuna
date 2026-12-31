@@ -2,9 +2,6 @@ import SwiftUI
 import TunaContract
 import TunaMonitorCore
 
-/// The Running & queued page (docs/design/monitor/README.md): capacity
-/// slots, admission order, tabs, the worklog activity matrix, the running
-/// and queued tables and the inspector.
 struct ActiveWorkView<Details: View>: View {
     let session: MonitorSession
     let state: MonitorState
@@ -54,7 +51,6 @@ struct ActiveWorkView<Details: View>: View {
         }
     }
 
-    /// The observation time for content without time-dependent text.
     private var now: Date? { self.clock(Date()) }
 
     /// Content with time-dependent text; only it redraws on clock ticks, and
@@ -371,7 +367,6 @@ struct ActiveWorkView<Details: View>: View {
         }
     }
 
-    /// Icon buttons for the row's job controls, right-aligned in a fixed column.
     private func rowActions(_ actions: [ControlAction]) -> some View {
         HStack(spacing: 3) {
             ForEach(actions, id: \.self) { action in
@@ -393,7 +388,6 @@ struct ActiveWorkView<Details: View>: View {
         .frame(width: Self.actionsWidth, alignment: .trailing)
     }
 
-    /// Room for the most controls a job can have: front, back, force start and cancel.
     private static var actionsWidth: CGFloat { 4 * 22 + 3 * 3 }
 
     @ViewBuilder

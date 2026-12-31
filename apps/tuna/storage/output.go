@@ -23,7 +23,6 @@ type OutputFrame struct {
 	Final   bool
 }
 
-// StoredFrame is a retained frame's position and compressed data.
 type StoredFrame struct {
 	Seq         int64
 	FirstRecord uint64

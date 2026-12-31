@@ -7,11 +7,9 @@ struct MonitorView: View {
     let port: Int
     let diagnostics: DiagnosticsHost.Status
     let metadata: JobMetadata
-    /// Set for fixture renders: a fixed clock and the view to show.
     var fixture: MonitorFixture?
     @State private var dockTile = DockTileView(frame: NSRect(x: 0, y: 0, width: 128, height: 128))
     @State private var page: MonitorFixture.View.Page
-    /// The job whose full output the viewer sheet shows.
     @State private var viewerJob: Tuna_Job?
     @State private var outputPreferences: OutputPreferences
 
@@ -61,7 +59,6 @@ struct MonitorView: View {
                         self.activeDetails(job, state: state, now: now)
                     }
                 case .finished:
-                    // Finished rows show no time-dependent text, so they need no clock.
                     FinishedHistoryView(state: state, initial: self.fixture?.view) { job in
                         self.finishedDetails(job, state: state, now: self.fixture?.now ?? Date())
                     }
@@ -264,8 +261,6 @@ struct MonitorView: View {
         }
     }
 
-    /// The full-output viewer, as a sheet over the window or, for a fixture
-    /// render, in place of it.
     @ViewBuilder
     private func outputViewer(_ job: Tuna_Job, initial: JobOutput.Full? = nil) -> some View {
         let session = self.session

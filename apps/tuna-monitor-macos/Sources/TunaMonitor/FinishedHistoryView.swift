@@ -366,8 +366,6 @@ struct FinishedHistoryView<Details: View>: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .help(entry.job.command)
-                    // The line under the command; later per-row facts (such as
-                    // captured output, #145) belong here too.
                     if let reason = entry.reason {
                         (Text(reason.reason).bold().foregroundColor(Self.color(entry.outcome))
                             + Text(reason.detail.map { " · \($0)" } ?? "").foregroundColor(.secondary))

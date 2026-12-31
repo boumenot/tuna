@@ -18,8 +18,6 @@ public enum ActiveTab: String, CaseIterable, Hashable, Sendable {
     }
 }
 
-/// The Running & queued view's content, shared with the Windows monitor so
-/// both present the same compact rows, queue order and activity matrix.
 public enum ActiveWork {
     /// The broker's priority when a submission gives none; only other
     /// priorities are shown on compact rows and queue chips.
@@ -68,7 +66,6 @@ public enum ActiveWork {
         case reserved
     }
 
-    /// Capacity held by one active job, e.g. `w2`.
     public struct Slot: Equatable, Sendable {
         public var id: String
         public var weight: UInt32
@@ -82,7 +79,6 @@ public enum ActiveWork {
         public var attention: Bool
     }
 
-    /// The inspector's "Now" panel.
     public struct Overview: Equatable, Sendable {
         public var title: String
         /// Held capacity as a fraction of capacity, capped at 1.
@@ -172,7 +168,6 @@ public enum ActiveWork {
         }
     }
 
-    /// e.g. `6/6 held · 0 free`.
     public static func slotSummary(_ state: MonitorState) -> String? {
         guard let capacity = state.status?.capacity else { return nil }
         let held = state.occupied
@@ -209,8 +204,6 @@ public enum ActiveWork {
             fraction: capacity.flatMap { $0 > 0 ? min(1, Double(held) / Double($0)) : nil }, items: items)
     }
 
-    /// The inspector's headline for running or queued work, e.g.
-    /// `Running · 24m 47s so far` or `Queued #1 · 5m 42s so far`.
     public static func headline(_ job: Tuna_Job, state: MonitorState, now: Date?) -> String {
         let row = Self.compactRow(job, state: state, now: now)
         let lead = row.position.map { "Queued #\($0)" } ?? row.status

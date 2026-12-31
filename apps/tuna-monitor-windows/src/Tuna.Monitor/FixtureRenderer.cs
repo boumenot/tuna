@@ -17,7 +17,6 @@ namespace Tuna.Monitor;
 /// </summary>
 internal static class FixtureRenderer
 {
-    /// <summary>A fixed 2× scale keeps the PNG size independent of the display.</summary>
     private const double Scale = 2;
 
     /// <summary>The paths requested, or null without <c>--render-fixture</c>.</summary>

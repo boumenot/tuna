@@ -7,11 +7,6 @@ using System.Windows.Threading;
 
 namespace Tuna.Monitor;
 
-/// <summary>
-/// The Workload page (docs/design/monitor/README.md): job, concurrency and
-/// host charts per time bucket and completed-job statistics for the window,
-/// from GetJobAnalytics.
-/// </summary>
 internal sealed class WorkloadView
 {
     internal static readonly SolidColorBrush Cyan = MainWindow.Frozen(Color.FromRgb(50, 173, 230));
@@ -301,11 +296,6 @@ internal sealed class WorkloadView
 
     private static Border Separator() => new() { Height = 1, Background = MainWindow.Rule, Margin = new Thickness(0, 10, 0, 8) };
 
-    /// <summary>
-    /// A bucketed chart: grouped bars and lines over the same category axis,
-    /// with an optional dashed rule (named by the chart title) and a legend. Lines break at buckets
-    /// without a value, so a gap is not drawn as a line between neighbours.
-    /// </summary>
     private sealed class Chart : FrameworkElement
     {
         private const double Left = 40;
@@ -433,7 +423,6 @@ internal sealed class WorkloadView
             }
         }
 
-        /// <summary>A round axis maximum at or above <paramref name="value"/>.</summary>
         private static double Nice(double value)
         {
             if (value <= 0)

@@ -40,7 +40,6 @@ const (
 	// ExitCancelled reports a job cancelled before its command started.
 	ExitCancelled = 130
 
-	// MaxRetries is the fixed upper bound of opt-in retries.
 	MaxRetries = 3
 
 	// MarkerVariable is the nesting marker: the job ID under which the
@@ -229,8 +228,8 @@ type runner struct {
 	inc     *pb.RunnerIncarnation
 	logf    func(string, ...any)
 	command string
-	info    *pb.ClientInfo // the reported client, shared by every attempt
-	// cwd and attribution are observed once and shared by every attempt.
+	info    *pb.ClientInfo
+
 	cwd         string
 	attribution *pb.Attribution
 
@@ -246,7 +245,7 @@ type runner struct {
 	// anySignal records any runner signal, including one forwarded to a
 	// running command; a deliberate interruption is never retried.
 	anySignal bool
-	// signalledCh is closed by the first runner signal.
+
 	signalledCh chan struct{}
 }
 
@@ -290,8 +289,6 @@ func (r *runner) routeSignals() {
 	}()
 }
 
-// setChild records the running command; signals arriving before it is set
-// interrupt the runner instead.
 func (r *runner) setChild(p *os.Process) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -495,8 +492,6 @@ func clientInfo(version string) *pb.ClientInfo {
 	return c
 }
 
-// detectAttribution combines the explicit options with the working
-// directory's git checkout and the invoking agent session.
 func (r *runner) detectAttribution(ctx context.Context) (string, *pb.Attribution) {
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -544,7 +539,6 @@ func (r *runner) checkBroker(ctx context.Context) error {
 	}
 	if err := contract.CheckService(health, contract.ProtocolVersion); err != nil {
 		if errors.Is(err, contract.ErrIncompatible) {
-			// Permanent: the broker that answered cannot serve this runner.
 			return status.Error(codes.FailedPrecondition, err.Error())
 		}
 		return status.Error(codes.Unavailable, err.Error())

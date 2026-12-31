@@ -3,7 +3,6 @@ part of 'dev.dart';
 const _agentLabel = 'com.github.boumenot.tuna';
 const _monitorIdentifier = 'com.boumenot.tuna-monitor';
 
-/// One installed component; [verify] throws unless it is Tuna-managed.
 class _Removal {
   _Removal(this.name, this.path, this.type, this.verify);
 
@@ -86,8 +85,6 @@ Future<void> _requireUninstallable(DevContext context, String uid) async {
   }
 }
 
-/// Removes the Start menu shortcut that launches the installed monitor; one
-/// that launches anything else is reported and kept.
 Future<void> _removeWindowsShortcut(DevContext context, String home) async {
   final (outcome, path) = await context.windowsServices.removeStartMenuShortcut(
     windowsMonitorShortcut,
@@ -143,7 +140,6 @@ Future<int> _uninstall(
       : '$home/Library/Application Support/tuna';
   final candidates = linux
       ? [
-          // LinuxSupervision.inspect verifies the unit runs this runner.
           _Removal(
             'user unit',
             unitFile,
@@ -209,8 +205,6 @@ Future<int> _uninstall(
   var result = 1;
   var safeToClean = true;
   try {
-    // Hold the installer lock across the scan so a concurrent install all
-    // cannot change what is removed.
     final bin = Directory(binPath);
     await bin.create(recursive: true);
     lock = await File('${bin.path}/.tuna-install.lock')
@@ -231,7 +225,6 @@ Future<int> _uninstall(
       removals.add(candidate);
     }
     if (windows) {
-      // Refuses unknown tuna.exe processes or a task not running this runner.
       supervision = await _WindowsSupervision.inspect(
         context,
         runner,
@@ -239,8 +232,6 @@ Future<int> _uninstall(
       );
     }
     if (linux) {
-      // Refuses runners, other tuna processes and foreign or overridden
-      // units before any change.
       linuxSupervision = await LinuxSupervision.inspect(
         services: context.linuxServices,
         out: context.out,
@@ -315,7 +306,6 @@ Future<int> _uninstall(
             _windowsPath(binPath),
             present: false,
           );
-          // Last, because an unregistered task cannot be restored.
           if (task != null) {
             await context.windowsServices.unregisterTask(supervision!.name);
             supervision.stopped = false;

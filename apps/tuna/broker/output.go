@@ -20,11 +20,10 @@ const (
 
 	defaultOutputLimit = 1000
 	maxOutputLimit     = 10000
-	// maxOutputResponse bounds the text in one GetJobOutput page.
+
 	maxOutputResponse = 2 << 20
 )
 
-// AppendOutput stores one captured-output frame from the job's runner.
 func (b *Runner) AppendOutput(ctx context.Context, req *pb.AppendOutputRequest) (*pb.AppendOutputResponse, error) {
 	if err := validGrant(req.GetJobId(), req.GetGrantId(), req.GetRunner()); err != nil {
 		return nil, err
@@ -117,7 +116,6 @@ func (c *Control) GetJobOutput(ctx context.Context, req *pb.GetJobOutputRequest)
 			return req.Stream == pb.OutputStream_OUTPUT_STREAM_UNSPECIFIED || rec.Stream == req.Stream
 		}
 		if req.Tail > 0 {
-			// Walk frames from the end until enough matching records are found.
 			var lines []*pb.OutputLine
 			size := 0
 			for i := len(frames) - 1; i >= 0 && len(lines) < int(req.Tail) && size < maxOutputResponse; i-- {

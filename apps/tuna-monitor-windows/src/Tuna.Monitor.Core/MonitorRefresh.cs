@@ -1,6 +1,5 @@
 namespace Tuna.Monitor;
 
-/// <summary>The parts of the window whose text changes with the clock.</summary>
 [Flags]
 public enum ClockParts
 {
@@ -13,19 +12,13 @@ public enum ClockParts
     Page = 2,
 }
 
-/// <summary>
-/// What the window redraws. The views implement it; <see cref="MonitorRefresh"/>
-/// decides when each is called.
-/// </summary>
 public interface IMonitorSurface
 {
     /// <summary>Redraws the header, the indicator and every page from the current state.</summary>
     void RefreshAll();
 
-    /// <summary>Redraws only the header.</summary>
     void RefreshHeader();
 
-    /// <summary>Redraws only the given page.</summary>
     void RefreshPage(MonitorPage page);
 
     /// <summary>
@@ -69,7 +62,6 @@ public sealed class MonitorRefresh
 
     public bool ClockRunning { get; private set; }
 
-    /// <summary>The broker state changed.</summary>
     public void Changed()
     {
         if (this.Shown)
@@ -83,7 +75,6 @@ public sealed class MonitorRefresh
         this.UpdateClock();
     }
 
-    /// <summary>The clock ticked.</summary>
     public void Tick()
     {
         if (!this.ClockRunning)
@@ -117,7 +108,6 @@ public sealed class MonitorRefresh
         this.UpdateClock();
     }
 
-    /// <summary>The window was hidden or minimized, or shown or restored.</summary>
     public void SetShown(bool shown)
     {
         if (shown == this.Shown)

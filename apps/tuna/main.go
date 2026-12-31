@@ -27,7 +27,6 @@ import (
 	"github.com/boumenot/tuna/apps/tuna/transport"
 )
 
-// version identifies this build to the broker and in client attribution.
 var version = contract.ServiceVersion
 
 const (
@@ -79,7 +78,6 @@ func usageError(stderr io.Writer, format string, args ...any) int {
 	return writeResult(stderr, "tuna: "+fmt.Sprintf(format, args...)+"\n", usageExitCode)
 }
 
-// launcher runs a parsed invocation; tests substitute it.
 type launcher struct {
 	service   func(service.Options) int
 	supervise func(supervisor.Options) int
@@ -87,7 +85,6 @@ type launcher struct {
 	control   func(args []string, stdout, stderr io.Writer) (int, bool)
 }
 
-// serviceRunner is replaced only by the tuna_test_broker build.
 var serviceRunner = service.Run
 
 func run(args []string, stdout, stderr io.Writer) int {
@@ -298,8 +295,6 @@ func dispatchService(args []string, stdout, stderr io.Writer, l launcher) int {
 	})
 }
 
-// dispatchSupervise validates the service options up front so a bad task
-// configuration fails once instead of restarting every 30 seconds.
 func dispatchSupervise(args []string, stdout, stderr io.Writer, l launcher) int {
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
 		return writeResult(stdout, superviseUsage, 0)

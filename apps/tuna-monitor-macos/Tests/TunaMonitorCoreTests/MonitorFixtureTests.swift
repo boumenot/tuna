@@ -191,8 +191,6 @@ import TunaContract
         return result
     }
 
-    /// Every key in `expected` must equal the observed value; arrays must
-    /// match element by element.
     static func match(_ expected: Any, _ observed: Any, path: String, into mismatches: inout [String]) {
         switch (expected, observed) {
         case (let expected as [String: Any], let observed as [String: Any]):

@@ -2,7 +2,6 @@ namespace Tuna.Monitor;
 
 public enum ConnectionKind
 {
-    /// <summary>Establishing (or re-establishing) the connection.</summary>
     Connecting,
 
     /// <summary>Health was checked and the event stream is delivering updates.</summary>
@@ -118,7 +117,6 @@ public sealed class MonitorState
     /// <summary>Whether a snapshot has been applied since the cursor was last reset.</summary>
     public bool HasSnapshot { get; set; }
 
-    /// <summary>Set when the state was rebuilt after missing events.</summary>
     public string? Notice { get; set; }
 
     /// <summary>The most recent failed control, until the next control is sent.</summary>
@@ -356,7 +354,6 @@ public sealed class MonitorState
         }
     }
 
-    /// <summary>Newest first, keeping <see cref="RecentFetchLimit"/>.</summary>
     private static List<Job> SortedRecent(IEnumerable<Job> jobs) =>
         [.. jobs
             .OrderByDescending(other => other.FinishedAt?.Seconds ?? long.MinValue)

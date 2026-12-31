@@ -19,7 +19,6 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 )
 
-// DefaultHeartbeatInterval is the initial runner stream heartbeat period.
 const DefaultHeartbeatInterval = 5 * time.Second
 
 // streamBuffer bounds the live events queued for one runner stream. A stream
@@ -49,8 +48,8 @@ type Runner struct {
 	resources FinishResources
 
 	mu       sync.Mutex
-	shutdown chan struct{} // closed when the broker announces shutdown
-	streams  int           // job streams that have not yet ended
+	shutdown chan struct{}
+	streams  int
 }
 
 func NewRunner(s *scheduler.Scheduler, hub *Hub, o RunnerOptions) (*Runner, error) {
@@ -247,7 +246,6 @@ func (b *Runner) serve(ctx context.Context, stream grpc.ServerStreamingServer[pb
 	b.track(1)
 	defer b.track(-1)
 	seq := b.sched.EventSeq()
-	// kind records why the stream ended, for a queued job's removal detail.
 	kind := scheduler.DisconnectClosed
 	if reg != nil {
 		seq = reg.Seq
@@ -323,7 +321,7 @@ func (b *Runner) serve(ctx context.Context, stream grpc.ServerStreamingServer[pb
 // transition is sent once; the snapshot already carries the state it shows.
 type tracker struct {
 	granted, cancelled bool
-	maintenance        bool // a maintenance notice has been sent
+	maintenance        bool
 	position           *pb.QueuePositionChanged
 }
 

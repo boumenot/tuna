@@ -1,9 +1,6 @@
 import AppKit
 import TunaMonitorCore
 
-/// Draws the Dock tile: the worklog of the longest-running
-/// job inside a ring coloured by state, with `+N` for other running jobs,
-/// plus a bordered icon and a stop light for the queue.
 final class DockTileView: NSView {
     var tile = Presentation.DockTile(style: .notLive, label: "!", otherRunning: 0, badge: nil, light: .unknown)
 
@@ -51,9 +48,6 @@ final class DockTileView: NSView {
         }
     }
 
-    /// A vertical stop light at the left from the broker's queue state: red
-    /// when paused, amber when blocked, recovering or in error, green when
-    /// idle or running, all dark when the state is unknown.
     private func drawStopLight(in bounds: NSRect) {
         let width = bounds.width * 0.17
         let height = bounds.height * 0.5
@@ -75,7 +69,6 @@ final class DockTileView: NSView {
         }
     }
 
-    /// Installs this view as the Dock tile and shows `tile`.
     @MainActor
     func show(_ tile: Presentation.DockTile) {
         if NSApp.dockTile.contentView !== self { NSApp.dockTile.contentView = self }

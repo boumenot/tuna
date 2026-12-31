@@ -13,7 +13,6 @@ import (
 	"github.com/mattn/go-isatty"
 )
 
-// timestampFlag is --timestamps (elapsed), --timestamps=wall or --timestamps=utc.
 type timestampFlag string
 
 func (f *timestampFlag) String() string   { return string(*f) }
@@ -146,7 +145,7 @@ type logPrinter struct {
 	o           logOptions
 	summary     *pb.OutputSummary
 	prev        int64 // last printed index; -1 before the first
-	midLine     bool  // the last record printed did not end its line
+	midLine     bool
 	midStream   pb.OutputStream
 	markerShown bool
 }
@@ -214,7 +213,6 @@ func (p *logPrinter) print(line *pb.OutputLine) error {
 	return err
 }
 
-// printLogs pages through a job's retained output.
 func printLogs(ctx context.Context, client pb.ControlServiceClient, job string, o logOptions, stdout, stderr io.Writer) error {
 	req := &pb.GetJobOutputRequest{JobId: job, Tail: o.tail, Stream: o.stream}
 	if o.tail == 0 {

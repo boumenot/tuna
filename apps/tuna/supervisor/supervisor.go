@@ -1,6 +1,3 @@
-// Package supervisor keeps one broker running for hosts whose per-user
-// service manager does not restart it. On Windows a Task Scheduler logon task
-// runs `tuna supervise`, which restarts `tuna service` like launchd KeepAlive.
 package supervisor
 
 import (
@@ -12,14 +9,11 @@ import (
 )
 
 const (
-	// Throttle is the minimum interval between broker starts, matching the
-	// launchd agent's ThrottleInterval.
 	Throttle = 30 * time.Second
-	// MaxLogBytes is the size at which the log moves to LOG.1 before a start.
+
 	MaxLogBytes = 8 << 20
 )
 
-// Options configures one supervisor.
 type Options struct {
 	// Log is the absolute path receiving broker output and supervisor events.
 	Log string

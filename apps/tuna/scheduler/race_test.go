@@ -13,7 +13,7 @@ import (
 func TestRaceSameKeyNoWaitHasOneOutcome(t *testing.T) {
 	for _, capacity := range []uint32{1, 4} {
 		h := newHarness(t, capacity, nil)
-		h.queued(1) // capacity 1 forces busy; capacity 4 admits
+		h.queued(1)
 		req := request(t, 1)
 		var wg sync.WaitGroup
 		ids := make([]string, 16)

@@ -31,7 +31,6 @@ type jobLeaf struct {
 	ref string
 }
 
-// runnerScope is the runner's delegated transient scope, acquired once.
 type runnerScope struct {
 	rel string // the scope's path relative to the cgroup2 mount
 }
@@ -41,12 +40,11 @@ var (
 	scope     *runnerScope
 	scopeErr  error
 
-	// acquireScope, subreaping and the cgroup2 mount are replaced in tests.
 	acquireScope = delegateScope
 	becomeReaper = true
 	cgroupRoot   = "/sys/fs/cgroup"
 
-	linuxCommands sync.Map // *exec.Cmd -> *jobLeaf while the command is reported.
+	linuxCommands sync.Map
 )
 
 const scopeTimeout = 10 * time.Second
@@ -98,7 +96,6 @@ func (l *jobLeaf) value() string {
 	return l.ref
 }
 
-// leafContext attaches the job's containment to a request.
 func leafContext(ctx context.Context, l *jobLeaf) context.Context {
 	if l == nil {
 		return ctx

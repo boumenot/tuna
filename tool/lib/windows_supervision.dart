@@ -17,7 +17,6 @@ const windowsMonitorAppUserModelId = 'Tuna.Monitor';
 /// The per-user Start menu shortcut name, without `.lnk`.
 const windowsMonitorShortcut = 'Tuna Monitor';
 
-/// The outcome of removing the Start menu shortcut.
 enum ShortcutRemoval { removed, absent, foreign }
 
 /// Defines Tuna.Shortcut.Save, which writes a shell link with an
@@ -96,7 +95,6 @@ namespace Tuna {
 '@
 ''';
 
-/// A `tuna.exe` process as reported by Windows.
 class WindowsProcess {
   const WindowsProcess({
     required this.pid,
@@ -111,7 +109,6 @@ class WindowsProcess {
   final String? commandLine;
 }
 
-/// The single exec action of an existing logon task.
 class WindowsTask {
   const WindowsTask({
     required this.command,
@@ -126,8 +123,6 @@ class WindowsTask {
   final bool enabled;
 }
 
-/// Per-user Windows service-manager operations. Abstracted so tests never
-/// register tasks, stop processes or edit the user's PATH.
 abstract class WindowsServices {
   Future<String> accountSid();
   Future<List<WindowsProcess>> processes();
@@ -452,7 +447,6 @@ String renderWindowsTask({
 ''';
 }
 
-/// Returns the first argument after the program in a Windows command line.
 String? _firstArgument(String commandLine) {
   var rest = commandLine.trimLeft();
   if (rest.startsWith('"')) {
@@ -468,8 +462,6 @@ String? _firstArgument(String commandLine) {
   return match?.group(1);
 }
 
-/// Whether a tuna.exe process is (or may be) a broker or supervisor rather
-/// than a runner or a control command.
 bool _windowsBrokerProcess(WindowsProcess process) =>
     process.commandLine == null ||
     const {
@@ -595,7 +587,6 @@ class _WindowsSupervision {
     );
   }
 
-  /// Returns the task to its previous state after a failed operation.
   Future<void> restoreRunning() async {
     if (!this.stopped) return;
     this.stopped = false;
@@ -617,8 +608,6 @@ class _WindowsSupervision {
     }
   }
 
-  /// Registers a missing task, enables and starts it, then waits for broker
-  /// readiness.
   Future<void> activate() async {
     final logFile = File(this.log);
     final offset = await logFile.exists() ? await logFile.length() : 0;

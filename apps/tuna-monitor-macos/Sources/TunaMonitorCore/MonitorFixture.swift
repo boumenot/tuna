@@ -55,7 +55,6 @@ public struct MonitorFixture {
     public var home: String
     public var state: MonitorState
     public var view: View
-    /// The fixture's expectations, as parsed JSON, for tests.
     public var expect: [String: Any]
     /// The selected job's retained output for the viewer.
     public var fullOutput: JobOutput.Full?

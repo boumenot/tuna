@@ -13,7 +13,6 @@ import (
 	"time"
 )
 
-// BackupsKept is how many pre-migration backups are retained.
 const BackupsKept = 3
 
 const backupInfix = ".backup-v"
@@ -51,8 +50,6 @@ func backupBeforeMigration(ctx context.Context, conn *sql.Conn, path string, fro
 	if err := conn.QueryRowContext(ctx, "SELECT page_count, page_size FROM pragma_page_count, pragma_page_size").Scan(&pages, &pageSize); err != nil {
 		return "", fmt.Errorf("measure database: %w", err)
 	}
-	// The copy needs at most the database's size; the migration that
-	// follows may need about as much again.
 	needed := uint64(2 * pages * pageSize)
 	free, err := freeBytes(directory)
 	if err != nil {
@@ -85,9 +82,6 @@ func backupBeforeMigration(ctx context.Context, conn *sql.Conn, path string, fro
 	return final, nil
 }
 
-// sameState reports whether backup records the same broker state as the
-// database: every committed change advances the event or queue sequence.
-// Any doubt means no.
 func sameState(ctx context.Context, conn *sql.Conn, backup string) bool {
 	if _, err := conn.ExecContext(ctx, "ATTACH DATABASE ? AS backup", backup); err != nil {
 		return false

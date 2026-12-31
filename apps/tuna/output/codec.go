@@ -30,14 +30,12 @@ var (
 		zstd.WithDecoderMaxWindow(MaxFrameBytes))
 )
 
-// Stats are the raw counts of a frame's records.
 type Stats struct {
 	Records  int64
 	RawBytes int64 // record bytes plus one per newline
 	Lines    int64 // newline-terminated records
 }
 
-// Count returns the raw counts of records.
 func Count(records []*pb.OutputRecord) Stats {
 	var s Stats
 	for _, r := range records {

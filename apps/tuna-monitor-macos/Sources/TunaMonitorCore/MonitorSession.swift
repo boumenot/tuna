@@ -14,7 +14,6 @@ public final class MonitorSession {
     public private(set) var pendingConfirmation: ControlAction?
     /// The current dialog's checkbox; dismissal discards this choice.
     public var suppressPendingConfirmation = false
-    /// Controls sent and not yet answered.
     public private(set) var inFlight: Set<ControlAction> = []
 
     @ObservationIgnored private let client: any BrokerClient
@@ -298,8 +297,7 @@ public final class MonitorSession {
                 try await self.receive(event)
             }
         }
-        // Sleeps until the heartbeat deadline rather than polling, so an idle
-        // monitor wakes about once per heartbeat.
+
         let watchdog = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 let remaining: Duration
@@ -403,7 +401,6 @@ public final class MonitorSession {
         }
     }
 
-    /// Three missed broker heartbeats, but never less than the minimum.
     private var heartbeatTimeout: Duration {
         max(self.minimumHeartbeatTimeout, self.heartbeatInterval * 3)
     }

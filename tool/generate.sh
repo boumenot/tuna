@@ -37,7 +37,6 @@ for tool in protoc protoc-gen-go protoc-gen-go-grpc swift dotnet; do
   fi
 done
 
-# Only the Package.resolved versions, which flake.nix verifies, are used.
 swift_build=(swift build --package-path "$swift_package" -c release
   --only-use-versions-from-resolved-file)
 for product in protoc-gen-swift protoc-gen-grpc-swift-2; do
@@ -56,8 +55,6 @@ grpc_tools="$(cd "$root" && dotnet msbuild "$dotnet_project" -getProperty:PkgGrp
 cp "$grpc_tools/tools/macosx_universal/grpc_csharp_plugin" "$out/bin/"
 chmod 755 "$out/bin/grpc_csharp_plugin"
 
-# The contract's go_package option names apps/tuna/gen/tunapb; outputs are
-# written relative to the proto and copied into place below.
 protoc -I "$root/docs" \
   --go_out="$out/go" --go_opt=paths=source_relative \
   --go-grpc_out="$out/go" --go-grpc_opt=paths=source_relative \

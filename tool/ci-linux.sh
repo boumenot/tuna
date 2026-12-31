@@ -68,7 +68,6 @@ broker=$!
 
 cleanup() {
   local code=$?
-  # No service registration or restart: retire this job's broker only.
   if kill -0 "$broker" 2>/dev/null; then
     kill -TERM "$broker"
     wait "$broker" || true

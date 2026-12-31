@@ -5,7 +5,6 @@ import 'dart:typed_data';
 import 'package:tuna_tool/dev.dart';
 import 'package:test/test.dart';
 
-/// In-memory GitHub releases with optional interference before a call.
 class FakeReleaseApi implements ReleaseApi {
   FakeReleaseApi({this.commit = 'abc'});
 
@@ -105,7 +104,6 @@ class FakeReleaseApi implements ReleaseApi {
     if (body != null) this.bodies[id] = body;
     this.releases[id] = GitHubRelease.fromJson({
       'id': id,
-      // Like GitHub, an update sets the draft's tag to the one it sends.
       'tag_name': tag,
       'name': name,
       'draft': old.draft,

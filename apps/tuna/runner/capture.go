@@ -21,8 +21,6 @@ import (
 )
 
 const (
-	// captureFlushInterval bounds how long captured output waits before
-	// it is sent, including an unterminated line.
 	captureFlushInterval = 2 * time.Second
 	// captureQueue bounds the frames waiting to be sent; beyond it output
 	// is dropped rather than slowing the command.
@@ -55,8 +53,8 @@ type capture struct {
 
 	readers sync.WaitGroup
 	queue   chan captureBatch
-	sent    chan struct{} // closed when the sender returns
-	stop    chan struct{} // ends the flush ticker
+	sent    chan struct{}
+	stop    chan struct{}
 	cancel  context.CancelFunc
 
 	mu         sync.Mutex
@@ -65,7 +63,7 @@ type capture struct {
 	pendingRaw int
 	partial    [2][]byte
 	partialAt  [2]int64
-	err        *string // the first capture failure
+	err        *string
 }
 
 func isTerminal(w io.Writer) bool {
@@ -124,7 +122,6 @@ func (c *capture) started(ctx context.Context) {
 	go c.tick()
 }
 
-// abort releases the pipes of a command that did not start.
 func (c *capture) abort() {
 	for i := range c.reads {
 		for _, f := range []*os.File{c.reads[i], c.writes[i]} {
@@ -181,7 +178,6 @@ func (c *capture) copy(i int) {
 	c.mu.Unlock()
 }
 
-// record splits data into line records, at most MaxRecordBytes each.
 func (c *capture) record(i int, data []byte, at int64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -233,7 +229,6 @@ func (c *capture) emitLocked(i int, data []byte, newline bool) {
 	}
 }
 
-// cutLocked queues the pending records without blocking the command.
 func (c *capture) cutLocked() {
 	if len(c.pending) == 0 {
 		return
@@ -332,8 +327,6 @@ func (c *capture) append(ctx context.Context, seq uint64, data []byte, final boo
 	return resp.GetDuplicate(), err
 }
 
-// finish waits for the command's output to close, bounded once the
-// command has exited, and delivers the final frame before ctx ends.
 func (c *capture) finish(ctx context.Context) {
 	if c == nil {
 		return

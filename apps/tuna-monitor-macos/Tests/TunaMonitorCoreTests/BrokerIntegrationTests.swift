@@ -24,7 +24,7 @@ struct BrokerIntegrationTests {
             .appendingPathComponent("tuna-monitor-test-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        // The broker creates both directories privately.
+
         let dataDir = root.appendingPathComponent("data")
         let lockDir = root.appendingPathComponent("singleton")
         let port = try freePort()
@@ -127,7 +127,6 @@ private func launch(_ executable: String, _ arguments: [String], environment: [S
     return process
 }
 
-/// A loopback port that was free a moment ago.
 private func freePort() throws -> Int {
     let fd = socket(AF_INET, SOCK_STREAM, 0)
     guard fd >= 0 else { throw POSIXError(.EIO) }

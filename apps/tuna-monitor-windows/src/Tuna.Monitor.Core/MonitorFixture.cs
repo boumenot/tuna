@@ -12,7 +12,6 @@ public enum MonitorPage
     Workload,
 }
 
-/// <summary>What a fixture shows: the page, tab, selection and history options.</summary>
 public sealed record MonitorFixtureView(
     MonitorPage Page,
     ActiveTab Tab,
@@ -229,7 +228,6 @@ public sealed class MonitorFixture
 
     public MonitorFixtureView View { get; }
 
-    /// <summary>The fixture's expectations, for tests.</summary>
     public JsonObject Expect { get; }
 
     /// <summary>The selected job's retained output for the viewer.</summary>
