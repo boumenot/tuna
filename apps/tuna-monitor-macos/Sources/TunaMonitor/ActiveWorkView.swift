@@ -360,7 +360,6 @@ struct ActiveWorkView<Details: View>: View {
             if selected { Rectangle().fill(Color.blue).frame(width: 3) }
         }
         .contextMenu {
-            Button("Copy job ID") { copySidebarText(job.jobID) }
             ForEach(actions, id: \.self) { action in
                 Button(action.title) { self.session.request(action) }
                     .disabled(!self.state.isLive || self.session.inFlight.contains(action))
@@ -473,9 +472,6 @@ struct ActiveWorkView<Details: View>: View {
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
-                .contextMenu {
-                    if let selected { Button("Copy job ID") { copySidebarText(selected.jobID) } }
-                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }

@@ -472,7 +472,6 @@ internal sealed class ActiveWorkView
         if (!menu.IsOpen && (menu.Items.Count == 0 || !menu.Items.OfType<MenuItem>().Select(item => item.Tag).OfType<ControlAction>().SequenceEqual(available)))
         {
             menu.Items.Clear();
-            menu.Items.Add(SidebarActions.CopyJobId(job.JobId));
             foreach (var action in available)
             {
                 var item = new MenuItem { Header = action.Title, Tag = action };
@@ -693,7 +692,7 @@ internal sealed class ActiveWorkView
 
     private void ShowSelected(MonitorState state, Job? job)
     {
-        this.selectedHeading.Show(this.selectedPanel, job?.JobId);
+        this.selectedHeading.Show(job?.JobId);
         this.selectedEmpty.Visibility = job is null ? Visibility.Visible : Visibility.Collapsed;
         this.selectedBody.Visibility = job is null ? Visibility.Collapsed : Visibility.Visible;
         if (job is null)

@@ -479,7 +479,6 @@ internal sealed class FinishedHistoryView
                 button.Padding = new Thickness(0);
                 var id = entry.Job.JobId;
                 button.Click += (_, _) => this.Select(id);
-                button.ContextMenu = new ContextMenu { Items = { SidebarActions.CopyJobId(id) } };
                 this.buttons.Add(id, button);
             }
             var chosen = entry.Job.JobId == selected?.Job.JobId;
@@ -655,7 +654,7 @@ internal sealed class FinishedHistoryView
 
     private void ShowSelected(MonitorState state, FinishedHistoryEntry? entry)
     {
-        this.selectedHeading.Show(this.selectedPanel, entry?.Job.JobId);
+        this.selectedHeading.Show(entry?.Job.JobId);
         this.selectedEmpty.Visibility = entry is null ? Visibility.Visible : Visibility.Collapsed;
         this.command.Visibility = entry is null ? Visibility.Collapsed : Visibility.Visible;
         this.selected.Visibility = entry is null ? Visibility.Collapsed : Visibility.Visible;

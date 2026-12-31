@@ -104,9 +104,6 @@ struct FinishedHistoryView<Details: View>: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(12)
                                 .contentShape(Rectangle())
-                                .contextMenu {
-                                    if let selected { Button("Copy job ID") { copySidebarText(selected.id) } }
-                                }
                             }
                             .onAppear {
                                 if self.revealOutput { proxy.scrollTo(OutputPanelView.anchor, anchor: .bottom) }
@@ -398,9 +395,6 @@ struct FinishedHistoryView<Details: View>: View {
         )
         .accessibilityValue(selected ? "Selected" : "")
         .help("\(entry.outcome.title) · select for details")
-        .contextMenu {
-            Button("Copy job ID") { copySidebarText(entry.id) }
-        }
     }
 
     @ViewBuilder

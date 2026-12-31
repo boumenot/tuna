@@ -145,10 +145,9 @@ them on both platforms.
 
 - The heading's tooltip is the full job ID, and a copy icon beside the
   heading copies it, showing a checkmark for about 1.5 seconds after a
-  successful copy. **Copy job ID** is also on both the row and sidebar
-  context menus. No visible ID, session link, or repeat of
-  the row's state, weight, start/queue time or elapsed/waiting time; the
-  C22 auto-weight lines still appear.
+  successful copy. There is no **Copy job ID** context menu. No visible ID,
+  session link, or repeat of the row's state, weight, start/queue time or
+  elapsed/waiting time; the C22 auto-weight lines still appear.
 - Worklogs show `repo · Worklog #N`, then one title line, truncated at the
   end. Both link to the same issue and show the full issue title on hover.
   Remove one leading `Worklog: ` from the displayed title. If lookup is

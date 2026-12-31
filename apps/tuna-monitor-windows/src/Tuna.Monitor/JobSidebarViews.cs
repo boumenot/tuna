@@ -133,7 +133,7 @@ internal sealed class SidebarHeading : StackPanel
         this.Children.Add(this.copy);
     }
 
-    public void Show(FrameworkElement sidebar, string? id)
+    public void Show(string? id)
     {
         if (id == this.jobId)
         {
@@ -143,7 +143,6 @@ internal sealed class SidebarHeading : StackPanel
         this.ShowCopied(false);
         this.title.ToolTip = id;
         this.copy.Visibility = id is null ? Visibility.Collapsed : Visibility.Visible;
-        sidebar.ContextMenu = id is null ? null : new ContextMenu { Items = { SidebarActions.CopyJobId(id) } };
     }
 
     private void ShowCopied(bool copied)
@@ -162,13 +161,6 @@ internal sealed class SidebarHeading : StackPanel
 
 internal static class SidebarActions
 {
-    public static MenuItem CopyJobId(string id)
-    {
-        var item = new MenuItem { Header = "Copy job ID" };
-        item.Click += (_, _) => Copy(id);
-        return item;
-    }
-
     public static bool Copy(string text)
     {
         try
