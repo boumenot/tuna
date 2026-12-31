@@ -28,8 +28,9 @@ monitor (`apps/tuna-monitor-macos`), the Swift and .NET contract libraries
    establish the visible result. Review the diff for process lifetime,
    protocol compatibility, permission boundaries and error reporting.
 5. **Integrate.** "Implement #N", "ship #N", "merge #N" or "land #N"
-   (a worklog or its PR) authorizes the full `ship-worklog` loop: commit,
-   push, PR, gates, fixes, rebase, merge to `master` and close the worklog.
+   (a worklog or its PR) authorizes the full shared `ship-worklog` loop:
+   commit, push, PR, gates, fixes, rebase, squash-merge to `master` and
+   close the worklog.
    "Implement #N" continues through PR and merge. Use judgement on
    approvals per that skill's approval criteria; it owns the loop. The
    [shipping criteria](#shipping-criteria) below are this repository's
@@ -162,8 +163,8 @@ is human; CI does not compare pixels.
 
 Check CLI exit propagation, admission/no-wait, nesting, cancellation and the
 shared default port when changing runner behavior. Use temporary brokers
-only for isolated tests. Record the platforms actually exercised. No fixed coverage percentage or named-model
-review requirements are imported.
+only for isolated tests. Record the platforms actually exercised. Tuna adds
+no fixed coverage percentage.
 
 ### Continuous integration
 
@@ -205,20 +206,24 @@ its [macOS](../tool/ci-macos.sh), [Windows](../tool/ci-windows.ps1) and
 
 ## Worklog state
 
-Use exactly one `status:*` label and at most one `size:*`. Labels and
-`Phase:` must match reality:
+Use exactly one `status:*` label and at most one `size:*`. The status label
+is authoritative; `Phase:` is optional and only describes active work:
 
-| Phase | Label |
+| Label | `Phase:` if present |
 |---|---|
-| not started | `status:not-started` |
-| intake / implementing / gating | `status:in-progress` |
-| blocked | `status:blocked` |
-| pr-open / awaiting user check / integrating | `status:pr-open` |
-| done | `status:completed` |
-| cancelled | `status:cancelled` |
+| `status:in-progress` | intake / implementing / gating |
+| `status:pr-open` | pr-review / awaiting user check / integrating |
+| `status:blocked` | retain the phase where work stopped |
+| `status:not-started`, `status:completed`, `status:cancelled` | omit |
 
-PR phases apply only when a PR was requested. Local-only work can finish at
+PR phases require an open PR. Local-only work can finish at
 an authorized, verified commit. Preserve append-only session history.
-The [worklogs skill](../.github/skills/worklogs/SKILL.md) defines the body
-template; [implementing-worklogs](../.github/skills/implementing-worklogs/SKILL.md)
-records the authorized scope and resumes only within it.
+The shared [worklogs skill](https://github.com/boumenot/echobase/blob/master/skills/worklogs/SKILL.md)
+defines the body template. The shared
+[ship-worklog skill](https://github.com/boumenot/echobase/blob/master/skills/ship-worklog/SKILL.md)
+defines how to record and verify authorization for each action. Those links
+require access to Echobase. Without the shared procedure, do not infer
+permission from a worklog; get explicit authorization for each action. Preserve
+legacy date-only authorization records as written; do not retrofit times,
+scope or permissions. If the record does not establish authorization for an
+action under shared intake, get fresh explicit authorization before acting.

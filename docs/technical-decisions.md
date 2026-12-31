@@ -73,10 +73,11 @@ conversion stays for databases written by earlier builds.
 
 ## Repository skills and lifecycle
 
-Keep repository worklog and verification/TDD/debug/review skills without
-fixed-model gates. "Implement/ship/merge/land #N" authorizes the
-`ship-worklog` loop; the lifecycle's shipping criteria add this
-repository's gates. [skills/tuna](../skills/tuna/SKILL.md) is the
+Keep `tuna-modeling` repository-local. Use the
+[shared skills](skills.md) for worklogs, shipping and its tribunal,
+verification, test-driven development, and debugging. The
+[development lifecycle](development-lifecycle.md) defines Tuna's
+additional shipping gates. [skills/tuna](../skills/tuna/SKILL.md) is the
 portable consumer template for the installed `tuna` runner, and
 [skills/list-worklogs](../skills/list-worklogs/SKILL.md) a read-only
 worklog-list template. `dart tool/dev.dart package skill` packages only the
