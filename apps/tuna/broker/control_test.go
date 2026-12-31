@@ -77,6 +77,98 @@ func TestControlRejectsInvalidTimestampBounds(t *testing.T) {
 	}
 }
 
+func TestCapacityControlPublishesIdleResizeAndDoesNotPersistOverride(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "broker.db")
+	store, err := storage.Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	hub := NewHub()
+	options := scheduler.Options{
+		Config: scheduler.DefaultConfig(2), ServiceVersion: "test", PID: 123,
+		Sampler: testSampler{}, Publish: hub.Publish,
+	}
+	options.Config.MaxCPULoadPercent = 130
+	s, _, err := scheduler.Start(ctx, store, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := NewControl(s, store, Options{ServiceVersion: "test", Hub: hub})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.SetCapacity(ctx, &pb.SetCapacityRequest{}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("zero capacity: %v", err)
+	}
+	sub := hub.Subscribe(4)
+	defer sub.Close()
+	req := &pb.SetCapacityRequest{Capacity: 6}
+	st, err := c.SetCapacity(ctx, req)
+	if err != nil || st.GetCapacity() != 6 || !st.GetRecovering() {
+		t.Fatalf("resize = %v, %v", st, err)
+	}
+	for _, check := range []func(*pb.BrokerEvent) bool{
+		func(event *pb.BrokerEvent) bool { return event.GetStatusChanged().GetCapacity() == 6 },
+		func(event *pb.BrokerEvent) bool { return event.GetQueueChanged() != nil },
+	} {
+		select {
+		case event := <-sub.Events():
+			if !check(event) {
+				t.Fatalf("unexpected resize event: %v", event)
+			}
+		default:
+			t.Fatal("missing resize event")
+		}
+	}
+	if _, err := c.SetCapacity(ctx, req); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case event := <-sub.Events():
+		t.Fatalf("duplicate resize event: %v", event)
+	default:
+	}
+	load, err := c.SetLoadLimit(ctx, &pb.SetLoadLimitRequest{LoadLimitPercent: 160})
+	if err != nil || load.GetLoadLimitPercent() != 160 || load.GetCapacity() != 6 {
+		t.Fatalf("load limit = %v, %v", load, err)
+	}
+	select {
+	case event := <-sub.Events():
+		if got := event.GetStatusChanged().GetLoadLimitPercent(); got != 160 {
+			t.Fatalf("status event load limit = %d, want 160", got)
+		}
+	default:
+		t.Fatal("missing load-limit status event")
+	}
+	if err := s.Stop(ctx); err != nil {
+		t.Fatal(err)
+	}
+	restarted, _, err := scheduler.Start(ctx, store, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := restarted.Snapshot(ctx)
+	if err != nil || snapshot.GetStatus().GetCapacity() != 2 || snapshot.GetStatus().GetLoadLimitPercent() != 130 {
+		t.Fatalf("restart status = %v, %v", snapshot.GetStatus(), err)
+	}
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec("CREATE TRIGGER fail_resize BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT, 'injected'); END"); err != nil {
+		t.Fatal(err)
+	}
+	if events, err := restarted.SetCapacity(ctx, 6); err == nil || len(events) != 0 {
+		t.Fatalf("injected resize failure: events %v, error %v", events, err)
+	}
+	if got := restarted.Config().Capacity; got != 2 {
+		t.Fatalf("capacity after failed resize = %d, want 2", got)
+	}
+}
+
 func TestFinishedOrderRequiresOnlyFinishedState(t *testing.T) {
 	c := &Control{}
 	for _, states := range [][]pb.JobState{

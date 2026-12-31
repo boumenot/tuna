@@ -52,6 +52,7 @@ public struct MonitorState: Equatable, Sendable {
     /// Queue order, head first.
     public var queue: [Tuna_Job] = []
     public var headBlockedReason: Tuna_BlockedReason = .unspecified
+    public var headResourceBlock: Tuna_ResourceBlock?
     /// The broker's operational queue state, from whichever status or queue
     /// event arrived last; both carry the state at their commit.
     public var queueState: Tuna_QueueState = .unspecified
@@ -119,6 +120,7 @@ public struct MonitorState: Equatable, Sendable {
             self.status = snapshot.status
             self.queue = snapshot.queue.jobs
             self.headBlockedReason = snapshot.queue.headBlockedReason
+            self.headResourceBlock = snapshot.queue.hasHeadResourceBlock ? snapshot.queue.headResourceBlock : nil
             self.queueState = snapshot.queue.queueState
             self.active = Self.sortedActive(snapshot.activeJobs)
             self.lastEventSeq = event.eventSeq
@@ -144,12 +146,14 @@ public struct MonitorState: Equatable, Sendable {
         case .queueChanged(let queue):
             self.queue = queue.jobs
             self.headBlockedReason = queue.headBlockedReason
+            self.headResourceBlock = queue.hasHeadResourceBlock ? queue.headResourceBlock : nil
             self.queueState = queue.queueState
             let queued = Set(queue.jobs.map(\.jobID))
             self.active.removeAll { queued.contains($0.jobID) }
         case .statusChanged(let status):
             self.status = status
             self.headBlockedReason = status.headBlockedReason
+            self.headResourceBlock = status.hasHeadResourceBlock ? status.headResourceBlock : nil
             self.queueState = status.queueState
         case .jobDeleted(let id):
             self.remove(id, updateRecent: self.recentLoad == .available && event.eventSeq > self.recentSnapshotSeq)

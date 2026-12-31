@@ -120,7 +120,7 @@ public enum Presentation {
         guard let status = state.status else { return nil }
         let occupied = state.occupied
         var parts = ["Capacity \(occupied)/\(status.capacity)"]
-        if occupied > status.capacity { parts.append("over capacity (force-started work)") }
+        if occupied > status.capacity { parts.append("over capacity") }
         parts.append("\(state.runningCount) running")
         parts.append("\(state.queuedCount) queued")
         parts.append("queue \(Self.queueStateName(state.currentQueueState).lowercased())")
@@ -134,10 +134,30 @@ public enum Presentation {
         ].compactMap { $0 }
         if !loads.isEmpty { parts.append("load " + loads.joined(separator: " / ")) }
         var line = parts.joined(separator: " · ")
-        if let head = Self.blockedText(state.headBlockedReason, job: nil, capacity: status.capacity) {
+        if let head = Self.headResourceText(state) ?? Self.blockedText(state.headBlockedReason, job: nil, capacity: status.capacity) {
             line += "\nQueue head: \(head)"
         }
         return line
+    }
+
+    private static func headResourceText(_ state: MonitorState) -> String? {
+        guard state.headBlockedReason == .resourceCheck, let block = state.headResourceBlock else { return nil }
+        switch block.check {
+        case .cpuLoad:
+            let percent = String(format: "%.0f%%", block.observedPercent)
+            let limit = String(format: "%.0f%%", block.thresholdPercent)
+            if let status = state.status, status.hasLoadAverage1M, status.processorCount > 0 {
+                return "Waiting for CPU load: \(percent) of \(status.processorCount) cores (limit \(limit))"
+            }
+            return "Waiting for CPU utilization: \(percent) (limit \(limit))"
+        case .freeMemory:
+            return String(format: "Waiting for free memory: %.1f%% (floor %g%%)", block.observedPercent, block.thresholdPercent)
+        case .settling:
+            return block.hasSettleInterval ? "Waiting for \(block.settleInterval.seconds) s between admissions" : nil
+        case .sampleUnavailable:
+            return "Waiting for resource readings"
+        default: return nil
+        }
     }
 
     // MARK: Jobs

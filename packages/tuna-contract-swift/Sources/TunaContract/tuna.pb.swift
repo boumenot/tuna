@@ -948,6 +948,84 @@ public nonisolated enum Tuna_AnalyticsOutcome: SwiftProtobuf.Enum, Swift.CaseIte
 
 }
 
+/// Additional detail for RESOURCE_CHECK. Older clients still see the
+/// existing generic blocked reason.
+public nonisolated struct Tuna_ResourceBlock: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var check: Tuna_ResourceBlock.Check = .unspecified
+
+  /// CPU_LOAD or FREE_MEMORY
+  public var observedPercent: Double = 0
+
+  /// CPU_LOAD or FREE_MEMORY
+  public var thresholdPercent: Double = 0
+
+  /// SETTLING
+  public var settleInterval: SwiftProtobuf.Google_Protobuf_Duration {
+    get {_settleInterval ?? SwiftProtobuf.Google_Protobuf_Duration()}
+    set {_settleInterval = newValue}
+  }
+  /// Returns true if `settleInterval` has been explicitly set.
+  public var hasSettleInterval: Bool {self._settleInterval != nil}
+  /// Clears the value of `settleInterval`. Subsequent reads from it will return its default value.
+  public mutating func clearSettleInterval() {self._settleInterval = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public nonisolated enum Check: SwiftProtobuf.Enum, Swift.CaseIterable {
+    public typealias RawValue = Int
+    case unspecified // = 0
+    case cpuLoad // = 1
+    case freeMemory // = 2
+    case settling // = 3
+    case sampleUnavailable // = 4
+    case UNRECOGNIZED(Int)
+
+    public init() {
+      self = .unspecified
+    }
+
+    public init?(rawValue: Int) {
+      switch rawValue {
+      case 0: self = .unspecified
+      case 1: self = .cpuLoad
+      case 2: self = .freeMemory
+      case 3: self = .settling
+      case 4: self = .sampleUnavailable
+      default: self = .UNRECOGNIZED(rawValue)
+      }
+    }
+
+    public var rawValue: Int {
+      switch self {
+      case .unspecified: return 0
+      case .cpuLoad: return 1
+      case .freeMemory: return 2
+      case .settling: return 3
+      case .sampleUnavailable: return 4
+      case .UNRECOGNIZED(let i): return i
+      }
+    }
+
+    // The compiler won't synthesize support with the UNRECOGNIZED case.
+    public static let allCases: [Tuna_ResourceBlock.Check] = [
+      .unspecified,
+      .cpuLoad,
+      .freeMemory,
+      .settling,
+      .sampleUnavailable,
+    ]
+
+  }
+
+  public init() {}
+
+  fileprivate var _settleInterval: SwiftProtobuf.Google_Protobuf_Duration? = nil
+}
+
 public nonisolated struct Tuna_ClientInfo: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -2507,7 +2585,7 @@ public nonisolated struct Tuna_BrokerStatus: @unchecked Sendable {
     set {_uniqueStorage()._capacity = newValue}
   }
 
-  /// may exceed capacity after force-start
+  /// may exceed capacity after a decrease or force-start
   public var occupied: UInt32 {
     get {_storage._occupied}
     set {_uniqueStorage()._occupied = newValue}
@@ -2658,6 +2736,45 @@ public nonisolated struct Tuna_BrokerStatus: @unchecked Sendable {
     set {_uniqueStorage()._machineID = newValue}
   }
 
+  /// effective CPU sharing limit
+  public var loadLimitPercent: UInt32 {
+    get {_storage._loadLimitPercent ?? 0}
+    set {_uniqueStorage()._loadLimitPercent = newValue}
+  }
+  /// Returns true if `loadLimitPercent` has been explicitly set.
+  public var hasLoadLimitPercent: Bool {_storage._loadLimitPercent != nil}
+  /// Clears the value of `loadLimitPercent`. Subsequent reads from it will return its default value.
+  public mutating func clearLoadLimitPercent() {_uniqueStorage()._loadLimitPercent = nil}
+
+  /// processor count used by the load sampler
+  public var processorCount: UInt32 {
+    get {_storage._processorCount ?? 0}
+    set {_uniqueStorage()._processorCount = newValue}
+  }
+  /// Returns true if `processorCount` has been explicitly set.
+  public var hasProcessorCount: Bool {_storage._processorCount != nil}
+  /// Clears the value of `processorCount`. Subsequent reads from it will return its default value.
+  public mutating func clearProcessorCount() {_uniqueStorage()._processorCount = nil}
+
+  /// normalized 1m load or Windows utilization
+  public var cpuLoadPercent: Double {
+    get {_storage._cpuLoadPercent ?? 0}
+    set {_uniqueStorage()._cpuLoadPercent = newValue}
+  }
+  /// Returns true if `cpuLoadPercent` has been explicitly set.
+  public var hasCpuLoadPercent: Bool {_storage._cpuLoadPercent != nil}
+  /// Clears the value of `cpuLoadPercent`. Subsequent reads from it will return its default value.
+  public mutating func clearCpuLoadPercent() {_uniqueStorage()._cpuLoadPercent = nil}
+
+  public var headResourceBlock: Tuna_ResourceBlock {
+    get {_storage._headResourceBlock ?? Tuna_ResourceBlock()}
+    set {_uniqueStorage()._headResourceBlock = newValue}
+  }
+  /// Returns true if `headResourceBlock` has been explicitly set.
+  public var hasHeadResourceBlock: Bool {_storage._headResourceBlock != nil}
+  /// Clears the value of `headResourceBlock`. Subsequent reads from it will return its default value.
+  public mutating func clearHeadResourceBlock() {_uniqueStorage()._headResourceBlock = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -2675,7 +2792,7 @@ public nonisolated struct Tuna_GetQueueRequest: Sendable {
   public init() {}
 }
 
-/// queue_state and head_blocked_reason are also in BrokerStatus. Each
+/// queue_state, head_blocked_reason and head_resource_block are also in BrokerStatus. Each
 /// queue_changed and status_changed event is projected when it commits, so a
 /// client keeps the values from whichever of the two it received last.
 public nonisolated struct Tuna_Queue: Sendable {
@@ -2691,9 +2808,20 @@ public nonisolated struct Tuna_Queue: Sendable {
   /// since API 2.1
   public var queueState: Tuna_QueueState = .unspecified
 
+  public var headResourceBlock: Tuna_ResourceBlock {
+    get {_headResourceBlock ?? Tuna_ResourceBlock()}
+    set {_headResourceBlock = newValue}
+  }
+  /// Returns true if `headResourceBlock` has been explicitly set.
+  public var hasHeadResourceBlock: Bool {self._headResourceBlock != nil}
+  /// Clears the value of `headResourceBlock`. Subsequent reads from it will return its default value.
+  public mutating func clearHeadResourceBlock() {self._headResourceBlock = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
+
+  fileprivate var _headResourceBlock: Tuna_ResourceBlock? = nil
 }
 
 public nonisolated struct Tuna_ListJobsRequest: Sendable {
@@ -2934,6 +3062,32 @@ public nonisolated struct Tuna_ResumeQueueRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Tuna_SetCapacityRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// positive explicit capacity
+  public var capacity: UInt32 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Tuna_SetLoadLimitRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// positive whole percent; may exceed 100
+  public var loadLimitPercent: UInt32 = 0
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -3820,6 +3974,59 @@ nonisolated extension Tuna_OutputCaptureMode: SwiftProtobuf._ProtoNameProviding 
 
 nonisolated extension Tuna_AnalyticsOutcome: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0ANALYTICS_OUTCOME_UNSPECIFIED\0\u{1}ANALYTICS_OUTCOME_SUCCEEDED\0\u{1}ANALYTICS_OUTCOME_FAILED\0\u{1}ANALYTICS_OUTCOME_SIGNALED\0\u{1}ANALYTICS_OUTCOME_CANCELLED_BEFORE_START\0\u{1}ANALYTICS_OUTCOME_REMOVED_DISCONNECTED\0\u{1}ANALYTICS_OUTCOME_LAUNCH_FAILED\0\u{1}ANALYTICS_OUTCOME_UNKNOWN\0")
+}
+
+nonisolated extension Tuna_ResourceBlock: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ResourceBlock"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}check\0\u{3}observed_percent\0\u{3}threshold_percent\0\u{3}settle_interval\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularEnumField(value: &self.check) }()
+      case 2: try { try decoder.decodeSingularDoubleField(value: &self.observedPercent) }()
+      case 3: try { try decoder.decodeSingularDoubleField(value: &self.thresholdPercent) }()
+      case 4: try { try decoder.decodeSingularMessageField(value: &self._settleInterval) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.check != .unspecified {
+      try visitor.visitSingularEnumField(value: self.check, fieldNumber: 1)
+    }
+    if self.observedPercent.bitPattern != 0 {
+      try visitor.visitSingularDoubleField(value: self.observedPercent, fieldNumber: 2)
+    }
+    if self.thresholdPercent.bitPattern != 0 {
+      try visitor.visitSingularDoubleField(value: self.thresholdPercent, fieldNumber: 3)
+    }
+    try { if let v = self._settleInterval {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Tuna_ResourceBlock, rhs: Tuna_ResourceBlock) -> Bool {
+    if lhs.check != rhs.check {return false}
+    if lhs.observedPercent != rhs.observedPercent {return false}
+    if lhs.thresholdPercent != rhs.thresholdPercent {return false}
+    if lhs._settleInterval != rhs._settleInterval {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Tuna_ResourceBlock.Check: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0CHECK_UNSPECIFIED\0\u{1}CPU_LOAD\0\u{1}FREE_MEMORY\0\u{1}SETTLING\0\u{1}SAMPLE_UNAVAILABLE\0")
 }
 
 nonisolated extension Tuna_ClientInfo: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
@@ -5872,7 +6079,7 @@ nonisolated extension Tuna_GetStatusRequest: SwiftProtobuf.Message, SwiftProtobu
 
 nonisolated extension Tuna_BrokerStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".BrokerStatus"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}capacity\0\u{1}occupied\0\u{1}paused\0\u{3}paused_at\0\u{1}recovering\0\u{3}queued_jobs\0\u{3}running_jobs\0\u{3}head_blocked_reason\0\u{3}free_memory_bytes\0\u{3}load_average_1m\0\u{3}storage_unavailable\0\u{3}unreconciled_reservations\0\u{3}backfill_limit\0\u{3}queue_mode\0\u{3}queue_state\0\u{3}load_average_5m\0\u{3}load_average_15m\0\u{3}maintenance_at\0\u{3}mode_before_maintenance\0\u{3}unreleased_reservations\0\u{3}maintenance_quiescent\0\u{3}machine_id\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}capacity\0\u{1}occupied\0\u{1}paused\0\u{3}paused_at\0\u{1}recovering\0\u{3}queued_jobs\0\u{3}running_jobs\0\u{3}head_blocked_reason\0\u{3}free_memory_bytes\0\u{3}load_average_1m\0\u{3}storage_unavailable\0\u{3}unreconciled_reservations\0\u{3}backfill_limit\0\u{3}queue_mode\0\u{3}queue_state\0\u{3}load_average_5m\0\u{3}load_average_15m\0\u{3}maintenance_at\0\u{3}mode_before_maintenance\0\u{3}unreleased_reservations\0\u{3}maintenance_quiescent\0\u{3}machine_id\0\u{3}load_limit_percent\0\u{3}processor_count\0\u{3}cpu_load_percent\0\u{3}head_resource_block\0")
 
   fileprivate class _StorageClass {
     var _capacity: UInt32 = 0
@@ -5897,6 +6104,10 @@ nonisolated extension Tuna_BrokerStatus: SwiftProtobuf.Message, SwiftProtobuf._M
     var _unreleasedReservations: UInt32 = 0
     var _maintenanceQuiescent: Bool = false
     var _machineID: String = String()
+    var _loadLimitPercent: UInt32? = nil
+    var _processorCount: UInt32? = nil
+    var _cpuLoadPercent: Double? = nil
+    var _headResourceBlock: Tuna_ResourceBlock? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -5929,6 +6140,10 @@ nonisolated extension Tuna_BrokerStatus: SwiftProtobuf.Message, SwiftProtobuf._M
       _unreleasedReservations = source._unreleasedReservations
       _maintenanceQuiescent = source._maintenanceQuiescent
       _machineID = source._machineID
+      _loadLimitPercent = source._loadLimitPercent
+      _processorCount = source._processorCount
+      _cpuLoadPercent = source._cpuLoadPercent
+      _headResourceBlock = source._headResourceBlock
     }
   }
 
@@ -5969,6 +6184,10 @@ nonisolated extension Tuna_BrokerStatus: SwiftProtobuf.Message, SwiftProtobuf._M
         case 20: try { try decoder.decodeSingularUInt32Field(value: &_storage._unreleasedReservations) }()
         case 21: try { try decoder.decodeSingularBoolField(value: &_storage._maintenanceQuiescent) }()
         case 22: try { try decoder.decodeSingularStringField(value: &_storage._machineID) }()
+        case 23: try { try decoder.decodeSingularUInt32Field(value: &_storage._loadLimitPercent) }()
+        case 24: try { try decoder.decodeSingularUInt32Field(value: &_storage._processorCount) }()
+        case 25: try { try decoder.decodeSingularDoubleField(value: &_storage._cpuLoadPercent) }()
+        case 26: try { try decoder.decodeSingularMessageField(value: &_storage._headResourceBlock) }()
         default: break
         }
       }
@@ -6047,6 +6266,18 @@ nonisolated extension Tuna_BrokerStatus: SwiftProtobuf.Message, SwiftProtobuf._M
       if !_storage._machineID.isEmpty {
         try visitor.visitSingularStringField(value: _storage._machineID, fieldNumber: 22)
       }
+      try { if let v = _storage._loadLimitPercent {
+        try visitor.visitSingularUInt32Field(value: v, fieldNumber: 23)
+      } }()
+      try { if let v = _storage._processorCount {
+        try visitor.visitSingularUInt32Field(value: v, fieldNumber: 24)
+      } }()
+      try { if let v = _storage._cpuLoadPercent {
+        try visitor.visitSingularDoubleField(value: v, fieldNumber: 25)
+      } }()
+      try { if let v = _storage._headResourceBlock {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 26)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -6078,6 +6309,10 @@ nonisolated extension Tuna_BrokerStatus: SwiftProtobuf.Message, SwiftProtobuf._M
         if _storage._unreleasedReservations != rhs_storage._unreleasedReservations {return false}
         if _storage._maintenanceQuiescent != rhs_storage._maintenanceQuiescent {return false}
         if _storage._machineID != rhs_storage._machineID {return false}
+        if _storage._loadLimitPercent != rhs_storage._loadLimitPercent {return false}
+        if _storage._processorCount != rhs_storage._processorCount {return false}
+        if _storage._cpuLoadPercent != rhs_storage._cpuLoadPercent {return false}
+        if _storage._headResourceBlock != rhs_storage._headResourceBlock {return false}
         return true
       }
       if !storagesAreEqual {return false}
@@ -6108,7 +6343,7 @@ nonisolated extension Tuna_GetQueueRequest: SwiftProtobuf.Message, SwiftProtobuf
 
 nonisolated extension Tuna_Queue: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Queue"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}jobs\0\u{3}head_blocked_reason\0\u{3}queue_state\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}jobs\0\u{3}head_blocked_reason\0\u{3}queue_state\0\u{3}head_resource_block\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -6119,12 +6354,17 @@ nonisolated extension Tuna_Queue: SwiftProtobuf.Message, SwiftProtobuf._MessageI
       case 1: try { try decoder.decodeRepeatedMessageField(value: &self.jobs) }()
       case 2: try { try decoder.decodeSingularEnumField(value: &self.headBlockedReason) }()
       case 3: try { try decoder.decodeSingularEnumField(value: &self.queueState) }()
+      case 4: try { try decoder.decodeSingularMessageField(value: &self._headResourceBlock) }()
       default: break
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
     if !self.jobs.isEmpty {
       try visitor.visitRepeatedMessageField(value: self.jobs, fieldNumber: 1)
     }
@@ -6134,6 +6374,9 @@ nonisolated extension Tuna_Queue: SwiftProtobuf.Message, SwiftProtobuf._MessageI
     if self.queueState != .unspecified {
       try visitor.visitSingularEnumField(value: self.queueState, fieldNumber: 3)
     }
+    try { if let v = self._headResourceBlock {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -6141,6 +6384,7 @@ nonisolated extension Tuna_Queue: SwiftProtobuf.Message, SwiftProtobuf._MessageI
     if lhs.jobs != rhs.jobs {return false}
     if lhs.headBlockedReason != rhs.headBlockedReason {return false}
     if lhs.queueState != rhs.queueState {return false}
+    if lhs._headResourceBlock != rhs._headResourceBlock {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -6542,6 +6786,66 @@ nonisolated extension Tuna_ResumeQueueRequest: SwiftProtobuf.Message, SwiftProto
   }
 
   public static func ==(lhs: Tuna_ResumeQueueRequest, rhs: Tuna_ResumeQueueRequest) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Tuna_SetCapacityRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SetCapacityRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}capacity\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt32Field(value: &self.capacity) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.capacity != 0 {
+      try visitor.visitSingularUInt32Field(value: self.capacity, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Tuna_SetCapacityRequest, rhs: Tuna_SetCapacityRequest) -> Bool {
+    if lhs.capacity != rhs.capacity {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Tuna_SetLoadLimitRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SetLoadLimitRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}load_limit_percent\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt32Field(value: &self.loadLimitPercent) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.loadLimitPercent != 0 {
+      try visitor.visitSingularUInt32Field(value: self.loadLimitPercent, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Tuna_SetLoadLimitRequest, rhs: Tuna_SetLoadLimitRequest) -> Bool {
+    if lhs.loadLimitPercent != rhs.loadLimitPercent {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

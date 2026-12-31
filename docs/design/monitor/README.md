@@ -128,7 +128,8 @@ them on both platforms.
 | C9 | Clock times use the local time zone and short time format; fixture renders use UTC and `en-US`. |
 | C10 | Running & queued tabs are `Active`, `Running`, `Queued` and `Attention`. |
 | C11 | Job actions are icon buttons at the end of each row, with the action title as tooltip and accessible name, also offered from a native context menu on the row. The inspector shows details only. |
-| C12 | The header has the title, `Pause Queue`/`Resume Queue`, status line and orange queue-head line described above; the queue state is in the status line, not a separate indicator. |
+| C12 | The header has the title, `Pause Queue`/`Resume Queue`, status line and orange queue-head line described above; the queue state is in the status line, not a separate indicator. The status line uses the latest capacity from `status_changed` and says `over capacity` when held work exceeds it, without attributing the excess to a particular cause. |
+| C12a | Keep raw load averages in the main status line (`load 1m 18.10 / 5m 2.87 / 15m 2.15`) when present. Windows utilization does not produce raw load averages. Show percentages in the warning for a blocked queue head: `Waiting for CPU load: 302% of 6 cores (limit 100%)` for normalized load, `Waiting for CPU utilization: 91% (limit 80%)` for Windows utilization, or `Waiting for free memory: 23.5% (floor 25%)`. Also identify settling or unavailable readings. Use the detail from the latest queue/status event; fall back to `Waiting for memory/load checks` when absent. |
 | C13 | One compact row for active jobs: time, marker, `FORCED` and priority badges (priority only when not the default), command, `status · wN` and a bar relative to the longest in its table. |
 | C14 | Queue chips show position, `·pN` for a non-default priority and `⚠` for attention, e.g. `1·p100`, `3 ⚠`. |
 | C15 | Selected rows are tinted blue with a blue leading edge; selected tabs are blue on a light blue fill. |

@@ -75,6 +75,13 @@ func TestControlRequiresCompatibleBroker(t *testing.T) {
 
 func TestControlRejectsInvalidArgumentsBeforeConnecting(t *testing.T) {
 	for _, args := range [][]string{
+		{"capacity"},
+		{"capacity", "0"},
+		{"capacity", "4294967296"},
+		{"capacity", "4", "6"},
+		{"load-limit"},
+		{"load-limit", "0"},
+		{"load-limit", "NaN"},
 		{"status", "--port", "0"},
 		{"pause", "unexpected"},
 		{"reorder", "abc"},
@@ -86,6 +93,54 @@ func TestControlRejectsInvalidArgumentsBeforeConnecting(t *testing.T) {
 		if !handled || code != 64 || stdout.Len() != 0 || stderr.Len() == 0 {
 			t.Fatalf("%v = %d,%v stdout=%q stderr=%q", args, code, handled, stdout.String(), stderr.String())
 		}
+	}
+}
+
+type capacityServer struct{ compatibilityServer }
+
+func (s capacityServer) SetCapacity(_ context.Context, req *pb.SetCapacityRequest) (*pb.BrokerStatus, error) {
+	return &pb.BrokerStatus{Capacity: req.GetCapacity()}, nil
+}
+
+func (s capacityServer) SetLoadLimit(_ context.Context, req *pb.SetLoadLimitRequest) (*pb.BrokerStatus, error) {
+	return &pb.BrokerStatus{LoadLimitPercent: proto.Uint32(req.GetLoadLimitPercent())}, nil
+}
+
+func TestAdmissionLimitCommands(t *testing.T) {
+	base := compatibilityServer{version: contract.ServiceVersion}
+	for _, tt := range []struct {
+		name   string
+		args   []string
+		server pb.ControlServiceServer
+		code   int
+		stdout string
+		stderr string
+	}{
+		{"capacity", []string{"capacity", "4294967295"}, capacityServer{base}, 0, "capacity: 4294967295", ""},
+		{"capacity on older broker", []string{"capacity", "4"}, base, 70, "", "upgrade the broker"},
+		{"load limit", []string{"load-limit", "160"}, capacityServer{base}, 0, "Sharing CPU load limit: 160%", ""},
+		{"load limit on older broker", []string{"load-limit", "160"}, base, 70, "", "upgrade the broker"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			listener, err := net.Listen("tcp4", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			server := grpc.NewServer()
+			pb.RegisterControlServiceServer(server, tt.server)
+			go server.Serve(listener)
+			t.Cleanup(server.Stop)
+
+			var stdout, stderr bytes.Buffer
+			port := strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)
+			code, handled := Run(context.Background(), append(tt.args, "--port", port),
+				&stdout, &stderr, contract.ServiceVersion)
+			if !handled || code != tt.code ||
+				(tt.stdout == "" && stdout.Len() != 0) || !strings.Contains(stdout.String(), tt.stdout) ||
+				(tt.stderr == "" && stderr.Len() != 0) || !strings.Contains(stderr.String(), tt.stderr) {
+				t.Fatalf("%v = %d, handled %v; stdout %q, stderr %q", tt.args, code, handled, stdout.String(), stderr.String())
+			}
+		})
 	}
 }
 
@@ -152,6 +207,39 @@ func TestHumanStatusShowsOnlyKnownLoadAverages(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "Load averages: 1m=0.00 15m=2.50") || strings.Contains(out.String(), " 5m=") {
 		t.Fatalf("load output = %q", out.String())
+	}
+}
+
+func TestHumanStatusShowsEffectiveLoadAndHeadBlock(t *testing.T) {
+	status := &pb.BrokerStatus{
+		ProcessorCount:    proto.Uint32(6),
+		CpuLoadPercent:    proto.Float64(301.67),
+		LoadAverage_1M:    proto.Float64(18.10),
+		LoadAverage_5M:    proto.Float64(2.87),
+		LoadAverage_15M:   proto.Float64(2.15),
+		LoadLimitPercent:  proto.Uint32(100),
+		HeadBlockedReason: pb.BlockedReason_BLOCKED_REASON_RESOURCE_CHECK,
+		HeadResourceBlock: &pb.ResourceBlock{
+			Check: pb.ResourceBlock_CPU_LOAD, ObservedPercent: 301.67, ThresholdPercent: 100,
+		},
+	}
+	var out bytes.Buffer
+	if err := printResult(&out, status); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Load averages: 1m=18.10 5m=2.87 15m=2.15\n", "Queue head: Waiting for CPU load: 302% of 6 cores (limit 100%)"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("status output %q missing %q", out.String(), want)
+		}
+	}
+	out.Reset()
+	status.HeadBlockedReason = pb.BlockedReason_BLOCKED_REASON_UNSPECIFIED
+	status.HeadResourceBlock = nil
+	if err := printResult(&out, status); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "%") {
+		t.Errorf("unblocked status should not display CPU percentages: %q", out.String())
 	}
 }
 

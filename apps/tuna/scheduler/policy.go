@@ -20,7 +20,7 @@ type Entry struct {
 // and CPU load) for admitting work alongside an occupied reservation.
 type Sharing struct {
 	Allowed bool
-	Reason  string
+	Block   *pb.ResourceBlock
 }
 
 // State is everything one normal-admission decision may depend on.
@@ -47,6 +47,13 @@ type Decision struct {
 	Head         string // the first queued job
 	HeadBlocked  pb.BlockedReason
 	Sharing      *Sharing // evaluated sharing result, when consulted
+}
+
+func (d Decision) resourceBlock() *pb.ResourceBlock {
+	if d.HeadBlocked == pb.BlockedReason_BLOCKED_REASON_RESOURCE_CHECK && d.Sharing != nil {
+		return d.Sharing.Block
+	}
+	return nil
 }
 
 // Decide applies weighted priority order with bounded capacity-only backfill
@@ -83,7 +90,7 @@ func Decide(s State) Decision {
 			return true
 		}
 		if d.Sharing == nil {
-			result := Sharing{Reason: "sharing checks unavailable"}
+			result := Sharing{Block: &pb.ResourceBlock{Check: pb.ResourceBlock_SAMPLE_UNAVAILABLE}}
 			if s.Sharing != nil {
 				result = s.Sharing()
 			}

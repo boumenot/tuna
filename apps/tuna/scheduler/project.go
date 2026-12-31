@@ -3,6 +3,7 @@ package scheduler
 import (
 	"context"
 	"math"
+	"runtime"
 	"time"
 
 	"github.com/boumenot/tuna/apps/tuna/contract"
@@ -56,15 +57,14 @@ func (s *Scheduler) projectJob(r *storage.Reader, j *pb.Job) error {
 
 // queueView projects the head's blocked reason and the operational queue
 // state from one decision over committed state.
-func (s *Scheduler) queueView(status *pb.BrokerStatus, queue *pb.Queue, ready bool) (pb.BlockedReason, pb.QueueState) {
+func (s *Scheduler) queueView(status *pb.BrokerStatus, queue *pb.Queue, ready bool) (pb.BlockedReason, pb.QueueState, *pb.ResourceBlock) {
 	view := func() Sharing {
 		since := s.clock() - s.lastAdmission
-		reason := s.cfg.SharingRefusal(s.lastSample, since)
-		return Sharing{Allowed: reason == "", Reason: reason}
+		return s.cfg.sharing(s.lastSample, since)
 	}
 	state := s.stateOf(status, queue, ready, view)
 	d := Decide(state)
-	return d.HeadBlocked, QueueState(state, d)
+	return d.HeadBlocked, QueueState(state, d), d.resourceBlock()
 }
 
 func (s *Scheduler) projectQueue(r *storage.Reader, q *pb.Queue, ready bool) error {
@@ -77,7 +77,7 @@ func (s *Scheduler) projectQueue(r *storage.Reader, q *pb.Queue, ready bool) err
 	if err != nil {
 		return err
 	}
-	q.HeadBlockedReason, q.QueueState = s.queueView(status, q, ready)
+	q.HeadBlockedReason, q.QueueState, q.HeadResourceBlock = s.queueView(status, q, ready)
 	return nil
 }
 
@@ -87,15 +87,22 @@ func (s *Scheduler) projectStatus(r *storage.Reader, st *pb.BrokerStatus, ready 
 		return err
 	}
 	st.Capacity = s.cfg.Capacity
+	loadLimit := s.cfg.MaxCPULoadPercent
+	st.LoadLimitPercent = &loadLimit
+	processors := uint32(runtime.NumCPU())
+	st.ProcessorCount = &processors
 	st.BackfillLimit = s.cfg.BackfillLimit
 	st.Recovering = !ready
 	if st.UnreconciledReservations, err = r.UnreconciledReservations(s.run); err != nil {
 		return err
 	}
-	st.HeadBlockedReason, st.QueueState = s.queueView(st, queue, ready)
+	st.HeadBlockedReason, st.QueueState, st.HeadResourceBlock = s.queueView(st, queue, ready)
 	st.FreeMemoryBytes, st.LoadAverage_1M, st.LoadAverage_5M, st.LoadAverage_15M = nil, nil, nil, nil
+	st.CpuLoadPercent = nil
 	if sample := s.lastSample; sample != nil {
 		free := int64(min(sample.AvailableMemoryBytes, math.MaxInt64))
+		cpuLoad := sample.CPULoadPercent
+		st.CpuLoadPercent = &cpuLoad
 		load1, load5, load15 := sample.LoadAverage1m, sample.LoadAverage5m, sample.LoadAverage15m
 		st.FreeMemoryBytes = &free
 		if !sample.LoadAverageUnavailable {

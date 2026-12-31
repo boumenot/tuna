@@ -29,4 +29,7 @@ func TestWindowsResourcesHaveMemoryAndNoLoadAverage(t *testing.T) {
 		snapshot.Status.LoadAverage_5M != nil || snapshot.Status.LoadAverage_15M != nil {
 		t.Fatalf("Windows status invented Unix load averages: %v", snapshot.Status)
 	}
+	if snapshot.Status.CpuLoadPercent == nil || snapshot.Status.GetCpuLoadPercent() != sample.CPULoadPercent {
+		t.Fatalf("Windows status lost sampled CPU utilization: %v", snapshot.Status)
+	}
 }

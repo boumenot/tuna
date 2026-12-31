@@ -116,6 +116,33 @@ design checks, not proof of the implementation, real timing or larger workloads.
 The remaining sections describe the separate `BrokerRunner.tla` model,
 which abstracts priority and uses sequence-only queue order.
 
+## Live capacity
+
+[`LiveCapacity.tla`](LiveCapacity.tla) checks the serialized boundary
+between runtime limits and admission. `Resize` and `Retune` leave held weights
+alone; `Admit` abstracts one `admitLocked` or no-wait reservation of an
+otherwise eligible job; `Release` represents a verified release.
+`Restart` restores the startup limits without releasing held work.
+Pause and maintenance are separate barriers, and readiness after restart
+is explicit. The model omits queue order, memory and settling checks, force-start,
+publication delivery, and the timing of the increase-triggered admission
+loop; those remain in other models or implementation tests. It checks safety
+and reachability, not fairness or liveness.
+
+With weights 3 and 1, capacities 1 through 3, and two CPU limits (only the
+higher one admits sharing at the modeled sample), TLC 2.19 generated
+34,313 states (5,602 distinct; depth 13).
+`LiveCapacityNoGuard` drops the capacity guard and violates `ValidAdmission`.
+`LiveCapacityDrainReached` witnesses that a decrease can leave occupancy
+above the limit and that a waiting job can then be admitted after release,
+without an intervening increase or restart.
+
+```sh
+nix develop -c python3 docs/model/check.py LiveCapacitySafe \
+  LiveCapacityNoGuard LiveCapacityDrainReached --coverage --timeout 30 \
+  --logs build/tuna-model
+```
+
 ## Tooling and reproduction
 
 The harness requires the expected exit code and violation diagnostic for

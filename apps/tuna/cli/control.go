@@ -25,6 +25,8 @@ import (
 )
 
 const Usage = "Controls: tuna <status|queue|jobs|job|pause|resume|reorder|priority|cancel|force-start> [options]\n" +
+	"          tuna capacity N [options]\n" +
+	"          tuna load-limit PERCENT [options]\n" +
 	"          tuna maintenance <begin|end|status> [options]\n" +
 	"          tuna logs JOB [options]\n" +
 	"          tuna wait JOB [--timeout DURATION] [--port PORT]\n" +
@@ -51,7 +53,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 	}
 	command := args[0]
 	switch command {
-	case "status", "queue", "jobs", "job", "logs", "wait", "pause", "resume", "reorder", "priority", "cancel", "force-start":
+	case "status", "queue", "jobs", "job", "logs", "wait", "capacity", "load-limit", "pause", "resume", "reorder", "priority", "cancel", "force-start":
 	case "maintenance":
 		if len(args) > 1 && (args[1] == "begin" || args[1] == "end" || args[1] == "status") {
 			command, args = "maintenance "+args[1], args[1:]
@@ -66,6 +68,14 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 		return code, true
 	}
 	var job, before, after, reason, token string
+	var limit uint32
+	if (command == "capacity" || command == "load-limit") && len(args) > 1 && !strings.HasPrefix(args[1], "-") {
+		value, err := strconv.ParseUint(args[1], 10, 32)
+		if err != nil || value == 0 {
+			return fail(64, fmt.Errorf("%s must be a positive 32-bit integer", command))
+		}
+		limit, args = uint32(value), append([]string{args[0]}, args[2:]...)
+	}
 	if (command == "job" || command == "logs" || command == "wait") && len(args) > 1 && !strings.HasPrefix(args[1], "-") {
 		job, args = args[1], append([]string{args[0]}, args[2:]...)
 	}
@@ -145,6 +155,9 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 	}
 	if command == "maintenance" {
 		return fail(64, fmt.Errorf("use tuna maintenance <begin|end|status>"))
+	}
+	if (command == "capacity" || command == "load-limit") && limit == 0 {
+		return fail(64, fmt.Errorf("use tuna %s N [options]; N must be a positive 32-bit integer", command))
 	}
 	if wait {
 		explicit := false
@@ -234,6 +247,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 		return 0, true
 	}
 	var result proto.Message
+	var changedLoadLimit *pb.BrokerStatus
 	switch command {
 	case "status":
 		result, err = client.GetStatus(ctx, &pb.GetStatusRequest{})
@@ -243,6 +257,17 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 		result, err = client.ListJobs(ctx, &pb.ListJobsRequest{PageSize: uint32(pageSize), PageToken: token})
 	case "job":
 		result, err = client.GetJob(ctx, &pb.GetJobRequest{JobId: job})
+	case "capacity":
+		result, err = client.SetCapacity(ctx, &pb.SetCapacityRequest{Capacity: limit})
+		if status.Code(err) == codes.Unimplemented {
+			return fail(70, fmt.Errorf("broker does not support live capacity changes; upgrade the broker"))
+		}
+	case "load-limit":
+		changedLoadLimit, err = client.SetLoadLimit(ctx, &pb.SetLoadLimitRequest{LoadLimitPercent: limit})
+		result = changedLoadLimit
+		if status.Code(err) == codes.Unimplemented {
+			return fail(70, fmt.Errorf("broker does not support live load limit changes; upgrade the broker"))
+		}
 	case "pause":
 		result, err = client.PauseQueue(ctx, &pb.PauseQueueRequest{})
 	case "resume":
@@ -300,6 +325,11 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 	}
 	if result == nil || !result.ProtoReflect().IsValid() {
 		return fail(70, fmt.Errorf("broker returned an empty response"))
+	}
+	if !*jsonOutput && changedLoadLimit != nil && changedLoadLimit.LoadLimitPercent != nil {
+		if _, err := fmt.Fprintf(stdout, "Sharing CPU load limit: %d%%\n", changedLoadLimit.GetLoadLimitPercent()); err != nil {
+			return fail(70, err)
+		}
 	}
 	if *jsonOutput {
 		data, err := (protojson.MarshalOptions{EmitDefaultValues: true}).Marshal(result)
@@ -423,6 +453,11 @@ func printResult(w io.Writer, result proto.Message) error {
 			enumName(value.QueueState.String(), "QUEUE_STATE_"), value.HeadBlockedReason); err != nil {
 			return err
 		}
+		if value.HeadBlockedReason == pb.BlockedReason_BLOCKED_REASON_RESOURCE_CHECK {
+			if _, err := fmt.Fprintln(w, "Queue head:", resourceBlockText(value.GetHeadResourceBlock(), nil)); err != nil {
+				return err
+			}
+		}
 		for _, job := range value.Jobs {
 			if err := printJob(w, job); err != nil {
 				return err
@@ -444,6 +479,7 @@ func printResult(w io.Writer, result proto.Message) error {
 			value.Capacity, value.Occupied, value.QueuedJobs, value.RunningJobs, value.Recovering, value.StorageUnavailable); err != nil {
 			return err
 		}
+		block := value.GetHeadResourceBlock()
 		if value.QueueMode == pb.QueueMode_QUEUE_MODE_MAINTENANCE {
 			since := "unknown"
 			if value.MaintenanceAt.CheckValid() == nil {
@@ -468,15 +504,43 @@ func printResult(w io.Writer, result proto.Message) error {
 				loads = append(loads, fmt.Sprintf("%s=%.2f", field.label, *field.value))
 			}
 		}
-		if len(loads) == 0 {
-			return nil
+		if len(loads) > 0 {
+			if _, err := fmt.Fprintln(w, "Load averages:", strings.Join(loads, " ")); err != nil {
+				return err
+			}
 		}
-		_, err := fmt.Fprintln(w, "Load averages:", strings.Join(loads, " "))
-		return err
+		if value.HeadBlockedReason == pb.BlockedReason_BLOCKED_REASON_RESOURCE_CHECK {
+			_, err := fmt.Fprintln(w, "Queue head:", resourceBlockText(block, value))
+			return err
+		}
 	default:
 		return fmt.Errorf("unsupported response %T", result)
 	}
 	return nil
+}
+
+func resourceBlockText(block *pb.ResourceBlock, status *pb.BrokerStatus) string {
+	switch block.GetCheck() {
+	case pb.ResourceBlock_CPU_LOAD:
+		if status == nil {
+			return fmt.Sprintf("Waiting for CPU: %.0f%% (limit %.0f%%)", block.ObservedPercent, block.ThresholdPercent)
+		}
+		if status.LoadAverage_1M == nil {
+			return fmt.Sprintf("Waiting for CPU utilization: %.0f%% (limit %.0f%%)", block.ObservedPercent, block.ThresholdPercent)
+		}
+		if cores := status.GetProcessorCount(); cores > 0 {
+			return fmt.Sprintf("Waiting for CPU load: %.0f%% of %d cores (limit %.0f%%)", block.ObservedPercent, cores, block.ThresholdPercent)
+		}
+		return fmt.Sprintf("Waiting for CPU load: %.0f%% (limit %.0f%%)", block.ObservedPercent, block.ThresholdPercent)
+	case pb.ResourceBlock_FREE_MEMORY:
+		return fmt.Sprintf("Waiting for free memory: %.1f%% (floor %g%%)", block.ObservedPercent, block.ThresholdPercent)
+	case pb.ResourceBlock_SETTLING:
+		return fmt.Sprintf("waiting for %g s between admissions", block.GetSettleInterval().AsDuration().Seconds())
+	case pb.ResourceBlock_SAMPLE_UNAVAILABLE:
+		return "waiting for resource readings"
+	default:
+		return "waiting for memory/load checks"
+	}
 }
 
 // enumName prints an enum value in lower case without its prefix; an older

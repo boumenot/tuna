@@ -1,9 +1,10 @@
 package scheduler
 
 import (
-	"strings"
 	"testing"
 	"time"
+
+	pb "github.com/boumenot/tuna/apps/tuna/gen/tunapb"
 )
 
 func TestParseDarwinSample(t *testing.T) {
@@ -75,34 +76,41 @@ func TestSharingUsesOnlyOneMinuteLoad(t *testing.T) {
 		allow bool
 	}{
 		{"{ 1 50 100 }", true},
-		{"{ 6 0 0 }", false},
+		{"{ 10 0 0 }", true},
+		{"{ 10.1 0 0 }", false},
 	} {
 		sample, err := ParseDarwinSample("1000\n"+tt.loads+"\n90\n", 10)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if allowed := c.SharingRefusal(&sample, time.Minute) == ""; allowed != tt.allow {
+		if allowed := c.sharing(&sample, time.Minute).Allowed; allowed != tt.allow {
 			t.Errorf("loads %s: allow = %t", tt.loads, allowed)
 		}
 	}
 }
 
-func TestSharingRefusalKeepsV1OrderAndThresholds(t *testing.T) {
+func TestSharingRefusalKeepsCheckOrderAndThresholds(t *testing.T) {
 	c := DefaultConfig(4)
-	ok := &Sample{TotalMemoryBytes: 100, AvailableMemoryBytes: 25, CPULoadPercent: 50}
-	if r := c.SharingRefusal(ok, time.Minute); r != "" {
-		t.Fatalf("boundary sample refused: %s", r)
+	ok := &Sample{TotalMemoryBytes: 100, AvailableMemoryBytes: 25, CPULoadPercent: 100}
+	if r := c.sharing(ok, time.Minute); !r.Allowed {
+		t.Fatalf("boundary sample refused: %v", r.Block)
 	}
-	if r := c.SharingRefusal(ok, time.Minute-time.Nanosecond); !strings.Contains(r, "settle") {
-		t.Fatalf("settle not first: %q", r)
+	if r := c.sharing(ok, time.Minute-time.Nanosecond); r.Block.GetCheck() != pb.ResourceBlock_SETTLING ||
+		r.Block.GetSettleInterval().AsDuration() != time.Minute {
+		t.Fatalf("settle not first: %v", r.Block)
 	}
-	if r := c.SharingRefusal(nil, time.Minute); !strings.Contains(r, "unavailable") {
-		t.Fatalf("missing sample allowed: %q", r)
+	if r := c.sharing(nil, time.Minute); r.Block.GetCheck() != pb.ResourceBlock_SAMPLE_UNAVAILABLE {
+		t.Fatalf("missing sample allowed: %v", r.Block)
 	}
-	for _, s := range []*Sample{{TotalMemoryBytes: 100, AvailableMemoryBytes: 24}, {TotalMemoryBytes: 100, AvailableMemoryBytes: 90, CPULoadPercent: 51}} {
-		if r := c.SharingRefusal(s, time.Minute); !strings.Contains(r, "free resources") {
-			t.Fatalf("%+v allowed: %q", s, r)
-		}
+	lowMemory := &Sample{TotalMemoryBytes: 100, AvailableMemoryBytes: 24, CPULoadPercent: 101}
+	if r := c.sharing(lowMemory, time.Minute).Block; r.GetCheck() != pb.ResourceBlock_FREE_MEMORY ||
+		r.GetObservedPercent() != 24 || r.GetThresholdPercent() != 25 {
+		t.Fatalf("memory check = %v", r)
+	}
+	lowMemory.AvailableMemoryBytes = 90
+	if r := c.sharing(lowMemory, time.Minute).Block; r.GetCheck() != pb.ResourceBlock_CPU_LOAD ||
+		r.GetObservedPercent() != 101 || r.GetThresholdPercent() != 100 {
+		t.Fatalf("CPU check = %v", r)
 	}
 }
 
