@@ -29,8 +29,14 @@ func waitConnection() grpc.DialOption {
 	})
 }
 
-func waitError(ctx context.Context, id string, err error) (int, error) {
-	switch ctx.Err() {
+func waitError(ctx context.Context, id string, rpcCode codes.Code, err error) (int, error) {
+	ctxErr := ctx.Err()
+	if ctxErr == nil && rpcCode == codes.DeadlineExceeded {
+		if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) <= 0 {
+			ctxErr = context.DeadlineExceeded
+		}
+	}
+	switch ctxErr {
 	case context.DeadlineExceeded:
 		return 75, fmt.Errorf("wait for job %s timed out", id)
 	case context.Canceled:
@@ -45,11 +51,11 @@ func waitForJob(ctx context.Context, client pb.ControlServiceClient, id string) 
 	for {
 		job, err := client.GetJob(ctx, req)
 		if err != nil {
-			switch status.Code(err) {
+			switch code := status.Code(err); code {
 			case codes.NotFound:
 				return 66, fmt.Errorf("job %s not found: %w", id, describeError(err))
 			case codes.Unavailable, codes.DeadlineExceeded, codes.Canceled:
-				return waitError(ctx, id, fmt.Errorf("cannot read job %s: %w", id, describeError(err)))
+				return waitError(ctx, id, code, fmt.Errorf("cannot read job %s: %w", id, describeError(err)))
 			default:
 				return 70, fmt.Errorf("cannot read job %s: %w", id, describeError(err))
 			}
@@ -62,7 +68,7 @@ func waitForJob(ctx context.Context, client pb.ControlServiceClient, id string) 
 		}
 		select {
 		case <-ctx.Done():
-			return waitError(ctx, id, ctx.Err())
+			return waitError(ctx, id, codes.OK, ctx.Err())
 		case <-time.After(time.Second):
 		}
 	}

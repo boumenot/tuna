@@ -9,11 +9,13 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/boumenot/tuna/apps/tuna/contract"
 	pb "github.com/boumenot/tuna/apps/tuna/gen/tunapb"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 )
@@ -122,6 +124,7 @@ func TestWaitReportsObserverErrors(t *testing.T) {
 	}{
 		{"missing", status.Error(codes.NotFound, "job not found"), 66, "job not found"},
 		{"unavailable", status.Error(codes.Unavailable, "transport lost"), 69, "transport lost"},
+		{"early deadline error", status.Error(codes.DeadlineExceeded, "broker deadline"), 69, "broker deadline"},
 		{"stalled", nil, 75, "timed out"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -134,6 +137,49 @@ func TestWaitReportsObserverErrors(t *testing.T) {
 			}})
 			checkWait(t, tt.code, tt.diagnostic, waitJobID, "--port", port, "--timeout", "900ms")
 		})
+	}
+}
+
+type waitDeadlinePendingContext struct {
+	context.Context
+	deadline time.Time
+}
+
+func (c waitDeadlinePendingContext) Deadline() (time.Time, bool) { return c.deadline, true }
+
+func TestWaitReportsTimeoutBeforeLocalCancellation(t *testing.T) {
+	received := make(chan struct{})
+	_, port := serveWait(t, waitServer{get: func(ctx context.Context, _ *pb.GetJobRequest) (*pb.Job, error) {
+		close(received)
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}})
+	conn, err := grpc.NewClient("127.0.0.1:"+port, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+
+	client := pb.NewControlServiceClient(conn)
+	health, stop := context.WithTimeout(t.Context(), 5*time.Second)
+	defer stop()
+	if _, err := client.GetHealth(health, &pb.GetHealthRequest{}); err != nil {
+		t.Fatal(err)
+	}
+
+	local, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	guard := time.AfterFunc(5*time.Second, cancel)
+	defer guard.Stop()
+	ctx := waitDeadlinePendingContext{Context: local, deadline: time.Now().Add(250 * time.Millisecond)}
+	code, err := waitForJob(ctx, client, waitJobID)
+	select {
+	case <-received:
+	default:
+		t.Fatal("GetJob did not reach the server")
+	}
+	if code != 75 || err == nil || !strings.Contains(err.Error(), "timed out") || ctx.Err() != nil {
+		t.Fatalf("wait = %d, %v; local context = %v; want 75 with a timeout diagnostic before local cancellation", code, err, ctx.Err())
 	}
 }
 

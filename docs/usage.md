@@ -326,9 +326,10 @@ job, including if you interrupt the wait. The default total timeout is
 | Invalid arguments | `64` |
 
 Observer errors and broker-only outcomes print a diagnostic to stderr;
-the recorded process code can overlap those statuses. The waiter does not
-reconnect after broker loss. Once the broker is back, run a new wait for
-the same job ID to read its current outcome.
+the recorded process code can overlap those statuses. A broker-side deadline
+error is reported as a wait timeout only once the overall deadline has elapsed.
+The waiter does not reconnect after broker loss. Once the broker is back, run
+a new wait for the same job ID to read its current outcome.
 
 ### Captured output
 

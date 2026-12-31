@@ -221,7 +221,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 	}
 	if err != nil {
 		if command == "wait" {
-			code, err := waitError(ctx, job, fmt.Errorf("broker unavailable or incompatible: %w", err))
+			code, err := waitError(ctx, job, status.Code(err), fmt.Errorf("broker unavailable or incompatible: %w", err))
 			return fail(code, err)
 		}
 		return fail(70, fmt.Errorf("broker unavailable or incompatible: %w", err))
