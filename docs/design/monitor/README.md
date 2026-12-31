@@ -62,8 +62,7 @@ Both monitors have one 1080×760 window with:
 
    On the right, a 290-wide inspector: the **overview** (title, capacity
    bar, labelled values, orange when they need attention), then the
-   **Selected job**: id, headline, action buttons, command, then summary,
-   warnings, details, worklog, agent session and checkout.
+   **Selected job**: command, warnings, and non-row details (C23).
 4. **Recently finished:** `Last [10|20|25|50] jobs · N retained`; the
    **Outcome ribbon · full window** (newest → oldest; choosing a cell
    selects that job); outcome tabs with counts; the collapsed-by-default
@@ -76,8 +75,8 @@ Both monitors have one 1080×760 window with:
    line. On the right, `Last N finished jobs` with outcome counts,
    mean/median, longest/measured and `Root wall-clock elapsed · not CPU`,
    then the **Selected job**, which shows the reason and full detail in a
-   box tinted with the outcome colour, after the command, then the summary,
-   **Job context** and **Output** (C20). A footer explains that elapsed is
+   box tinted with the outcome colour, after the command, then
+   **Job context** and **Output** (C20, C23). A footer explains that elapsed is
    root-command wall-clock time and `—` means not recorded. Failed rows stay
    compact; output is never shown in the list.
 5. **Workload** ([#30](https://github.com/boumenot/tuna/issues/30)), from
@@ -136,10 +135,49 @@ them on both platforms.
 | C16 | Workload bucket labels use the short local time for 1-hour buckets, `MMM d` plus the short local time for 6-hour buckets and the UTC date (`MMM d`) for 1-day buckets. |
 | C17 | Workload values round half away from zero: percentages to whole numbers (`87%`) and capacity units to one decimal (`2.5`). Durations use C8 and memory C7. |
 | C18 | Missing workload data is never shown as 0: unmeasured metrics read `not recorded` with their coverage, and buckets without host samples are chart gaps. |
-| C20 | A selected finished job shows **Job context** (`Cwd`, `Repository`, `Branch`, `Worklog`, `Agent session`, `Commit`, `Purpose`; missing values omitted) and **Output**: the last 20 lines (`Last N lines`) in a monospaced box, stderr tinted red with an `err` badge, capture status and the receive note. The tail itself opens the full viewer by click, Space or Return, with hover, pointer and keyboard-focus feedback; focus is a ring or border around the tail and never restyles its text. There is no separate open button. An incomplete capture reads `Output · incomplete` and its accessible action is `Show retained output`. Empty, expired and uncaptured tails explain their state without activation. The full viewer keeps stream filtering and skipped markers. Both surfaces share persisted timestamp, wrapping and Colors preferences as specified below. |
+| C20 | A selected finished job shows **Job context** (remaining repository, commit and purpose metadata; missing values omitted) and **Output**: the last 20 lines (`Last N lines`) in a monospaced box, stderr tinted red with an `err` badge, capture status and the receive note. The tail itself opens the full viewer by click, Space or Return, with hover, pointer and keyboard-focus feedback; focus is a ring or border around the tail and never restyles its text. There is no separate open button. An incomplete capture reads `Output · incomplete` and its accessible action is `Show retained output`. Empty, expired and uncaptured tails explain their state without activation. The full viewer keeps stream filtering and skipped markers. Both surfaces share persisted timestamp, wrapping and Colors preferences as specified below. |
 | C19 | A finished job that did not succeed has a plain-language reason and optional detail, from the rules in [Failure reasons](#failure-reasons), shown under its command, in the selected-job panel (replacing the summary's raw `exit N`) and by the CLI. Successful jobs have none. |
 | C21 | Clock ticks redraw only time-dependent text, and only while some is shown; see [Clock](#clock). |
 | C22 | A job whose weight the broker chose (`--weight auto`) adds detail lines to the selected job: `Weight auto 3 · p90 4.3 cores over 20 runs`, adding ` · capped at capacity` or ` · lowering toward 2, 1 step per 5 runs` when they apply, or `Weight auto→default 2 · 3 of 5 runs needed` without enough history; then `Matched as KEY`. Cores have one decimal. Rows keep `wN`. Fixtures `auto-weight` and `auto-weight-default`. |
+| C23 | All selected jobs use the [selected-job sidebar](#selected-job-sidebar) below. |
+
+### Selected-job sidebar
+
+- The heading's tooltip is the full job ID, and a copy icon beside the
+  heading copies it, showing a checkmark for about 1.5 seconds after a
+  successful copy. There is no **Copy job ID** context menu. No visible ID,
+  session link, or repeat of the row's state, weight, start/queue time or
+  elapsed/waiting time; the C22 auto-weight lines still appear.
+- Worklogs show `repo · Worklog #N`, then one title line, truncated at the
+  end. Both link to the same issue and show the full issue title on hover.
+  Remove one leading `Worklog: ` from the displayed title. If lookup is
+  unavailable, keep the recorded link and show `Title unavailable`; don't
+  invent a repository.
+- Checkout shows the recorded branch (or the locally resolved branch if
+  absent), with the full directory on hover. Open that directory in
+  Terminal on macOS and Windows Terminal on Windows; use the recorded
+  working directory when the checkout root is unavailable. Use `Open
+  working directory` when the branch is unknown, or plain text when there
+  is no usable directory. Never evaluate a path as a shell command.
+- Show the runner OS, OS version, architecture and Tuna version only when a
+  known field differs from the loopback broker's host or health version.
+  Unknown fields alone do not establish a difference.
+- Render the command one argument per logical line, with continuation
+  indentation. Keep a flag with its separate or `=` value, and dim only
+  the flag. Since the recording has no option schema, a following non-flag
+  token is treated as the value; `--` ends flag grouping. Unrecognized
+  command quoting falls back to unsplit text. Home-relative paths are
+  display-only. Commands through eight lines are fully shown; longer ones
+  start with six lines and `Show all N lines`. **Copy** always copies
+  the recorded command verbatim, not the displayed lines.
+- **Job context** lists the repository, commit and purpose when recorded.
+  The repository links to `https://HOST/OWNER/NAME` only when the runner
+  recorded its host; otherwise it is plain text. The commit shows its first
+  seven characters, with the full hash on hover. When the repository links,
+  a hexadecimal commit links to `https://HOST/OWNER/NAME/commit/SHA` with
+  the full hash, even though that commit may not have been pushed. A running job also shows
+  its command's `PID`; finished jobs don't, because the number may already
+  belong to another process.
 
 ### Clock
 
@@ -153,7 +191,7 @@ Once a second, while the condition holds:
 - the header redraws its last-known age (C1) while the broker is unavailable
   and some state has been received;
 - Running & queued redraws its runtimes and waits so far (rows, bars,
-  `Longest running`, `Oldest wait`, the selected job's headline and summary)
+  `Longest running`, `Oldest wait`)
   while live with running, reserved, finishing or queued work. The rest of
   the page (slots, admission order, tabs, the worklog matrix) is not redrawn
   by the clock.
@@ -329,7 +367,7 @@ version verbatim; neither display is used for compatibility.
 | Full dates | Foundation formatter (`12/4/26, 2:12:00 PM`) | .NET formatting (`12/4/2026 2:12:00 PM`) |
 | Glyphs | SF Symbols | Segoe Fluent Icons and text glyphs (`✓ ✕ – ?`) |
 | Pickers and disclosure | SwiftUI menu `Picker`, `DisclosureGroup` | `ComboBox`, `Expander` |
-| Worklog link | Adds the issue title from `gh`, or `Title unavailable` | Link label only; no `gh` title lookup |
+| Worklog title lookup without a recorded repository | Looks up the issue from the job's working directory | Shows `Title unavailable` |
 | Confirmations | SwiftUI alerts | `MessageBox` dialogs |
 | Context menus | SwiftUI `contextMenu` | WPF `ContextMenu` |
 | Workload charts | Swift Charts, with its axes and legends | Drawn on a WPF `Canvas` with the same series, colours and axis labels |
@@ -339,8 +377,8 @@ version verbatim; neither display is used for compatibility.
 
 The apps follow the mockup's structure, with these deliberate deviations:
 
-- The inspector shows the Core's summary, warnings and detail lines instead
-  of the mockup's label/value grid, so both platforms share one wording.
+- The inspector uses shared warning and detail text instead of the
+  mockup's label/value grid.
 - Running rows use the same `status · wN` column as queued rows.
 - The queue state is the orange queue-head line in the header, not a pill.
 - Job actions are icon buttons on each row (C11), not buttons in the
@@ -362,6 +400,8 @@ both monitors. Each JSON file records:
 - optionally `output`, the selected job's `GetJobOutputResponse` tail, or
   `outputLoad` (`unsupported`, `loading` or `unavailable` with
   `outputError`), and `fullOutput`, the response the viewer shows;
+- optionally `sidebarIssueTitle`, a resolved issue title to render without
+  contacting GitHub;
 - the `view` to show: page, tab, selected job, finished window, outcome
   filter, whether the matrix is expanded, the `workloadWindow` (`24h`,
   `7d` or `30d`), `revealOutput` to scroll the inspector to the output

@@ -55,6 +55,7 @@ public sealed class MonitorFixture
         this.Height = window?["height"]?.GetValue<int>() ?? FixedHeight;
         this.Port = root["port"]?.GetValue<int>() ?? 49783;
         this.Home = root["home"]?.GetValue<string>() ?? "/home/user";
+        this.SidebarIssueTitle = root["sidebarIssueTitle"]?.GetValue<string>();
 
         var state = new MonitorState();
         var applied = root["lastUpdate"] is { } lastUpdate ? Date(lastUpdate, "lastUpdate", name) : this.Now;
@@ -223,6 +224,7 @@ public sealed class MonitorFixture
     public int Port { get; }
 
     public string Home { get; }
+    public string? SidebarIssueTitle { get; }
 
     public MonitorState State { get; }
 

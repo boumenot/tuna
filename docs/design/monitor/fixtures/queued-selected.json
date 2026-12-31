@@ -51,12 +51,12 @@
               "jobId": "01JF0000000000000000000004",
               "idempotencyKey": "00000000-0000-4000-8000-000000000004",
               "state": "JOB_STATE_QUEUED",
-              "command": "swift test --parallel",
+              "command": "swift test a b c d e --parallel",
               "weight": 2,
               "forced": false,
               "client": {
                 "name": "tuna",
-                "version": "2.4.0",
+                "version": "2.3.0",
                 "os": "CLIENT_OS_MACOS",
                 "architecture": "CLIENT_ARCHITECTURE_ARM64",
                 "osVersion": "26.1"
@@ -1419,7 +1419,7 @@
     "rows": [
       {
         "attention": false,
-        "command": "swift test --parallel",
+        "command": "swift test a b c d e --parallel",
         "forced": false,
         "id": "01JF0000000000000000000004",
         "position": 1,
@@ -1524,14 +1524,24 @@
         "Force Start…",
         "Cancel…"
       ],
-      "command": "swift test --parallel",
+      "command": "swift test a b c d e --parallel",
       "cwd": "~/src/tuna",
       "id": "01JF0000000000000000000004",
       "summary": "Queued #1 · weight 2 · priority 100 · queued 5m 0s ago",
       "warnings": [],
       "headline": "Queued #1 · 5m 0s so far",
       "reason": null,
-      "detail": null
+      "detail": null,
+      "sidebar": {
+        "worklog": "tuna · Worklog #88",
+        "title": null,
+        "branch": null,
+        "directory": "/Users/dev/src/tuna",
+        "platform": "macOS 26.1 · arm64 · tuna 2.3.0",
+        "lines": [["", "swift"], ["", "test"], ["", "a"], ["", "b"], ["", "c"], ["", "d"], ["", "e"], ["--parallel", ""]],
+        "initialLineCount": 8,
+        "copy": "swift test a b c d e --parallel"
+      }
     },
     "finished": {
       "counts": {

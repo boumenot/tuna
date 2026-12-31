@@ -1558,7 +1558,13 @@
       "weight": [
         "Weight auto→default 2 · 3 of 5 runs needed",
         "Matched as boumenot/tuna#88: swift test --parallel"
-      ]
+      ],
+      "sidebar": {
+        "details": [
+          "Weight auto→default 2 · 3 of 5 runs needed",
+          "Matched as boumenot/tuna#88: swift test --parallel"
+        ]
+      }
     },
     "finished": {
       "counts": {

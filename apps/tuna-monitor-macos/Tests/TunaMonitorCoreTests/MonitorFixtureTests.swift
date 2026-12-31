@@ -139,6 +139,7 @@ import TunaContract
         if let id = fixture.view.selectedJobID, let job = jobs.first(where: { $0.jobID == id }) {
             let row = Presentation.row(job, capacity: state.status?.capacity, now: now, home: fixture.home)
             let reason = job.state == .finished ? FailureReason.of(job) : nil
+            let command = JobSidebar.Command(job.command, home: fixture.home)
             result["selected"] = [
                 "id": row.id, "command": row.command, "summary": row.summary, "warnings": row.warnings,
                 "weight": Presentation.weightDetails(job),
@@ -147,6 +148,23 @@ import TunaContract
                 "headline": job.state == .finished
                     ? NSNull() : ActiveWork.headline(job, state: state, now: now) as Any,
                 "reason": reason?.reason as Any? ?? NSNull(), "detail": reason?.detail as Any? ?? NSNull(),
+                "sidebar": [
+                    "worklog": row.worklog.map(JobSidebar.worklogLabel) as Any? ?? NSNull(),
+                    "title": JobSidebar.issueTitle(fixture.sidebarIssueTitle) as Any? ?? NSNull(),
+                    "branch": JobSidebar.branch(job) as Any? ?? NSNull(),
+                    "directory": row.cwd as Any? ?? NSNull(),
+                    "platform": JobSidebar.platform(
+                        job, brokerVersion: state.health?.serviceVersion, os: .macos,
+                        architecture: .arm64, osVersion: "26.1") as Any? ?? NSNull(),
+                    "lines": command.lines.map { [$0.flag, $0.value] },
+                    "initialLineCount": command.initialLineCount,
+                    "copy": command.original,
+                    "details": JobSidebar.extraDetails(job, worklog: row.worklog),
+                    "context": JobSidebar.context(job).map {
+                        "\($0.label): \($0.value)" + ($0.url.map { " · link \($0.absoluteString)" } ?? "")
+                            + ($0.help.map { " · hover \($0)" } ?? "")
+                    },
+                ] as [String: Any],
                 "context": JobOutput.context(job).map { "\($0.label): \($0.value)" },
                 "output": (job.state == .finished ? JobOutput.panel(state, job: job) : nil).map { panel in
                     [

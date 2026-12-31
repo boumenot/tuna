@@ -1560,7 +1560,18 @@
       "warnings": [],
       "headline": null,
       "reason": "Command not found",
-      "detail": "exit code 127"
+      "detail": "exit code 127",
+      "sidebar": {
+        "worklog": "storefront · Worklog #415",
+        "title": null,
+        "branch": null,
+        "directory": "/Users/dev/src/storefront",
+        "platform": null,
+        "lines": [["", "npm"], ["", "run"], ["", "e2e"]],
+        "initialLineCount": 3,
+        "copy": "npm run e2e",
+        "context": ["Repository: acme/storefront"]
+      }
     },
     "finished": {
       "counts": {

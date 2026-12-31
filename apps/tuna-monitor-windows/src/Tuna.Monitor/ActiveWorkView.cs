@@ -39,18 +39,10 @@ internal sealed class ActiveWorkView
         TextWrapping = TextWrapping.Wrap,
     };
     private readonly StackPanel selectedBody = new();
-    private readonly TextBlock selectedId = new() { FontFamily = MainWindow.Mono, Foreground = MainWindow.Secondary, Margin = new Thickness(0, 0, 0, 4) };
-    private readonly TextBlock headline = new() { FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) };
-    private readonly TextBox command = new()
-    {
-        IsReadOnly = true,
-        TextWrapping = TextWrapping.Wrap,
-        FontFamily = MainWindow.Mono,
-        Background = MainWindow.Tint(MainWindow.Secondary, 0.08),
-        BorderBrush = MainWindow.Rule,
-        Padding = new Thickness(5),
-        Margin = new Thickness(0, 0, 0, 6),
-    };
+    private readonly StackPanel selectedPanel = new() { Margin = new Thickness(12), Background = Brushes.Transparent };
+    private readonly SidebarHeading selectedHeading = new();
+    private readonly SidebarCommandView command = new();
+    private readonly SidebarMetadataView metadata;
     private readonly StackPanel details = new();
     private readonly Dictionary<string, Button> rows = new(StringComparer.Ordinal);
     private string? slotsKey;
@@ -65,10 +57,11 @@ internal sealed class ActiveWorkView
     private ActiveTab tab = ActiveTab.Active;
     private string? selectedJobId;
 
-    public ActiveWorkView(MonitorSession session, string home)
+    public ActiveWorkView(MonitorSession session, string home, bool live = true, string? fixtureIssueTitle = null)
     {
         this.session = session;
         this.home = home;
+        this.metadata = new SidebarMetadataView(live, fixtureIssueTitle);
 
         var slotsHeader = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
         DockPanel.SetDock(this.slotSummary, Dock.Right);
@@ -107,17 +100,15 @@ internal sealed class ActiveWorkView
         }
         main.Children.Add(new ScrollViewer { Content = this.tables, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
 
-        this.selectedBody.Children.Add(this.selectedId);
-        this.selectedBody.Children.Add(this.headline);
         this.selectedBody.Children.Add(this.command);
         this.selectedBody.Children.Add(this.details);
-        var selected = new StackPanel { Margin = new Thickness(12) };
-        selected.Children.Add(new TextBlock { Text = "Selected job", FontWeight = FontWeights.SemiBold, FontSize = 14, Margin = new Thickness(0, 0, 0, 6) });
-        selected.Children.Add(this.selectedEmpty);
-        selected.Children.Add(this.selectedBody);
+        this.selectedBody.Children.Add(this.metadata);
+        this.selectedPanel.Children.Add(this.selectedHeading);
+        this.selectedPanel.Children.Add(this.selectedEmpty);
+        this.selectedPanel.Children.Add(this.selectedBody);
         var inspector = new StackPanel();
         inspector.Children.Add(Ruled(this.overview));
-        inspector.Children.Add(selected);
+        inspector.Children.Add(this.selectedPanel);
         var inspectorBorder = new Border
         {
             Width = 290,
@@ -165,7 +156,7 @@ internal sealed class ActiveWorkView
         this.ShowMatrix(state);
         this.ShowTables(state, jobs, selected?.JobId, now);
         this.ShowOverview(state, now);
-        this.ShowSelected(state, selected, now);
+        this.ShowSelected(state, selected);
     }
 
     private void Select(string id)
@@ -478,7 +469,7 @@ internal sealed class ActiveWorkView
         }
 
         var menu = button.ContextMenu;
-        if (!menu.IsOpen && !menu.Items.OfType<MenuItem>().Select(item => (ControlAction)item.Tag).SequenceEqual(available))
+        if (!menu.IsOpen && (menu.Items.Count == 0 || !menu.Items.OfType<MenuItem>().Select(item => item.Tag).OfType<ControlAction>().SequenceEqual(available)))
         {
             menu.Items.Clear();
             foreach (var action in available)
@@ -490,7 +481,10 @@ internal sealed class ActiveWorkView
         }
         foreach (MenuItem item in menu.Items)
         {
-            item.IsEnabled = state.IsLive && !this.inFlight.Contains((ControlAction)item.Tag);
+            if (item.Tag is ControlAction action)
+            {
+                item.IsEnabled = state.IsLive && !this.inFlight.Contains(action);
+            }
         }
         ContextMenuService.SetIsEnabled(button, menu.Items.Count > 0);
     }
@@ -696,8 +690,9 @@ internal sealed class ActiveWorkView
         }
     }
 
-    private void ShowSelected(MonitorState state, Job? job, DateTimeOffset? now)
+    private void ShowSelected(MonitorState state, Job? job)
     {
+        this.selectedHeading.Show(job?.JobId);
         this.selectedEmpty.Visibility = job is null ? Visibility.Visible : Visibility.Collapsed;
         this.selectedBody.Visibility = job is null ? Visibility.Collapsed : Visibility.Visible;
         if (job is null)
@@ -706,15 +701,10 @@ internal sealed class ActiveWorkView
             this.detailsKey = null;
             return;
         }
-        this.selectedId.Text = job.JobId;
-        this.headline.Text = ActiveWork.Headline(job, state, now);
-        if (this.command.Text != job.Command)
-        {
-            this.command.Text = job.Command;
-        }
-
-        var row = Presentation.Row(job, state.Status?.Capacity, now, this.home);
-        var key = $"{job.JobId}|{row.Summary}|{string.Join(",", row.Warnings)}|{string.Join(",", row.Details)}|{row.Worklog}|{row.Session}|{row.Cwd}";
+        this.command.Update(job, this.home);
+        var row = Presentation.Row(job, state.Status?.Capacity, null, this.home);
+        this.metadata.Update(job, row, state.Health?.ServiceVersion);
+        var key = $"{job.JobId}|{string.Join(",", row.Warnings)}";
         if (key != this.detailsKey && !this.details.IsKeyboardFocusWithin)
         {
             this.detailsKey = key;
@@ -725,44 +715,12 @@ internal sealed class ActiveWorkView
     private void ShowDetails(JobRow row)
     {
         this.details.Children.Clear();
-        this.details.Children.Add(Line(row.Summary));
         foreach (var warning in row.Warnings)
         {
             var line = Line($"⚠ {warning}");
             line.Foreground = MainWindow.Orange;
             this.details.Children.Add(line);
         }
-        foreach (var detail in row.Details)
-        {
-            var line = Line(detail);
-            line.Foreground = MainWindow.Secondary;
-            this.details.Children.Add(line);
-        }
-        if (row.Worklog is { } worklog)
-        {
-            var line = Line(null);
-            line.Inlines.Add(worklog.Url is { Scheme: "https" } url
-                ? MainWindow.Link(worklog.QualifiedLabel, url, url.AbsoluteUri)
-                : new Run(worklog.QualifiedLabel));
-            this.details.Children.Add(line);
-        }
-        if (row.Session is { } agent)
-        {
-            var line = Line(null);
-            line.Inlines.Add(agent.Url is { } url
-                ? MainWindow.Link($"Copilot session {agent.Id[..Math.Min(8, agent.Id.Length)]}", url, $"Open session {agent.Id} in the GitHub Copilot app")
-                : new Run($"Agent session {agent.Id}"));
-            this.details.Children.Add(line);
-        }
-        if (row.Cwd is { } cwd)
-        {
-            var line = Line(null);
-            line.Inlines.Add(Uri.TryCreate(cwd, UriKind.Absolute, out var directory) && directory.IsFile
-                ? MainWindow.Link(row.CwdDisplay ?? cwd, directory, "Open the working directory in File Explorer")
-                : new Run(row.CwdDisplay ?? cwd));
-            this.details.Children.Add(line);
-        }
-
         static TextBlock Line(string? text) => new()
         {
             Text = text ?? string.Empty,

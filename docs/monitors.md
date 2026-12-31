@@ -94,17 +94,19 @@ unsupported, and a failed refresh keeps the previous result with a note.
 Running and queued counts and occupancy come from the job events, because
 the broker does not publish `status_changed` for every start or finish.
 Rows show the command, state, weight, outcome and warnings, including a
-persistent warning for a queued job heavier than capacity. A worklog is
-labelled with its repository (`owner/repo#N`) and links to its issue title
-and URL from `gh issue view --repo [HOST/]OWNER/NAME`, using the job's
-recorded attribution; the recorded issue URL stays a link when `gh` cannot
-supply the title. Only jobs recorded without a repository fall back to
-`gh` in the job's cwd; the repository is never guessed. A row also shows
-the client OS and version, architecture and tuna version, and the agent
-session: a `ghapp://sessions/ID` link to the Copilot app session when the
-app submitted the job, otherwise its ID as text. The cwd links to its git
-checkout's top-level directory and branch in Finder, or to the cwd itself
-outside git, with home shown as `~`. Each job's available actions
+persistent warning for a queued job heavier than capacity. The selected-job
+sidebar links `repo · Worklog #N` and the issue title, resolved with `gh`.
+The recorded issue URL stays usable without a title. The branch opens
+Terminal in the checkout (or the recorded working directory when the
+checkout cannot be resolved); hover to see the full path. The heading's
+tooltip shows the ID; the copy icon beside the heading (which briefly shows
+a checkmark) copies it. Job context links the repository and commit when the repository's host is
+recorded, shortens the commit to seven characters (full hash on hover) and
+shows a running job's PID. The commit link may not resolve if the commit
+was never pushed.
+The command block shortens home paths and folds long commands; **Copy**
+keeps the original command verbatim. Client platform and Tuna version
+appear only when they differ from the broker's. Each job's available actions
 are icon buttons at the end of its row and in the row's context menu; tooltips
 use a 1-second default delay, overridable by the macOS tooltip preference. Force-started jobs are marked
 `FORCED`, including in history. Pause, resume and move to front/back are
@@ -217,10 +219,9 @@ omits them. The macOS Dock tile's equivalent appears as the
 notification-area icon and the taskbar button: the same ring, label and
 stop light, with the queued count as a taskbar overlay badge and the
 state in the tooltip. The notification-area menu shows the window, pauses
-or resumes the queue and exits; closing the window hides it there. Not
-ported: the `gh` issue-title lookup (worklogs link to the recorded `https`
-URL), git checkout/branch resolution (the cwd opens in File Explorer) and
-the diagnostics endpoint. `dart tool/dev.dart test monitor-windows`
+or resumes the queue and exits; closing the window hides it there.
+Checkout links open Windows Terminal, not File Explorer. The diagnostics
+endpoint is macOS-only. `dart tool/dev.dart test monitor-windows`
 runs the core's state, presentation and session tests against a scripted
 broker; the WPF layer is checked manually.
 

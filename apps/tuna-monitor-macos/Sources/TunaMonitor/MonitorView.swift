@@ -55,12 +55,12 @@ struct MonitorView: View {
                         session: self.session, state: state,
                         clock: { Presentation.observationTime(state, now: self.fixture?.now ?? $0) },
                         initial: self.fixture?.view
-                    ) { job, now in
-                        self.activeDetails(job, state: state, now: now)
+                    ) { job in
+                        self.activeDetails(job, state: state)
                     }
                 case .finished:
                     FinishedHistoryView(state: state, initial: self.fixture?.view) { job in
-                        self.finishedDetails(job, state: state, now: self.fixture?.now ?? Date())
+                        self.finishedDetails(job, state: state)
                     }
                 case .workload:
                     WorkloadView(
@@ -166,37 +166,27 @@ struct MonitorView: View {
         .textSelection(.enabled)
     }
 
-    /// The inspector's details for running or queued work, below its id,
-    /// headline, actions and command.
     @ViewBuilder
-    private func activeDetails(_ job: Tuna_Job, state: MonitorState, now: Date?) -> some View {
-        let row = Presentation.row(job, capacity: state.status?.capacity, now: now)
+    private func activeDetails(_ job: Tuna_Job, state: MonitorState) -> some View {
+        let row = Presentation.row(job, capacity: state.status?.capacity, now: nil)
         VStack(alignment: .leading, spacing: 4) {
-            Text(row.summary).font(.callout)
+            self.commandBlock(job)
             ForEach(row.warnings, id: \.self) { warning in
                 Label(warning, systemImage: "exclamationmark.triangle.fill")
                     .font(.callout)
                     .foregroundStyle(.orange)
+                    .textSelection(.enabled)
             }
-            ForEach(row.details, id: \.self) { Text($0).font(.callout).foregroundStyle(.secondary) }
-            if let worklog = row.worklog { self.worklogLink(worklog, cwd: row.cwd) }
-            if let session = row.session { Self.sessionLink(session) }
-            if let cwd = row.cwd { self.checkoutLink(cwd, display: row.cwdDisplay ?? cwd) }
+            self.sidebarMetadata(job, row: row, state: state)
+            JobContextView(items: JobSidebar.context(job)).textSelection(.enabled)
         }
-        .textSelection(.enabled)
     }
 
     @ViewBuilder
-    private func finishedDetails(_ job: Tuna_Job, state: MonitorState, now: Date) -> some View {
-        let row = Presentation.row(job, capacity: state.status?.capacity, now: now)
+    private func finishedDetails(_ job: Tuna_Job, state: MonitorState) -> some View {
+        let row = Presentation.row(job, capacity: state.status?.capacity, now: nil)
         VStack(alignment: .leading, spacing: 5) {
-            Text(row.command)
-                .font(.callout.monospaced())
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(7)
-                .background(Color.secondary.opacity(0.08), in: .rect(cornerRadius: 4))
-                .overlay { RoundedRectangle(cornerRadius: 4).stroke(Color.secondary.opacity(0.2)) }
+            self.commandBlock(job)
             let reason = FailureReason.of(job)
             if let reason {
                 let color = FinishedHistory.classify(job).color
@@ -211,6 +201,7 @@ struct MonitorView: View {
                 .background(color.opacity(0.08), in: .rect(cornerRadius: 4))
                 .overlay { RoundedRectangle(cornerRadius: 4).stroke(color.opacity(0.3)) }
                 .accessibilityElement(children: .combine)
+                .textSelection(.enabled)
             }
             if row.forced {
                 Text("FORCED")
@@ -218,17 +209,18 @@ struct MonitorView: View {
                     .foregroundStyle(.orange)
                     .help("Force-started: admitted out of order, bypassing resource checks")
             }
-            Text(row.summary).font(.callout)
             if reason == nil, job.hasOutcome, job.outcome.hasDetail {
-                Text(job.outcome.detail).font(.callout)
+                Text(job.outcome.detail).font(.callout).textSelection(.enabled)
             }
             if job.hasCancelRequestedAt {
                 let when = Presentation.eventTimeText(job.cancelRequestedAt.date)
-                Text("Cancellation requested \(when)").font(.callout)
-                if job.hasCancelReason { Text("Reason: \(job.cancelReason)").font(.callout) }
+                Text("Cancellation requested \(when)").font(.callout).textSelection(.enabled)
+                if job.hasCancelReason {
+                    Text("Reason: \(job.cancelReason)").font(.callout).textSelection(.enabled)
+                }
                 if job.hasCancelAcknowledgedAt {
                     let when = Presentation.eventTimeText(job.cancelAcknowledgedAt.date)
-                    Text("Cancellation acknowledged \(when)").font(.callout)
+                    Text("Cancellation acknowledged \(when)").font(.callout).textSelection(.enabled)
                 }
                 if job.hasOutcome, job.outcome.kind == .signaled {
                     Text("A request does not establish what caused the signal.")
@@ -236,26 +228,25 @@ struct MonitorView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            JobContextView(items: JobOutput.context(job))
+            self.sidebarMetadata(job, row: row, state: state)
+            JobContextView(items: JobSidebar.context(job)).textSelection(.enabled)
             if let panel = JobOutput.panel(state, job: job) {
                 OutputPanelView(panel: panel, preferences: self.outputPreferences) { self.viewerJob = job }
             }
-            if let worklog = row.worklog { self.worklogLink(worklog, cwd: row.cwd) }
-            if let session = row.session { Self.sessionLink(session) }
-            if let cwd = row.cwd { self.checkoutLink(cwd, display: row.cwdDisplay ?? cwd) }
-            ForEach(row.details, id: \.self) { Text($0).font(.callout).foregroundStyle(.secondary) }
-            if job.attribution.hasBuildTarget { Text("Target: \(job.attribution.buildTarget)").font(.callout) }
-            if job.attribution.hasBuildConfiguration {
-                Text("Configuration: \(job.attribution.buildConfiguration)").font(.callout)
+            if job.attribution.hasBuildTarget {
+                Text("Target: \(job.attribution.buildTarget)").font(.callout).textSelection(.enabled)
             }
-            self.finishedResources(job)
+            if job.attribution.hasBuildConfiguration {
+                Text("Configuration: \(job.attribution.buildConfiguration)").font(.callout).textSelection(.enabled)
+            }
+            Group { self.finishedResources(job) }.textSelection(.enabled)
             ForEach(row.warnings, id: \.self) { warning in
                 Label(warning, systemImage: "exclamationmark.triangle.fill")
                     .font(.callout)
                     .foregroundStyle(.orange)
+                    .textSelection(.enabled)
             }
         }
-        .textSelection(.enabled)
         .task(id: job.jobID) {
             if self.fixture == nil { await self.session.loadOutput(job.jobID) }
         }
@@ -308,66 +299,90 @@ struct MonitorView: View {
         }
     }
 
+    private func commandBlock(_ job: Tuna_Job) -> some View {
+        SidebarCommandView(command: JobSidebar.Command(job.command, home: self.fixture?.home ?? NSHomeDirectory()))
+            .id(job.command)
+    }
+
     @ViewBuilder
-    private func worklogLink(_ worklog: WorklogReference, cwd: String?) -> some View {
-        let label = worklog.qualifiedLabel
-        switch self.metadata.issue(worklog, cwd: cwd) {
-        case .resolved(let issue):
-            if let url = issue.url ?? worklog.url {
-                Link("\(label) \(issue.title)", destination: url).font(.callout)
-            } else {
-                Text("\(label) \(issue.title)").font(.callout)
-            }
-        case .loading:
-            Self.worklogFallback(worklog, label: label, note: "Loading title…")
-        case .unavailable:
-            Self.worklogFallback(worklog, label: label, note: "Title unavailable")
+    private func sidebarMetadata(_ job: Tuna_Job, row: Presentation.JobRow, state: MonitorState) -> some View {
+        if let worklog = row.worklog { self.worklogLink(worklog, cwd: row.cwd) }
+        self.checkoutLink(job, cwd: row.cwd)
+        #if arch(arm64)
+        let arch: Tuna_ClientArchitecture = .arm64
+        #else
+        let arch: Tuna_ClientArchitecture = .amd64
+        #endif
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        if let platform = JobSidebar.platform(
+            job, brokerVersion: state.health?.serviceVersion, os: .macos,
+            architecture: self.fixture == nil ? arch : .arm64,
+            osVersion: self.fixture == nil ? "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)" : "26.1"
+        ) {
+            Text(platform).font(.callout).foregroundStyle(.secondary)
+        }
+        ForEach(JobSidebar.extraDetails(job, worklog: row.worklog), id: \.self) {
+            Text($0).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
         }
     }
 
-    /// The recorded issue link stays usable when `gh` cannot supply a title.
     @ViewBuilder
-    private static func worklogFallback(_ worklog: WorklogReference, label: String, note: String) -> some View {
-        HStack(spacing: 4) {
-            if let url = worklog.url {
-                Link(label, destination: url)
-            } else {
-                Text(label)
+    private func worklogLink(_ worklog: WorklogReference, cwd: String?) -> some View {
+        let metadata = self.metadata.issue(worklog, cwd: cwd)
+        let fixtureTitle = self.fixture?.sidebarIssueTitle
+        let label = JobSidebar.worklogLabel(worklog)
+        VStack(alignment: .leading, spacing: 2) {
+            switch metadata {
+            case .resolved(let issue):
+                let url = issue.url.flatMap { $0.scheme == "https" && $0.host != nil ? $0 : nil } ?? worklog.url
+                Self.worklogLines(label: label, title: issue.title, url: url)
+            case .loading:
+                Self.worklogLines(label: label, title: nil, url: worklog.url)
+                Text("Loading title…").foregroundStyle(.secondary)
+            case .unavailable:
+                Self.worklogLines(label: label, title: fixtureTitle, url: worklog.url)
+                if fixtureTitle == nil { Text("Title unavailable").foregroundStyle(.secondary) }
             }
-            Text(note).foregroundStyle(.secondary)
         }
+        .lineLimit(1)
         .font(.callout)
     }
 
     @ViewBuilder
-    private static func sessionLink(_ session: AgentSession) -> some View {
-        if let url = session.url {
-            Link("Copilot session \(session.id.prefix(8))", destination: url)
-                .font(.callout)
-                .help("Open session \(session.id) in the GitHub Copilot app")
+    private static func worklogLines(label: String, title: String?, url: URL?) -> some View {
+        if let url {
+            Link(destination: url) { Self.sidebarLinkText(label) }.help(title ?? url.absoluteString)
+            if let title, let display = JobSidebar.issueTitle(title) {
+                Link(destination: url) { Self.sidebarLinkText(display) }.help(title)
+            }
         } else {
-            Text("Agent session \(session.id)").font(.callout).foregroundStyle(.secondary)
+            Self.sidebarLinkText(label).help(title ?? label)
+            if let title, let display = JobSidebar.issueTitle(title) { Self.sidebarLinkText(display).help(title) }
         }
     }
 
+    private static func sidebarLinkText(_ text: String) -> some View {
+        Text(verbatim: text)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     @ViewBuilder
-    private func checkoutLink(_ cwd: String, display: String) -> some View {
-        if case .resolved(let checkout) = self.metadata.checkout(cwd), let directory = checkout.directory {
-            let branch = checkout.branch.map { " · \($0)" } ?? ""
-            Link(
-                Presentation.homeRelative(directory) + branch,
-                destination: URL(fileURLWithPath: directory, isDirectory: true)
-            )
-            .font(.callout)
-            .help("Open the checkout in Finder")
-            if directory != cwd {
-                Text("in \(display)").font(.callout).foregroundStyle(.secondary)
-            }
-        } else {
-            Link(display, destination: URL(fileURLWithPath: cwd, isDirectory: true))
-                .font(.callout)
-                .help("Open the working directory in Finder")
+    private func checkoutLink(_ job: Tuna_Job, cwd: String?) -> some View {
+        if let cwd, cwd.hasPrefix("/") {
+            let checkout = self.resolvedCheckout(cwd)
+            SidebarCheckoutView(
+                label: JobSidebar.branch(job, fallback: checkout?.branch) ?? "Open working directory",
+                path: checkout?.directory ?? cwd)
+        } else if let branch = JobSidebar.branch(job) {
+            Text(verbatim: branch).font(.callout).help("Checkout directory unavailable")
         }
+    }
+
+    private func resolvedCheckout(_ cwd: String) -> Checkout? {
+        if case .resolved(let checkout) = self.metadata.checkout(cwd) { return checkout }
+        return nil
     }
 
     private static func symbol(_ tone: Presentation.Tone, live: Bool) -> String {

@@ -182,6 +182,7 @@ public sealed class MonitorFixtureTests
         {
             var row = Presentation.Row(selected, state.Status?.Capacity, now, fixture.Home);
             var reason = selected.State == JobState.Finished ? FailureReason.Of(selected) : null;
+            var command = JobSidebar.FormatCommand(selected.Command, fixture.Home);
             result["selected"] = new JsonObject
             {
                 ["id"] = row.Id,
@@ -192,6 +193,21 @@ public sealed class MonitorFixtureTests
                 ["cwd"] = row.CwdDisplay,
                 ["actions"] = new JsonArray([.. ControlAction.JobActions(selected, state.Queue).Select(action => (JsonNode)action.Title)]),
                 ["headline"] = selected.State == JobState.Finished ? null : ActiveWork.Headline(selected, state, now),
+                ["sidebar"] = new JsonObject
+                {
+                    ["worklog"] = row.Worklog is { } worklog ? JobSidebar.WorklogLabel(worklog) : null,
+                    ["title"] = JobSidebar.IssueTitle(fixture.SidebarIssueTitle),
+                    ["branch"] = JobSidebar.Branch(selected),
+                    ["directory"] = row.Cwd,
+                    ["platform"] = JobSidebar.Platform(selected, state.Health?.ServiceVersion, ClientOS.Macos, ClientArchitecture.Arm64, "26.1"),
+                    ["lines"] = new JsonArray([.. command.Lines.Select(line => (JsonNode)new JsonArray(line.Flag, line.Value))]),
+                    ["initialLineCount"] = command.InitialLineCount,
+                    ["copy"] = command.Original,
+                    ["details"] = new JsonArray([.. JobSidebar.ExtraDetails(selected, row.Worklog).Select(line => (JsonNode)line)]),
+                    ["context"] = new JsonArray([.. JobSidebar.Context(selected).Select(item => (JsonNode)(
+                        $"{item.Label}: {item.Value}" + (item.Url is { } url ? $" · link {url.AbsoluteUri.TrimEnd('/')}" : "")
+                        + (item.Help is { } help ? $" · hover {help}" : "")))]),
+                },
                 ["reason"] = reason?.Reason,
                 ["detail"] = reason?.Detail,
                 ["context"] = new JsonArray([.. JobOutput.Context(selected).Select(item => (JsonNode)$"{item.Label}: {item.Value}")]),

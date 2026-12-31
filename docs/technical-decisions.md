@@ -492,11 +492,10 @@ core in the WPF project would make its tests Windows-only.
 **Limits.** Login start and supervision of the monitor are not implemented; `install all`
 installs the published directory at `%LOCALAPPDATA%\Tuna\Monitor` with no
 shortcut, and it and `uninstall all` refuse while `TunaMonitor.exe` runs,
-since closing the window only hides it. Omitted from the macOS monitor:
-the `gh` issue-title lookup, git checkout/branch resolution of the cwd and
-the diagnostics endpoint; worklogs link to their recorded `https` URL and
-the cwd opens in File Explorer. The WPF layer has no automated tests; its
-appearance and interaction need the user's manual check on Windows.
+since closing the window only hides it. The diagnostics endpoint is
+macOS-only. The Windows selected-job sidebar resolves issue titles and
+checkout branches and opens the checkout in Windows Terminal; see the
+[shared sidebar contract](design/monitor/README.md#selected-job-sidebar).
 
 ## Shared-port contract
 
@@ -581,13 +580,10 @@ paths under home display as `~`. A worklog
 links to its issue via `gh issue view --repo [HOST/]OWNER/NAME` from the
 job's recorded attribution, keeping the recorded `worklog_url` as the link
 if `gh` fails, cached per key; jobs recorded without a repository look the
-issue up in the job's cwd. The cwd links to its git top-level
-directory and branch (`git rev-parse`), or to the cwd outside git. The
-Project link ([#33](https://github.com/boumenot/heavy-lock/issues/33)) uses
-the job's `agent_session`, recorded from `COPILOT_AGENT_SESSION_ID`, as the
-documented `ghapp://sessions/SESSION_ID` deep link, only when `ai_agent` is
-`github_copilot_app_agent`; no variable carries a Project ID, so the
-Project is reached through its session. Other sessions show as text.
+issue up in the job's cwd on macOS. The selected-job sidebar uses the branch
+as its checkout link and opens the git top-level directory (or cwd
+outside git) in the native Terminal. It no longer links to the agent
+session. See the [shared sidebar contract](design/monitor/README.md#selected-job-sidebar).
 
 **Alternatives.** Polling REST would lose
 resumable events. Trusting `BrokerStatus` counts alone showed stale counts in

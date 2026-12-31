@@ -8,9 +8,9 @@ namespace Tuna.Monitor;
 
 internal static class OutputViews
 {
-    private static readonly string[] MonospacedLabels = ["Cwd", "Branch", "Agent session", "Commit"];
+    private static readonly string[] MonospacedLabels = ["Cwd", "Branch", "Agent session", "Commit", "PID"];
 
-    public static FrameworkElement? Context(IReadOnlyList<ContextItem> items)
+    public static FrameworkElement? Context(IReadOnlyList<JobSidebar.ContextItem> items)
     {
         if (items.Count == 0)
         {
@@ -25,19 +25,22 @@ internal static class OutputViews
         {
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var label = new TextBlock { Text = items[index].Label, Foreground = MainWindow.Secondary, Margin = new Thickness(0, 1, 8, 1) };
-            var value = new TextBox
-            {
-                Text = items[index].Value,
-                IsReadOnly = true,
-                BorderThickness = new Thickness(0),
-                Background = Brushes.Transparent,
-                Padding = new Thickness(0),
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 1, 0, 1),
-            };
+            FrameworkElement value = items[index].Url is { } url
+                ? new TextBlock { Inlines = { MainWindow.Link(items[index].Value, url, items[index].Help ?? url.AbsoluteUri) }, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 1, 0, 1) }
+                : new TextBox
+                {
+                    Text = items[index].Value,
+                    IsReadOnly = true,
+                    BorderThickness = new Thickness(0),
+                    Background = Brushes.Transparent,
+                    Padding = new Thickness(0),
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 1, 0, 1),
+                    ToolTip = items[index].Help,
+                };
             if (MonospacedLabels.Contains(items[index].Label))
             {
-                value.FontFamily = MainWindow.Mono;
+                TextElement.SetFontFamily(value, MainWindow.Mono);
             }
             AutomationProperties.SetName(value, items[index].Label);
             Grid.SetRow(label, index);

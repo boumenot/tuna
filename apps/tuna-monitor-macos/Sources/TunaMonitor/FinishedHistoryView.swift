@@ -90,13 +90,9 @@ struct FinishedHistoryView<Details: View>: View {
                         ScrollViewReader { proxy in
                             ScrollView {
                                 VStack(alignment: .leading, spacing: 7) {
-                                    Text("Selected job").font(.headline)
+                                    SidebarHeading(jobID: selected?.id)
                                     if let selected {
-                                        Text(selected.id).font(.callout.monospaced()).foregroundStyle(.secondary)
-                                        Label(selected.outcome.title, systemImage: Self.symbol(selected.outcome))
-                                            .font(.headline)
-                                            .foregroundStyle(Self.color(selected.outcome))
-                                        self.details(selected.job)
+                                        self.details(selected.job).id(selected.id)
                                     } else {
                                         Text(history.entries.isEmpty
                                             ? "Finished job details will appear here."
@@ -107,6 +103,7 @@ struct FinishedHistoryView<Details: View>: View {
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(12)
+                                .contentShape(Rectangle())
                             }
                             .onAppear {
                                 if self.revealOutput { proxy.scrollTo(OutputPanelView.anchor, anchor: .bottom) }

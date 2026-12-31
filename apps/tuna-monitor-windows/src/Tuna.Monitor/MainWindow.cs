@@ -53,8 +53,8 @@ internal sealed class MainWindow : Window, IMonitorSurface
         this.session = session;
         this.Port = port;
         this.home = fixture?.Home ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        this.active = new ActiveWorkView(session, this.home);
-        this.finished = new FinishedHistoryView(session, this.home, live: fixture is null, new OutputPreferences(fixture?.View));
+        this.active = new ActiveWorkView(session, this.home, live: fixture is null, fixture?.SidebarIssueTitle);
+        this.finished = new FinishedHistoryView(session, this.home, live: fixture is null, new OutputPreferences(fixture?.View), fixture?.SidebarIssueTitle);
         this.workload = new WorkloadView(session, live: fixture is null);
         var version = typeof(MainWindow).Assembly
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion

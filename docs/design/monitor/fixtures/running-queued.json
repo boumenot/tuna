@@ -88,7 +88,8 @@
               "cwd": "/Users/dev/src/tuna",
               "attribution": {
                 "repository": "boumenot/tuna",
-                "worklog": "#91"
+                "worklog": "#91",
+                "extra": { "repository_host": "github.com" }
               },
               "queuePosition": 1
             },
@@ -150,7 +151,7 @@
             "jobId": "01JF0000000000000000000001",
             "idempotencyKey": "00000000-0000-4000-8000-000000000001",
             "state": "JOB_STATE_RUNNING",
-            "command": "dart tool/dev.dart check tuna-monitor-macos",
+            "command": "dart '--define=name with spaces' tool/dev.dart check --target tuna-monitor-macos --output '/Users/dev/Build Output' --count=-2 --verbose -- /Users/dev/src/a /Users/developer/b",
             "weight": 4,
             "forced": false,
             "client": {
@@ -169,7 +170,12 @@
             "attribution": {
               "repository": "boumenot/tuna",
               "worklog": "#91",
-              "branch": "boumenot-monitor-ui-convergence"
+              "branch": "boumenot-monitor-ui-convergence",
+              "commitSha": "706a5d821ebfe12358eeacf025dbce21fd029d0e",
+              "extra": {
+                "repository_host": "github.com",
+                "worklog_url": "https://github.com/boumenot/tuna/issues/91"
+              }
             },
             "admittedAt": "2026-12-04T14:12:00Z",
             "grant": {
@@ -309,7 +315,8 @@
         "cwd": "/Users/dev/src/tuna",
         "attribution": {
           "repository": "boumenot/tuna",
-          "worklog": "#91"
+          "worklog": "#91",
+          "extra": { "repository_host": "github.com" }
         },
         "admittedAt": "2026-12-04T14:21:00Z",
         "grant": {
@@ -358,7 +365,8 @@
         "cwd": "/Users/dev/src/tuna",
         "attribution": {
           "repository": "boumenot/tuna",
-          "worklog": "#91"
+          "worklog": "#91",
+          "extra": { "repository_host": "github.com" }
         },
         "admittedAt": "2026-12-04T14:22:00Z",
         "grant": {
@@ -584,7 +592,8 @@
         "cwd": "/Users/dev/src/tuna",
         "attribution": {
           "repository": "boumenot/tuna",
-          "worklog": "#91"
+          "worklog": "#91",
+          "extra": { "repository_host": "github.com" }
         },
         "admittedAt": "2026-12-04T14:04:00Z",
         "grant": {
@@ -728,7 +737,8 @@
         "cwd": "/Users/dev/src/tuna",
         "attribution": {
           "repository": "boumenot/tuna",
-          "worklog": "#91"
+          "worklog": "#91",
+          "extra": { "repository_host": "github.com" }
         },
         "admittedAt": "2026-12-04T13:45:00Z",
         "grant": {
@@ -954,7 +964,8 @@
         "cwd": "/Users/dev/src/tuna",
         "attribution": {
           "repository": "boumenot/tuna",
-          "worklog": "#91"
+          "worklog": "#91",
+          "extra": { "repository_host": "github.com" }
         },
         "admittedAt": "2026-12-04T13:23:00Z",
         "grant": {
@@ -1401,6 +1412,7 @@
       }
     ]
   },
+  "sidebarIssueTitle": "Worklog: Verify the selected job sidebar in both native monitors",
   "view": {
     "page": "active",
     "tab": "active",
@@ -1429,7 +1441,7 @@
     "rows": [
       {
         "attention": false,
-        "command": "dart tool/dev.dart check tuna-monitor-macos",
+        "command": "dart '--define=name with spaces' tool/dev.dart check --target tuna-monitor-macos --output '/Users/dev/Build Output' --count=-2 --verbose -- /Users/dev/src/a /Users/developer/b",
         "forced": false,
         "id": "01JF0000000000000000000001",
         "position": null,
@@ -1514,7 +1526,7 @@
     "activity": [
       {
         "finished": 5,
-        "label": "boumenot/tuna#91",
+        "label": "github.com/boumenot/tuna#91",
         "queued": 1,
         "running": 1
       },
@@ -1565,14 +1577,41 @@
       "actions": [
         "Cancel…"
       ],
-      "command": "dart tool/dev.dart check tuna-monitor-macos",
+      "command": "dart '--define=name with spaces' tool/dev.dart check --target tuna-monitor-macos --output '/Users/dev/Build Output' --count=-2 --verbose -- /Users/dev/src/a /Users/developer/b",
       "cwd": "~/src/tuna",
       "id": "01JF0000000000000000000001",
       "summary": "Running · weight 4 · started 18m 0s ago",
       "warnings": [],
       "headline": "Running · 18m 0s so far",
       "reason": null,
-      "detail": null
+      "detail": null,
+      "sidebar": {
+        "worklog": "tuna · Worklog #91",
+        "title": "Verify the selected job sidebar in both native monitors",
+        "branch": "boumenot-monitor-ui-convergence",
+        "directory": "/Users/dev/src/tuna",
+        "platform": null,
+        "lines": [
+          ["", "dart"],
+          ["'--define", "=name with spaces'"],
+          ["", "tool/dev.dart"],
+          ["", "check"],
+          ["--target", " tuna-monitor-macos"],
+          ["--output", " '~/Build Output'"],
+          ["--count", "=-2"],
+          ["--verbose", ""],
+          ["", "--"],
+          ["", "~/src/a"],
+          ["", "/Users/developer/b"]
+        ],
+        "initialLineCount": 6,
+        "copy": "dart '--define=name with spaces' tool/dev.dart check --target tuna-monitor-macos --output '/Users/dev/Build Output' --count=-2 --verbose -- /Users/dev/src/a /Users/developer/b",
+        "context": [
+          "Repository: boumenot/tuna · link https://github.com/boumenot/tuna",
+          "Commit: 706a5d8 · link https://github.com/boumenot/tuna/commit/706a5d821ebfe12358eeacf025dbce21fd029d0e · hover 706a5d821ebfe12358eeacf025dbce21fd029d0e",
+          "PID: 40001"
+        ]
+      }
     },
     "finished": {
       "counts": {
@@ -1583,7 +1622,7 @@
       },
       "groups": [
         {
-          "label": "boumenot/tuna#91",
+          "label": "github.com/boumenot/tuna#91",
           "total": 5
         },
         {
