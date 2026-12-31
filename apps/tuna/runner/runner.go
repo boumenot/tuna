@@ -89,8 +89,13 @@ func ParseWeight(value string) (uint32, bool) {
 }
 
 type Options struct {
-	Port     int
-	Weight   uint32
+	Port   int
+	Weight uint32
+	// AutoWeight asks the broker to choose the weight from the match key's
+	// past runs; Weight is then ignored.
+	AutoWeight bool
+	// MatchKey overrides the broker's computed match key.
+	MatchKey *string
 	Priority *int32
 	// Attribution holds the explicit --repository and --worklog options;
 	// the rest of a job's attribution is detected at submission.
@@ -131,7 +136,9 @@ func Run(ctx context.Context, o Options) int {
 	if o.MaintenanceReconnectWindow <= 0 {
 		o.MaintenanceReconnectWindow = DefaultMaintenanceReconnectWindow
 	}
-	if o.Weight == 0 {
+	if o.AutoWeight {
+		o.Weight = 0
+	} else if o.Weight == 0 {
 		o.Weight = HeavyWeight
 	}
 	var logMu sync.Mutex
@@ -190,6 +197,10 @@ func Run(ctx context.Context, o Options) int {
 	if err != nil {
 		logf("Tuna broker unavailable on 127.0.0.1:%d: %s", o.Port, describe(err))
 		return ExitUnavailable
+	}
+	if (o.AutoWeight || o.MatchKey != nil) && !health.AutomaticWeights {
+		logf("broker does not support --weight auto or --key; upgrade the broker")
+		return ExitSoftware
 	}
 
 	self, err := procid.Self()
@@ -467,6 +478,10 @@ func (r *runner) submitRequest(retryOf string) *pb.SubmitJobRequest {
 		Runner:         r.inc,
 		Attribution:    r.attribution,
 		Priority:       r.o.Priority,
+		MatchKey:       r.o.MatchKey,
+	}
+	if r.o.AutoWeight {
+		req.WeightMode = pb.WeightMode_WEIGHT_MODE_AUTO
 	}
 	if r.cwd != "" {
 		req.Cwd = ptr(r.cwd)

@@ -224,6 +224,10 @@ func (m *resourceManager) Finish(ctx context.Context, req *pb.ReportFinishedRequ
 		if elapsed != nil {
 			summary.Elapsed = contract.MillisecondDuration(*elapsed)
 		}
+		// The scheduler rejects a total that conflicts with the committed one.
+		if req.TotalCpuSource != pb.CpuTotalSource_CPU_TOTAL_SOURCE_UNSPECIFIED {
+			summary.TotalCpuTime, summary.TotalCpuSource = req.TotalCpuTime, req.TotalCpuSource
+		}
 		return commit(summary)
 	}
 	root, err := resourceIdentity(req.Process)
@@ -239,7 +243,9 @@ func (m *resourceManager) Finish(ctx context.Context, req *pb.ReportFinishedRequ
 	}
 	final := entry.aggregate.Clone()
 	final.Finish(elapsed, cpu)
-	result, err := commit(final.Summary())
+	summary := final.Summary()
+	summary.TotalCpuTime, summary.TotalCpuSource = req.TotalCpuTime, req.TotalCpuSource
+	result, err := commit(summary)
 	if result != nil {
 		if result.State == pb.JobState_JOB_STATE_FINISHED {
 			delete(m.entries, req.JobId)

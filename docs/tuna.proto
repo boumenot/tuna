@@ -59,6 +59,11 @@ service RunnerService {
   // Any positive weight is accepted. Admission reserves min(weight, current
   // capacity), so a weight above capacity takes every slot. Job.weight keeps
   // the requested value; Grant.weight is the reserved one.
+  // With weight_mode AUTO (weight must be 0) the broker resolves the weight
+  // from the match key's history in the transaction that accepts the
+  // submission, before any no-wait decision, and stores it with
+  // Job.weight_decision; a duplicate returns the stored weight. Brokers
+  // without Health.automatic_weights reject weight_mode and match_key.
   // A key previously rejected by TrySubmitAndWatch returns
   // FAILED_PRECONDITION / ADMISSION_BUSY, regardless of payload.
   // The queue entry commits unregistered: grace starts at this commit and
@@ -322,6 +327,10 @@ service ControlService {
 
   // Change the CPU sharing limit until restart without changing queue mode.
   rpc SetLoadLimit(SetLoadLimitRequest) returns (BrokerStatus);
+  // Read-only automatic-weight report: for each match key with retained
+  // jobs, its usable runs and the weight the next WEIGHT_MODE_AUTO
+  // submission would get now. It changes no state.
+  rpc GetWeightReport(GetWeightReportRequest) returns (WeightReport);
 }
 
 // ---------------------------------------------------------------- enums
@@ -560,6 +569,48 @@ message ResourceSummary {
   uint32 sample_count = 5;
   MeasurementCompleteness completeness = 6;
   optional string incompleteness_reason = 7;
+  // The job's total CPU time as the runner observed it at the root's exit,
+  // and its source; absent when the runner did not report one. Unlike
+  // cpu_time, it does not add sampled descendants (which double-counts
+  // those the root waited for). Processes that outlive or escape the root
+  // are not included.
+  google.protobuf.Duration total_cpu_time = 8;
+  CpuTotalSource total_cpu_source = 9;
+}
+
+enum CpuTotalSource {
+  CPU_TOTAL_SOURCE_UNSPECIFIED = 0;  // not recorded, e.g. older runners
+  // POSIX wait accounting of the root, including every descendant the
+  // process tree waited for.
+  CPU_TOTAL_SOURCE_ROOT_WAIT = 1;
+  // Windows job-object accounting of every process that ran in the job.
+  CPU_TOTAL_SOURCE_JOB_OBJECT = 2;
+}
+
+enum WeightMode {
+  WEIGHT_MODE_UNSPECIFIED = 0;     // the explicit numeric weight
+  WEIGHT_MODE_AUTO = 1;            // the broker chooses from past runs
+}
+
+// How the broker resolved a WEIGHT_MODE_AUTO submission's weight.
+message WeightDecision {
+  enum Basis {
+    BASIS_UNSPECIFIED = 0;
+    BASIS_HISTORY = 1;             // p90 of usable matching runs
+    BASIS_DEFAULT = 2;             // fewer usable runs than needed; weight 2
+  }
+  Basis basis = 1;
+  uint32 runs = 2;                 // usable matching runs considered, newest first
+  uint32 runs_needed = 3;          // minimum usable runs for an estimate
+  optional double median_cores = 4; // HISTORY only; nearest rank
+  optional double p90_cores = 5;    // HISTORY only; nearest rank
+  double cores_per_slot = 6;        // logical CPUs / capacity at resolution
+  uint32 target_weight = 7;         // ceil(p90 / cores_per_slot), 1..capacity
+  uint32 previous_weight = 8;       // the key's weight before this decision
+  bool capped = 9;                  // capacity limited the target
+  // Lowering moves one step per runs_needed new usable runs, so the weight
+  // is above the target.
+  bool lowering_limited = 10;
 }
 
 message Job {
@@ -614,6 +665,12 @@ message Job {
   BlockedReason blocked_reason = 32;
   // Queue admission priority, not OS process priority; lower numbers go first.
   int32 priority = 33;
+  // Groups runs of the same work for automatic weights: SubmitJobRequest's
+  // match_key, or repository, worklog and the command without wrappers,
+  // paths and identifiers. Absent from older brokers.
+  optional string match_key = 34;
+  // Present only for WEIGHT_MODE_AUTO submissions.
+  optional WeightDecision weight_decision = 35;
 }
 
 message BrokerTermination {
@@ -643,6 +700,10 @@ message SubmitJobRequest {
   optional string retry_of_job_id = 8;
   // Queue admission priority. When absent, the broker uses 1337.
   optional int32 priority = 9;
+  WeightMode weight_mode = 10;
+  // Overrides the broker's computed match key; nonempty UTF-8, at most 256
+  // bytes.
+  optional string match_key = 11;
 }
 
 message SubmitJobResponse {
@@ -765,6 +826,10 @@ message ReportFinishedRequest {
   google.protobuf.Duration elapsed = 6;
   // CPU time returned by the root's wait operation; absent when unknown.
   google.protobuf.Duration root_cpu_time = 7;
+  // The job's total CPU time and its source, recorded as
+  // ResourceSummary.total_cpu_time; absent or UNSPECIFIED when unknown.
+  google.protobuf.Duration total_cpu_time = 8;
+  CpuTotalSource total_cpu_source = 9;
 }
 
 // ---------------------------------------------------------------- output
@@ -852,6 +917,9 @@ message Health {
   // queued and running clients may need to drain before replacement.
   uint32 protocol_version = 11;
   uint32 min_protocol_version = 12;
+  // The broker resolves SubmitJobRequest.weight_mode AUTO and accepts
+  // match_key. Absent (false) on older brokers, which reject both fields.
+  bool automatic_weights = 13;
 }
 
 message GetStatusRequest {}
@@ -971,6 +1039,20 @@ message SetCapacityRequest {
 }
 message SetLoadLimitRequest {
   uint32 load_limit_percent = 1;   // positive whole percent; may exceed 100
+}
+message GetWeightReportRequest {}
+
+message WeightReport {
+  message Key {
+    string match_key = 1;
+    uint32 jobs = 2;               // retained jobs with this key
+    uint32 current_weight = 3;     // requested weight of its latest job
+    uint32 suggested_weight = 4;   // what WEIGHT_MODE_AUTO would resolve now
+    WeightDecision suggestion = 5; // runs, median and p90 cores and basis
+  }
+  repeated Key keys = 1;           // most jobs first, then match key
+  uint32 capacity = 2;
+  double cores_per_slot = 3;
 }
 message BeginMaintenanceRequest {}
 message EndMaintenanceRequest {}

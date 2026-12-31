@@ -24,6 +24,11 @@ sharing check:
   is kept on the job; the reservation (`Grant.weight`) records the effective
   weight it was admitted with. A restart that lowers capacity re-evaluates
   queued jobs but never changes or releases an existing reservation.
+- A `WEIGHT_MODE_AUTO` submission's weight is resolved from its match key's
+  usable runs inside the transaction that accepts it, before the no-wait
+  decision, and stored with the job and its decision; a duplicate returns
+  the stored weight and a busy refusal stores no estimate. See
+  [automatic job weights](technical-decisions.md#automatic-job-weights).
 - The **head** is the first queued job. Admission and backfill compare
   effective weights with free capacity.
 - Head reasons, in order: not ready (`RECOVERING`), paused (`PAUSED`),

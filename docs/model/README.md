@@ -143,6 +143,44 @@ nix develop -c python3 docs/model/check.py LiveCapacitySafe \
   --logs build/tuna-model
 ```
 
+## Automatic weights
+
+[`AutoWeight.tla`](AutoWeight.tla) checks the #205 design for resolving
+`--weight auto` once, at acceptance. `Send` and `Lose` model a runner's
+submission, its lost reply and a retransmission with the same idempotency
+key; `Accept` is one storage write transaction that returns a stored
+decision for an existing key, keeps a no-wait busy refusal key-only, or
+resolves the weight from the durable history and per-key estimate and
+commits it with the job (and, for no-wait, its reservation). `Observe`
+records a finished run (usable or not) under the next durable observation
+sequence, concurrently with submissions; `Load` changes the free capacity
+the no-wait decision sees; `Crash` and `Restart` lose only replies. One
+match key, three submissions (one no-wait), capacity 3, default 2, a
+two-run minimum, a two-run lowering step and a three-run window keep the
+search small; with at most nine runs the nearest-rank p90 is the window's
+maximum target. The real constants are 5, 5 and 20.
+
+It checks that every reply and committed weight equals the first committed
+decision whatever history arrived since (`StableDecision`), that raising is
+immediate and lowering is one step after `Step` new usable runs
+(`LowerSlowly`), that only usable observations are used (`OnlyUsable`), that
+the estimate changes only with a committed job (`EstimateWithJob`) and that a
+no-wait reservation holds the resolved weight clamped to capacity
+(`HeldMatches`). `AutoWeightQuick` (four observations) runs in the Tuna test
+target; `AutoWeightSafe` allows five. Mutations recompute on retransmission
+(`AutoWeightRecompute`), lower straight to the target (`AutoWeightNoStep`),
+learn from unusable runs (`AutoWeightUnusable`) and update the estimate on a
+busy refusal (`AutoWeightEarly`); each violates its property. Witnesses reach
+a lowered and a raised estimate and a pending retransmission whose fresh
+resolution would differ from the stored one. The model abstracts percentile
+arithmetic, capacity changes, queue order and event delivery.
+
+```sh
+nix develop -c python3 docs/model/check.py AutoWeightQuick AutoWeightRecompute \
+  AutoWeightNoStep AutoWeightUnusable AutoWeightEarly AutoWeightLowered \
+  AutoWeightRaised AutoWeightStale --timeout 180 --logs build/tuna-model
+```
+
 ## Tooling and reproduction
 
 The harness requires the expected exit code and violation diagnostic for

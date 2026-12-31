@@ -262,6 +262,11 @@ namespace Tuna {
       /// Any positive weight is accepted. Admission reserves min(weight, current
       /// capacity), so a weight above capacity takes every slot. Job.weight keeps
       /// the requested value; Grant.weight is the reserved one.
+      /// With weight_mode AUTO (weight must be 0) the broker resolves the weight
+      /// from the match key's history in the transaction that accepts the
+      /// submission, before any no-wait decision, and stores it with
+      /// Job.weight_decision; a duplicate returns the stored weight. Brokers
+      /// without Health.automatic_weights reject weight_mode and match_key.
       /// A key previously rejected by TrySubmitAndWatch returns
       /// FAILED_PRECONDITION / ADMISSION_BUSY, regardless of payload.
       /// The queue entry commits unregistered: grace starts at this commit and
@@ -305,6 +310,11 @@ namespace Tuna {
       /// Any positive weight is accepted. Admission reserves min(weight, current
       /// capacity), so a weight above capacity takes every slot. Job.weight keeps
       /// the requested value; Grant.weight is the reserved one.
+      /// With weight_mode AUTO (weight must be 0) the broker resolves the weight
+      /// from the match key's history in the transaction that accepts the
+      /// submission, before any no-wait decision, and stores it with
+      /// Job.weight_decision; a duplicate returns the stored weight. Brokers
+      /// without Health.automatic_weights reject weight_mode and match_key.
       /// A key previously rejected by TrySubmitAndWatch returns
       /// FAILED_PRECONDITION / ADMISSION_BUSY, regardless of payload.
       /// The queue entry commits unregistered: grace starts at this commit and
@@ -346,6 +356,11 @@ namespace Tuna {
       /// Any positive weight is accepted. Admission reserves min(weight, current
       /// capacity), so a weight above capacity takes every slot. Job.weight keeps
       /// the requested value; Grant.weight is the reserved one.
+      /// With weight_mode AUTO (weight must be 0) the broker resolves the weight
+      /// from the match key's history in the transaction that accepts the
+      /// submission, before any no-wait decision, and stores it with
+      /// Job.weight_decision; a duplicate returns the stored weight. Brokers
+      /// without Health.automatic_weights reject weight_mode and match_key.
       /// A key previously rejected by TrySubmitAndWatch returns
       /// FAILED_PRECONDITION / ADMISSION_BUSY, regardless of payload.
       /// The queue entry commits unregistered: grace starts at this commit and
@@ -389,6 +404,11 @@ namespace Tuna {
       /// Any positive weight is accepted. Admission reserves min(weight, current
       /// capacity), so a weight above capacity takes every slot. Job.weight keeps
       /// the requested value; Grant.weight is the reserved one.
+      /// With weight_mode AUTO (weight must be 0) the broker resolves the weight
+      /// from the match key's history in the transaction that accepts the
+      /// submission, before any no-wait decision, and stores it with
+      /// Job.weight_decision; a duplicate returns the stored weight. Brokers
+      /// without Health.automatic_weights reject weight_mode and match_key.
       /// A key previously rejected by TrySubmitAndWatch returns
       /// FAILED_PRECONDITION / ADMISSION_BUSY, regardless of payload.
       /// The queue entry commits unregistered: grace starts at this commit and
@@ -1223,6 +1243,10 @@ namespace Tuna {
     static readonly grpc::Marshaller<global::Tuna.SetCapacityRequest> __Marshaller_tuna_SetCapacityRequest = grpc::Marshallers.Create(__Helper_SerializeMessage, context => __Helper_DeserializeMessage(context, global::Tuna.SetCapacityRequest.Parser));
     [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
     static readonly grpc::Marshaller<global::Tuna.SetLoadLimitRequest> __Marshaller_tuna_SetLoadLimitRequest = grpc::Marshallers.Create(__Helper_SerializeMessage, context => __Helper_DeserializeMessage(context, global::Tuna.SetLoadLimitRequest.Parser));
+    [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+    static readonly grpc::Marshaller<global::Tuna.GetWeightReportRequest> __Marshaller_tuna_GetWeightReportRequest = grpc::Marshallers.Create(__Helper_SerializeMessage, context => __Helper_DeserializeMessage(context, global::Tuna.GetWeightReportRequest.Parser));
+    [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+    static readonly grpc::Marshaller<global::Tuna.WeightReport> __Marshaller_tuna_WeightReport = grpc::Marshallers.Create(__Helper_SerializeMessage, context => __Helper_DeserializeMessage(context, global::Tuna.WeightReport.Parser));
 
     [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
     static readonly grpc::Method<global::Tuna.GetHealthRequest, global::Tuna.Health> __Method_GetHealth = new grpc::Method<global::Tuna.GetHealthRequest, global::Tuna.Health>(
@@ -1391,6 +1415,14 @@ namespace Tuna {
         "SetLoadLimit",
         __Marshaller_tuna_SetLoadLimitRequest,
         __Marshaller_tuna_BrokerStatus);
+
+    [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+    static readonly grpc::Method<global::Tuna.GetWeightReportRequest, global::Tuna.WeightReport> __Method_GetWeightReport = new grpc::Method<global::Tuna.GetWeightReportRequest, global::Tuna.WeightReport>(
+        grpc::MethodType.Unary,
+        __ServiceName,
+        "GetWeightReport",
+        __Marshaller_tuna_GetWeightReportRequest,
+        __Marshaller_tuna_WeightReport);
 
     /// <summary>Service descriptor</summary>
     public static global::Google.Protobuf.Reflection.ServiceDescriptor Descriptor
@@ -2596,6 +2628,62 @@ namespace Tuna {
       public virtual grpc::AsyncUnaryCall<global::Tuna.BrokerStatus> SetLoadLimitAsync(global::Tuna.SetLoadLimitRequest request, grpc::CallOptions options)
       {
         return CallInvoker.AsyncUnaryCall(__Method_SetLoadLimit, null, options, request);
+      }
+      /// <summary>
+      /// Read-only automatic-weight report: for each match key with retained
+      /// jobs, its usable runs and the weight the next WEIGHT_MODE_AUTO
+      /// submission would get now. It changes no state.
+      /// </summary>
+      /// <param name="request">The request to send to the server.</param>
+      /// <param name="headers">The initial metadata to send with the call. This parameter is optional.</param>
+      /// <param name="deadline">An optional deadline for the call. The call will be cancelled if deadline is hit.</param>
+      /// <param name="cancellationToken">An optional token for canceling the call.</param>
+      /// <returns>The response received from the server.</returns>
+      [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+      public virtual global::Tuna.WeightReport GetWeightReport(global::Tuna.GetWeightReportRequest request, grpc::Metadata headers = null, global::System.DateTime? deadline = null, global::System.Threading.CancellationToken cancellationToken = default(global::System.Threading.CancellationToken))
+      {
+        return GetWeightReport(request, new grpc::CallOptions(headers, deadline, cancellationToken));
+      }
+      /// <summary>
+      /// Read-only automatic-weight report: for each match key with retained
+      /// jobs, its usable runs and the weight the next WEIGHT_MODE_AUTO
+      /// submission would get now. It changes no state.
+      /// </summary>
+      /// <param name="request">The request to send to the server.</param>
+      /// <param name="options">The options for the call.</param>
+      /// <returns>The response received from the server.</returns>
+      [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+      public virtual global::Tuna.WeightReport GetWeightReport(global::Tuna.GetWeightReportRequest request, grpc::CallOptions options)
+      {
+        return CallInvoker.BlockingUnaryCall(__Method_GetWeightReport, null, options, request);
+      }
+      /// <summary>
+      /// Read-only automatic-weight report: for each match key with retained
+      /// jobs, its usable runs and the weight the next WEIGHT_MODE_AUTO
+      /// submission would get now. It changes no state.
+      /// </summary>
+      /// <param name="request">The request to send to the server.</param>
+      /// <param name="headers">The initial metadata to send with the call. This parameter is optional.</param>
+      /// <param name="deadline">An optional deadline for the call. The call will be cancelled if deadline is hit.</param>
+      /// <param name="cancellationToken">An optional token for canceling the call.</param>
+      /// <returns>The call object.</returns>
+      [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+      public virtual grpc::AsyncUnaryCall<global::Tuna.WeightReport> GetWeightReportAsync(global::Tuna.GetWeightReportRequest request, grpc::Metadata headers = null, global::System.DateTime? deadline = null, global::System.Threading.CancellationToken cancellationToken = default(global::System.Threading.CancellationToken))
+      {
+        return GetWeightReportAsync(request, new grpc::CallOptions(headers, deadline, cancellationToken));
+      }
+      /// <summary>
+      /// Read-only automatic-weight report: for each match key with retained
+      /// jobs, its usable runs and the weight the next WEIGHT_MODE_AUTO
+      /// submission would get now. It changes no state.
+      /// </summary>
+      /// <param name="request">The request to send to the server.</param>
+      /// <param name="options">The options for the call.</param>
+      /// <returns>The call object.</returns>
+      [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]
+      public virtual grpc::AsyncUnaryCall<global::Tuna.WeightReport> GetWeightReportAsync(global::Tuna.GetWeightReportRequest request, grpc::CallOptions options)
+      {
+        return CallInvoker.AsyncUnaryCall(__Method_GetWeightReport, null, options, request);
       }
       /// <summary>Creates a new instance of client from given <c>ClientBaseConfiguration</c>.</summary>
       [global::System.CodeDom.Compiler.GeneratedCode("grpc_csharp_plugin", null)]

@@ -7,6 +7,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"text/tabwriter"
 	"time"
 
 	"github.com/boumenot/tuna/apps/tuna/attribution"
@@ -23,7 +24,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-const Usage = "Controls: tuna <status|queue|jobs|job|pause|resume|reorder|priority|cancel|force-start> [options]\n" +
+const Usage = "Controls: tuna <status|queue|jobs|job|weights|pause|resume|reorder|priority|cancel|force-start> [options]\n" +
 	"          tuna capacity N [options]\n" +
 	"          tuna load-limit PERCENT [options]\n" +
 	"          tuna maintenance <begin|end|status> [options]\n" +
@@ -41,6 +42,8 @@ const Usage = "Controls: tuna <status|queue|jobs|job|pause|resume|reorder|priori
 	"  reorder: --job UUID and one of --front, --back, --before UUID, --after UUID\n" +
 	"  priority: --job UUID --priority INTEGER\n" +
 	"  jobs: --page-size N, --page-token TOKEN (newest first)\n" +
+	"  weights: each match key's runs and the weight --weight auto would get\n" +
+	"    now (read-only)\n" +
 	"  maintenance begin: --wait waits until all reservations are released\n" +
 	"    (default --timeout 1h with --wait); exits 75 if the wait times out\n" +
 	"Controls never prompt. Cancel and force-start execute immediately.\n"
@@ -52,7 +55,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 	}
 	command := args[0]
 	switch command {
-	case "status", "queue", "jobs", "job", "logs", "wait", "capacity", "load-limit", "pause", "resume", "reorder", "priority", "cancel", "force-start":
+	case "status", "queue", "jobs", "job", "weights", "logs", "wait", "capacity", "load-limit", "pause", "resume", "reorder", "priority", "cancel", "force-start":
 	case "maintenance":
 		if len(args) > 1 && (args[1] == "begin" || args[1] == "end" || args[1] == "status") {
 			command, args = "maintenance "+args[1], args[1:]
@@ -256,6 +259,11 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 		result, err = client.ListJobs(ctx, &pb.ListJobsRequest{PageSize: uint32(pageSize), PageToken: token})
 	case "job":
 		result, err = client.GetJob(ctx, &pb.GetJobRequest{JobId: job})
+	case "weights":
+		result, err = client.GetWeightReport(ctx, &pb.GetWeightReportRequest{})
+		if status.Code(err) == codes.Unimplemented {
+			return fail(70, fmt.Errorf("broker does not support automatic weights; upgrade the broker"))
+		}
 	case "capacity":
 		result, err = client.SetCapacity(ctx, &pb.SetCapacityRequest{Capacity: limit})
 		if status.Code(err) == codes.Unimplemented {
@@ -375,6 +383,9 @@ func printJob(w io.Writer, job *pb.Job) error {
 		// The broker clamps a weight above its capacity to the capacity.
 		weight += fmt.Sprintf(" effective_weight=%d", job.Grant.Weight)
 	}
+	if d := job.WeightDecision; d != nil {
+		weight += " (" + WeightDecisionText(d) + ")"
+	}
 	finished := ""
 	if job.State == pb.JobState_JOB_STATE_FINISHED {
 		finished = " outcome=" + string(contract.ClassifyOutcome(job))
@@ -408,6 +419,7 @@ func printJobDetails(w io.Writer, job *pb.Job) error {
 		add("Agent session", strings.TrimSpace(a.GetAgentSession()+" "+attribution.SessionLink(a)))
 	}
 	add("Purpose", a.GetPurpose())
+	add("Match key", job.GetMatchKey())
 	add("Client", attribution.ClientText(job.Client))
 	add("Cwd", job.GetCwd())
 	for _, field := range []struct {
@@ -470,6 +482,8 @@ func printResult(w io.Writer, result proto.Message) error {
 			_, err := fmt.Fprintln(w, "Next page token:", value.NextPageToken)
 			return err
 		}
+	case *pb.WeightReport:
+		return printWeightReport(w, value)
 	case *pb.BrokerStatus:
 		if _, err := fmt.Fprintf(w, "Mode: %s; state: %s; capacity: %d; occupied: %d; queued: %d; running: %d; recovering: %t; storage unavailable: %t\n",
 			enumName(value.QueueMode.String(), "QUEUE_MODE_"), enumName(value.QueueState.String(), "QUEUE_STATE_"),
@@ -548,4 +562,45 @@ func enumName(name, prefix string) string {
 		return "unknown"
 	}
 	return name
+}
+
+// WeightDecisionText explains an automatic weight, for example
+// "auto: p90 4.3 cores, 20 runs" or "auto: default, 3 of 5 runs".
+func WeightDecisionText(d *pb.WeightDecision) string {
+	if d.Basis != pb.WeightDecision_BASIS_HISTORY {
+		return fmt.Sprintf("auto: default, %d of %d runs", d.Runs, d.RunsNeeded)
+	}
+	text := fmt.Sprintf("auto: p90 %.1f cores, %d runs", d.GetP90Cores(), d.Runs)
+	if d.Capped {
+		text += ", capped at capacity"
+	}
+	if d.LoweringLimited {
+		text += fmt.Sprintf(", lowering toward %d", d.TargetWeight)
+	}
+	return text
+}
+
+func printWeightReport(w io.Writer, report *pb.WeightReport) error {
+	if _, err := fmt.Fprintf(w, "Capacity %d; %.2f cores per slot; suggested = ceil(p90 cores / cores per slot) over the newest 20 usable runs\n",
+		report.Capacity, report.CoresPerSlot); err != nil {
+		return err
+	}
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', tabwriter.AlignRight)
+	if _, err := fmt.Fprintln(tw, "JOBS\tCURRENT\tSUGGESTED\tRUNS\tMEDIAN\tP90\t KEY"); err != nil {
+		return err
+	}
+	for _, k := range report.Keys {
+		d := k.GetSuggestion()
+		median, p90, suggested := "-", "-", fmt.Sprintf("%d", k.SuggestedWeight)
+		if d.GetBasis() == pb.WeightDecision_BASIS_HISTORY {
+			median, p90 = fmt.Sprintf("%.2f", d.GetMedianCores()), fmt.Sprintf("%.2f", d.GetP90Cores())
+		} else {
+			suggested += " default"
+		}
+		if _, err := fmt.Fprintf(tw, "%d\t%d\t%s\t%d\t%s\t%s\t %s\n", k.Jobs, k.CurrentWeight, suggested,
+			d.GetRuns(), median, p90, k.MatchKey); err != nil {
+			return err
+		}
+	}
+	return tw.Flush()
 }

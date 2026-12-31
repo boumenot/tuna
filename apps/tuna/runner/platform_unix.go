@@ -37,3 +37,12 @@ func signalName(sig syscall.Signal) string {
 	}
 	return "SIG" + strconv.Itoa(int(sig))
 }
+
+// totalCPU is the root's wait accounting, which includes every descendant
+// the process tree waited for.
+func totalCPU(_ *exec.Cmd, rootCPUMs *int64, _ func(string, ...any)) (*int64, pb.CpuTotalSource) {
+	if rootCPUMs == nil {
+		return nil, pb.CpuTotalSource_CPU_TOTAL_SOURCE_UNSPECIFIED
+	}
+	return rootCPUMs, pb.CpuTotalSource_CPU_TOTAL_SOURCE_ROOT_WAIT
+}

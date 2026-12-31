@@ -178,8 +178,8 @@ func TestReleaseBaselineHealth(t *testing.T) {
 	if err := protojson.Unmarshal(body, &health); err != nil {
 		t.Fatal(err)
 	}
-	if !health.GetReady() || health.GetServiceVersion() != contract.ServiceVersion || health.GetSchemaVersion() != 1 ||
-		health.GetProtocolVersion() != 1 || health.GetMinProtocolVersion() != 1 {
+	if !health.GetReady() || health.GetServiceVersion() != contract.ServiceVersion || health.GetSchemaVersion() != 2 ||
+		health.GetProtocolVersion() != 1 || health.GetMinProtocolVersion() != 1 || !health.GetAutomaticWeights() {
 		t.Fatalf("GET /health: %s", body)
 	}
 }
@@ -728,6 +728,25 @@ func TestNoWaitBusyDoesNotRun(t *testing.T) {
 	holder.sigs <- syscall.SIGTERM
 	if code := holder.wait(t); code != 143 {
 		t.Fatalf("forwarded SIGTERM exit %d, want 143", code)
+	}
+}
+
+func TestRunnerAutoWeightFallsBackAndReportsWaitedDescendantCPU(t *testing.T) {
+	b := startBroker(t, 2)
+	// The root shell only waits; the CPU is the waited-for child's.
+	code, inv := b.run(t, func(o *runner.Options) { o.AutoWeight, o.MatchKey = true, proto.String("cpu child") },
+		"/bin/sh", "-c", `(i=0; while [ $i -lt 200000 ]; do i=$((i+1)); done); :`)
+	if code != 0 {
+		t.Fatalf("exit %d; log:\n%s", code, inv.log.String())
+	}
+	j := b.waitState(t, inv.log.jobID(t), pb.JobState_JOB_STATE_FINISHED)
+	d := j.WeightDecision
+	if j.Weight != 2 || j.GetMatchKey() != "cpu child" || d.GetBasis() != pb.WeightDecision_BASIS_DEFAULT || d.GetRunsNeeded() != 5 {
+		t.Fatalf("weight %d key %q decision %v", j.Weight, j.GetMatchKey(), d)
+	}
+	r := j.Resources
+	if r.GetTotalCpuSource() != pb.CpuTotalSource_CPU_TOTAL_SOURCE_ROOT_WAIT || r.GetTotalCpuTime().AsDuration() < 50*time.Millisecond {
+		t.Fatalf("total CPU %v from %v; log:\n%s", r.GetTotalCpuTime().AsDuration(), r.GetTotalCpuSource(), inv.log.String())
 	}
 }
 

@@ -5,8 +5,10 @@ import (
 	"errors"
 	"math"
 	"regexp"
+	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/boumenot/tuna/apps/tuna/contract"
 	pb "github.com/boumenot/tuna/apps/tuna/gen/tunapb"
@@ -109,8 +111,15 @@ func validSubmit(req *pb.SubmitJobRequest) error {
 		return invalid("idempotency_key", "a lowercase canonical UUIDv4 idempotency key is required")
 	case req.GetCommand() == "":
 		return invalid("command", "a command is required")
-	case req.GetWeight() == 0:
+	case req.GetWeightMode() == pb.WeightMode_WEIGHT_MODE_UNSPECIFIED && req.GetWeight() == 0:
 		return invalid("weight", "a positive weight is required")
+	case req.GetWeightMode() == pb.WeightMode_WEIGHT_MODE_AUTO && req.GetWeight() != 0:
+		return invalid("weight", "an automatic weight requires weight 0")
+	case req.GetWeightMode() != pb.WeightMode_WEIGHT_MODE_UNSPECIFIED && req.GetWeightMode() != pb.WeightMode_WEIGHT_MODE_AUTO:
+		return invalid("weight_mode", "unsupported weight mode")
+	case req.MatchKey != nil && (*req.MatchKey == "" || len(*req.MatchKey) > storage.MaxMatchKeyBytes ||
+		!utf8.ValidString(*req.MatchKey) || strings.ContainsRune(*req.MatchKey, 0)):
+		return invalid("match_key", "a match key must be nonempty UTF-8 without NUL of at most 256 bytes")
 	case req.RetryOfJobId != nil && *req.RetryOfJobId == "":
 		return invalid("retry_of_job_id", "the retried job ID must not be empty")
 	}
@@ -476,6 +485,14 @@ func (b *Runner) ReportFinished(ctx context.Context, req *pb.ReportFinishedReque
 	if err != nil || cpu != nil && *cpu > math.MaxInt64/int64(time.Millisecond) {
 		return nil, invalid("root_cpu_time", "the observed root CPU time must be nonnegative, representable and have millisecond precision")
 	}
+	total, err := contract.OptionalMilliseconds(req.TotalCpuTime)
+	if err != nil || total != nil && *total > math.MaxInt64/int64(time.Millisecond) {
+		return nil, invalid("total_cpu_time", "the total CPU time must be nonnegative, representable and have millisecond precision")
+	}
+	if _, ok := pb.CpuTotalSource_name[int32(req.TotalCpuSource)]; !ok ||
+		(total == nil) != (req.TotalCpuSource == pb.CpuTotalSource_CPU_TOTAL_SOURCE_UNSPECIFIED) {
+		return nil, invalid("total_cpu_source", "a total CPU time requires a known source, and a source requires a time")
+	}
 	if err := b.sched.AdoptContainment(ctx, req.JobId, req.GrantId, req.Runner, req.Process); err != nil {
 		return nil, b.lifecycleError(ctx, req.JobId, req.GrantId, req.Runner, err)
 	}
@@ -494,7 +511,9 @@ func (b *Runner) ReportFinished(ctx context.Context, req *pb.ReportFinishedReque
 		root := jobmetrics.Identity{PID: req.Process.Pid, StartTimeUnixNs: start, BootID: req.Process.BootId}
 		a := jobmetrics.New(root, nil, false)
 		a.Finish(elapsed, cpu)
-		job, err = commit(a.Summary())
+		summary := a.Summary()
+		summary.TotalCpuTime, summary.TotalCpuSource = req.TotalCpuTime, req.TotalCpuSource
+		job, err = commit(summary)
 	}
 	return b.result(ctx, req.JobId, req.GrantId, req.Runner, job, err)
 }

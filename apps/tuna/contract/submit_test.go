@@ -93,6 +93,10 @@ func TestCanonicalSubmitDetectsConflicts(t *testing.T) {
 		{name: "empty os version", mode: AdmissionQueued, change: func(r *tunapb.SubmitJobRequest) { r.Client.OsVersion = proto.String("") }},
 		{name: "retry lineage", mode: AdmissionQueued, change: func(r *tunapb.SubmitJobRequest) { r.RetryOfJobId = proto.String("predecessor") }},
 		{name: "priority", mode: AdmissionQueued, change: func(r *tunapb.SubmitJobRequest) { r.Priority = proto.Int32(-1) }},
+		{name: "automatic weight", mode: AdmissionQueued, change: func(r *tunapb.SubmitJobRequest) {
+			r.Weight, r.WeightMode = 0, tunapb.WeightMode_WEIGHT_MODE_AUTO
+		}},
+		{name: "match key", mode: AdmissionQueued, change: func(r *tunapb.SubmitJobRequest) { r.MatchKey = proto.String("tests") }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -154,7 +158,7 @@ func TestCanonicalSubmitRejectsNewPopulatedFields(t *testing.T) {
 		MessageType: []*descriptorpb.DescriptorProto{{
 			Name: proto.String("SubmitJobRequest"),
 			Field: []*descriptorpb.FieldDescriptorProto{{
-				Name: proto.String("new_field"), Number: proto.Int32(10),
+				Name: proto.String("new_field"), Number: proto.Int32(12),
 				Type: descriptorpb.FieldDescriptorProto_TYPE_STRING.Enum(),
 			}},
 		}},

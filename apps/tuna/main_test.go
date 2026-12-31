@@ -66,9 +66,9 @@ func TestDispatch(t *testing.T) {
 		{name: "duplicate no-capture", args: []string{"--port", "1", "--no-capture", "--no-capture", "--", "echo"}, code: 64, wantError: "once"},
 		{name: "duplicate no-wait", args: []string{"--port", "1", "--no-wait", "--no-wait", "--", "echo"}, code: 64, wantError: "once"},
 		{name: "missing value", args: []string{"--port", "1", "--weight", "--", "echo"}, code: 64, wantError: "--weight"},
-		{name: "version", args: []string{"version"}, code: 0, wantOutput: fmt.Sprintf("tuna %s (protocol 1, minimum 1; schema 1)\n", version)},
+		{name: "version", args: []string{"version"}, code: 0, wantOutput: fmt.Sprintf("tuna %s (protocol 1, minimum 1; schema 2)\n", version)},
 		{name: "version json", args: []string{"version", "--json"}, code: 0,
-			wantOutput: fmt.Sprintf("{\"min_protocol_version\":1,\"protocol_version\":1,\"schema_version\":1,\"service_identity\":\"tuna\",\"service_version\":%q}\n", version)},
+			wantOutput: fmt.Sprintf("{\"min_protocol_version\":1,\"protocol_version\":1,\"schema_version\":2,\"service_identity\":\"tuna\",\"service_version\":%q}\n", version)},
 		{name: "version extra", args: []string{"version", "x"}, code: 64, wantError: "tuna version [--json]"},
 	}
 	for _, tt := range tests {
@@ -121,6 +121,24 @@ func TestDispatchRunnerOptions(t *testing.T) {
 	}
 	if r.runner.Weight != runner.HeavyWeight || r.runner.Retries != 0 || r.runner.NoWait || r.runner.NoCapture {
 		t.Fatalf("defaults = %+v; want heavy, no retries, queued", r.runner)
+	}
+}
+
+func TestDispatchRunnerAutoWeightAndKey(t *testing.T) {
+	var r recorded
+	var stderr bytes.Buffer
+	if got := dispatch([]string{"--port", "1", "--weight=auto", "--key", "grobid tests", "--", "echo"}, &bytes.Buffer{}, &stderr, r.launcher()); got != 0 {
+		t.Fatalf("exit code = %d; stderr = %q", got, stderr.String())
+	}
+	if o := r.runner; !o.AutoWeight || o.Weight != 0 || o.MatchKey == nil || *o.MatchKey != "grobid tests" {
+		t.Fatalf("options = %+v", o)
+	}
+	for _, key := range []string{"", strings.Repeat("k", 257), "a\x00b"} {
+		stderr.Reset()
+		if got := dispatch([]string{"--port", "1", "--key", key, "--", "echo"}, &bytes.Buffer{}, &stderr, (&recorded{}).launcher()); got != 64 ||
+			!strings.Contains(stderr.String(), "--key") {
+			t.Fatalf("key %q: exit %d stderr %q", key, got, stderr.String())
+		}
 	}
 }
 

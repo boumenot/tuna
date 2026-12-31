@@ -194,7 +194,8 @@ func TestWindowsBrokerResourcesMetricsAndRestart(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if job.State != pb.JobState_JOB_STATE_FINISHED || job.Outcome.GetExitCode() != 17 || job.Resources.GetCpuTime() == nil {
+	if job.State != pb.JobState_JOB_STATE_FINISHED || job.Outcome.GetExitCode() != 17 || job.Resources.GetCpuTime() == nil ||
+		job.Resources.GetTotalCpuSource() != pb.CpuTotalSource_CPU_TOTAL_SOURCE_JOB_OBJECT || job.Resources.GetTotalCpuTime() == nil {
 		t.Fatalf("native job or resources not recorded: %v", job)
 	}
 	if job.GetClient().GetOs() != pb.ClientOS_CLIENT_OS_WINDOWS || job.GetClient().GetOsVersion() == "" {

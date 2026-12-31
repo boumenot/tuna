@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"time"
 
+	pb "github.com/boumenot/tuna/apps/tuna/gen/tunapb"
 	"github.com/boumenot/tuna/apps/tuna/procid"
 )
 
@@ -14,8 +15,11 @@ type childExit struct {
 	state     *os.ProcessState
 	elapsedMs *int64
 	rootCPUMs *int64
-	err       error
-	timingErr error
+	// totalCPUMs is the job's CPU time at root exit by totalSource.
+	totalCPUMs  *int64
+	totalSource pb.CpuTotalSource
+	err         error
+	timingErr   error
 }
 
 func waitForCommand(cmd *exec.Cmd, start time.Time, beforeWait func(), logf func(string, ...any)) childExit {
@@ -45,6 +49,7 @@ func waitForCommandUsing(cmd *exec.Cmd, start time.Time, beforeWait func(), logf
 			result.rootCPUMs = ptr((user + system).Milliseconds())
 		}
 	}
+	result.totalCPUMs, result.totalSource = totalCPU(cmd, result.rootCPUMs, logf)
 	return result
 }
 

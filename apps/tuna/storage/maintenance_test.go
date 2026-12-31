@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -48,7 +49,7 @@ func TestNewDatabaseStartsAtReleaseBaseline(t *testing.T) {
 		(SELECT user_version FROM pragma_user_version),
 		count(*), min(version), max(version), (SELECT count(*) FROM jobs)
 		FROM schema_migrations`).Scan(&version, &migrations, &first, &last, &jobs)
-	if err != nil || version != 1 || migrations != 1 || first != 1 || last != 1 || jobs != 0 {
+	if err != nil || version != 2 || migrations != 2 || first != 1 || last != 2 || jobs != 0 {
 		t.Fatalf("fresh version=%d migrations=%d range=%d-%d jobs=%d: %v", version, migrations, first, last, jobs, err)
 	}
 	if found := backups(t, path); len(found) != 0 {
@@ -56,6 +57,50 @@ func TestNewDatabaseStartsAtReleaseBaseline(t *testing.T) {
 	}
 	if s := status(t, store); !machineIDPattern.MatchString(s.MachineId) {
 		t.Fatalf("machine ID %q", s.MachineId)
+	}
+}
+
+func TestMigrationFromReleaseBaselineKeysJobsWithoutObservations(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.db")
+	baseline, err := os.ReadFile(filepath.Join("testdata", "schema_v1.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = old.Exec(string(baseline))
+	if err == nil {
+		_, err = old.Exec(`INSERT INTO jobs (id,idempotency_key,request_sha256,command,weight,state,queued_at_ns,
+			service_version,repository,worklog) VALUES ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002',zeroblob(32),'env A=1 go test ./... -run X',3,
+			'queued',1,'test','boumenot/tuna','boumenot/tuna#205')`)
+	}
+	if err == nil {
+		_, err = old.Exec(`INSERT INTO queue_entries (job_id,queue_seq,runner_connected,runner_incarnation_id,runner_pid,runner_start_time_ns)
+			VALUES ('00000000-0000-4000-8000-000000000001',1,1,'00000000-0000-4000-8000-000000000003',1,1)`)
+	}
+	if err == nil {
+		_, err = old.Exec(`INSERT INTO job_resource_summaries (job_id,elapsed_ms,cpu_time_ms,sample_count,
+			measurement_completeness,updated_at_ns) VALUES ('00000000-0000-4000-8000-000000000001',60000,120000,3,'complete',1)`)
+	}
+	if err = errors.Join(err, old.Close()); err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(context.Background(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	var version, observations int
+	var key string
+	err = store.db.QueryRow(`SELECT (SELECT user_version FROM pragma_user_version),
+		(SELECT match_key FROM jobs WHERE id='00000000-0000-4000-8000-000000000001'), (SELECT count(*) FROM weight_observations)`).Scan(&version, &key, &observations)
+	if err != nil || version != 2 || key != "boumenot/tuna#205: go test -run X" || observations != 0 {
+		t.Fatalf("version=%d key=%q observations=%d: %v", version, key, observations, err)
+	}
+	if found := backups(t, path); len(found) != 1 || !strings.Contains(found[0], "backup-v1-to-v2") {
+		t.Fatalf("backups: %v", found)
 	}
 }
 

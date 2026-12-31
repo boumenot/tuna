@@ -1,4 +1,4 @@
--- Tuna SQLite schema (schema version 1).
+-- Tuna SQLite schema (schema version 2).
 --
 -- A new database is created at the current version and records every
 -- migration version it includes. Future releases migrate earlier released
@@ -193,7 +193,7 @@ CREATE TABLE jobs (
                       -- native code; POSIX e.g. 1, Windows e.g. 3221225477 (0xC0000005)
   signal_number       INTEGER CHECK (signal_number >= 1),  -- POSIX only, e.g. 9
   signal_name         TEXT,     -- POSIX only, e.g. 'SIGKILL'
-  outcome_detail      TEXT, client_os_version TEXT, priority INTEGER NOT NULL DEFAULT 1337 CHECK (priority BETWEEN -2147483648 AND 2147483647),     -- e.g. 'process tree not found during recovery'
+  outcome_detail      TEXT, client_os_version TEXT, priority INTEGER NOT NULL DEFAULT 1337 CHECK (priority BETWEEN -2147483648 AND 2147483647), match_key TEXT CHECK (match_key IS NULL OR length(match_key) > 0), weight_mode TEXT NOT NULL DEFAULT 'explicit' CHECK (weight_mode IN ('explicit', 'auto')),     -- e.g. 'process tree not found during recovery'
 
   -- State consistency (presence only; wall-clock values are not compared) --
   CHECK (started_at_ns IS NULL OR admitted_at_ns IS NOT NULL),
@@ -449,7 +449,49 @@ CREATE TABLE job_resource_summaries (
                            CHECK (measurement_completeness IN ('complete', 'partial', 'unavailable')),
   incompleteness_reason    TEXT,
   updated_at_ns            INTEGER NOT NULL
+, total_cpu_time_ms INTEGER CHECK (total_cpu_time_ms >= 0), total_cpu_source TEXT CHECK (total_cpu_source IN ('root_wait', 'job_object'))) STRICT;
+-- Schema 2 (#205) appended to jobs: match_key, the automatic-weight match
+-- key (repository, worklog and normalized command, or an explicit key;
+-- backfilled by the migration) and weight_mode ('auto' when the broker chose
+-- the weight). To job_resource_summaries: total_cpu_time_ms, the runner's
+-- total at root exit, and its total_cpu_source.
+
+CREATE INDEX jobs_match_key ON jobs (match_key);
+
+-- How the broker resolved an automatic weight, written with the job.
+CREATE TABLE job_weight_decisions (
+  job_id           TEXT    PRIMARY KEY REFERENCES jobs (id) ON DELETE CASCADE,
+  basis            TEXT    NOT NULL CHECK (basis IN ('history', 'default')),
+  runs             INTEGER NOT NULL CHECK (runs >= 0),
+  runs_needed      INTEGER NOT NULL CHECK (runs_needed >= 1),
+  median_cores     REAL    CHECK (median_cores >= 0),
+  p90_cores        REAL    CHECK (p90_cores >= 0),
+  cores_per_slot   REAL    NOT NULL CHECK (cores_per_slot > 0),
+  target_weight    INTEGER NOT NULL CHECK (target_weight >= 0),
+  previous_weight  INTEGER NOT NULL CHECK (previous_weight >= 1),
+  capped           INTEGER NOT NULL CHECK (capped IN (0, 1)),
+  lowering_limited INTEGER NOT NULL CHECK (lowering_limited IN (0, 1))
 ) STRICT;
+
+-- Usable runs for automatic weights, recorded with the finish report that
+-- supplied the total CPU: exited 0, not cancelled, at least 5 s. seq is the
+-- durable observation order; AUTOINCREMENT never reuses one after deletion.
+CREATE TABLE weight_observations (
+  seq       INTEGER PRIMARY KEY AUTOINCREMENT,
+  job_id    TEXT    NOT NULL UNIQUE REFERENCES jobs (id) ON DELETE CASCADE,
+  match_key TEXT    NOT NULL CHECK (length(match_key) > 0),
+  cores     REAL    NOT NULL CHECK (cores >= 0)
+) STRICT;
+
+CREATE INDEX weight_observations_key ON weight_observations (match_key, seq);
+
+-- Each key's current automatic weight and the observation sequence of its
+-- last step; changed only with a committed automatic job.
+CREATE TABLE weight_estimates (
+  match_key TEXT    PRIMARY KEY CHECK (length(match_key) > 0),
+  weight    INTEGER NOT NULL CHECK (weight >= 1),
+  step_seq  INTEGER NOT NULL CHECK (step_seq >= 0)
+) STRICT, WITHOUT ROWID;
 
 -- Whole-machine utilization, sampled about once a minute and kept
 -- for 30 days. Observational only: never used for admission. The row ID is
@@ -555,7 +597,9 @@ INSERT INTO broker_state (id, machine_id) VALUES (1,
 INSERT INTO schema_migrations (version, applied_at_ns, description)
   VALUES (1, CAST(strftime('%s', 'now') AS INTEGER) * 1000000000
            + CAST(substr(strftime('%f', 'now'), 4, 3) AS INTEGER) * 1000000,
-          'initial schema');
-PRAGMA user_version = 1;
+          'initial schema'), (2, CAST(strftime('%s', 'now') AS INTEGER) * 1000000000
+           + CAST(substr(strftime('%f', 'now'), 4, 3) AS INTEGER) * 1000000,
+          'automatic job weights');
+PRAGMA user_version = 2;
 
 COMMIT;

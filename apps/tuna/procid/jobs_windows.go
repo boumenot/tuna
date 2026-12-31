@@ -6,8 +6,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"sync"
+	"time"
 	"unsafe"
 
 	pb "github.com/boumenot/tuna/apps/tuna/gen/tunapb"
@@ -36,6 +38,21 @@ func JobActiveProcesses(job windows.Handle) (uint32, error) {
 	err := windows.QueryInformationJobObject(job, windows.JobObjectBasicAccountingInformation,
 		uintptr(unsafe.Pointer(&accounting)), uint32(unsafe.Sizeof(accounting)), nil)
 	return accounting.ActiveProcesses, err
+}
+
+// JobCPUTime is the user and kernel CPU time of every process that has run
+// in the job, including those that already exited.
+func JobCPUTime(job windows.Handle) (time.Duration, error) {
+	var accounting jobAccounting
+	err := windows.QueryInformationJobObject(job, windows.JobObjectBasicAccountingInformation,
+		uintptr(unsafe.Pointer(&accounting)), uint32(unsafe.Sizeof(accounting)), nil)
+	if err != nil {
+		return 0, err
+	}
+	if accounting.UserTime < 0 || accounting.KernelTime < 0 || accounting.UserTime > math.MaxInt64/100-accounting.KernelTime {
+		return 0, fmt.Errorf("job CPU accounting is out of range")
+	}
+	return time.Duration(accounting.UserTime+accounting.KernelTime) * 100, nil
 }
 
 func CreateContainedJob() (windows.Handle, error) {

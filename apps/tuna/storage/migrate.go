@@ -6,11 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/boumenot/tuna/apps/tuna/weights"
 )
 
 // SchemaVersion is the version schema.sql creates and every opened database
 // is migrated to.
-const SchemaVersion = 1
+const SchemaVersion = 2
 
 // A migration upgrades a database from version-1 to version inside the
 // caller's transaction. expected holds the current schema's object
@@ -23,7 +25,55 @@ type migration struct {
 
 // migrations must list every released version after 1 in order; schema.sql
 // records the same versions and descriptions for a new database.
-var migrations []migration
+var migrations = []migration{
+	{version: 2, description: "automatic job weights", apply: migrateAutomaticWeights},
+}
+
+// migrateAutomaticWeights adds #205's columns and tables and backfills every
+// existing job's match key. Existing summaries keep no total CPU source, so
+// legacy runs never become weight observations.
+func migrateAutomaticWeights(ctx context.Context, conn *sql.Conn, expected map[string]string) error {
+	for _, statement := range []string{
+		"ALTER TABLE jobs ADD COLUMN match_key TEXT CHECK (match_key IS NULL OR length(match_key) > 0)",
+		"ALTER TABLE jobs ADD COLUMN weight_mode TEXT NOT NULL DEFAULT 'explicit' CHECK (weight_mode IN ('explicit', 'auto'))",
+		"ALTER TABLE job_resource_summaries ADD COLUMN total_cpu_time_ms INTEGER CHECK (total_cpu_time_ms >= 0)",
+		"ALTER TABLE job_resource_summaries ADD COLUMN total_cpu_source TEXT CHECK (total_cpu_source IN ('root_wait', 'job_object'))",
+		expected["jobs_match_key"],
+		expected["job_weight_decisions"],
+		expected["weight_observations"],
+		expected["weight_observations_key"],
+		expected["weight_estimates"],
+	} {
+		if statement == "" {
+			return errors.New("current schema is missing an automatic-weight object")
+		}
+		if _, err := conn.ExecContext(ctx, statement); err != nil {
+			return err
+		}
+	}
+	rows, err := conn.QueryContext(ctx, "SELECT id, repository, worklog, command FROM jobs")
+	if err != nil {
+		return err
+	}
+	keys := make(map[string]string)
+	for rows.Next() {
+		var id, command string
+		var repository, worklog *string
+		if err := rows.Scan(&id, &repository, &worklog, &command); err != nil {
+			return errors.Join(err, rows.Close())
+		}
+		keys[id] = weights.MatchKey(repository, worklog, command)
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return err
+	}
+	for id, key := range keys {
+		if _, err := conn.ExecContext(ctx, "UPDATE jobs SET match_key=? WHERE id=?", key, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 // migrate upgrades an older database in one immediate transaction and
 // commits only if the result matches the current schema exactly, so a

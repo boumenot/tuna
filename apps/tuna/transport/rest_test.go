@@ -109,6 +109,11 @@ func (b *recordingBroker) GetJobAnalytics(_ context.Context, r *tunapb.GetJobAna
 	return &tunapb.GetJobAnalyticsResponse{}, nil
 }
 
+func (b *recordingBroker) GetWeightReport(_ context.Context, r *tunapb.GetWeightReportRequest) (*tunapb.WeightReport, error) {
+	b.record("GetWeightReport", r)
+	return &tunapb.WeightReport{}, nil
+}
+
 func (b *recordingBroker) GetJobOutput(_ context.Context, r *tunapb.GetJobOutputRequest) (*tunapb.GetJobOutputResponse, error) {
 	b.record("GetJobOutput", r)
 	return &tunapb.GetJobOutputResponse{}, nil
@@ -125,6 +130,7 @@ func TestRESTUnaryMappings(t *testing.T) {
 		{http.MethodGet, "/health", "", "GetHealth", &tunapb.GetHealthRequest{}},
 		{http.MethodGet, "/status", "", "GetStatus", &tunapb.GetStatusRequest{}},
 		{http.MethodGet, "/queue", "", "GetQueue", &tunapb.GetQueueRequest{}},
+		{http.MethodGet, "/weights", "", "GetWeightReport", &tunapb.GetWeightReportRequest{}},
 		{http.MethodGet, "/jobs?states=JOB_STATE_QUEUED&states=JOB_STATE_RUNNING&repository=repo&clientName=cli&queuedAfter=1970-01-01T00:00:00.000000042Z&queuedBefore=1970-01-01T00:00:00.000000099Z&pageSize=50&pageToken=next",
 			"", "ListJobs", &tunapb.ListJobsRequest{
 				States:     []tunapb.JobState{tunapb.JobState_JOB_STATE_QUEUED, tunapb.JobState_JOB_STATE_RUNNING},
@@ -188,7 +194,7 @@ func TestRESTJSONGoldenShapes(t *testing.T) {
 			path:   "/health",
 			broker: &recordingBroker{},
 			golden: `{"live":true,"ready":false,"serviceVersion":"","startedAt":"2025-11-26T01:40:00Z",
-				"schemaVersion":"0","serviceIdentity":"","protocolVersion":0,"minProtocolVersion":0}`,
+				"schemaVersion":"0","serviceIdentity":"","protocolVersion":0,"minProtocolVersion":0,"automaticWeights":false}`,
 		},
 		{
 			name:   "status defaults and absent optionals",
@@ -210,7 +216,7 @@ func TestRESTJSONGoldenShapes(t *testing.T) {
 			golden: `{"jobId":"job","idempotencyKey":"","state":"JOB_STATE_UNSPECIFIED","command":"","weight":0,
 				"forced":false,"serviceVersion":"","queuedAt":"2025-11-26T01:40:00.123456789Z",
 				"runnerConnected":false,"resources":{"elapsed":"0s","cpuTime":"1.234s","sampleCount":0,
-				"completeness":"MEASUREMENT_COMPLETENESS_UNSPECIFIED"},"admittedByBackfill":false,
+				"completeness":"MEASUREMENT_COMPLETENESS_UNSPECIFIED","totalCpuSource":"CPU_TOTAL_SOURCE_UNSPECIFIED"},"admittedByBackfill":false,
 				"backfillBypassCount":0,"attempt":0,"blockedReason":"BLOCKED_REASON_UNSPECIFIED","priority":0}`,
 		},
 	}

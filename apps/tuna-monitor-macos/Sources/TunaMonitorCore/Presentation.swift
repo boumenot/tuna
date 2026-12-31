@@ -236,6 +236,7 @@ public enum Presentation {
         if job.state == .finished, job.hasResources, job.resources.hasElapsed {
             details.append("Ran \(Self.duration(seconds: job.resources.elapsed.seconds))")
         }
+        details.append(contentsOf: Self.weightDetails(job))
         if job.admittedByBackfill { details.append("Admitted by backfill") }
 
         var warnings: [String] = []
@@ -272,6 +273,23 @@ public enum Presentation {
             cwdDisplay: job.hasCwd ? Self.homeRelative(job.cwd, home: home) : nil,
             session: AgentSession(job), details: details, warnings: warnings
         )
+    }
+
+    /// How the broker chose an automatic weight, e.g. `Weight auto 3 · p90
+    /// 4.3 cores over 20 runs`, then the key it matched; empty for an
+    /// explicit weight.
+    public static func weightDetails(_ job: Tuna_Job) -> [String] {
+        guard job.hasWeightDecision else { return [] }
+        let d = job.weightDecision
+        var text: String
+        if d.basis == .history {
+            text = "Weight auto \(job.weight) · p90 \(String(format: "%.1f", d.p90Cores)) cores over \(d.runs) runs"
+            if d.capped { text += " · capped at capacity" }
+            if d.loweringLimited { text += " · lowering toward \(d.targetWeight), 1 step per \(d.runsNeeded) runs" }
+        } else {
+            text = "Weight auto→default \(job.weight) · \(d.runs) of \(d.runsNeeded) runs needed"
+        }
+        return job.hasMatchKey ? [text, "Matched as \(job.matchKey)"] : [text]
     }
 
     /// The submitting client, e.g. `macOS 26.1 · arm64 · tuna 2.0.0`, or nil

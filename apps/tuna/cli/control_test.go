@@ -120,6 +120,8 @@ func TestAdmissionLimitCommands(t *testing.T) {
 		{"capacity on older broker", []string{"capacity", "4"}, base, 70, "", "upgrade the broker"},
 		{"load limit", []string{"load-limit", "160"}, capacityServer{base}, 0, "Sharing CPU load limit: 160%", ""},
 		{"load limit on older broker", []string{"load-limit", "160"}, base, 70, "", "upgrade the broker"},
+		{"weights on older broker", []string{"weights"}, base, 70, "", "upgrade the broker"},
+		{"weights", []string{"weights"}, weightServer{base}, 0, "     5        2  2 default     2       -     - boumenot/tuna: go test", ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			listener, err := net.Listen("tcp4", "127.0.0.1:0")
@@ -283,6 +285,43 @@ func TestHumanJobShowsClampedReservationWeight(t *testing.T) {
 	}
 	if strings.Contains(out.String(), "effective_weight") {
 		t.Fatalf("output = %q", out.String())
+	}
+}
+
+type weightServer struct{ compatibilityServer }
+
+func (weightServer) GetWeightReport(context.Context, *pb.GetWeightReportRequest) (*pb.WeightReport, error) {
+	return &pb.WeightReport{Capacity: 4, CoresPerSlot: 1.5, Keys: []*pb.WeightReport_Key{
+		{MatchKey: "boumenot/grobid-rs#24: cargo test", Jobs: 12, CurrentWeight: 2, SuggestedWeight: 3,
+			Suggestion: &pb.WeightDecision{Basis: pb.WeightDecision_BASIS_HISTORY, Runs: 8,
+				MedianCores: proto.Float64(2.1), P90Cores: proto.Float64(4.3)}},
+		{MatchKey: "boumenot/tuna: go test", Jobs: 5, CurrentWeight: 2, SuggestedWeight: 2,
+			Suggestion: &pb.WeightDecision{Basis: pb.WeightDecision_BASIS_DEFAULT, Runs: 2, RunsNeeded: 5}},
+	}}, nil
+}
+
+func TestHumanJobExplainsAutomaticWeight(t *testing.T) {
+	for _, tt := range []struct {
+		decision *pb.WeightDecision
+		want     string
+	}{
+		{&pb.WeightDecision{Basis: pb.WeightDecision_BASIS_HISTORY, Runs: 20, P90Cores: proto.Float64(4.26)},
+			" weight=3 (auto: p90 4.3 cores, 20 runs) "},
+		{&pb.WeightDecision{Basis: pb.WeightDecision_BASIS_HISTORY, Runs: 6, P90Cores: proto.Float64(30), Capped: true},
+			" weight=3 (auto: p90 30.0 cores, 6 runs, capped at capacity) "},
+		{&pb.WeightDecision{Basis: pb.WeightDecision_BASIS_HISTORY, Runs: 9, P90Cores: proto.Float64(1), TargetWeight: 1, LoweringLimited: true},
+			" weight=3 (auto: p90 1.0 cores, 9 runs, lowering toward 1) "},
+		{&pb.WeightDecision{Basis: pb.WeightDecision_BASIS_DEFAULT, Runs: 3, RunsNeeded: 5},
+			" weight=3 (auto: default, 3 of 5 runs) "},
+	} {
+		var out bytes.Buffer
+		if err := printResult(&out, &pb.Job{JobId: "job", Command: "go test", Weight: 3, WeightDecision: tt.decision,
+			MatchKey: proto.String("repo: go test"), Attribution: &pb.Attribution{}}); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out.String(), tt.want) || !strings.Contains(out.String(), "  Match key: repo: go test\n") {
+			t.Fatalf("output = %q, want %q", out.String(), tt.want)
+		}
 	}
 }
 

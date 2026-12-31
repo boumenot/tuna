@@ -141,6 +141,7 @@ import TunaContract
             let reason = job.state == .finished ? FailureReason.of(job) : nil
             result["selected"] = [
                 "id": row.id, "command": row.command, "summary": row.summary, "warnings": row.warnings,
+                "weight": Presentation.weightDetails(job),
                 "cwd": row.cwdDisplay as Any? ?? NSNull(),
                 "actions": ControlAction.jobActions(for: job, in: state.queue).map(\.title),
                 "headline": job.state == .finished

@@ -118,6 +118,14 @@ func CanonicalSubmitHash(request *tunapb.SubmitJobRequest, mode AdmissionMode) (
 		encoded = appendString(encoded, "runner.process.boot_id")
 		encoded = appendString(encoded, boot)
 	}
+	if mode := request.WeightMode; mode != tunapb.WeightMode_WEIGHT_MODE_UNSPECIFIED {
+		encoded = appendString(encoded, "weight_mode")
+		encoded = binary.BigEndian.AppendUint32(encoded, uint32(mode))
+	}
+	if request.MatchKey != nil {
+		encoded = appendString(encoded, "match_key")
+		encoded = appendString(encoded, *request.MatchKey)
+	}
 	return sha256.Sum256(encoded), nil
 }
 
@@ -167,7 +175,7 @@ func hasUnknownFields(message protoreflect.Message) bool {
 	var lastSupported protoreflect.FieldNumber
 	switch message.Descriptor().FullName() {
 	case "tuna.SubmitJobRequest":
-		lastSupported = 9
+		lastSupported = 11
 	case "tuna.ClientInfo":
 		lastSupported = 5
 	case "tuna.Attribution":

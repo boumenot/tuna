@@ -754,6 +754,89 @@ public nonisolated enum Tuna_ErrorReason: SwiftProtobuf.Enum, Swift.CaseIterable
 
 }
 
+public nonisolated enum Tuna_CpuTotalSource: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+
+  /// not recorded, e.g. older runners
+  case unspecified // = 0
+
+  /// POSIX wait accounting of the root, including every descendant the
+  /// process tree waited for.
+  case rootWait // = 1
+
+  /// Windows job-object accounting of every process that ran in the job.
+  case jobObject // = 2
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .rootWait
+    case 2: self = .jobObject
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .rootWait: return 1
+    case .jobObject: return 2
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Tuna_CpuTotalSource] = [
+    .unspecified,
+    .rootWait,
+    .jobObject,
+  ]
+
+}
+
+public nonisolated enum Tuna_WeightMode: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+
+  /// the explicit numeric weight
+  case unspecified // = 0
+
+  /// the broker chooses from past runs
+  case auto // = 1
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .auto
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .auto: return 1
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Tuna_WeightMode] = [
+    .unspecified,
+    .auto,
+  ]
+
+}
+
 public nonisolated enum Tuna_BrokerNoticeKind: SwiftProtobuf.Enum, Swift.CaseIterable {
   public typealias RawValue = Int
   case unspecified // = 0
@@ -1394,6 +1477,22 @@ public nonisolated struct Tuna_ResourceSummary: Sendable {
   /// Clears the value of `incompletenessReason`. Subsequent reads from it will return its default value.
   public mutating func clearIncompletenessReason() {self._incompletenessReason = nil}
 
+  /// The job's total CPU time as the runner observed it at the root's exit,
+  /// and its source; absent when the runner did not report one. Unlike
+  /// cpu_time, it does not add sampled descendants (which double-counts
+  /// those the root waited for). Processes that outlive or escape the root
+  /// are not included.
+  public var totalCpuTime: SwiftProtobuf.Google_Protobuf_Duration {
+    get {_totalCpuTime ?? SwiftProtobuf.Google_Protobuf_Duration()}
+    set {_totalCpuTime = newValue}
+  }
+  /// Returns true if `totalCpuTime` has been explicitly set.
+  public var hasTotalCpuTime: Bool {self._totalCpuTime != nil}
+  /// Clears the value of `totalCpuTime`. Subsequent reads from it will return its default value.
+  public mutating func clearTotalCpuTime() {self._totalCpuTime = nil}
+
+  public var totalCpuSource: Tuna_CpuTotalSource = .unspecified
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1403,6 +1502,107 @@ public nonisolated struct Tuna_ResourceSummary: Sendable {
   fileprivate var _peakCpuPercent: Double? = nil
   fileprivate var _peakCombinedRssBytes: Int64? = nil
   fileprivate var _incompletenessReason: String? = nil
+  fileprivate var _totalCpuTime: SwiftProtobuf.Google_Protobuf_Duration? = nil
+}
+
+/// How the broker resolved a WEIGHT_MODE_AUTO submission's weight.
+public nonisolated struct Tuna_WeightDecision: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var basis: Tuna_WeightDecision.Basis = .unspecified
+
+  /// usable matching runs considered, newest first
+  public var runs: UInt32 = 0
+
+  /// minimum usable runs for an estimate
+  public var runsNeeded: UInt32 = 0
+
+  /// HISTORY only; nearest rank
+  public var medianCores: Double {
+    get {_medianCores ?? 0}
+    set {_medianCores = newValue}
+  }
+  /// Returns true if `medianCores` has been explicitly set.
+  public var hasMedianCores: Bool {self._medianCores != nil}
+  /// Clears the value of `medianCores`. Subsequent reads from it will return its default value.
+  public mutating func clearMedianCores() {self._medianCores = nil}
+
+  /// HISTORY only; nearest rank
+  public var p90Cores: Double {
+    get {_p90Cores ?? 0}
+    set {_p90Cores = newValue}
+  }
+  /// Returns true if `p90Cores` has been explicitly set.
+  public var hasP90Cores: Bool {self._p90Cores != nil}
+  /// Clears the value of `p90Cores`. Subsequent reads from it will return its default value.
+  public mutating func clearP90Cores() {self._p90Cores = nil}
+
+  /// logical CPUs / capacity at resolution
+  public var coresPerSlot: Double = 0
+
+  /// ceil(p90 / cores_per_slot), 1..capacity
+  public var targetWeight: UInt32 = 0
+
+  /// the key's weight before this decision
+  public var previousWeight: UInt32 = 0
+
+  /// capacity limited the target
+  public var capped: Bool = false
+
+  /// Lowering moves one step per runs_needed new usable runs, so the weight
+  /// is above the target.
+  public var loweringLimited: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public nonisolated enum Basis: SwiftProtobuf.Enum, Swift.CaseIterable {
+    public typealias RawValue = Int
+    case unspecified // = 0
+
+    /// p90 of usable matching runs
+    case history // = 1
+
+    /// fewer usable runs than needed; weight 2
+    case `default` // = 2
+    case UNRECOGNIZED(Int)
+
+    public init() {
+      self = .unspecified
+    }
+
+    public init?(rawValue: Int) {
+      switch rawValue {
+      case 0: self = .unspecified
+      case 1: self = .history
+      case 2: self = .default
+      default: self = .UNRECOGNIZED(rawValue)
+      }
+    }
+
+    public var rawValue: Int {
+      switch self {
+      case .unspecified: return 0
+      case .history: return 1
+      case .default: return 2
+      case .UNRECOGNIZED(let i): return i
+      }
+    }
+
+    // The compiler won't synthesize support with the UNRECOGNIZED case.
+    public static let allCases: [Tuna_WeightDecision.Basis] = [
+      .unspecified,
+      .history,
+      .default,
+    ]
+
+  }
+
+  public init() {}
+
+  fileprivate var _medianCores: Double? = nil
+  fileprivate var _p90Cores: Double? = nil
 }
 
 public nonisolated struct Tuna_Job: @unchecked Sendable {
@@ -1670,6 +1870,28 @@ public nonisolated struct Tuna_Job: @unchecked Sendable {
     set {_uniqueStorage()._priority = newValue}
   }
 
+  /// Groups runs of the same work for automatic weights: SubmitJobRequest's
+  /// match_key, or repository, worklog and the command without wrappers,
+  /// paths and identifiers. Absent from older brokers.
+  public var matchKey: String {
+    get {_storage._matchKey ?? String()}
+    set {_uniqueStorage()._matchKey = newValue}
+  }
+  /// Returns true if `matchKey` has been explicitly set.
+  public var hasMatchKey: Bool {_storage._matchKey != nil}
+  /// Clears the value of `matchKey`. Subsequent reads from it will return its default value.
+  public mutating func clearMatchKey() {_uniqueStorage()._matchKey = nil}
+
+  /// Present only for WEIGHT_MODE_AUTO submissions.
+  public var weightDecision: Tuna_WeightDecision {
+    get {_storage._weightDecision ?? Tuna_WeightDecision()}
+    set {_uniqueStorage()._weightDecision = newValue}
+  }
+  /// Returns true if `weightDecision` has been explicitly set.
+  public var hasWeightDecision: Bool {_storage._weightDecision != nil}
+  /// Clears the value of `weightDecision`. Subsequent reads from it will return its default value.
+  public mutating func clearWeightDecision() {_uniqueStorage()._weightDecision = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1829,6 +2051,22 @@ public nonisolated struct Tuna_SubmitJobRequest: @unchecked Sendable {
   public var hasPriority: Bool {_storage._priority != nil}
   /// Clears the value of `priority`. Subsequent reads from it will return its default value.
   public mutating func clearPriority() {_uniqueStorage()._priority = nil}
+
+  public var weightMode: Tuna_WeightMode {
+    get {_storage._weightMode}
+    set {_uniqueStorage()._weightMode = newValue}
+  }
+
+  /// Overrides the broker's computed match key; nonempty UTF-8, at most 256
+  /// bytes.
+  public var matchKey: String {
+    get {_storage._matchKey ?? String()}
+    set {_uniqueStorage()._matchKey = newValue}
+  }
+  /// Returns true if `matchKey` has been explicitly set.
+  public var hasMatchKey: Bool {_storage._matchKey != nil}
+  /// Clears the value of `matchKey`. Subsequent reads from it will return its default value.
+  public mutating func clearMatchKey() {_uniqueStorage()._matchKey = nil}
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -2346,6 +2584,22 @@ public nonisolated struct Tuna_ReportFinishedRequest: @unchecked Sendable {
   /// Clears the value of `rootCpuTime`. Subsequent reads from it will return its default value.
   public mutating func clearRootCpuTime() {_uniqueStorage()._rootCpuTime = nil}
 
+  /// The job's total CPU time and its source, recorded as
+  /// ResourceSummary.total_cpu_time; absent or UNSPECIFIED when unknown.
+  public var totalCpuTime: SwiftProtobuf.Google_Protobuf_Duration {
+    get {_storage._totalCpuTime ?? SwiftProtobuf.Google_Protobuf_Duration()}
+    set {_uniqueStorage()._totalCpuTime = newValue}
+  }
+  /// Returns true if `totalCpuTime` has been explicitly set.
+  public var hasTotalCpuTime: Bool {_storage._totalCpuTime != nil}
+  /// Clears the value of `totalCpuTime`. Subsequent reads from it will return its default value.
+  public mutating func clearTotalCpuTime() {_uniqueStorage()._totalCpuTime = nil}
+
+  public var totalCpuSource: Tuna_CpuTotalSource {
+    get {_storage._totalCpuSource}
+    set {_uniqueStorage()._totalCpuSource = newValue}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -2555,6 +2809,10 @@ public nonisolated struct Tuna_Health: Sendable {
   public var protocolVersion: UInt32 = 0
 
   public var minProtocolVersion: UInt32 = 0
+
+  /// The broker resolves SubmitJobRequest.weight_mode AUTO and accepts
+  /// match_key. Absent (false) on older brokers, which reject both fields.
+  public var automaticWeights: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -3090,6 +3348,66 @@ public nonisolated struct Tuna_SetLoadLimitRequest: Sendable {
   public var loadLimitPercent: UInt32 = 0
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Tuna_GetWeightReportRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Tuna_WeightReport: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// most jobs first, then match key
+  public var keys: [Tuna_WeightReport.Key] = []
+
+  public var capacity: UInt32 = 0
+
+  public var coresPerSlot: Double = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public nonisolated struct Key: Sendable {
+    // SwiftProtobuf.Message conformance is added in an extension below. See the
+    // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+    // methods supported on all messages.
+
+    public var matchKey: String = String()
+
+    /// retained jobs with this key
+    public var jobs: UInt32 = 0
+
+    /// requested weight of its latest job
+    public var currentWeight: UInt32 = 0
+
+    /// what WEIGHT_MODE_AUTO would resolve now
+    public var suggestedWeight: UInt32 = 0
+
+    /// runs, median and p90 cores and basis
+    public var suggestion: Tuna_WeightDecision {
+      get {_suggestion ?? Tuna_WeightDecision()}
+      set {_suggestion = newValue}
+    }
+    /// Returns true if `suggestion` has been explicitly set.
+    public var hasSuggestion: Bool {self._suggestion != nil}
+    /// Clears the value of `suggestion`. Subsequent reads from it will return its default value.
+    public mutating func clearSuggestion() {self._suggestion = nil}
+
+    public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+    public init() {}
+
+    fileprivate var _suggestion: Tuna_WeightDecision? = nil
+  }
 
   public init() {}
 }
@@ -3960,6 +4278,14 @@ nonisolated extension Tuna_ErrorReason: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0ERROR_REASON_UNSPECIFIED\0\u{1}RECOVERING\0\u{1}INVALID_ARGUMENT_FIELD\0\u{1}IDEMPOTENCY_KEY_REUSED\0\u{1}JOB_NOT_FOUND\0\u{1}JOB_NOT_WAITING\0\u{1}JOB_TERMINAL\0\u{1}JOB_NOT_TERMINAL\0\u{1}GRANT_MISMATCH\0\u{1}PROCESSES_UNRECONCILED\0\u{1}WEIGHT_EXCEEDS_CAPACITY\0\u{1}RESERVED_METADATA_KEY\0\u{1}METADATA_TOO_LARGE\0\u{1}EVENTS_EXPIRED\0\u{1}INVALID_PAGE_TOKEN\0\u{1}CLAIM_MISMATCH\0\u{1}GRANT_FENCED\0\u{1}REPORT_CONFLICT\0\u{1}STORAGE_UNAVAILABLE\0\u{1}STORAGE_CORRUPT\0\u{1}RETRY_NOT_ELIGIBLE\0\u{1}IDEMPOTENCY_KEY_DELETED\0\u{1}ADMISSION_BUSY\0\u{1}HTTP_ROUTE_NOT_FOUND\0\u{1}HTTP_METHOD_NOT_ALLOWED\0\u{1}HTTP_UNSUPPORTED_MEDIA_TYPE\0\u{1}HTTP_REQUEST_TOO_LARGE\0\u{1}OPERATION_NOT_IMPLEMENTED\0\u{1}INTERNAL_ERROR\0\u{1}REQUEST_CANCELLED\0\u{1}DEADLINE_EXCEEDED\0\u{1}MAINTENANCE\0")
 }
 
+nonisolated extension Tuna_CpuTotalSource: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0CPU_TOTAL_SOURCE_UNSPECIFIED\0\u{1}CPU_TOTAL_SOURCE_ROOT_WAIT\0\u{1}CPU_TOTAL_SOURCE_JOB_OBJECT\0")
+}
+
+nonisolated extension Tuna_WeightMode: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0WEIGHT_MODE_UNSPECIFIED\0\u{1}WEIGHT_MODE_AUTO\0")
+}
+
 nonisolated extension Tuna_BrokerNoticeKind: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0BROKER_NOTICE_KIND_UNSPECIFIED\0\u{1}BROKER_NOTICE_KIND_MAINTENANCE\0\u{1}BROKER_NOTICE_KIND_SHUTDOWN\0")
 }
@@ -4355,7 +4681,7 @@ nonisolated extension Tuna_Outcome: SwiftProtobuf.Message, SwiftProtobuf._Messag
 
 nonisolated extension Tuna_ResourceSummary: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ResourceSummary"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}elapsed\0\u{3}cpu_time\0\u{3}peak_cpu_percent\0\u{3}peak_combined_rss_bytes\0\u{3}sample_count\0\u{1}completeness\0\u{3}incompleteness_reason\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}elapsed\0\u{3}cpu_time\0\u{3}peak_cpu_percent\0\u{3}peak_combined_rss_bytes\0\u{3}sample_count\0\u{1}completeness\0\u{3}incompleteness_reason\0\u{3}total_cpu_time\0\u{3}total_cpu_source\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -4370,6 +4696,8 @@ nonisolated extension Tuna_ResourceSummary: SwiftProtobuf.Message, SwiftProtobuf
       case 5: try { try decoder.decodeSingularUInt32Field(value: &self.sampleCount) }()
       case 6: try { try decoder.decodeSingularEnumField(value: &self.completeness) }()
       case 7: try { try decoder.decodeSingularStringField(value: &self._incompletenessReason) }()
+      case 8: try { try decoder.decodeSingularMessageField(value: &self._totalCpuTime) }()
+      case 9: try { try decoder.decodeSingularEnumField(value: &self.totalCpuSource) }()
       default: break
       }
     }
@@ -4401,6 +4729,12 @@ nonisolated extension Tuna_ResourceSummary: SwiftProtobuf.Message, SwiftProtobuf
     try { if let v = self._incompletenessReason {
       try visitor.visitSingularStringField(value: v, fieldNumber: 7)
     } }()
+    try { if let v = self._totalCpuTime {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 8)
+    } }()
+    if self.totalCpuSource != .unspecified {
+      try visitor.visitSingularEnumField(value: self.totalCpuSource, fieldNumber: 9)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -4412,14 +4746,99 @@ nonisolated extension Tuna_ResourceSummary: SwiftProtobuf.Message, SwiftProtobuf
     if lhs.sampleCount != rhs.sampleCount {return false}
     if lhs.completeness != rhs.completeness {return false}
     if lhs._incompletenessReason != rhs._incompletenessReason {return false}
+    if lhs._totalCpuTime != rhs._totalCpuTime {return false}
+    if lhs.totalCpuSource != rhs.totalCpuSource {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
 }
 
+nonisolated extension Tuna_WeightDecision: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".WeightDecision"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}basis\0\u{1}runs\0\u{3}runs_needed\0\u{3}median_cores\0\u{3}p90_cores\0\u{3}cores_per_slot\0\u{3}target_weight\0\u{3}previous_weight\0\u{1}capped\0\u{3}lowering_limited\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularEnumField(value: &self.basis) }()
+      case 2: try { try decoder.decodeSingularUInt32Field(value: &self.runs) }()
+      case 3: try { try decoder.decodeSingularUInt32Field(value: &self.runsNeeded) }()
+      case 4: try { try decoder.decodeSingularDoubleField(value: &self._medianCores) }()
+      case 5: try { try decoder.decodeSingularDoubleField(value: &self._p90Cores) }()
+      case 6: try { try decoder.decodeSingularDoubleField(value: &self.coresPerSlot) }()
+      case 7: try { try decoder.decodeSingularUInt32Field(value: &self.targetWeight) }()
+      case 8: try { try decoder.decodeSingularUInt32Field(value: &self.previousWeight) }()
+      case 9: try { try decoder.decodeSingularBoolField(value: &self.capped) }()
+      case 10: try { try decoder.decodeSingularBoolField(value: &self.loweringLimited) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.basis != .unspecified {
+      try visitor.visitSingularEnumField(value: self.basis, fieldNumber: 1)
+    }
+    if self.runs != 0 {
+      try visitor.visitSingularUInt32Field(value: self.runs, fieldNumber: 2)
+    }
+    if self.runsNeeded != 0 {
+      try visitor.visitSingularUInt32Field(value: self.runsNeeded, fieldNumber: 3)
+    }
+    try { if let v = self._medianCores {
+      try visitor.visitSingularDoubleField(value: v, fieldNumber: 4)
+    } }()
+    try { if let v = self._p90Cores {
+      try visitor.visitSingularDoubleField(value: v, fieldNumber: 5)
+    } }()
+    if self.coresPerSlot.bitPattern != 0 {
+      try visitor.visitSingularDoubleField(value: self.coresPerSlot, fieldNumber: 6)
+    }
+    if self.targetWeight != 0 {
+      try visitor.visitSingularUInt32Field(value: self.targetWeight, fieldNumber: 7)
+    }
+    if self.previousWeight != 0 {
+      try visitor.visitSingularUInt32Field(value: self.previousWeight, fieldNumber: 8)
+    }
+    if self.capped != false {
+      try visitor.visitSingularBoolField(value: self.capped, fieldNumber: 9)
+    }
+    if self.loweringLimited != false {
+      try visitor.visitSingularBoolField(value: self.loweringLimited, fieldNumber: 10)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Tuna_WeightDecision, rhs: Tuna_WeightDecision) -> Bool {
+    if lhs.basis != rhs.basis {return false}
+    if lhs.runs != rhs.runs {return false}
+    if lhs.runsNeeded != rhs.runsNeeded {return false}
+    if lhs._medianCores != rhs._medianCores {return false}
+    if lhs._p90Cores != rhs._p90Cores {return false}
+    if lhs.coresPerSlot != rhs.coresPerSlot {return false}
+    if lhs.targetWeight != rhs.targetWeight {return false}
+    if lhs.previousWeight != rhs.previousWeight {return false}
+    if lhs.capped != rhs.capped {return false}
+    if lhs.loweringLimited != rhs.loweringLimited {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Tuna_WeightDecision.Basis: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0BASIS_UNSPECIFIED\0\u{1}BASIS_HISTORY\0\u{1}BASIS_DEFAULT\0")
+}
+
 nonisolated extension Tuna_Job: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Job"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}job_id\0\u{3}idempotency_key\0\u{1}state\0\u{1}command\0\u{1}cwd\0\u{1}weight\0\u{1}forced\0\u{1}client\0\u{1}attribution\0\u{3}service_version\0\u{3}queued_at\0\u{3}admitted_at\0\u{3}started_at\0\u{3}finished_at\0\u{3}cancel_requested_at\0\u{3}queue_position\0\u{3}runner_connected\0\u{3}grace_remaining\0\u{1}grant\0\u{1}process\0\u{3}free_memory_at_admission_bytes\0\u{1}outcome\0\u{1}resources\0\u{3}cancel_reason\0\u{3}admitted_by_backfill\0\u{3}backfill_bypass_count\0\u{3}retry_of_job_id\0\u{1}attempt\0\u{3}cancel_acknowledged_at\0\u{3}cancel_failure_detail\0\u{3}broker_termination\0\u{3}blocked_reason\0\u{1}priority\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}job_id\0\u{3}idempotency_key\0\u{1}state\0\u{1}command\0\u{1}cwd\0\u{1}weight\0\u{1}forced\0\u{1}client\0\u{1}attribution\0\u{3}service_version\0\u{3}queued_at\0\u{3}admitted_at\0\u{3}started_at\0\u{3}finished_at\0\u{3}cancel_requested_at\0\u{3}queue_position\0\u{3}runner_connected\0\u{3}grace_remaining\0\u{1}grant\0\u{1}process\0\u{3}free_memory_at_admission_bytes\0\u{1}outcome\0\u{1}resources\0\u{3}cancel_reason\0\u{3}admitted_by_backfill\0\u{3}backfill_bypass_count\0\u{3}retry_of_job_id\0\u{1}attempt\0\u{3}cancel_acknowledged_at\0\u{3}cancel_failure_detail\0\u{3}broker_termination\0\u{3}blocked_reason\0\u{1}priority\0\u{3}match_key\0\u{3}weight_decision\0")
 
   fileprivate class _StorageClass {
     var _jobID: String = String()
@@ -4455,6 +4874,8 @@ nonisolated extension Tuna_Job: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
     var _brokerTermination: Tuna_BrokerTermination? = nil
     var _blockedReason: Tuna_BlockedReason = .unspecified
     var _priority: Int32 = 0
+    var _matchKey: String? = nil
+    var _weightDecision: Tuna_WeightDecision? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -4498,6 +4919,8 @@ nonisolated extension Tuna_Job: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
       _brokerTermination = source._brokerTermination
       _blockedReason = source._blockedReason
       _priority = source._priority
+      _matchKey = source._matchKey
+      _weightDecision = source._weightDecision
     }
   }
 
@@ -4549,6 +4972,8 @@ nonisolated extension Tuna_Job: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
         case 31: try { try decoder.decodeSingularMessageField(value: &_storage._brokerTermination) }()
         case 32: try { try decoder.decodeSingularEnumField(value: &_storage._blockedReason) }()
         case 33: try { try decoder.decodeSingularInt32Field(value: &_storage._priority) }()
+        case 34: try { try decoder.decodeSingularStringField(value: &_storage._matchKey) }()
+        case 35: try { try decoder.decodeSingularMessageField(value: &_storage._weightDecision) }()
         default: break
         }
       }
@@ -4660,6 +5085,12 @@ nonisolated extension Tuna_Job: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
       if _storage._priority != 0 {
         try visitor.visitSingularInt32Field(value: _storage._priority, fieldNumber: 33)
       }
+      try { if let v = _storage._matchKey {
+        try visitor.visitSingularStringField(value: v, fieldNumber: 34)
+      } }()
+      try { if let v = _storage._weightDecision {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 35)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -4702,6 +5133,8 @@ nonisolated extension Tuna_Job: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
         if _storage._brokerTermination != rhs_storage._brokerTermination {return false}
         if _storage._blockedReason != rhs_storage._blockedReason {return false}
         if _storage._priority != rhs_storage._priority {return false}
+        if _storage._matchKey != rhs_storage._matchKey {return false}
+        if _storage._weightDecision != rhs_storage._weightDecision {return false}
         return true
       }
       if !storagesAreEqual {return false}
@@ -4756,7 +5189,7 @@ nonisolated extension Tuna_BrokerTermination.Reason: SwiftProtobuf._ProtoNamePro
 
 nonisolated extension Tuna_SubmitJobRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SubmitJobRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}idempotency_key\0\u{1}command\0\u{1}cwd\0\u{1}weight\0\u{1}client\0\u{1}attribution\0\u{1}runner\0\u{3}retry_of_job_id\0\u{1}priority\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}idempotency_key\0\u{1}command\0\u{1}cwd\0\u{1}weight\0\u{1}client\0\u{1}attribution\0\u{1}runner\0\u{3}retry_of_job_id\0\u{1}priority\0\u{3}weight_mode\0\u{3}match_key\0")
 
   fileprivate class _StorageClass {
     var _idempotencyKey: String = String()
@@ -4768,6 +5201,8 @@ nonisolated extension Tuna_SubmitJobRequest: SwiftProtobuf.Message, SwiftProtobu
     var _runner: Tuna_RunnerIncarnation? = nil
     var _retryOfJobID: String? = nil
     var _priority: Int32? = nil
+    var _weightMode: Tuna_WeightMode = .unspecified
+    var _matchKey: String? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -4787,6 +5222,8 @@ nonisolated extension Tuna_SubmitJobRequest: SwiftProtobuf.Message, SwiftProtobu
       _runner = source._runner
       _retryOfJobID = source._retryOfJobID
       _priority = source._priority
+      _weightMode = source._weightMode
+      _matchKey = source._matchKey
     }
   }
 
@@ -4814,6 +5251,8 @@ nonisolated extension Tuna_SubmitJobRequest: SwiftProtobuf.Message, SwiftProtobu
         case 7: try { try decoder.decodeSingularMessageField(value: &_storage._runner) }()
         case 8: try { try decoder.decodeSingularStringField(value: &_storage._retryOfJobID) }()
         case 9: try { try decoder.decodeSingularInt32Field(value: &_storage._priority) }()
+        case 10: try { try decoder.decodeSingularEnumField(value: &_storage._weightMode) }()
+        case 11: try { try decoder.decodeSingularStringField(value: &_storage._matchKey) }()
         default: break
         }
       }
@@ -4853,6 +5292,12 @@ nonisolated extension Tuna_SubmitJobRequest: SwiftProtobuf.Message, SwiftProtobu
       try { if let v = _storage._priority {
         try visitor.visitSingularInt32Field(value: v, fieldNumber: 9)
       } }()
+      if _storage._weightMode != .unspecified {
+        try visitor.visitSingularEnumField(value: _storage._weightMode, fieldNumber: 10)
+      }
+      try { if let v = _storage._matchKey {
+        try visitor.visitSingularStringField(value: v, fieldNumber: 11)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -4871,6 +5316,8 @@ nonisolated extension Tuna_SubmitJobRequest: SwiftProtobuf.Message, SwiftProtobu
         if _storage._runner != rhs_storage._runner {return false}
         if _storage._retryOfJobID != rhs_storage._retryOfJobID {return false}
         if _storage._priority != rhs_storage._priority {return false}
+        if _storage._weightMode != rhs_storage._weightMode {return false}
+        if _storage._matchKey != rhs_storage._matchKey {return false}
         return true
       }
       if !storagesAreEqual {return false}
@@ -5632,7 +6079,7 @@ nonisolated extension Tuna_ReportLaunchFailedRequest: SwiftProtobuf.Message, Swi
 
 nonisolated extension Tuna_ReportFinishedRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ReportFinishedRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}job_id\0\u{3}grant_id\0\u{1}outcome\0\u{1}runner\0\u{1}process\0\u{1}elapsed\0\u{3}root_cpu_time\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}job_id\0\u{3}grant_id\0\u{1}outcome\0\u{1}runner\0\u{1}process\0\u{1}elapsed\0\u{3}root_cpu_time\0\u{3}total_cpu_time\0\u{3}total_cpu_source\0")
 
   fileprivate class _StorageClass {
     var _jobID: String = String()
@@ -5642,6 +6089,8 @@ nonisolated extension Tuna_ReportFinishedRequest: SwiftProtobuf.Message, SwiftPr
     var _process: Tuna_ProcessIdentity? = nil
     var _elapsed: SwiftProtobuf.Google_Protobuf_Duration? = nil
     var _rootCpuTime: SwiftProtobuf.Google_Protobuf_Duration? = nil
+    var _totalCpuTime: SwiftProtobuf.Google_Protobuf_Duration? = nil
+    var _totalCpuSource: Tuna_CpuTotalSource = .unspecified
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -5659,6 +6108,8 @@ nonisolated extension Tuna_ReportFinishedRequest: SwiftProtobuf.Message, SwiftPr
       _process = source._process
       _elapsed = source._elapsed
       _rootCpuTime = source._rootCpuTime
+      _totalCpuTime = source._totalCpuTime
+      _totalCpuSource = source._totalCpuSource
     }
   }
 
@@ -5684,6 +6135,8 @@ nonisolated extension Tuna_ReportFinishedRequest: SwiftProtobuf.Message, SwiftPr
         case 5: try { try decoder.decodeSingularMessageField(value: &_storage._process) }()
         case 6: try { try decoder.decodeSingularMessageField(value: &_storage._elapsed) }()
         case 7: try { try decoder.decodeSingularMessageField(value: &_storage._rootCpuTime) }()
+        case 8: try { try decoder.decodeSingularMessageField(value: &_storage._totalCpuTime) }()
+        case 9: try { try decoder.decodeSingularEnumField(value: &_storage._totalCpuSource) }()
         default: break
         }
       }
@@ -5717,6 +6170,12 @@ nonisolated extension Tuna_ReportFinishedRequest: SwiftProtobuf.Message, SwiftPr
       try { if let v = _storage._rootCpuTime {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
       } }()
+      try { if let v = _storage._totalCpuTime {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 8)
+      } }()
+      if _storage._totalCpuSource != .unspecified {
+        try visitor.visitSingularEnumField(value: _storage._totalCpuSource, fieldNumber: 9)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -5733,6 +6192,8 @@ nonisolated extension Tuna_ReportFinishedRequest: SwiftProtobuf.Message, SwiftPr
         if _storage._process != rhs_storage._process {return false}
         if _storage._elapsed != rhs_storage._elapsed {return false}
         if _storage._rootCpuTime != rhs_storage._rootCpuTime {return false}
+        if _storage._totalCpuTime != rhs_storage._totalCpuTime {return false}
+        if _storage._totalCpuSource != rhs_storage._totalCpuSource {return false}
         return true
       }
       if !storagesAreEqual {return false}
@@ -5981,7 +6442,7 @@ nonisolated extension Tuna_GetHealthRequest: SwiftProtobuf.Message, SwiftProtobu
 
 nonisolated extension Tuna_Health: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Health"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}live\0\u{1}ready\0\u{3}service_version\0\u{3}started_at\0\u{3}schema_version\0\u{3}recovery_detail\0\u{3}storage_detail\0\u{3}service_identity\0\u{4}\u{3}protocol_version\0\u{3}min_protocol_version\0\u{b}api_major\0\u{b}api_minor\0\u{c}\u{9}\u{1}\u{c}\u{a}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}live\0\u{1}ready\0\u{3}service_version\0\u{3}started_at\0\u{3}schema_version\0\u{3}recovery_detail\0\u{3}storage_detail\0\u{3}service_identity\0\u{4}\u{3}protocol_version\0\u{3}min_protocol_version\0\u{3}automatic_weights\0\u{b}api_major\0\u{b}api_minor\0\u{c}\u{9}\u{1}\u{c}\u{a}\u{1}")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -5999,6 +6460,7 @@ nonisolated extension Tuna_Health: SwiftProtobuf.Message, SwiftProtobuf._Message
       case 8: try { try decoder.decodeSingularStringField(value: &self.serviceIdentity) }()
       case 11: try { try decoder.decodeSingularUInt32Field(value: &self.protocolVersion) }()
       case 12: try { try decoder.decodeSingularUInt32Field(value: &self.minProtocolVersion) }()
+      case 13: try { try decoder.decodeSingularBoolField(value: &self.automaticWeights) }()
       default: break
       }
     }
@@ -6039,6 +6501,9 @@ nonisolated extension Tuna_Health: SwiftProtobuf.Message, SwiftProtobuf._Message
     if self.minProtocolVersion != 0 {
       try visitor.visitSingularUInt32Field(value: self.minProtocolVersion, fieldNumber: 12)
     }
+    if self.automaticWeights != false {
+      try visitor.visitSingularBoolField(value: self.automaticWeights, fieldNumber: 13)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -6053,6 +6518,7 @@ nonisolated extension Tuna_Health: SwiftProtobuf.Message, SwiftProtobuf._Message
     if lhs.serviceIdentity != rhs.serviceIdentity {return false}
     if lhs.protocolVersion != rhs.protocolVersion {return false}
     if lhs.minProtocolVersion != rhs.minProtocolVersion {return false}
+    if lhs.automaticWeights != rhs.automaticWeights {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -6846,6 +7312,119 @@ nonisolated extension Tuna_SetLoadLimitRequest: SwiftProtobuf.Message, SwiftProt
 
   public static func ==(lhs: Tuna_SetLoadLimitRequest, rhs: Tuna_SetLoadLimitRequest) -> Bool {
     if lhs.loadLimitPercent != rhs.loadLimitPercent {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Tuna_GetWeightReportRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".GetWeightReportRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Tuna_GetWeightReportRequest, rhs: Tuna_GetWeightReportRequest) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Tuna_WeightReport: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".WeightReport"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}keys\0\u{1}capacity\0\u{3}cores_per_slot\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.keys) }()
+      case 2: try { try decoder.decodeSingularUInt32Field(value: &self.capacity) }()
+      case 3: try { try decoder.decodeSingularDoubleField(value: &self.coresPerSlot) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.keys.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.keys, fieldNumber: 1)
+    }
+    if self.capacity != 0 {
+      try visitor.visitSingularUInt32Field(value: self.capacity, fieldNumber: 2)
+    }
+    if self.coresPerSlot.bitPattern != 0 {
+      try visitor.visitSingularDoubleField(value: self.coresPerSlot, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Tuna_WeightReport, rhs: Tuna_WeightReport) -> Bool {
+    if lhs.keys != rhs.keys {return false}
+    if lhs.capacity != rhs.capacity {return false}
+    if lhs.coresPerSlot != rhs.coresPerSlot {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Tuna_WeightReport.Key: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = Tuna_WeightReport.protoMessageName + ".Key"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}match_key\0\u{1}jobs\0\u{3}current_weight\0\u{3}suggested_weight\0\u{1}suggestion\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.matchKey) }()
+      case 2: try { try decoder.decodeSingularUInt32Field(value: &self.jobs) }()
+      case 3: try { try decoder.decodeSingularUInt32Field(value: &self.currentWeight) }()
+      case 4: try { try decoder.decodeSingularUInt32Field(value: &self.suggestedWeight) }()
+      case 5: try { try decoder.decodeSingularMessageField(value: &self._suggestion) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.matchKey.isEmpty {
+      try visitor.visitSingularStringField(value: self.matchKey, fieldNumber: 1)
+    }
+    if self.jobs != 0 {
+      try visitor.visitSingularUInt32Field(value: self.jobs, fieldNumber: 2)
+    }
+    if self.currentWeight != 0 {
+      try visitor.visitSingularUInt32Field(value: self.currentWeight, fieldNumber: 3)
+    }
+    if self.suggestedWeight != 0 {
+      try visitor.visitSingularUInt32Field(value: self.suggestedWeight, fieldNumber: 4)
+    }
+    try { if let v = self._suggestion {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Tuna_WeightReport.Key, rhs: Tuna_WeightReport.Key) -> Bool {
+    if lhs.matchKey != rhs.matchKey {return false}
+    if lhs.jobs != rhs.jobs {return false}
+    if lhs.currentWeight != rhs.currentWeight {return false}
+    if lhs.suggestedWeight != rhs.suggestedWeight {return false}
+    if lhs._suggestion != rhs._suggestion {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
