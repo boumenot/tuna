@@ -36,6 +36,10 @@ internal sealed class FinishedHistoryView
     private readonly StackPanel rows = new();
     private readonly StackPanel summary = new() { Margin = new Thickness(12) };
     private readonly StackPanel selected = new();
+    private readonly StackPanel selectedPanel = new() { Margin = new Thickness(12), Background = Brushes.Transparent };
+    private readonly TextBlock selectedHeading = new() { Text = "Selected job", FontWeight = FontWeights.SemiBold, FontSize = 14, Margin = new Thickness(0, 0, 0, 6) };
+    private readonly SidebarCommandView command = new();
+    private readonly SidebarMetadataView metadata;
     private readonly TextBlock selectedEmpty = new() { Foreground = MainWindow.Secondary, TextWrapping = TextWrapping.Wrap };
     private readonly Dictionary<string, Button> buttons = new(StringComparer.Ordinal);
     private MonitorState? state;
@@ -56,11 +60,12 @@ internal sealed class FinishedHistoryView
     private bool revealOutput;
     private readonly OutputPreferences outputPreferences;
 
-    public FinishedHistoryView(MonitorSession session, string home, bool live, OutputPreferences outputPreferences)
+    public FinishedHistoryView(MonitorSession session, string home, bool live, OutputPreferences outputPreferences, string? fixtureIssueTitle = null)
     {
         this.session = session;
         this.home = home;
         this.live = live;
+        this.metadata = new SidebarMetadataView(live, fixtureIssueTitle);
         this.outputPreferences = outputPreferences;
         this.limit.ItemsSource = FinishedHistory.AvailableLimits;
         this.limit.SelectedItem = FinishedHistory.DefaultLimit;
@@ -120,15 +125,22 @@ internal sealed class FinishedHistoryView
         list.PreviewKeyDown += this.OnKey;
         main.Children.Add(list);
 
-        var selectedPanel = new StackPanel { Margin = new Thickness(12) };
-        selectedPanel.Children.Add(new TextBlock { Text = "Selected job", FontWeight = FontWeights.SemiBold, FontSize = 14, Margin = new Thickness(0, 0, 0, 6) });
-        selectedPanel.Children.Add(this.selectedEmpty);
-        selectedPanel.Children.Add(this.selected);
+        this.selectedPanel.Children.Add(this.selectedHeading);
+        this.selectedPanel.Children.Add(this.selectedEmpty);
+        this.selectedPanel.Children.Add(this.command);
+        this.selectedPanel.Children.Add(this.selected);
+        this.selected.IsKeyboardFocusWithinChanged += (_, args) =>
+        {
+            if (args.NewValue is false)
+            {
+                _ = this.selected.Dispatcher.BeginInvoke(this.Refresh);
+            }
+        };
         var inspector = new DockPanel();
         var summaryBorder = Ruled(this.summary);
         DockPanel.SetDock(summaryBorder, Dock.Top);
         inspector.Children.Add(summaryBorder);
-        this.inspectorScroll.Content = selectedPanel;
+        this.inspectorScroll.Content = this.selectedPanel;
         this.inspectorScroll.LayoutUpdated += (_, _) => this.RevealOutput();
         inspector.Children.Add(this.inspectorScroll);
         var inspectorBorder = new Border
@@ -467,6 +479,7 @@ internal sealed class FinishedHistoryView
                 button.Padding = new Thickness(0);
                 var id = entry.Job.JobId;
                 button.Click += (_, _) => this.Select(id);
+                button.ContextMenu = new ContextMenu { Items = { SidebarActions.CopyJobId(id) } };
                 this.buttons.Add(id, button);
             }
             var chosen = entry.Job.JobId == selected?.Job.JobId;
@@ -642,7 +655,9 @@ internal sealed class FinishedHistoryView
 
     private void ShowSelected(MonitorState state, FinishedHistoryEntry? entry)
     {
+        SidebarActions.SetCopyJobId(this.selectedPanel, this.selectedHeading, entry?.Job.JobId);
         this.selectedEmpty.Visibility = entry is null ? Visibility.Visible : Visibility.Collapsed;
+        this.command.Visibility = entry is null ? Visibility.Collapsed : Visibility.Visible;
         this.selected.Visibility = entry is null ? Visibility.Collapsed : Visibility.Visible;
         if (entry is null)
         {
@@ -653,7 +668,9 @@ internal sealed class FinishedHistoryView
             this.selectedKey = null;
             return;
         }
-        var row = Presentation.Row(entry.Job, state.Status?.Capacity, MainWindow.Clock(), this.home);
+        var row = Presentation.Row(entry.Job, state.Status?.Capacity, null, this.home);
+        this.command.Update(entry.Job, this.home);
+        this.metadata.Update(entry.Job, row, state.Health?.ServiceVersion);
         if (this.live && this.outputRequested != entry.Job.JobId)
         {
             this.outputRequested = entry.Job.JobId;
@@ -661,12 +678,13 @@ internal sealed class FinishedHistoryView
         }
         var panel = JobOutput.Panel(state, entry.Job);
         var output = panel is null ? "" : $"{panel.Subtitle}|{string.Join(",", panel.Status)}|{panel.Button}|{panel.Lines.Count}|{panel.Lines.LastOrDefault()?.Id}";
-        var key = $"{entry.Job}|{entry.Outcome}|{string.Join(",", row.Details)}|{string.Join(",", row.Warnings)}|{output}";
-        if (key == this.selectedKey || this.selected.IsKeyboardFocusWithin)
+        var key = $"{entry.Job}|{string.Join(",", row.Warnings)}|{output}";
+        if (key == this.selectedKey || (this.selected.IsKeyboardFocusWithin && this.selected.Tag as string == entry.Job.JobId))
         {
             return;
         }
         this.selectedKey = key;
+        this.selected.Tag = entry.Job.JobId;
         this.ShowDetails(entry, row, panel);
     }
 
@@ -676,26 +694,6 @@ internal sealed class FinishedHistoryView
         var details = this.selected.Children;
         details.Clear();
         this.outputPanel = null;
-        details.Add(new TextBlock { Text = job.JobId, FontFamily = MainWindow.Mono, Foreground = MainWindow.Secondary, Margin = new Thickness(0, 0, 0, 4) });
-        details.Add(new TextBlock
-        {
-            Text = $"{Glyph(entry.Outcome)}  {FinishedHistory.Title(entry.Outcome)}",
-            FontWeight = FontWeights.SemiBold,
-            FontSize = 14,
-            Foreground = OutcomeBrush(entry.Outcome),
-            Margin = new Thickness(0, 0, 0, 6),
-        });
-        details.Add(new TextBox
-        {
-            Text = row.Command,
-            IsReadOnly = true,
-            TextWrapping = TextWrapping.Wrap,
-            FontFamily = MainWindow.Mono,
-            Background = MainWindow.Tint(MainWindow.Secondary, 0.08),
-            BorderBrush = MainWindow.Rule,
-            Padding = new Thickness(5),
-            Margin = new Thickness(0, 0, 0, 6),
-        });
         if (entry.Reason is { } reason)
         {
             var color = OutcomeBrush(entry.Outcome);
@@ -725,7 +723,6 @@ internal sealed class FinishedHistoryView
             forced.ToolTip = "Force-started: admitted out of order, bypassing resource checks";
             details.Add(forced);
         }
-        details.Add(Line(row.Summary));
         if (entry.Reason is null && job.Outcome is { HasDetail: true } detailed)
         {
             details.Add(Line(detailed.Detail));
@@ -746,42 +743,11 @@ internal sealed class FinishedHistoryView
                 details.Add(Secondary("A request does not establish what caused the signal."));
             }
         }
-        if (OutputViews.Context(JobOutput.Context(job)) is { } context)
-        {
-            details.Add(context);
-        }
+        details.Add(this.metadata);
         if (panel is not null)
         {
             this.outputPanel = OutputViews.Panel(panel, this.outputPreferences, () => this.ShowOutput(entry, row));
             details.Add(this.outputPanel);
-        }
-        if (row.Worklog is { } worklog)
-        {
-            var line = Line(null);
-            line.Inlines.Add(worklog.Url is { Scheme: "https" } url
-                ? MainWindow.Link(worklog.QualifiedLabel, url, url.AbsoluteUri)
-                : new Run(worklog.QualifiedLabel));
-            details.Add(line);
-        }
-        if (row.Session is { } agent)
-        {
-            var line = Line(null);
-            line.Inlines.Add(agent.Url is { } url
-                ? MainWindow.Link($"Copilot session {agent.Id[..Math.Min(8, agent.Id.Length)]}", url, $"Open session {agent.Id} in the GitHub Copilot app")
-                : new Run($"Agent session {agent.Id}"));
-            details.Add(line);
-        }
-        if (row.Cwd is { } cwd)
-        {
-            var line = Line(null);
-            line.Inlines.Add(Uri.TryCreate(cwd, UriKind.Absolute, out var directory) && directory.IsFile
-                ? MainWindow.Link(row.CwdDisplay ?? cwd, directory, "Open the working directory in File Explorer")
-                : new Run(row.CwdDisplay ?? cwd));
-            details.Add(line);
-        }
-        foreach (var detail in row.Details)
-        {
-            details.Add(Secondary(detail));
         }
         if (job.Attribution is { } attribution)
         {

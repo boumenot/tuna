@@ -53,6 +53,7 @@ public struct MonitorFixture {
     public var height: Int
     public var port: Int
     public var home: String
+    public var sidebarIssueTitle: String?
     public var state: MonitorState
     public var view: View
     public var expect: [String: Any]
@@ -78,6 +79,7 @@ public struct MonitorFixture {
         self.height = window["height"] as? Int ?? Self.fixedHeight
         self.port = root["port"] as? Int ?? 49783
         self.home = root["home"] as? String ?? "/home/user"
+        self.sidebarIssueTitle = root["sidebarIssueTitle"] as? String
 
         var state = MonitorState()
         let applied = try root["lastUpdate"].map { try Self.date($0, "lastUpdate", name) } ?? self.now

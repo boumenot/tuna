@@ -7,7 +7,7 @@ struct ActiveWorkView<Details: View>: View {
     let state: MonitorState
     /// The observation time for a clock date; nil before any update.
     let clock: (Date) -> Date?
-    @ViewBuilder let details: (Tuna_Job, Date?) -> Details
+    @ViewBuilder let details: (Tuna_Job) -> Details
 
     @State private var tab: ActiveTab = .active
     @State private var selectedID: String?
@@ -16,7 +16,7 @@ struct ActiveWorkView<Details: View>: View {
     init(
         session: MonitorSession, state: MonitorState, clock: @escaping (Date) -> Date?,
         initial: MonitorFixture.View? = nil,
-        @ViewBuilder details: @escaping (Tuna_Job, Date?) -> Details
+        @ViewBuilder details: @escaping (Tuna_Job) -> Details
     ) {
         self.session = session
         self.state = state
@@ -44,7 +44,7 @@ struct ActiveWorkView<Details: View>: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             Divider()
-            self.clocked { now in self.inspector(selected, now: now) }
+            self.inspector(selected)
                 .frame(width: 290)
                 .frame(maxHeight: .infinity)
                 .background(Color.secondary.opacity(0.06))
@@ -360,6 +360,7 @@ struct ActiveWorkView<Details: View>: View {
             if selected { Rectangle().fill(Color.blue).frame(width: 3) }
         }
         .contextMenu {
+            Button("Copy job ID") { copySidebarText(job.jobID) }
             ForEach(actions, id: \.self) { action in
                 Button(action.title) { self.session.request(action) }
                     .disabled(!self.state.isLive || self.session.inFlight.contains(action))
@@ -427,49 +428,42 @@ struct ActiveWorkView<Details: View>: View {
 
     // MARK: Inspector
 
-    private func inspector(_ selected: Tuna_Job?, now: Date?) -> some View {
-        let overview = ActiveWork.overview(self.state, now: now)
-        return ScrollView {
+    private func inspector(_ selected: Tuna_Job?) -> some View {
+        ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(overview.title).font(.headline)
-                    if let fraction = overview.fraction {
-                        GeometryReader { geometry in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(Color.secondary.opacity(0.15))
-                                Capsule().fill(Color.blue).frame(width: geometry.size.width * fraction)
+                self.clocked { now in
+                    let overview = ActiveWork.overview(self.state, now: now)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(overview.title).font(.headline)
+                        if let fraction = overview.fraction {
+                            GeometryReader { geometry in
+                                ZStack(alignment: .leading) {
+                                    Capsule().fill(Color.secondary.opacity(0.15))
+                                    Capsule().fill(Color.blue).frame(width: geometry.size.width * fraction)
+                                }
                             }
+                            .frame(height: 5)
+                            .padding(.bottom, 3)
                         }
-                        .frame(height: 5)
-                        .padding(.bottom, 3)
-                    }
-                    ForEach(overview.items, id: \.label) { item in
-                        HStack {
-                            Text(item.label).foregroundStyle(.secondary)
-                            Spacer()
-                            Text(item.value)
-                                .monospacedDigit()
-                                .foregroundStyle(item.attention ? Color.orange : .primary)
-                                .lineLimit(1)
+                        ForEach(overview.items, id: \.label) { item in
+                            HStack {
+                                Text(item.label).foregroundStyle(.secondary)
+                                Spacer()
+                                Text(item.value)
+                                    .monospacedDigit()
+                                    .foregroundStyle(item.attention ? Color.orange : .primary)
+                                    .lineLimit(1)
+                            }
+                            .font(.callout)
                         }
-                        .font(.callout)
                     }
+                    .padding(12)
                 }
-                .padding(12)
                 Divider()
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Selected job").font(.headline)
+                    Text("Selected job").font(.headline).help(selected?.jobID ?? "")
                     if let job = selected {
-                        Text(job.jobID).font(.callout.monospaced()).foregroundStyle(.secondary)
-                        Text(ActiveWork.headline(job, state: self.state, now: now)).font(.callout.bold())
-                        Text(job.command)
-                            .font(.callout.monospaced())
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(7)
-                            .background(Color.secondary.opacity(0.08), in: .rect(cornerRadius: 4))
-                            .overlay { RoundedRectangle(cornerRadius: 4).stroke(Color.secondary.opacity(0.2)) }
-                            .textSelection(.enabled)
-                        self.details(job, now)
+                        self.details(job).id(job.jobID)
                     } else {
                         Text("Select a running or queued job to see its details.")
                             .font(.callout)
@@ -477,6 +471,11 @@ struct ActiveWorkView<Details: View>: View {
                     }
                 }
                 .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .contextMenu {
+                    if let selected { Button("Copy job ID") { copySidebarText(selected.jobID) } }
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
