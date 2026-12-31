@@ -282,7 +282,13 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 	case "maintenance begin":
 		var st *pb.BrokerStatus
 		st, err = client.BeginMaintenance(ctx, &pb.BeginMaintenanceRequest{})
-		for err == nil && wait && !st.MaintenanceQuiescent {
+		if err != nil {
+			if wait && status.Code(err) == codes.DeadlineExceeded {
+				return fail(70, fmt.Errorf("maintenance outcome is unknown: %w", describeError(err)))
+			}
+			break
+		}
+		for wait && !st.MaintenanceQuiescent {
 			if st.QueueMode != pb.QueueMode_QUEUE_MODE_MAINTENANCE {
 				return fail(70, fmt.Errorf("maintenance ended while waiting"))
 			}
@@ -292,9 +298,13 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 			case <-time.After(250 * time.Millisecond):
 			}
 			st, err = client.GetStatus(ctx, &pb.GetStatusRequest{})
-		}
-		if err != nil && wait && ctx.Err() != nil {
-			return fail(75, fmt.Errorf("maintenance began, but quiescence was not confirmed before the timeout: %w", err))
+			if err != nil {
+				deadline, hasDeadline := ctx.Deadline()
+				if ctx.Err() != nil || (status.Code(err) == codes.DeadlineExceeded && hasDeadline && time.Until(deadline) <= 0) {
+					return fail(75, fmt.Errorf("maintenance began, but quiescence was not confirmed before the timeout: %w", err))
+				}
+				break
+			}
 		}
 		result = st
 	case "maintenance end":

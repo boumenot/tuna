@@ -16,6 +16,8 @@ import (
 	pb "github.com/boumenot/tuna/apps/tuna/gen/tunapb"
 	"github.com/boumenot/tuna/apps/tuna/transport"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
@@ -405,13 +407,13 @@ func (s *maintenanceServer) GetStatus(context.Context, *pb.GetStatusRequest) (*p
 	return s.status(), nil
 }
 
-func serveMaintenance(t *testing.T, server *maintenanceServer) string {
+func serveMaintenance(t *testing.T, server *maintenanceServer, opts ...grpc.ServerOption) string {
 	t.Helper()
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	g := grpc.NewServer()
+	g := grpc.NewServer(opts...)
 	pb.RegisterControlServiceServer(g, server)
 	go g.Serve(listener)
 	t.Cleanup(g.Stop)
@@ -451,6 +453,58 @@ func TestMaintenanceCommands(t *testing.T) {
 		if code, handled := Run(context.Background(), args, &stdout, &stderr, "3.0.0"); !handled || code != 64 {
 			t.Errorf("%v = %d handled %v", args, code, handled)
 		}
+	}
+}
+
+func TestMaintenanceWaitRPCError(t *testing.T) {
+	for _, tt := range []struct {
+		name       string
+		method     string
+		elapsed    bool
+		rpcErr     error
+		exitCode   int
+		diagnostic string
+	}{
+		{"elapsed poll deadline", pb.ControlService_GetStatus_FullMethodName, true, status.Error(codes.DeadlineExceeded, "poll deadline"), 75, "maintenance began, but quiescence was not confirmed"},
+		{"early poll deadline", pb.ControlService_GetStatus_FullMethodName, false, status.Error(codes.DeadlineExceeded, "early broker deadline"), 70, "early broker deadline"},
+		{"unrelated poll failure", pb.ControlService_GetStatus_FullMethodName, false, status.Error(codes.Internal, "status lookup failed"), 70, "status lookup failed"},
+		{"unacknowledged begin", pb.ControlService_BeginMaintenance_FullMethodName, true, status.Error(codes.DeadlineExceeded, "begin deadline"), 70, "maintenance outcome is unknown"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			received := make(chan struct{})
+			server := &maintenanceServer{quiesceAt: -1}
+			port := serveMaintenance(t, server, grpc.UnaryInterceptor(func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
+				resp, err := handler(ctx, req)
+				if err != nil || info.FullMethod != tt.method {
+					return resp, err
+				}
+				close(received)
+				if tt.elapsed {
+					<-ctx.Done()
+				}
+				return nil, tt.rpcErr
+			}))
+
+			guard, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			ctx := waitDeadlinePendingContext{Context: guard, deadline: time.Now().Add(1500 * time.Millisecond)}
+			var stdout, stderr bytes.Buffer
+			code, handled := Run(ctx, []string{"maintenance", "begin", "--wait", "--port", port},
+				&stdout, &stderr, contract.ServiceVersion)
+			select {
+			case <-received:
+			default:
+				t.Fatalf("RPC %s did not reach the server; exit %d: %s", tt.method, code, &stderr)
+			}
+			if elapsed := time.Until(ctx.deadline) <= 0; ctx.Err() != nil || elapsed != tt.elapsed {
+				t.Fatalf("deadline elapsed = %v, want %v; local context error = %v, want nil", elapsed, tt.elapsed, ctx.Err())
+			}
+			if !handled || code != tt.exitCode || stdout.Len() != 0 || !strings.Contains(stderr.String(), tt.diagnostic) ||
+				(tt.exitCode != 75 && strings.Contains(stderr.String(), "maintenance began")) {
+				t.Fatalf("begin --wait = %d, handled %v; stdout %q, stderr %q; want exit %d and %q",
+					code, handled, stdout.String(), stderr.String(), tt.exitCode, tt.diagnostic)
+			}
+		})
 	}
 }
 

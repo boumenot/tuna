@@ -224,8 +224,10 @@ tuna version [--json]                       # this executable; no broker needed
 Maintenance is a durable upgrade barrier: it blocks normal, no-wait and
 forced admission and `tuna resume`, survives broker restarts, and lets
 running jobs finish. It is quiescent once no reservation remains;
-`begin --wait` waits for that (default `--timeout 1h`, exit 75 if it
-expires). Queued runners keep their places and print that the broker is in
+`begin --wait` waits for that (default `--timeout 1h`, exit 75 if the wait
+expires after the broker acknowledges the begin). If the begin request itself
+times out, the outcome is unknown (exit 70); check `tuna maintenance status`.
+Queued runners keep their places and print that the broker is in
 maintenance. `end` restores the previous mode, so a paused queue stays
 paused. See [supervision](supervision.md#upgrade-and-uninstall).
 
