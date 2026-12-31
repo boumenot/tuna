@@ -149,6 +149,7 @@ public enum JobSidebar {
     public static func extraDetails(_ job: Tuna_Job, worklog: WorklogReference?) -> [String] {
         var details: [String] = []
         if job.attempt > 1 { details.append("Attempt \(job.attempt)") }
+        details.append(contentsOf: Presentation.weightDetails(job))
         if job.admittedByBackfill { details.append("Admitted by backfill") }
         if job.attribution.hasWorklog, worklog == nil { details.append("Worklog: \(job.attribution.worklog)") }
         if job.state == .finished, job.hasBrokerTermination {

@@ -163,6 +163,10 @@ public static partial class JobSidebar
         {
             yield return $"Attempt {job.Attempt}";
         }
+        foreach (var line in Presentation.WeightDetails(job))
+        {
+            yield return line;
+        }
         if (job.AdmittedByBackfill)
         {
             yield return "Admitted by backfill";

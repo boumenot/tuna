@@ -1589,7 +1589,13 @@
       "weight": [
         "Weight auto 4 · p90 2.1 cores over 20 runs · lowering toward 3, 1 step per 5 runs",
         "Matched as boumenot/tuna#91: dart tool/dev.dart check tuna-monitor-macos"
-      ]
+      ],
+      "sidebar": {
+        "details": [
+          "Weight auto 4 · p90 2.1 cores over 20 runs · lowering toward 3, 1 step per 5 runs",
+          "Matched as boumenot/tuna#91: dart tool/dev.dart check tuna-monitor-macos"
+        ]
+      }
     },
     "finished": {
       "counts": {

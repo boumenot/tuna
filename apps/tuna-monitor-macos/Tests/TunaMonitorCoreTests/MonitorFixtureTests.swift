@@ -159,6 +159,7 @@ import TunaContract
                     "lines": command.lines.map { [$0.flag, $0.value] },
                     "initialLineCount": command.initialLineCount,
                     "copy": command.original,
+                    "details": JobSidebar.extraDetails(job, worklog: row.worklog),
                     "context": JobSidebar.context(job).map {
                         "\($0.label): \($0.value)" + ($0.url.map { " · link \($0.absoluteString)" } ?? "")
                             + ($0.help.map { " · hover \($0)" } ?? "")
