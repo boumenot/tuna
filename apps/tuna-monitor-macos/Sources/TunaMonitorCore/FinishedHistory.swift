@@ -73,7 +73,6 @@ public struct FinishedHistory: Sendable {
             return "\(self.label) · \(Presentation.homeRelative(cwd, home: home))"
         }
 
-        /// Larger groups first, then by label.
         static func ordered(_ left: (key: Worklog, count: Int), _ right: (key: Worklog, count: Int)) -> Bool {
             if left.count != right.count { return left.count > right.count }
             let (a, b) = (left.key.label.uppercased(), right.key.label.uppercased())

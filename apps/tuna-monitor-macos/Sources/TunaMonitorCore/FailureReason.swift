@@ -15,7 +15,6 @@ public struct FailureReason: Equatable, Sendable {
         self.detail = detail
     }
 
-    /// The reason and its detail on one line.
     public var text: String { self.detail.map { "\(self.reason) · \($0)" } ?? self.reason }
 
     private static let terminated = "Terminated"

@@ -7,7 +7,6 @@ import (
 	"os/exec"
 )
 
-// jobLeaf is Linux job cgroup containment; other platforms have none.
 type jobLeaf struct{}
 
 func (r *runner) prepareLeaf(string) (*jobLeaf, error)            { return nil, nil }

@@ -56,8 +56,6 @@ Commands:
 
 `all` selects the applications implemented for this host.''';
 
-/// Runs external commands. Abstracted so tests can observe the sequence of
-/// commands without compiling anything.
 abstract class Shell {
   Future<int> fileMode(String path);
 
@@ -117,7 +115,6 @@ class ProcessShell implements Shell {
   }
 }
 
-/// Where and how the orchestrator runs.
 class DevContext {
   DevContext({
     required this.root,
@@ -173,7 +170,6 @@ class DevContext {
   final StringSink out;
   final StringSink err;
 
-  /// Waits between polls; tests replace it to run polling loops instantly.
   final Future<void> Function(Duration) pause;
 
   /// Artifact directory: `build/` in a checkout, or an extracted release.
@@ -184,7 +180,6 @@ Future<void> _delay(Duration duration) => Future<void>.delayed(duration);
 
 enum Support { implemented, future }
 
-/// One shipped application. Platform-specific details live in each adapter.
 abstract class App {
   const App();
 
@@ -193,8 +188,6 @@ abstract class App {
   Support get support => Support.implemented;
   bool get installable => true;
 
-  /// Whether this is a library consumed by other applications rather than
-  /// an application of its own.
   bool get library => false;
 
   /// Hosts on which this application can be built and tested.
@@ -204,7 +197,6 @@ abstract class App {
   Future<int> test(DevContext context);
 }
 
-/// Whether [app] builds, tests and installs on the context's host.
 bool _hosted(DevContext context, App app) => app.hosts.contains(context.os);
 
 final List<App> apps = [
@@ -399,7 +391,6 @@ class FutureApp extends App {
   Future<int> test(DevContext context) async => unavailableExitCode;
 }
 
-/// The Tuna runner/broker executable.
 class TunaApp extends App {
   const TunaApp();
 
@@ -627,7 +618,6 @@ List<String> _dotnetVersionArgs(_BuildStamp stamp) => [
   '-p:IncludeSourceRevisionInInformationalVersion=false',
 ];
 
-/// Generated Swift bindings for the Tuna contract, consumed by the monitor.
 class SwiftContractApp extends App {
   const SwiftContractApp();
 
@@ -668,7 +658,6 @@ class SwiftContractApp extends App {
   static const resolvedOnly = '--only-use-versions-from-resolved-file';
 }
 
-/// Generated .NET bindings for the Tuna contract, for the Windows monitor.
 /// Commands run from the repository root so global.json selects the pinned
 /// SDK and nuget.config the pinned feed.
 class DotnetContractApp extends App {
@@ -687,7 +676,6 @@ class DotnetContractApp extends App {
 
   static const _package = 'packages/tuna-contract-dotnet';
 
-  /// Restores only the versions in each committed packages.lock.json.
   static const lockedRestore = '-p:RestoreLockedMode=true';
 
   @override
@@ -786,7 +774,6 @@ class WindowsMonitorApp extends App {
   ], workingDirectory: context.root);
 }
 
-/// The Tuna macOS monitor.
 class TunaMonitorApp extends App {
   const TunaMonitorApp();
 

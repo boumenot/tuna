@@ -4,11 +4,6 @@ using Forms = System.Windows.Forms;
 
 namespace Tuna.Monitor;
 
-/// <summary>
-/// The notification-area icon: the indicator tile, a tooltip with the
-/// broker's state and a menu to show the window, pause or resume the queue
-/// and exit.
-/// </summary>
 internal sealed class TrayIndicator : IDisposable
 {
     private const int TooltipLimit = 127;

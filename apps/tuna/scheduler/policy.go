@@ -1,6 +1,3 @@
-// Package scheduler implements the normal-admission policy and queue
-// controls on top of transactional storage. It decides and commits
-// reservations; it does not launch, signal or release processes.
 package scheduler
 
 import (
@@ -23,12 +20,11 @@ type Sharing struct {
 	Block   *pb.ResourceBlock
 }
 
-// State is everything one normal-admission decision may depend on.
 type State struct {
 	Capacity      uint32
 	BackfillLimit uint32
 	Ready         bool
-	Paused        bool // queue mode is PAUSED
+	Paused        bool
 	Maintenance   bool // queue mode is MAINTENANCE: nothing is admitted
 	// Occupied includes forced and unreconciled reservations and may exceed
 	// Capacity.
@@ -39,12 +35,10 @@ type State struct {
 	Sharing func() Sharing
 }
 
-// Decision is the single next normal admission, if any, and the reason the
-// head is not being admitted.
 type Decision struct {
 	Admit        string
 	BackfillHead string // set when Admit bypasses a capacity-blocked head
-	Head         string // the first queued job
+	Head         string
 	HeadBlocked  pb.BlockedReason
 	Sharing      *Sharing // evaluated sharing result, when consulted
 }
@@ -85,7 +79,6 @@ func Decide(s State) Decision {
 		free = s.Capacity - s.Occupied
 	}
 	sharingAllowed := func() bool {
-		// A job running alone is exempt from the sharing checks.
 		if s.Occupied == 0 {
 			return true
 		}

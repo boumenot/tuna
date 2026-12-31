@@ -21,7 +21,6 @@ class WindowsShell implements Shell {
   /// The installed broker's `status --json` output, or null when unreachable.
   String? brokerStatus;
 
-  /// The storage schema reported by `version --json` per executable path.
   int? Function(String executable) schema = (_) => 7;
 
   (int, int)? Function(String executable) protocol = (_) => (2, 2);
@@ -132,7 +131,6 @@ List<int> windowsExecutable() {
 const sid = 'S-1-5-21-1-2-3-1001';
 const taskName = 'com.github.boumenot.tuna-$sid';
 
-/// Records PowerShell scripts instead of running them.
 class ScriptRecorder implements Shell {
   final scripts = <String>[];
 
@@ -189,7 +187,6 @@ class TaskInspectionShell implements Shell {
   }) => throw UnimplementedError();
 }
 
-/// Simulates Task Scheduler, tuna.exe processes and the user PATH.
 class FakeServices implements WindowsServices {
   FakeServices(this.base);
 
@@ -337,7 +334,6 @@ class FakeServices implements WindowsServices {
     return present ? this.paths.add(directory) : this.paths.remove(directory);
   }
 
-  /// Start menu shortcuts by name: target and AppUserModelID.
   final shortcuts = <String, (String, String)>{};
 
   @override

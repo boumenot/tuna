@@ -7,8 +7,6 @@ import (
 	tunapb "github.com/boumenot/tuna/apps/tuna/gen/tunapb"
 )
 
-// Outcome is a finished job's broad result, as the monitors' outcome tabs
-// show it.
 type Outcome string
 
 const (
@@ -18,7 +16,6 @@ const (
 	OutcomeUnknown   Outcome = "unknown"
 )
 
-// ClassifyOutcome returns a finished job's broad result.
 func ClassifyOutcome(job *tunapb.Job) Outcome {
 	outcome := job.GetOutcome()
 	if outcome == nil {
@@ -57,7 +54,6 @@ type FailureReason struct {
 	Detail string
 }
 
-// Text joins the reason and its detail for one-line output.
 func (r FailureReason) Text() string {
 	if r.Detail == "" {
 		return r.Reason

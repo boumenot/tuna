@@ -23,16 +23,13 @@ import (
 	"github.com/boumenot/tuna/apps/tuna/transport"
 )
 
-// MaintenanceInterval paces grace expiry, release reconciliation retries and
-// event retention.
 const MaintenanceInterval = time.Second
 
-// ErrLocked reports that another broker owns the singleton lock.
 var ErrLocked = errors.New("another Tuna broker holds the per-user singleton lock")
 
 type Options struct {
 	Port int
-	// DataDir defaults to DefaultDataDir().
+
 	DataDir string
 	// LockDir is for isolated embedding and tests. The CLI always uses the
 	// account's stable default directory, independent of DataDir and HOME.
@@ -227,8 +224,6 @@ func Run(ctx context.Context, o Options) (err error) {
 	}
 }
 
-// sampleHost records whole-machine CPU and memory every minute for workload
-// analytics and keeps 30 days. Failures are logged once until recovery.
 // logTime is the UTC, millisecond-precision timestamp prefixing every
 // service log line.
 func logTime(t time.Time) string {

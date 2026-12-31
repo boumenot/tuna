@@ -200,7 +200,6 @@ func (tx *Tx) RemoveDisconnected(id, detail string) error {
 	return tx.queueChanged()
 }
 
-// optionalText stores an empty string as NULL.
 func optionalText(s string) any {
 	if s == "" {
 		return nil

@@ -17,9 +17,7 @@ import (
 	pb "github.com/boumenot/tuna/apps/tuna/gen/tunapb"
 )
 
-// Extra metadata keys written by the runner.
 const (
-	// RepositoryHostKey names the host of Attribution.repository, e.g. github.com.
 	RepositoryHostKey = "repository_host"
 	// WorklogURLKey is the worklog issue's web URL, recorded when its host is known.
 	WorklogURLKey = "worklog_url"
@@ -212,13 +210,11 @@ func DetectCheckout(ctx context.Context, dir string, git Git) Checkout {
 	return c
 }
 
-// Options are the runner's explicit attribution options.
 type Options struct {
-	Repository *Repository // --repository; nil when not given
-	Worklog    *Worklog    // --worklog; nil when not given
+	Repository *Repository
+	Worklog    *Worklog
 }
 
-// sameRepository reports whether two references can name the same repository.
 func sameRepository(a, b Repository) bool {
 	return a.Path != "" && strings.EqualFold(a.Path, b.Path) && (a.Host == "" || b.Host == "" || a.Host == b.Host)
 }
@@ -242,7 +238,7 @@ func Build(o Options, checkout Checkout, getenv func(string) string) *pb.Attribu
 			a.Extra[RepositoryHostKey] = repository.Host
 		}
 	}
-	// A branch or commit of another repository's checkout would mislead.
+
 	if ownCheckout {
 		if checkout.Branch != "" {
 			a.Branch = &checkout.Branch
@@ -342,7 +338,6 @@ func OSName(os pb.ClientOS) string {
 	return ""
 }
 
-// ClientOS is the reported OS for a Go GOOS value.
 func ClientOS(goos string) pb.ClientOS {
 	switch goos {
 	case "darwin":

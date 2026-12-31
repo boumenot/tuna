@@ -1,4 +1,3 @@
-// Package cli provides noninteractive control commands for the broker.
 package cli
 
 import (
@@ -389,8 +388,6 @@ func printJob(w io.Writer, job *pb.Job) error {
 	return err
 }
 
-// printJobDetails adds the job's recorded attribution and client, one
-// "  label: value" line each, omitting values that were not recorded.
 func printJobDetails(w io.Writer, job *pb.Job) error {
 	a := job.Attribution
 	var lines [][2]string

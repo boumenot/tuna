@@ -17,7 +17,7 @@ type fakeContainment struct {
 	err       error
 	adoptions int
 	forgot    bool
-	durable   string // returned by Adopt
+	durable   string
 	seen      []string
 }
 

@@ -46,7 +46,6 @@ func Run(o Options, stderr io.Writer) int {
 		err = windows.AssignProcessToJobObject(job, windows.CurrentProcess())
 	}
 	if err != nil {
-		// Without containment a stopped task would orphan the broker.
 		logf("join kill-on-close job: %v", err)
 		return 70
 	}

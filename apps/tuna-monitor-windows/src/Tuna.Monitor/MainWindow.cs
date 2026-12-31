@@ -11,10 +11,6 @@ using System.Windows.Threading;
 
 namespace Tuna.Monitor;
 
-/// <summary>
-/// The monitor window: connection and queue controls above compact workspaces
-/// for active work, finished history and workload analytics.
-/// </summary>
 internal sealed class MainWindow : Window, IMonitorSurface
 {
     internal static readonly System.Windows.Media.FontFamily Glyphs = new("Segoe Fluent Icons, Segoe MDL2 Assets");
@@ -28,7 +24,6 @@ internal sealed class MainWindow : Window, IMonitorSurface
     internal static readonly SolidColorBrush Panel = Frozen(Color.FromRgb(246, 246, 247));
     internal static readonly SolidColorBrush Track = Frozen(Color.FromRgb(232, 232, 235));
 
-    /// <summary>A borderless button template: a border around the content, without system chrome.</summary>
     internal static readonly ControlTemplate FlatTemplate = CreateFlatTemplate();
 
     private readonly MonitorSession session;
@@ -53,7 +48,6 @@ internal sealed class MainWindow : Window, IMonitorSurface
     private ConfirmationDialog? dialog;
     private bool allowClose;
 
-    /// <param name="fixture">For fixture renders: the home directory and view to show.</param>
     public MainWindow(MonitorSession session, int port, MonitorFixture? fixture = null)
     {
         this.session = session;
@@ -150,7 +144,6 @@ internal sealed class MainWindow : Window, IMonitorSurface
         this.refresh.Changed();
     }
 
-    /// <summary>The time the monitor shows; fixture renders fix it.</summary>
     internal static Func<DateTimeOffset> Clock { get; set; } = () => DateTimeOffset.Now;
 
     public int Port { get; }
@@ -191,7 +184,6 @@ internal sealed class MainWindow : Window, IMonitorSurface
         return brush;
     }
 
-    /// <summary>The brush's colour at the given opacity.</summary>
     internal static SolidColorBrush Tint(SolidColorBrush brush, double opacity) =>
         Frozen(Color.FromArgb((byte)Math.Round(255 * opacity), brush.Color.R, brush.Color.G, brush.Color.B));
 
@@ -293,7 +285,6 @@ internal sealed class MainWindow : Window, IMonitorSurface
     private void OnChanged(object? sender, EventArgs args) =>
         this.Dispatcher.BeginInvoke(DispatcherPriority.Normal, this.refresh.Changed);
 
-    /// <summary>Hidden to the tray or minimized: the clock and workload queries stop until it is shown.</summary>
     private void OnShownChanged()
     {
         this.refresh.SetShown(this.IsVisible && this.WindowState != WindowState.Minimized);

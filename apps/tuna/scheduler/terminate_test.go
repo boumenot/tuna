@@ -22,8 +22,6 @@ type sentSignal struct {
 	sig syscall.Signal
 }
 
-// fakeTerminator records signals; fail returns an error for one PID and
-// signal instead of sending it.
 type fakeTerminator struct {
 	mu   sync.Mutex
 	sent []sentSignal
@@ -176,7 +174,7 @@ func TestContainedTakeoverKillsContainmentWithoutFreezing(t *testing.T) {
 		t.Fatal(err)
 	}
 	containment.seen = nil
-	h.terminate(sentSignal{4242, syscall.SIGKILL}) // no SIGSTOP round
+	h.terminate(sentSignal{4242, syscall.SIGKILL})
 	if !slices.Equal(containment.seen, []string{"7:job"}) {
 		t.Fatalf("containment terminate saw %q, want the recorded reference", containment.seen)
 	}

@@ -1,4 +1,3 @@
-// Package broker adapts the single scheduler to the shared control contract.
 package broker
 
 import (

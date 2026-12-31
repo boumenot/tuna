@@ -199,7 +199,6 @@ func (b *testBroker) waitState(t *testing.T, id string, want pb.JobState) *pb.Jo
 	}
 }
 
-// cleanEnv is the test environment without a nesting marker.
 func cleanEnv() []string {
 	var env []string
 	for _, kv := range os.Environ() {

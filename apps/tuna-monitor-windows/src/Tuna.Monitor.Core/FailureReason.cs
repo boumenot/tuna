@@ -2,13 +2,6 @@ using System.Globalization;
 
 namespace Tuna.Monitor;
 
-/// <summary>
-/// The plain-language reason a finished job did not succeed: a short
-/// <see cref="Reason"/> and an optional <see cref="Detail"/>. The rules are
-/// the monitor UI contract's choice C19 (<c>docs/design/monitor/README.md</c>),
-/// and <c>docs/design/monitor/failure-reasons.json</c> holds the cases this,
-/// the macOS monitor and the CLI must all reproduce.
-/// </summary>
 public sealed record FailureReason(string Reason, string? Detail)
 {
     private const string Terminated = "Terminated";
@@ -51,7 +44,6 @@ public sealed record FailureReason(string Reason, string? Detail)
         [15] = "SIGTERM",
     };
 
-    /// <summary>The reason and its detail on one line.</summary>
     public string Text => this.Detail is { } detail ? $"{this.Reason} · {detail}" : this.Reason;
 
     /// <summary>The reason a finished job did not succeed, or null when it succeeded.</summary>

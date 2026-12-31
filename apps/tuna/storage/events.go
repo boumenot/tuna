@@ -67,7 +67,6 @@ func (tx *Tx) jobAndStatusChanged(id string) error {
 	return tx.statusChanged()
 }
 
-// QueueAndStatusChanged records a change affecting both projected views.
 func (tx *Tx) QueueAndStatusChanged() error {
 	if err := tx.statusChanged(); err != nil {
 		return err

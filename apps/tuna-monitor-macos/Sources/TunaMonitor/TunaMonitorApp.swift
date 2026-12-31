@@ -63,7 +63,6 @@ struct TunaMonitorApp: App {
     }
 }
 
-/// Runs the opt-in diagnostics endpoint and reports whether it is listening.
 @MainActor
 @Observable
 final class DiagnosticsHost {

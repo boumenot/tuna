@@ -26,10 +26,6 @@ internal sealed class ManualTime : TimeProvider
     public void Advance(TimeSpan by) => Interlocked.Add(ref this.ticks, by.Ticks);
 }
 
-/// <summary>
-/// A scripted broker: each <see cref="EventsAsync"/> call gets the next stream
-/// the test opened with <see cref="OpenStream"/>, and every request is recorded.
-/// </summary>
 internal sealed class FakeBroker : IBrokerClient
 {
     private readonly object gate = new();
@@ -258,7 +254,6 @@ internal sealed class FakeBroker : IBrokerClient
         }
         if (next is null)
         {
-            // No scripted stream: stay open (silent) until cancelled.
             await Task.Delay(Timeout.Infinite, cancellationToken);
             yield break;
         }

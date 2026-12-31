@@ -10,16 +10,14 @@ import (
 )
 
 const (
-	// Interval is the nominal sampling period.
 	Interval = time.Minute
-	// Retention is how long stored samples are kept.
+
 	Retention = 30 * 24 * time.Hour
 	// MaxCPUInterval bounds a busy share's interval; longer gaps (sleep, a
 	// stalled broker) leave the sample's CPU unset rather than averaging.
 	MaxCPUInterval = 90 * time.Second
 )
 
-// ErrUnavailable reports that a metric has no implementation here.
 var ErrUnavailable = errors.New("host metric unavailable on this platform")
 
 // CPUCounters are cumulative whole-machine tick counters. Counters narrower
@@ -41,7 +39,6 @@ type Source interface {
 	Memory() (Memory, error)
 }
 
-// Default returns this platform's source.
 func Default() Source { return platformSource{} }
 
 // Sample is one stored host sample. Nil fields are unknown, never zero.

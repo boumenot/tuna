@@ -13,8 +13,6 @@ import (
 	"github.com/boumenot/tuna/apps/tuna/procid"
 )
 
-// maxFreezeRounds bounds the process-table passes that stop newly found
-// descendants before the tree is killed.
 const maxFreezeRounds = 10
 
 // errTreeUnsettled reports descendants that kept appearing for every freeze

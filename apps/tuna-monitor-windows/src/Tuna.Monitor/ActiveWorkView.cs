@@ -7,12 +7,6 @@ using System.Windows.Shapes;
 
 namespace Tuna.Monitor;
 
-/// <summary>
-/// The Running &amp; queued page (docs/design/monitor/README.md): capacity
-/// slots, admission order, tabs, the worklog activity matrix, the running and
-/// queued tables and the inspector. Rows stay the same elements across
-/// refreshes so focus, tooltips and open context menus survive the clock.
-/// </summary>
 internal sealed class ActiveWorkView
 {
     private const double TimeWidth = 64;
@@ -23,7 +17,6 @@ internal sealed class ActiveWorkView
     private const double ActionSize = 24;
     private const double ActionGap = 3;
 
-    // Room for the most controls a job can have: front, back, force start and cancel.
     private const double ActionsWidth = 6 + 4 * ActionSize + 3 * ActionGap;
     private static readonly SolidColorBrush Gray = MainWindow.Frozen(Color.FromRgb(142, 142, 147));
     private static readonly SolidColorBrush Selection = MainWindow.Tint(MainWindow.Blue, 0.14);
@@ -143,7 +136,6 @@ internal sealed class ActiveWorkView
 
     public DockPanel Root { get; }
 
-    /// <summary>Shows a fixture's tab, selection and worklog activity.</summary>
     public void ShowFixture(MonitorFixtureView view)
     {
         this.tab = view.Tab;
@@ -187,7 +179,6 @@ internal sealed class ActiveWorkView
         this.Refresh();
     }
 
-    // Slots and admission order
 
     private void ShowSlots(MonitorState state, DateTimeOffset? now)
     {
@@ -298,7 +289,6 @@ internal sealed class ActiveWorkView
         }
     }
 
-    // Tabs and matrix
 
     private void ShowTabs(MonitorState state, DateTimeOffset? now)
     {
@@ -387,7 +377,6 @@ internal sealed class ActiveWorkView
         }
     }
 
-    // Tables
 
     private void ShowTables(MonitorState state, IReadOnlyList<Job> jobs, string? selected, DateTimeOffset? now)
     {
@@ -564,7 +553,6 @@ internal sealed class ActiveWorkView
         };
     }
 
-    /// <summary>Icon buttons for the row's job controls, right-aligned in a fixed column.</summary>
     private StackPanel RowActions(IReadOnlyList<ControlAction> available, bool[] enabled)
     {
         var panel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
@@ -670,7 +658,6 @@ internal sealed class ActiveWorkView
         return grid;
     }
 
-    // Inspector
 
     private void ShowOverview(MonitorState state, DateTimeOffset? now)
     {

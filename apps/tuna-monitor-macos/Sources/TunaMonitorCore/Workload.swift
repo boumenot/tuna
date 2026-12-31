@@ -56,7 +56,6 @@ public enum WorkloadWindow: String, CaseIterable, Hashable, Sendable {
     }
 }
 
-/// What the Workload page shows for the last `GetJobAnalytics` result.
 public enum Workload {
     public struct Bucket: Identifiable, Sendable {
         public let start: Date
@@ -108,7 +107,6 @@ public enum Workload {
         "Buckets are aligned to UTC and use wall-clock times, so they are approximate if the clock changed. "
         + "Elapsed is root-command wall-clock time; CPU and RSS are observed across the process tree."
 
-    /// Times use `clock`, which defaults to the display zone and locale.
     public struct Clock: Sendable {
         public var timeZone: TimeZone
         public var locale: Locale

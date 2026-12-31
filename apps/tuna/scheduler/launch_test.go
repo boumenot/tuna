@@ -17,7 +17,6 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// fakeProbe reports process exit only for identities marked exited.
 type fakeProbe struct {
 	mu     sync.Mutex
 	exited map[int64]bool
@@ -103,7 +102,6 @@ func TestClaimIsOneShotAndBoundToIncarnation(t *testing.T) {
 	if _, already, _, err := h.s.Claim(h.ctx, l.id, l.grant, l.req.Runner); err != nil || already {
 		t.Fatalf("first claim: already=%v err=%v", already, err)
 	}
-	// A retransmitted claim is acknowledged, not a second launch allowance.
 	if _, already, _, err := h.s.Claim(h.ctx, l.id, l.grant, l.req.Runner); err != nil || !already {
 		t.Fatalf("duplicate claim: already=%v err=%v", already, err)
 	}

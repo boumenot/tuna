@@ -29,8 +29,6 @@ const Uncontained = "uncontained"
 // JobCgroupPrefix names the job leaf of a job: JobCgroupPrefix + job id.
 const JobCgroupPrefix = "job-"
 
-// cgroupfs is the cgroup2 mount, isCgroup2 its filesystem check and
-// procCgroup the process membership source, replaced in tests.
 var (
 	procCgroup = CgroupOf
 	cgroupfs   = "/sys/fs/cgroup"
@@ -46,7 +44,6 @@ var (
 	}
 )
 
-// FormatCgroupRef encodes a job cgroup for metadata and the durable record.
 func FormatCgroupRef(id uint64, rel string) string { return strconv.FormatUint(id, 10) + ":" + rel }
 
 // ParseCgroupRef decodes FormatCgroupRef, rejecting any path that is not a
@@ -84,12 +81,10 @@ func CgroupOf(pid int) (string, error) {
 	return "", fmt.Errorf("process %d is not in a cgroup2 hierarchy", pid)
 }
 
-// within reports whether cgroup rel is base or one of its descendants.
 func within(rel, base string) bool {
 	return base == "" || rel == base || strings.HasPrefix(rel, base+"/")
 }
 
-// errGone reports that the recorded cgroup no longer exists.
 var errGone = errors.New("job cgroup no longer exists")
 
 // openCgroup opens ref's directory and verifies that it is the recorded

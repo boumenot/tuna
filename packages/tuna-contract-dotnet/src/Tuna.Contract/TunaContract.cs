@@ -5,10 +5,6 @@ using Grpc.Core;
 
 namespace Tuna;
 
-/// <summary>
-/// Constants and checks shared by every Tuna client. The protobuf messages
-/// and gRPC clients in this assembly are generated from docs/tuna.proto.
-/// </summary>
 public static class TunaContract
 {
     /// <summary>The <c>google.rpc.ErrorInfo</c> domain attached to every non-OK status.</summary>
@@ -21,7 +17,6 @@ public static class TunaContract
         .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
         ?? throw new InvalidOperationException("Tuna.Contract has no informational version.");
 
-    /// <summary>The wire protocol this client speaks.</summary>
     public const uint ProtocolVersion = 1;
 
     /// <summary>

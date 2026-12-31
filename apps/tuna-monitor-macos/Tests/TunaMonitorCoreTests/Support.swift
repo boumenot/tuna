@@ -3,8 +3,6 @@ import TunaContract
 import Synchronization
 import TunaMonitorCore
 
-/// A scripted broker: each `events(after:)` call gets the next stream the
-/// test opened with `openStream()`, and every request is recorded.
 final class FakeBroker: BrokerClient {
     struct Recorded {
         var watches: [Int64] = []
@@ -26,7 +24,6 @@ final class FakeBroker: BrokerClient {
     private let analyticsResult = Mutex<Result<Tuna_GetJobAnalyticsResponse, BrokerFailure>>(
         .failure(BrokerFailure(code: "unimplemented", message: "unknown method GetJobAnalytics")))
 
-    /// Responses for successive output requests; the last repeats.
     private let outputResults = Mutex<[Result<Tuna_GetJobOutputResponse, BrokerFailure>]>([
         .failure(BrokerFailure(code: "unimplemented", message: "unknown method GetJobOutput"))
     ])
@@ -48,7 +45,6 @@ final class FakeBroker: BrokerClient {
 
     var snapshot: Recorded { self.recorded.withLock { $0 } }
 
-    /// Queues the stream returned by the next watch and its continuation.
     func openStream() -> Stream.Continuation {
         let (stream, continuation) = Stream.makeStream()
         self.streams.withLock { $0.append(stream) }
@@ -105,7 +101,6 @@ final class FakeBroker: BrokerClient {
         self.recorded.withLock { $0.watches.append(afterEventSeq) }
         let next = self.streams.withLock { $0.isEmpty ? nil : $0.removeFirst() }
         if let next { return next }
-        // No scripted stream: stay open (silent) until cancelled.
         return Stream { _ in }
     }
 
@@ -178,7 +173,6 @@ func heartbeatEvent(seq: Int64, intervalMs: Int64 = 0) -> Tuna_BrokerEvent {
     return event
 }
 
-/// Polls `condition` on the main actor until it holds or two seconds pass.
 @MainActor
 func eventually(_ condition: () -> Bool) async -> Bool {
     let deadline = ContinuousClock.now + .seconds(2)

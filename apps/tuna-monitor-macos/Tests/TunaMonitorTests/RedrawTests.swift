@@ -39,7 +39,6 @@ struct RedrawTests {
         #expect(redraws[.activeWorkClock, default: 0] == 0)
     }
 
-    /// Redraws per area over 3.5 s after the first layout settles.
     private static func redraws(_ name: String) throws -> [RedrawProbe.Area: Int] {
         _ = NSApplication.shared
         let fixture = try MonitorFixture(contentsOf: Self.fixtures.appendingPathComponent("\(name).json"))

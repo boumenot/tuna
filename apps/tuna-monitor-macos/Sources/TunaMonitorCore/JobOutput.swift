@@ -130,7 +130,6 @@ public enum JobOutput {
         }
     }
 
-    /// The inspector's output block.
     public struct Panel: Equatable, Sendable {
         public let subtitle: String?
         public let lines: [Line]
@@ -175,7 +174,6 @@ public enum JobOutput {
 
     // MARK: Status
 
-    /// The capture status, mirroring the CLI's `CaptureStatus`.
     public static func status(_ summary: Tuna_OutputSummary, finished: Bool) -> [String] {
         let capture = summary.capture
         let (out, err) = (capture.stdout, capture.stderr)

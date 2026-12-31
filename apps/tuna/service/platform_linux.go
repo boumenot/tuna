@@ -27,7 +27,6 @@ func accountDataDir(home string) string {
 	return filepath.Join(home, ".local", "state", "tuna")
 }
 
-// aclAttributes are the extended attributes that carry POSIX and NFSv4 ACLs.
 var aclAttributes = []string{"system.posix_acl_access", "system.posix_acl_default", "system.nfs4_acl"}
 
 // rejectACL rejects any stored ACL conservatively, including a minimal one

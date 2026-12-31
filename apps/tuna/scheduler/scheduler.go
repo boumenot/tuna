@@ -105,10 +105,7 @@ const (
 	// DisconnectFellBehind: the broker ended a stream that fell behind its
 	// events; a live runner reconnects at once.
 	DisconnectFellBehind
-	// DisconnectNeverConnected: no stream registered after the submission.
 	DisconnectNeverConnected
-	// DisconnectBrokerRestarted: the stream was lost when the broker
-	// restarted.
 	DisconnectBrokerRestarted
 	// DisconnectBeforeRestart: the runner was already disconnected when the
 	// broker restarted; the original cause is not retained.
@@ -133,7 +130,6 @@ func (k DisconnectKind) String() string {
 	return "unknown"
 }
 
-// removalDetail is the outcome detail of a job removed at grace expiry.
 func (g disconnected) removalDetail(grace time.Duration) string {
 	at := g.at.UTC().Format(time.RFC3339)
 	var what string
@@ -218,7 +214,6 @@ func Start(ctx context.Context, store *storage.Store, o Options) (*Scheduler, []
 		warnf: o.Warnf, infof: o.Infof, probeFailures: map[string]map[probeIdentity]string{}, discovery: map[string]discoveryState{},
 		terminator: o.Terminator, containment: o.Containment, termination: map[string]*terminationState{}}
 	now, wall := s.clock(), time.Now()
-	// The previous admission time is unknown after a restart; settle from now.
 	s.lastAdmission = now
 	events, err := s.write(ctx, func(tx *storage.Tx) error {
 		tx.ProjectEvent = s.project(false)
@@ -332,7 +327,6 @@ func (s *Scheduler) Stop(ctx context.Context) error {
 
 func (s *Scheduler) ServiceRunID() int64 { return s.run }
 
-// Config returns a snapshot of the scheduler's current settings.
 func (s *Scheduler) Config() Config {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -391,7 +385,6 @@ func (s *Scheduler) write(ctx context.Context, mutate func(*storage.Tx) error) (
 }
 
 // EventSeq returns the last committed event sequence of this broker run.
-// Every write goes through write, so it is the store's current sequence.
 func (s *Scheduler) EventSeq() int64 {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -499,7 +492,6 @@ func (s *Scheduler) TrySubmitAndWatch(ctx context.Context, req *pb.SubmitJobRequ
 			state.Queue = slices.Insert(state.Queue, position, Entry{JobID: candidateID, Weight: req.GetWeight(), Priority: priority, Connected: true})
 			d := Decide(state)
 			if ctx.Err() != nil {
-				// Nothing has been written; the rollback leaves no record.
 				return ErrStreamClosed
 			}
 			if d.Admit == candidateID {
@@ -510,7 +502,6 @@ func (s *Scheduler) TrySubmitAndWatch(ctx context.Context, req *pb.SubmitJobRequ
 			return err
 		}
 		if result.Created {
-			// Conservative if the commit then fails: it only delays sharing.
 			s.lastAdmission = s.clock()
 		} else if result.Job.State != pb.JobState_JOB_STATE_FINISHED &&
 			(result.Job.Grant == nil || !sameRunner(result.Job.Grant.Runner, req.GetRunner())) {
@@ -576,7 +567,7 @@ func (s *Scheduler) Watch(ctx context.Context, id string, runner *pb.RunnerIncar
 		return nil, nil, nil, err
 	}
 	previous := s.streams[id]
-	reg := s.register(id) // visible to event projection inside the transaction
+	reg := s.register(id)
 	restore := func() {
 		if previous == nil {
 			delete(s.streams, id)
@@ -757,8 +748,6 @@ func (s *Scheduler) Tick(ctx context.Context) ([]*pb.BrokerEvent, error) {
 				return err
 			}
 		}
-		// A durably connected queued job without a live stream (for example
-		// after a failed Disconnect commit) is disconnected now.
 		queue, err := tx.Queue()
 		if err != nil {
 			return err
@@ -1032,7 +1021,6 @@ func (s *Scheduler) admitLocked(ctx context.Context) ([]*pb.BrokerEvent, error) 
 			d := Decide(state)
 			if d.Admit == "" {
 				block := d.resourceBlock()
-				// Report a changed check immediately; throttle changes to sample values.
 				if block != nil && !proto.Equal(block, s.lastResourceBlock) &&
 					(block.GetCheck() != s.lastResourceBlock.GetCheck() || s.clock()-s.lastResourceEvent >= 5*time.Second) {
 					return tx.RefreshStatus()

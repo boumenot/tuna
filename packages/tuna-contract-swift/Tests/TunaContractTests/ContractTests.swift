@@ -2,7 +2,6 @@ import Foundation
 import TunaContract
 import Testing
 
-// The Go bindings test in apps/tuna/gen/tunapb asserts the same bytes.
 private let submitJobHex =
     "0a2431623461323765632d376537352d346333612d396436322d33323236326538613836343812096461727420746573"
     + "741a042f72657020022a0d0a0474756e611205302e302e3132150a0c626f756d656e6f742f7265702a056275696c643a"

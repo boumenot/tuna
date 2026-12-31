@@ -8,12 +8,6 @@ using System.Windows.Media.Imaging;
 
 namespace Tuna.Monitor;
 
-/// <summary>
-/// Draws the indicator tile, the Windows equivalent of the macOS Dock tile:
-/// the worklog of the longest-running job inside a ring coloured by state,
-/// <c>+N</c> for other running jobs and a stop light for the queue. The
-/// queued count is drawn as a separate badge (the taskbar overlay).
-/// </summary>
 internal static class TileRenderer
 {
     private static readonly Color Red = Color.FromArgb(255, 59, 48);
@@ -122,11 +116,6 @@ internal static class TileRenderer
         }
     }
 
-    /// <summary>
-    /// A vertical stop light at the left: red when paused, amber when blocked,
-    /// recovering or in error, green when idle or running, all dark when the
-    /// state is unknown.
-    /// </summary>
     private static void DrawStopLight(Graphics graphics, RectangleF bounds, QueueLight light)
     {
         float width = bounds.Width * 0.19f;

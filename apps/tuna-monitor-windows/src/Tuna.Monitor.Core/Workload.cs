@@ -14,7 +14,6 @@ public enum WorkloadWindow
     Month,
 }
 
-/// <summary>What the Workload page shows for the last GetJobAnalytics result.</summary>
 public static class Workload
 {
     public const WorkloadWindow DefaultWindow = WorkloadWindow.Day;
@@ -122,7 +121,6 @@ public static class Workload
         IReadOnlyList<Item> Summary,
         IReadOnlyList<OutcomeRow> Outcomes);
 
-    /// <summary>The zone and culture times use.</summary>
     public sealed record Clock(TimeZoneInfo TimeZone, CultureInfo Culture)
     {
         public static Clock Display => new(Presentation.DisplayTimeZone, Presentation.DisplayCulture);
@@ -165,7 +163,6 @@ public static class Workload
             response.Summary?.ByOutcome.Select(ToOutcomeRow).ToList() ?? []);
     }
 
-    // Buckets
 
     private static Bucket ToBucket(GetJobAnalyticsResponse.Types.Bucket bucket, WorkloadWindow window, Clock clock)
     {
@@ -214,13 +211,11 @@ public static class Workload
     private static string Stamp(DateTimeOffset time, Clock clock) =>
         $"{TimeZoneInfo.ConvertTime(time, clock.TimeZone).ToString("MMM d", clock.Culture)} {Time(time, clock)}";
 
-    /// <summary>The culture's hour and minute, e.g. <c>3:00 PM</c> or <c>15:00</c>.</summary>
     private static string Time(DateTimeOffset time, Clock clock) =>
         TimeZoneInfo.ConvertTime(time, clock.TimeZone)
             .ToString(clock.Culture.DateTimeFormat.ShortTimePattern, clock.Culture)
             .Replace('\u202F', ' ');
 
-    // Notes and highlights
 
     private static List<string> CoverageNotes(GetJobAnalyticsResponse response, List<Bucket> buckets, Clock clock)
     {
@@ -307,7 +302,6 @@ public static class Workload
         return lines;
     }
 
-    /// <summary>The earliest bucket with the largest value; null when none has one.</summary>
     private static Bucket? First(List<Bucket> buckets, Func<Bucket, double?> value)
     {
         Bucket? best = null;
@@ -327,7 +321,6 @@ public static class Workload
         return best;
     }
 
-    // Statistics
 
     private static List<Item> Summary(GetJobAnalyticsResponse.Types.Stats stats)
     {
@@ -394,7 +387,6 @@ public static class Workload
             ? "—"
             : FinishedHistory.FormatElapsed(duration.Seconds + (duration.Nanos / 1_000_000_000d));
 
-    // Formatting
 
     /// <summary>An unset timestamp is the epoch, as in the other Core.</summary>
     private static DateTimeOffset Date(Timestamp? timestamp) => (timestamp ?? new Timestamp()).ToDateTimeOffset();

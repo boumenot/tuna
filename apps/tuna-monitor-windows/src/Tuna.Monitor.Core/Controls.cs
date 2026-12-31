@@ -13,7 +13,6 @@ public sealed record JobReference(string Id, string Command, JobState State)
     }
 }
 
-/// <summary>What the monitor asks before sending a control.</summary>
 public sealed record Confirmation(string Title, string Message, string ConfirmTitle, string KeepTitle);
 
 public enum ControlKind

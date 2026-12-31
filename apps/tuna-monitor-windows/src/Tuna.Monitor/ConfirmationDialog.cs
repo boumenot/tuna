@@ -3,7 +3,6 @@ using System.Windows.Controls;
 
 namespace Tuna.Monitor;
 
-/// <summary>Confirms a cancellation or force start with the action's own wording.</summary>
 internal sealed class ConfirmationDialog : Window
 {
     public ConfirmationDialog(Confirmation confirmation)

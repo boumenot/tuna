@@ -41,7 +41,6 @@ func DefaultCapacity(processors int, totalMemoryBytes uint64) uint32 {
 	return uint32(min(max(capacity, 2), 8))
 }
 
-// DefaultConfig carries the design's initial, unmeasured defaults.
 func DefaultConfig(capacity uint32) Config {
 	return Config{
 		Capacity:                capacity,
@@ -76,7 +75,6 @@ func (c Config) validate() error {
 	return nil
 }
 
-// Sample is a point-in-time view of machine load.
 type Sample struct {
 	TotalMemoryBytes       uint64
 	AvailableMemoryBytes   uint64
@@ -121,8 +119,6 @@ func (c Config) sharing(sample *Sample, sinceLastAdmission time.Duration) Sharin
 	return Sharing{Allowed: true}
 }
 
-// DarwinSampler reads `sysctl -n hw.memsize vm.loadavg kern.memorystatus_level`
-// on macOS.
 type DarwinSampler struct{}
 
 func (DarwinSampler) Sample(ctx context.Context) (Sample, error) {
@@ -173,7 +169,6 @@ func ParseDarwinSample(output string, processors int) (Sample, error) {
 	}, nil
 }
 
-// LinuxSampler reads /proc/meminfo and /proc/loadavg on Linux.
 type LinuxSampler struct{}
 
 func (LinuxSampler) Sample(context.Context) (Sample, error) {

@@ -18,7 +18,6 @@ public struct JobReference: Equatable, Hashable, Sendable {
     }
 }
 
-/// What the monitor asks before sending a control.
 public struct Confirmation: Equatable, Sendable {
     enum Kind: Hashable, Sendable {
         case forceStart

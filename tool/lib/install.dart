@@ -3,7 +3,6 @@ part of 'dev.dart';
 const _monitorArtifact = 'tuna-monitor-macos/${TunaMonitorApp.bundleName}';
 const _windowsMonitorArtifact = 'monitor-windows';
 
-/// The installed Windows monitor directory under [localAppData].
 String _windowsMonitorPath(String localAppData) => '$localAppData/Tuna/Monitor';
 
 /// The broker log under the account data directory the broker requires.
@@ -49,7 +48,6 @@ Future<String> _checksums(
   final linux = context.os == 'linux';
   final executable = windows ? 'tuna.exe' : 'tuna';
   final paths = {'tuna/$executable': tuna ?? '$buildRoot/tuna/$executable'};
-  // The Linux monitor is deferred; Linux installs only the runner/broker.
   final artifact = windows ? _windowsMonitorArtifact : _monitorArtifact;
   final bundle = monitor ?? '$buildRoot/$artifact';
   await for (final entry
@@ -331,7 +329,6 @@ Future<void> _requireBrokerStopped(DevContext context) async {
   await _requireMacMonitorStopped(context);
 }
 
-/// Whether a macOS `tuna service` or `tuna supervise` process is running.
 Future<bool> _brokerProcessRunning(DevContext context) async {
   final broker = await context.shell.capture('/usr/bin/pgrep', [
     '-f',
@@ -364,14 +361,11 @@ Future<void> _requireMacMonitorStopped(DevContext context) async {
   }
 }
 
-/// The port of the supervised broker that a live swap replaces.
 const _brokerPort = 49783;
 
-/// Interval between broker status polls during a macOS live swap.
 const _brokerPollInterval = Duration(milliseconds: 250);
 const _brokerPolls = 120;
 
-/// Polls (60 s) for a booted-out broker to exit and launchd to unload its job.
 const _brokerExitPolls = 240;
 
 Future<ProcessResult?> _brokerStatus(
@@ -432,7 +426,6 @@ Future<int?> _schemaVersion(DevContext context, String executable) async {
   }
 }
 
-/// The wire protocols an executable serves, or null if unavailable or invalid.
 Future<(int, int)?> _protocolRange(
   DevContext context,
   String executable,
@@ -462,7 +455,6 @@ Future<(int, int)?> _protocolRange(
   }
 }
 
-/// The loaded broker LaunchAgent that a macOS live swap boots out and back in.
 class _MacAgent {
   _MacAgent._(this.context, this.domain, this.plist);
 
@@ -540,8 +532,6 @@ class _MacAgent {
     );
   }
 
-  /// Bootstraps the agent once the previous broker has exited and waits for
-  /// the broker to answer.
   Future<void> start(String executable) async {
     this.stopped = false;
     await this._awaitExit(executable);
@@ -573,7 +563,6 @@ class _MacAgent {
     );
   }
 
-  /// Restarts the previous broker after a failed swap.
   Future<void> restoreRunning(String executable) async {
     if (!this.stopped) return;
     try {
@@ -598,7 +587,6 @@ Future<void> _requireWindowsMonitorStopped(DevContext context) async {
   }
 }
 
-/// Rejects a single-application install/uninstall target.
 int _rejectSingleTarget(DevContext context, String target, String command) {
   final matches = apps.where((app) => app.name == target);
   if (matches.isEmpty) {
@@ -708,7 +696,6 @@ Future<int> _install(DevContext context, String target) async {
       );
     }
     if (windows) {
-      // Refuses runners, manual brokers and foreign tasks before any change.
       supervision = await _WindowsSupervision.inspect(
         context,
         '${bin.path}/tuna.exe',
@@ -718,7 +705,6 @@ Future<int> _install(DevContext context, String target) async {
       await _requireWindowsMonitorStopped(context);
     }
     if (linux) {
-      // Refuses runners, manual brokers and foreign units before any change.
       linuxSupervision = await LinuxSupervision.inspect(
         services: context.linuxServices,
         out: context.out,
@@ -752,7 +738,6 @@ Future<int> _install(DevContext context, String target) async {
       replacements.add(replacement);
       await replacement.stage('${context.buildRoot}/${item.$1}');
     }
-    // Verify the copies, not just the source, before touching either installed app.
     final stagedMonitor = replacements.length > 1
         ? replacements[1].staged
         : null;
@@ -919,7 +904,6 @@ Future<int> _install(DevContext context, String target) async {
   } on ProcessException catch (error) {
     context.err.writeln('Installation prerequisite failed: ${error.message}');
   } finally {
-    // Only an unchanged or fully restored previous executable is restarted.
     if (safeToClean) await supervision?.restoreRunning();
     if (safeToClean) await linuxSupervision?.restoreRunning();
     if (safeToClean) await macAgent?.restoreRunning(replacements[0].target);
@@ -969,8 +953,6 @@ Future<void> _copyDirectory(String source, String target) async {
   }
 }
 
-/// Deletes a retired executable, leaving it for a later sweep when it is
-/// still in use.
 Future<void> _discard(String path) async {
   try {
     await Directory(path).exists()

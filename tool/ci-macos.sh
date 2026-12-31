@@ -47,7 +47,6 @@ broker=$!
 
 cleanup() {
   local code=$?
-  # No service registration or restart: retire this job's broker only.
   if kill -0 "$broker" 2>/dev/null; then
     kill -TERM "$broker"
     wait "$broker" || true
@@ -103,7 +102,6 @@ for fixture in docs/design/monitor/fixtures/*.json; do
   sips -g hasAlpha "$screens/$name.png" | grep -q 'hasAlpha: no' ||
     { echo "Screenshot for $name has an alpha channel." >&2; exit 1; }
 done
-# Release assets from exactly the artifacts check all validated.
 gate dart tool/dev.dart package release
 gate nix build .#tuna --no-link --print-build-logs
 gate go -C apps/tuna test -race ./scheduler ./storage -count=1

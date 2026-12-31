@@ -212,8 +212,6 @@ func (h *harness) expectState(id string, want pb.JobState) *pb.Job {
 	return j
 }
 
-// cancel releases an unclaimed reservation (or removes a queued job), as
-// lifecycle code outside the scheduler would, then reschedules.
 func (h *harness) cancel(id string) {
 	h.t.Helper()
 	if _, err := h.store.Write(h.ctx, func(tx *storage.Tx) error { return tx.Cancel(id, nil) }); err != nil {
@@ -766,8 +764,6 @@ func TestGraceExpiryReconnectAndDowntime(t *testing.T) {
 	h.expectState(dupID, pb.JobState_JOB_STATE_FINISHED)
 }
 
-// A job removed at grace expiry records when and why its runner
-// disconnected, as the outcome detail.
 func TestGraceExpiryRecordsDisconnect(t *testing.T) {
 	stamp := `\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ`
 	for _, tc := range []struct {

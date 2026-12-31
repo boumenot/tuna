@@ -9,7 +9,6 @@ import (
 	"github.com/boumenot/tuna/apps/tuna/storage"
 )
 
-// composite serves both gRPC services from one scheduler, store and hub.
 type composite struct {
 	*broker.Control
 	*broker.Runner

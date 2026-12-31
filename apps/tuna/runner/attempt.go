@@ -50,7 +50,7 @@ type attempt struct {
 	cancelSeen bool
 	running    bool
 	noWatch    bool
-	// announced records a maintenance or shutdown notice from the broker.
+
 	announced bool
 	cmd       *exec.Cmd
 	capture   *capture
@@ -65,7 +65,7 @@ type attempt struct {
 	leaf    *jobLeaf
 	leafErr error
 
-	ran                    bool // the command was spawned and has exited
+	ran                    bool
 	code                   int
 	finishPending          bool
 	retryEligible          bool
@@ -124,7 +124,6 @@ func (a *attempt) open(ctx context.Context) (<-chan streamMsg, context.CancelFun
 	var stream grpc.ServerStreamingClient[pb.JobEvent]
 	err := a.r.checkBroker(sctx)
 	if err != nil {
-		// Reported below as the stream's failure.
 	} else if a.jobID == "" {
 		// A no-wait submission is retransmitted with the same key; a
 		// duplicate returns the committed job or the committed busy result.
@@ -559,7 +558,6 @@ func (a *attempt) waitReports(ctx context.Context) {
 	}
 }
 
-// reportNoLaunch fences the grant with no spawn and reports why.
 func (a *attempt) reportNoLaunch(ctx context.Context, window time.Duration, cancelled bool, detail string) {
 	grant := a.grant.GetGrantId()
 	if _, err := retry(ctx, window, func(c context.Context) (*pb.Job, error) {
@@ -643,11 +641,8 @@ func (a *attempt) childExited(exit childExit) (result, bool) {
 		!a.grant.GetForced()
 	jobID, grant, proc, r, capture := a.jobID, a.grant.GetGrantId(), a.proc, a.r, a.capture
 	a.report("finish", func() (*pb.Job, error) {
-		// A runner signal bounds, but does not immediately drop, delivery
-		// of the known outcome.
 		ctx, cancel := r.finishContext()
 		defer cancel()
-		// The output is complete before the outcome is reported.
 		capture.finish(ctx)
 		return retry(ctx, r.o.ReconnectWindow, func(c context.Context) (*pb.Job, error) {
 			return r.client.ReportFinished(commandContext(c, a.cmd), &pb.ReportFinishedRequest{
@@ -782,7 +777,6 @@ func launchExitCode(err error) int {
 	return ExitCannotExecute
 }
 
-// direct runs a nested command inside an already admitted job.
 func direct(o Options, logf func(string, ...any)) int {
 	cmd := newCommand(o, o.Env)
 	err := cmd.Err

@@ -21,7 +21,7 @@ func analyticsBase() int64 {
 }
 
 type seededJob struct {
-	started, finished, granted, released int64 // 0 means NULL
+	started, finished, granted, released int64
 	weight                               int64
 	exitCode                             int64
 	repository                           string

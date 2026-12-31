@@ -28,7 +28,6 @@ const (
 	certifyBatch = 256
 )
 
-// linuxOS is the kernel surface used for identities, replaced in tests.
 type linuxOS interface {
 	pidfdOpen(pid int) (int, error)
 	pidfdSignal(fd int, sig syscall.Signal) error
@@ -55,7 +54,6 @@ func bootIdentity() (string, error) {
 	return id, nil
 }
 
-// stat is the part of /proc/<pid>/stat and status used for identity.
 type stat struct {
 	ticks      int64
 	ppid       int64
@@ -189,7 +187,6 @@ func parseUIDs(status []byte) (ruid, euid uint32, err error) {
 	return 0, 0, errors.New("malformed /proc status Uid line")
 }
 
-// waitPastTick returns once CLOCK_BOOTTIME is in a later tick than ticks.
 func waitPastTick(ticks int64) error {
 	for range 1000 {
 		now, err := system.boottime()
@@ -338,7 +335,6 @@ func certifyTable(pids []int) ([]Entry, error) {
 // silently omitting every process.
 var errAnchor = errors.New("process start anchor is unavailable")
 
-// kernel is the real Linux implementation of linuxOS.
 type kernel struct {
 	mu          sync.Mutex
 	anchorValue int64
@@ -416,7 +412,6 @@ func (k *kernel) anchor() (int64, error) {
 	return value, nil
 }
 
-// anchorDir resolves the account's anchor directory; tests replace it.
 var anchorDir = func() (string, error) {
 	account, err := user.LookupId(strconv.Itoa(os.Getuid()))
 	if err != nil {
@@ -502,8 +497,6 @@ func parseBtime(data []byte) (int64, error) {
 	return 0, errors.New("malformed /proc/stat btime")
 }
 
-// loadAnchor publishes the first reader's btime for bootID with link(2),
-// which fails if another process won, and returns the published value.
 func loadAnchor(dir, bootID string, read func() (int64, error)) (int64, error) {
 	if !validBootID(bootID) {
 		return 0, fmt.Errorf("malformed boot id %q", bootID)

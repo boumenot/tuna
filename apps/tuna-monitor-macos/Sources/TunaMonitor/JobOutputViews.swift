@@ -2,7 +2,6 @@ import SwiftUI
 import TunaContract
 import TunaMonitorCore
 
-/// The selected finished job's **Job context** list (C20).
 struct JobContextView: View {
     let items: [JobOutput.ContextItem]
 
@@ -30,7 +29,6 @@ struct JobContextView: View {
     }
 }
 
-/// The selected finished job's **Output** block (C20).
 struct OutputPanelView: View {
     let panel: JobOutput.Panel
     let preferences: OutputPreferences
@@ -101,12 +99,9 @@ struct OutputControls: View {
     }
 }
 
-/// The full-output viewer: header, stream filter, time and wrap controls, the
-/// retained lines with the skipped marker, and the status and receive note.
 struct OutputViewer: View {
     let job: Tuna_Job
     let reason: String?
-    /// Set for fixture renders; otherwise `load` supplies the output.
     let initial: JobOutput.Full?
     let load: () async throws -> JobOutput.Full
     let close: () -> Void

@@ -192,7 +192,6 @@ import Testing
 
     struct StartFailure: Error { var message: String }
 
-    /// Starts `server` and returns its port, or throws why it failed.
     private static func start(_ server: DiagnosticsServer) async throws -> UInt16 {
         let resumed = Mutex(false)
         return try await withCheckedThrowingContinuation { continuation in

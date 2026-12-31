@@ -2,7 +2,6 @@ import Foundation
 import Synchronization
 import TunaContract
 
-/// Text the monitor shows, kept separate from SwiftUI so it can be tested.
 public enum Presentation {
     public enum Tone: Equatable, Sendable {
         case normal
@@ -19,7 +18,6 @@ public enum Presentation {
     public struct JobRow: Equatable, Sendable {
         public var id: String
         public var command: String
-        /// State, weight and other facts, e.g. `Queued #1 · weight 2 · priority 1337`.
         public var summary: String
         /// Shown when the job was force-started, including in history.
         public var forced: Bool
@@ -228,7 +226,6 @@ public enum Presentation {
             job.attribution.hasRepository ? job.attribution.repository : nil,
             job.attribution.hasBranch ? job.attribution.branch : nil,
             job.attribution.hasCommitSha ? String(job.attribution.commitSha.prefix(7)) : nil,
-            // A worklog that is not an issue reference cannot be linked.
             job.attribution.hasWorklog && worklog == nil ? "worklog \(job.attribution.worklog)" : nil,
         ].compactMap { $0 }
         if !attribution.isEmpty { details.append(attribution.joined(separator: " · ")) }
@@ -333,7 +330,6 @@ public enum Presentation {
         job.hasGrant ? job.grant.weight : job.weight
     }
 
-    /// Why a queued job or the queue head is not being admitted.
     public static func blockedText(
         _ reason: Tuna_BlockedReason, job: Tuna_Job?, capacity: UInt32?
     ) -> String? {
@@ -407,7 +403,6 @@ public enum Presentation {
     nonisolated(unsafe) public static var displayLocale = Locale.current
     nonisolated(unsafe) public static var displayHome = NSHomeDirectory()
 
-    /// A short local time, e.g. `2:05 PM`.
     public static func shortTime(_ date: Date) -> String {
         Self.format(date, date: .none, time: .short)
     }
@@ -423,8 +418,6 @@ public enum Presentation {
         var time: UInt
     }
 
-    /// Creating a formatter costs far more than formatting, and rows format
-    /// on every redraw.
     private static let formatters = Mutex<[FormatterKey: DateFormatter]>([:])
 
     private static func format(_ date: Date, date dateStyle: DateFormatter.Style, time: DateFormatter.Style) -> String {

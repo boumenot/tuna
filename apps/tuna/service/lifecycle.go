@@ -45,9 +45,6 @@ func (l *lifecycleLog) observe(events []*pb.BrokerEvent) {
 	}
 }
 
-// job logs j's transitions. A job not yet tracked is new when its queue
-// time is this commit's time; otherwise (after a broker restart) it is
-// tracked from its current state without logging that state as a change.
 func (l *lifecycleLog) job(j *pb.Job, at *timestamppb.Timestamp) {
 	id := j.GetJobId()
 	now := jobView{state: j.GetState(), connected: j.GetRunnerConnected(), cancel: j.CancelRequestedAt != nil}

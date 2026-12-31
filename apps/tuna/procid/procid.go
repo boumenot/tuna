@@ -45,11 +45,9 @@ func currentBootMatches(p *pb.ProcessIdentity) error {
 	return nil
 }
 
-// State is one observation of a PID.
 type State int
 
 const (
-	// Absent: no process currently has the PID.
 	Absent State = iota
 	// Live: a running or stopped process has the PID.
 	Live
@@ -78,7 +76,6 @@ func Of(pid int) (*pb.ProcessIdentity, error) {
 	return &pb.ProcessIdentity{Pid: int64(pid), StartTime: contract.Timestamp(start), BootId: boot}, nil
 }
 
-// Self returns the identity of the calling process.
 func Self() (*pb.ProcessIdentity, error) { return Of(os.Getpid()) }
 
 // Exited reports whether the identified incarnation has verifiably exited:
@@ -159,7 +156,6 @@ func (f fingerprint) check(expected, boot int64, ruid, euid uint32) error {
 	return nil
 }
 
-// Entry is one row of the process table.
 type Entry struct {
 	PID             int64
 	StartTimeUnixNs int64 // 0 when the start time is invalid
@@ -203,7 +199,6 @@ func validBootID(id string) bool {
 	return true
 }
 
-// Terminator adapts Signal to the scheduler's process terminator.
 type Terminator struct{}
 
 func (Terminator) Signal(ctx context.Context, p *pb.ProcessIdentity, sig syscall.Signal) error {
@@ -213,7 +208,6 @@ func (Terminator) Signal(ctx context.Context, p *pb.ProcessIdentity, sig syscall
 	return Signal(p, sig)
 }
 
-// Probe adapts Exited to the scheduler's process probe.
 type Probe struct{}
 
 func (Probe) Exited(ctx context.Context, p *pb.ProcessIdentity) (bool, error) {

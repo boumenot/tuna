@@ -19,8 +19,8 @@ const MaxFreezeRounds = 10
 
 type terminationState struct {
 	stopped  map[probeIdentity]bool
-	freezeAt uint64 // discovery generation when the last process was stopped
-	rounds   int    // takeover passes before killing
+	freezeAt uint64
+	rounds   int
 	killing  bool
 	logged   map[string]bool
 }

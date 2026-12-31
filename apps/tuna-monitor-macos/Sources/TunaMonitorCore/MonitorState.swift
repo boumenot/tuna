@@ -6,7 +6,6 @@ import TunaContract
 /// currently being kept up to date.
 public struct MonitorState: Equatable, Sendable {
     public enum Connection: Equatable, Sendable {
-        /// Establishing (or re-establishing) the connection.
         case connecting
         /// Health was checked and the event stream is delivering updates.
         case live
@@ -67,9 +66,7 @@ public struct MonitorState: Equatable, Sendable {
     public var lastEventSeq: Int64 = 0
     /// When the last stream message (including a heartbeat) arrived.
     public var lastUpdate: Date?
-    /// Whether a snapshot has ever been applied.
     public var hasSnapshot = false
-    /// Set when the state was rebuilt after missing events.
     public var notice: String?
     /// The most recent failed control, until the next control is sent.
     public var controlError: String?
@@ -80,7 +77,6 @@ public struct MonitorState: Equatable, Sendable {
     public var analyticsLoad: AnalyticsLoad = .idle
     /// The selected finished job whose output tail `output` holds.
     public var outputJobID: String?
-    /// The last output tail for `outputJobID`.
     public var output: Tuna_GetJobOutputResponse?
     public var outputLoad: JobOutput.Load = .idle
 
@@ -109,7 +105,6 @@ public struct MonitorState: Equatable, Sendable {
     // jobs rather than from the last `BrokerStatus`.
     public var queuedCount: Int { self.queue.count }
     public var runningCount: Int { self.active.filter { $0.state == .running }.count }
-    /// Capacity held by reserved, running and finishing jobs.
     public var occupied: UInt32 { self.active.reduce(0) { $0 + Presentation.heldWeight($1) } }
 
     /// Applies one event from `WatchEvents`. Sequence checks are repeated here

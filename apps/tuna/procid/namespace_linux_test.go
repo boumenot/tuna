@@ -22,9 +22,6 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// These tests exercise the real kernel in private user, PID, mount and time
-// namespaces created by util-linux unshare, so they never change the host's
-// clock, mounts or Tuna state. Helper processes re-run this test binary.
 const (
 	nsHelperMode = "TUNA_TEST_PROCID_NS"
 	nsAnchorDir  = "TUNA_TEST_PROCID_ANCHOR_DIR"

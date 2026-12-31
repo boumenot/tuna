@@ -6,10 +6,6 @@ using System.Windows.Media;
 
 namespace Tuna.Monitor;
 
-/// <summary>
-/// The selected finished job's Job context and Output blocks and the
-/// full-output viewer (C20 in docs/design/monitor/README.md).
-/// </summary>
 internal static class OutputViews
 {
     private static readonly string[] MonospacedLabels = ["Cwd", "Branch", "Agent session", "Commit"];
@@ -148,10 +144,6 @@ internal static class OutputViews
     };
 }
 
-/// <summary>
-/// The full-output viewer: header, stream filter, time and wrap controls, the
-/// retained lines with the skipped marker, and the status and receive note.
-/// </summary>
 internal sealed class OutputViewer
 {
     private readonly Job job;
@@ -266,7 +258,6 @@ internal sealed class OutputViewer
     }
 }
 
-/// <summary>The full-output viewer as an owned window centred on the monitor.</summary>
 internal sealed class OutputWindow : Window
 {
     private readonly CancellationTokenSource cancel = new();

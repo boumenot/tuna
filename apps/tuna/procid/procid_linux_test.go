@@ -21,7 +21,6 @@ import (
 const fakeAnchor = int64(1_700_000_000) * int64(time.Second)
 const fakeBootID = "11111111-1111-4111-8111-111111111111"
 
-// fakeProc is one incarnation in the fake kernel.
 type fakeProc struct {
 	ticks  int64
 	ppid   int64
@@ -31,8 +30,6 @@ type fakeProc struct {
 	uid    uint32
 }
 
-// fakeOS is a deterministic kernel: a PID maps to its current incarnation,
-// and onSleep can replace it while a caller waits for the next tick.
 type fakeOS struct {
 	mu        sync.Mutex
 	now       int64

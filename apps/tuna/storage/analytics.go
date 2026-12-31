@@ -12,10 +12,8 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// MaxAnalyticsBuckets bounds a GetJobAnalytics response.
 const MaxAnalyticsBuckets = 2000
 
-// ErrTooManyBuckets reports that a request needs a coarser bucket.
 var ErrTooManyBuckets = errors.New("too many analytics buckets")
 
 // AnalyticsQuery is a validated analytics request; times are wall-clock Unix
@@ -177,7 +175,6 @@ func (r *Reader) jobActivity(q AnalyticsQuery, buckets []*analyticsBucket,
 		r.err = errors.Join(r.err, err)
 		return err
 	}
-	// Half-open intervals: an end at t precedes a start at t.
 	slices.SortFunc(events, func(a, b sweepEvent) int {
 		if a.at != b.at {
 			if a.at < b.at {
@@ -267,8 +264,6 @@ func analyticsOutcome(kind string, exitCode sql.NullInt64) pb.AnalyticsOutcome {
 	return pb.AnalyticsOutcome_ANALYTICS_OUTCOME_UNKNOWN
 }
 
-// finishedSummary summarizes jobs finished in [from, to), overall and by
-// outcome.
 func (r *Reader) finishedSummary(filter string, args []any) (*pb.GetJobAnalyticsResponse_Summary, error) {
 	rows, err := r.q.QueryContext(r.ctx, `SELECT j.outcome_kind, j.exit_code,
 			s.job_id IS NOT NULL AND (s.elapsed_ms IS NOT NULL OR s.cpu_time_ms IS NOT NULL

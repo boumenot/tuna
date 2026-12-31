@@ -2,7 +2,6 @@ using System.Globalization;
 
 namespace Tuna.Monitor;
 
-/// <summary>The Running &amp; queued view's tabs (docs/design/monitor/README.md).</summary>
 public enum ActiveTab
 {
     Active,
@@ -11,7 +10,6 @@ public enum ActiveTab
     Attention,
 }
 
-/// <summary>A job's compact Running &amp; queued row.</summary>
 /// <param name="Time">When a queued job was queued, or when an active job started.</param>
 /// <param name="Position">The 1-based queue position of a queued job.</param>
 /// <param name="Priority">The admission priority, when not the default.</param>
@@ -51,7 +49,6 @@ public sealed record Slot(string Id, uint Weight, SlotKind Kind)
 
 public sealed record OverviewItem(string Label, string Value, bool Attention);
 
-/// <summary>The inspector's "Now" panel.</summary>
 /// <param name="Fraction">Held capacity as a fraction of capacity, capped at 1.</param>
 public sealed record Overview(string Title, double? Fraction, IReadOnlyList<OverviewItem> Items);
 
@@ -60,10 +57,6 @@ public sealed record WorklogActivity(FinishedWorklogKey? Worklog, int Running, i
     public int Total => this.Running + this.Queued + this.Finished;
 }
 
-/// <summary>
-/// The Running &amp; queued view's content, shared with the macOS monitor so
-/// both present the same compact rows, queue order and activity matrix.
-/// </summary>
 public static class ActiveWork
 {
     /// <summary>
@@ -208,7 +201,6 @@ public static class ActiveWork
             .ToArray();
     }
 
-    /// <summary>e.g. <c>6/6 held · 0 free</c>.</summary>
     public static string? SlotSummary(MonitorState state)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -249,10 +241,6 @@ public static class ActiveWork
             items);
     }
 
-    /// <summary>
-    /// The inspector's headline for running or queued work, e.g.
-    /// <c>Running · 24m 47s so far</c> or <c>Queued #1 · 5m 42s so far</c>.
-    /// </summary>
     public static string Headline(Job job, MonitorState state, DateTimeOffset? now)
     {
         var row = Row(job, state, now);

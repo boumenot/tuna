@@ -260,8 +260,6 @@ func bootstrap(ctx context.Context, conn *sql.Conn) (err error) {
 	return nil
 }
 
-// validateSchema checks the complete current schema and migration record,
-// not just a trusted user_version pragma.
 func validateSchema(ctx context.Context, q querier, expected map[string]string) error {
 	var version int
 	if err := q.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
@@ -282,7 +280,6 @@ func validateSchema(ctx context.Context, q querier, expected map[string]string) 
 			return fmt.Errorf("schema object %s differs from version %d", name, SchemaVersion)
 		}
 	}
-	// Exactly one record per version from 1 through the current version.
 	var count, low, high int
 	if err := q.QueryRowContext(ctx, "SELECT count(*), coalesce(min(version),0), coalesce(max(version),0) FROM schema_migrations").
 		Scan(&count, &low, &high); err != nil || count != SchemaVersion || low != 1 || high != SchemaVersion {
@@ -357,8 +354,6 @@ func nonContextFailures(err error) error {
 	return err
 }
 
-// rollback ensures the pooled connection is not left in a transaction. A
-// failed rollback poisons the store.
 func (s *Store) rollback(conn *sql.Conn) error {
 	_, err := conn.ExecContext(context.Background(), "ROLLBACK")
 	if err == nil || noActiveTransaction(err) {
