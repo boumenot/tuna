@@ -21,6 +21,8 @@ func TestCommandKeyRemovesWrappersPathsAndIDs(t *testing.T) {
 		{"python3 tool/run.py --job 6f1c2a9e-3b7d-4c8e-9a41-2d5f0b7e8c13 --port 49783 --out=/tmp/x", "python3 run.py --job --port --out="},
 		{"python3 -", "python3 -"},
 		{"bash -c 'true'", "true"},
+		{`'C:\wt-A\venv\Scripts\python.exe' 'C:\wt-A\tools\build.py' --out 'D:\tmp\x'`, "python build.py --out"},
+		{`'C:\Program Files\Go\bin\go.EXE' test ./...`, "go test"},
 	} {
 		if got := CommandKey(tc.command); got != tc.want {
 			t.Errorf("CommandKey(%q) = %q, want %q", tc.command, got, tc.want)

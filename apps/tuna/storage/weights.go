@@ -116,7 +116,9 @@ func (r *Reader) weightDecision(id string) (*pb.WeightDecision, error) {
 }
 
 // recordWeightObservation adds the finished job's usable run, once. It needs
-// a reported total CPU source, so runs from before schema 2 never count.
+// a reported total CPU source, so runs from before schema 2 never count. It
+// waits for the finished state, after which cancellation is impossible: a
+// cancel accepted while descendants keep the job finishing makes it unusable.
 func (tx *Tx) recordWeightObservation(id string) error {
 	var key *string
 	var outcome string
@@ -124,7 +126,7 @@ func (tx *Tx) recordWeightObservation(id string) error {
 	var source *string
 	err := tx.scan(`SELECT j.match_key, coalesce(j.outcome_kind,''), j.exit_code, j.cancel_requested_at_ns,
 		s.elapsed_ms, s.total_cpu_time_ms, s.total_cpu_source
-		FROM jobs j JOIN job_resource_summaries s ON s.job_id=j.id WHERE j.id=?`,
+		FROM jobs j JOIN job_resource_summaries s ON s.job_id=j.id WHERE j.id=? AND j.state='finished'`,
 		[]any{id}, &key, &outcome, &code, &cancelled, &elapsed, &total, &source)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil

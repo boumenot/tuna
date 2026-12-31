@@ -105,8 +105,9 @@ its own acceptance. A no-wait busy refusal stores only its key, as before.
   command with wrappers (`env`, assignments, `nix develop/shell -c`,
   `caffeinate`, `direnv exec`, `time`, `nice`, `timeout`; a shell's `-c`
   script keeps only the steps that do the work, without `cd`, tests,
-  output filters such as `| tail` and redirections), paths (interpreter scripts keep their
-  base name) and identifiers (UUIDs, hashes, numbers of four or more digits)
+  output filters such as `| tail` and redirections), paths (POSIX or
+  Windows; the program and interpreter scripts keep their base name, without
+  `.exe`) and identifiers (UUIDs, hashes, numbers of four or more digits)
   removed. `--key TEXT` replaces the whole key. The broker computes and
   stores the key on every job, so numeric jobs contribute history; the
   schema migration backfills keys for existing jobs.
@@ -125,8 +126,9 @@ its own acceptance. A no-wait busy refusal stores only its key, as before.
 - **Estimate.** Usable observations are runs with the same key that exited
   with code 0, were not cancelled, ran at least 5 s and recorded a total
   CPU source; cores are total CPU divided by root elapsed time. Over the
-  newest 20, by a durable observation sequence assigned when the finish
-  report records the total (never by wall-clock time), with at least 5,
+  newest 20, by a durable observation sequence assigned when the job
+  finishes with a recorded total, after which it can no longer be
+  cancelled (never by wall-clock time), with at least 5,
   the target is `ceil(p90 cores / cores per slot)` clamped to 1 and the
   live capacity, where cores per slot is the broker's processor count
   divided by its capacity. Percentiles use nearest rank. Each key keeps a

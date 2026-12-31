@@ -216,7 +216,9 @@ func (s *Scheduler) ReportFinishedWithResources(ctx context.Context, id, grant s
 			return nil
 		}
 		if before.Outcome != nil && before.Outcome.Kind != pb.OutcomeKind_OUTCOME_KIND_UNKNOWN && before.Resources != nil {
-			if before.Resources.Elapsed != nil && summary.Elapsed != nil && !proto.Equal(before.Resources.Elapsed, summary.Elapsed) {
+			if before.Resources.Elapsed != nil && summary.Elapsed != nil && !proto.Equal(before.Resources.Elapsed, summary.Elapsed) ||
+				summary.TotalCpuSource != pb.CpuTotalSource_CPU_TOTAL_SOURCE_UNSPECIFIED &&
+					(summary.TotalCpuSource != before.Resources.TotalCpuSource || !proto.Equal(summary.TotalCpuTime, before.Resources.TotalCpuTime)) {
 				return storage.ErrIdentity
 			}
 			return nil

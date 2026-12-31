@@ -387,6 +387,9 @@ func (tx *Tx) Release(id, reason string) error {
 			return err
 		}
 	}
+	if err := tx.recordWeightObservation(id); err != nil {
+		return err
+	}
 	if err := tx.jobChanged(id); err != nil {
 		return err
 	}

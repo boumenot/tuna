@@ -1,7 +1,6 @@
 package weights
 
 import (
-	"path"
 	"regexp"
 	"strings"
 	"unicode/utf8"
@@ -84,6 +83,7 @@ var (
 	hexID       = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
 	longNumber  = regexp.MustCompile(`^[0-9]{4,}$`)
 	redirect    = regexp.MustCompile(`^[0-9&]*(>>?|<)`)
+	drive       = regexp.MustCompile(`^[A-Za-z]:`)
 	interpreter = regexp.MustCompile(`^(python[0-9.]*|node|ruby|perl|php|deno|bun|dart|Rscript)$`)
 	shells      = map[string]bool{"bash": true, "sh": true, "zsh": true, "dash": true, "ksh": true}
 	// Steps of a shell script that set up or filter rather than do the work.
@@ -102,7 +102,7 @@ var (
 // stripWrappers removes leading launchers that do not change the work.
 func stripWrappers(words []string) []string {
 	for len(words) > 0 {
-		first := path.Base(words[0])
+		first := programName(words[0])
 		switch {
 		case assignment.MatchString(words[0]):
 			words = words[1:]
@@ -153,7 +153,25 @@ func stripWrappers(words []string) []string {
 }
 
 func isPath(word string) bool {
-	return strings.Contains(word, "/") || strings.HasPrefix(word, "~")
+	return strings.ContainsAny(word, `/\`) || strings.HasPrefix(word, "~") || drive.MatchString(word)
+}
+
+// base is a POSIX or Windows path's last element.
+func base(word string) string {
+	trimmed := strings.TrimRight(word, `/\`)
+	if trimmed == "" {
+		return word
+	}
+	return trimmed[strings.LastIndexAny(trimmed, `/\`)+1:]
+}
+
+// programName is the program's base name without a Windows .exe suffix.
+func programName(word string) string {
+	name := base(word)
+	if len(name) > 4 && strings.EqualFold(name[len(name)-4:], ".exe") {
+		name = name[:len(name)-4]
+	}
+	return name
 }
 
 func isID(word string) bool {
@@ -167,7 +185,7 @@ func normalize(words []string, depth int) string {
 	if len(words) == 0 {
 		return ""
 	}
-	program := path.Base(words[0])
+	program := programName(words[0])
 	args := words[1:]
 	if shells[program] && depth < 4 {
 		for i, arg := range args {
@@ -196,7 +214,7 @@ func normalize(words []string, depth int) string {
 			}
 		case isPath(arg):
 			if !positional && (interpreter.MatchString(program) || shells[program]) {
-				arg = path.Base(arg)
+				arg = base(arg)
 			} else {
 				arg = ""
 			}
@@ -240,7 +258,7 @@ func script(source string, depth int) string {
 		if fallback == "" {
 			fallback = key
 		}
-		program := path.Base(step[0])
+		program := programName(step[0])
 		if !trivial[program] && !strings.Contains(step[0], "(") && program != "true" && program != "false" {
 			work = append(work, key)
 		}

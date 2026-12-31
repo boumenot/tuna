@@ -224,6 +224,10 @@ func (m *resourceManager) Finish(ctx context.Context, req *pb.ReportFinishedRequ
 		if elapsed != nil {
 			summary.Elapsed = contract.MillisecondDuration(*elapsed)
 		}
+		// The scheduler rejects a total that conflicts with the committed one.
+		if req.TotalCpuSource != pb.CpuTotalSource_CPU_TOTAL_SOURCE_UNSPECIFIED {
+			summary.TotalCpuTime, summary.TotalCpuSource = req.TotalCpuTime, req.TotalCpuSource
+		}
 		return commit(summary)
 	}
 	root, err := resourceIdentity(req.Process)

@@ -20,6 +20,14 @@ func autoRequest(t *testing.T, key string) *pb.SubmitJobRequest {
 // given total CPU over elapsedMs.
 func (h *harness) finishRun(probe *fakeProbe, pid int64, key string, code int64, elapsedMs, totalMs int64, source pb.CpuTotalSource) {
 	h.t.Helper()
+	h.finishRunThen(probe, pid, key, code, elapsedMs, totalMs, source, nil)
+}
+
+// finishRunThen calls finishing, if set, while the finished job's processes
+// are still alive.
+func (h *harness) finishRunThen(probe *fakeProbe, pid int64, key string, code int64, elapsedMs, totalMs int64,
+	source pb.CpuTotalSource, finishing func(launched, *pb.ResourceSummary)) {
+	h.t.Helper()
 	req := request(h.t, 1)
 	req.MatchKey = proto.String(key)
 	result, _, err := h.s.Submit(h.ctx, req)
@@ -37,6 +45,9 @@ func (h *harness) finishRun(probe *fakeProbe, pid int64, key string, code int64,
 	}
 	if _, _, err := h.s.ReportFinishedWithResources(h.ctx, l.id, l.grant, req.Runner, l.proc, exited(code), summary); err != nil {
 		h.t.Fatal(err)
+	}
+	if finishing != nil {
+		finishing(l, summary)
 	}
 	probe.exit(pid)
 	if _, err := h.s.Reconcile(h.ctx); err != nil {
@@ -108,6 +119,37 @@ func TestAutoWeightUsesOnlyUsableRunsAndRetryKeepsDecision(t *testing.T) {
 	}
 	if fresh := h.submitAuto(autoRequest(t, "k")); fresh.Weight != 5 || fresh.WeightDecision.GetPreviousWeight() != 3 {
 		t.Fatalf("raised weight %d decision %v", fresh.Weight, fresh.WeightDecision)
+	}
+}
+
+func TestCancelledOrConflictingFinishIsNotAnObservation(t *testing.T) {
+	probe := &fakeProbe{}
+	h, _ := launchHarness(t, 8, probe)
+	cps := h.s.coresPerSlot()
+	threeSlots := int64(3 * cps * 60000)
+	pid := int64(100)
+	for i := 0; i < 4; i++ {
+		pid++
+		h.finishRun(probe, pid, "k", 0, 60000, threeSlots, pb.CpuTotalSource_CPU_TOTAL_SOURCE_ROOT_WAIT)
+	}
+	// A cancel accepted after the root exited, while the job is finishing.
+	pid++
+	h.finishRunThen(probe, pid, "k", 0, 60000, threeSlots, pb.CpuTotalSource_CPU_TOTAL_SOURCE_ROOT_WAIT,
+		func(l launched, summary *pb.ResourceSummary) {
+			h.expectState(l.id, pb.JobState_JOB_STATE_FINISHING)
+			h.cancel(l.id)
+			// A finish retry with a different total conflicts; the same one replays.
+			conflict := proto.Clone(summary).(*pb.ResourceSummary)
+			conflict.TotalCpuTime = contract.MillisecondDuration(2 * threeSlots)
+			if _, _, err := h.s.ReportFinishedWithResources(h.ctx, l.id, l.grant, l.req.Runner, l.proc, exited(0), conflict); !errors.Is(err, storage.ErrIdentity) {
+				t.Fatalf("conflicting total: %v", err)
+			}
+			if _, _, err := h.s.ReportFinishedWithResources(h.ctx, l.id, l.grant, l.req.Runner, l.proc, exited(0), summary); err != nil {
+				t.Fatalf("matching retry: %v", err)
+			}
+		})
+	if j := h.submitAuto(autoRequest(t, "k")); j.Weight != 2 || j.WeightDecision.GetRuns() != 4 {
+		t.Fatalf("cancelled run counted: weight %d decision %v", j.Weight, j.WeightDecision)
 	}
 }
 
