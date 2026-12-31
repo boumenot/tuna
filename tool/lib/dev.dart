@@ -12,6 +12,7 @@ part 'linux_supervision.dart';
 part 'package.dart';
 part 'archive.dart';
 part 'release.dart';
+part 'checkout.dart';
 
 const usageExitCode = 64;
 const unavailableExitCode = 69;
@@ -25,6 +26,11 @@ Usage: dart tool/dev.dart <command> [arguments]
 
 Commands:
   list                         Show applications and their host support.
+  setup [--dry-run]             Check host tools and restore Dart dependencies.
+  gates                        Run the language gates through Tuna.
+  fmt [--dry-run]                Format Dart, Go, shell and applicable C# sources.
+  fmt [--dry-run] --swift <file...>
+                                Format only named, tracked Swift files on macOS.
   build <app|all>              Compile into build/<app>/. Does not run tests.
   test <app|all>               Run the application's tests.
   check <app|all>              Build, then test; reports both results.
@@ -222,6 +228,8 @@ Future<int> runDev(List<String> arguments, DevContext context) async {
     case 'list' when rest.isEmpty:
       _list(context);
       return 0;
+    case 'setup' || 'gates' || 'fmt':
+      return _checkout(command, rest, context);
     case 'build' || 'test' || 'check' when rest.length == 1:
       return _withArtifactsLock(
         context,

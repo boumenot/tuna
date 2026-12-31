@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:tuna_tool/dev.dart';
@@ -281,6 +282,97 @@ void main() {
   });
 
   tearDown(() => temporary.delete(recursive: true));
+
+  group('checkout commands', () {
+    test(
+      'setup dry run reports the native plan without running tools',
+      () async {
+        expect(await dev(['setup', '--dry-run'], os: 'windows'), 0);
+        expect('$out', contains('tool/check-windows-toolchain.ps1'));
+        expect('$out', contains('--enforce-lockfile'));
+        expect(shell.calls, isEmpty);
+      },
+    );
+
+    test(
+      'setup stops before pub get if the toolchain does not match',
+      () async {
+        shell.failingArguments.add('tool/check-host-toolchain.sh');
+        expect(await dev(['setup']), 3);
+        expect('$err', contains('tool/check-host-toolchain.sh'));
+        expect(shell.steps, isNot(contains('dart pub')));
+      },
+    );
+
+    test('fmt rejects unknown flags before editing files', () async {
+      expect(await dev(['fmt', '--unknown']), usageExitCode);
+      expect('$err', contains('fmt --help'));
+      expect(shell.calls, isEmpty);
+    });
+
+    group('Swift formatting', () {
+      const selected = 'Selected File.swift';
+      const other = 'Other.swift';
+      const generated =
+          'packages/tuna-contract-swift/Sources/TunaContract/tuna.pb.swift';
+
+      setUp(() async {
+        final git = const ProcessShell();
+        expect(
+          (await git.capture('git', [
+            'init',
+            '-q',
+          ], workingDirectory: root)).exitCode,
+          0,
+        );
+        for (final path in [selected, other, generated]) {
+          final file = File('$root/$path');
+          await file.create(recursive: true);
+          await file.writeAsString('struct Example {}\n');
+        }
+        expect(
+          (await git.capture('git', [
+            'add',
+            '--',
+            selected,
+            other,
+            generated,
+          ], workingDirectory: root)).exitCode,
+          0,
+        );
+      });
+
+      test('default formatting does not include Swift', () async {
+        expect(await dev(['fmt', '--dry-run']), 0);
+        expect('$out', isNot(contains('"swift"')));
+      });
+
+      test('explicit formatting includes only the named Swift files', () async {
+        expect(await dev(['fmt', '--dry-run', '--swift', selected]), 0);
+        expect(jsonDecode('$out'), [
+          ['swift', 'format', '--in-place', '--', selected],
+        ]);
+      });
+
+      test('rejects generated Swift before formatting any files', () async {
+        expect(
+          await dev(['fmt', '--swift', selected, generated]),
+          usageExitCode,
+        );
+        expect('$err', contains(generated));
+        expect(shell.calls, isEmpty);
+      });
+
+      test('explicit Swift formatting is unavailable on Windows', () async {
+        expect(
+          await dev(['fmt', '--swift', selected], os: 'windows'),
+          unavailableExitCode,
+        );
+        expect('$err', contains('macOS'));
+        expect(shell.calls, isEmpty);
+      });
+    });
+  });
 
   group('targets', () {
     test('a validated release version reaches both Go builds and Go tests', () async {

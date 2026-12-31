@@ -22,7 +22,10 @@ usage() {
 check=0
 case $# in
   0) ;;
-  1) [[ $1 == --check ]] || usage; check=1 ;;
+  1)
+    [[ $1 == --check ]] || usage
+    check=1
+    ;;
   *) usage ;;
 esac
 

@@ -3,6 +3,8 @@
 This repository is Tuna: a machine-wide heavy-work broker and runner (Go)
 plus a macOS monitor (Swift).
 Follow [docs/development-lifecycle.md](docs/development-lifecycle.md).
+Run `just` to see the repository's commands. The root `justfile` follows
+the [shared convention](https://github.com/boumenot/echobase/blob/master/docs/just.md).
 
 - Work only in the host-provided checkout/branch; preserve unrelated changes.
 - The broker and runner `tuna` live in `apps/tuna`, its monitors in
@@ -82,12 +84,29 @@ run another checkout's code or change machine settings to bypass contention.
 
 ### Gates
 
+`just check` runs `dart analyze --fatal-infos`, the Dart formatter check on
+`tool`, `gofmt -l apps/tuna`, `go -C apps/tuna vet ./...`, and `shellcheck
+--severity=style` and `shfmt -d` on tracked `*.sh` files. It also runs
+locked restore, `dotnet format --verify-no-changes --no-restore`, and a
+warnings-as-errors Release build on the .NET contract solution on macOS and
+Windows and the WPF monitor solution on Windows.
+
 Follow the [shipping criteria](docs/development-lifecycle.md#shipping-criteria)
 for exact-head hosted CI on macOS arm64, Windows x64 and Ubuntu x64. Do not
 request waivers for duplicate local gates that CI covers. Record manual and
 install acceptance separately. Use the [CLI and monitor gates](docs/development-lifecycle.md#gates)
 for the checks that prove the result: an analyzer is not a build, and monitor
 diagnostics do not prove what the UI renders.
+
+### Heavy commands
+
+Run `just build <app|all>`, `just test <app|all>`, `just check`,
+`just verify <app|all>` and `just generate [--check]` through the installed
+shared Tuna runner. Use the personal command prefix for worklog attribution
+when applicable. Never run these unlocked. `just verify all` invokes the
+existing `dart tool/dev.dart check all` build-and-test gate and writes the
+validation receipt; `just check` does not. Run focused tests and formatters
+directly.
 
 ### Live operations
 

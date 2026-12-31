@@ -26,7 +26,7 @@ public sealed class MonitorSessionTests
         var (session, _) = await this.LiveSession(broker, Snapshot(3, [Job("q", JobState.Queued)]));
         Assert.IsTrue(session.State.IsLive);
         Assert.IsTrue(await Eventually(() => session.State is
-            { RecentLoad: RecentHistoryLoad.Available, IsRecentCurrent: true } state
+        { RecentLoad: RecentHistoryLoad.Available, IsRecentCurrent: true } state
             && state.Recent.Select(job => job.JobId).SequenceEqual(["old"])));
         CollectionAssert.AreEqual(new long[] { 0 }, broker.Watches.ToList());
         Assert.AreEqual(1, broker.HealthChecks);
@@ -46,7 +46,7 @@ public sealed class MonitorSessionTests
         await stream.WriteAsync(Heartbeat(3));
 
         Assert.IsTrue(await Eventually(() => session.State is
-            { RecentLoad: RecentHistoryLoad.Available, IsRecentCurrent: true } state
+        { RecentLoad: RecentHistoryLoad.Available, IsRecentCurrent: true } state
             && state.Recent.Select(job => job.JobId).SequenceEqual(["old"])));
     }
 
