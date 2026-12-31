@@ -42,35 +42,73 @@ Follow [docs/development-lifecycle.md](docs/development-lifecycle.md).
   there. Review the paired CI fixture screenshots; pixels need not match.
 - Prefix Dart instance members with `this.`. Reuse existing admission,
   process-tree and status mechanisms.
-- Full suites and compiles use the installed shared runner: on macOS,
-  `"$HOME/.local/bin/tuna" --port 49783 -- <command>`; on Windows PowerShell,
-  `& "$env:LOCALAPPDATA\Tuna\bin\tuna.exe" --port 49783 -- <command>`.
-  If the broker is unavailable, report the blocker; never run heavy work
-  unlocked, run a different checkout's code or change machine settings to
-  bypass contention. Analyzers, formatters and focused tests run directly.
-- Run `dart analyze`, formatter checks, `go vet`, focused tests and brokered
-  `dart tool/dev.dart check <app|all>` (build and tests; `check all` covers
-  the monitor on macOS) as useful local development/diagnostic checks.
-  Passing hosted CI (macOS arm64 and Windows x64) for the actual final head
-  is authoritative for platform shipping gates; the Ubuntu x64 job
-  (native runtime gates and the Linux archive install) must also pass. Do not request waivers for
-  duplicate local gates CI covers. Failed/missing/incomplete CI is not a pass.
-  Non-CI manual/install acceptance remains separate; this does not configure
-  branch protections. Keep `build` free of tests and `test` free of builds.
-- Tests may use temporary brokers, ports and lock directories only inside
-  their isolated child processes; production heavy commands keep the shared
-  defaults.
-- Do not remove shared lock files or broker state, kill runners with
-  SIGKILL, suppress failed tests, infer issue repositories, or claim stale
-  status is live.
+- Do not suppress failed tests. Keep `build` free of tests and `test` free
+  of builds.
 - Keep docs and consumer skills consistent with behavior. Do not change
   global personal skills as part of repository work.
-- Commit only when requested. Do not push, open a PR, merge or modify another
-  branch unless the user explicitly requests that action. Worklog creation
-  and implementation are separate permissions. A worklog never requires
-  work or verification on two machines at once; split such work into a new
-  worklog for the OS or OSes involved. Exception: "implement/ship/
-  merge/land #N" authorizes the full `ship-worklog` loop, including PR and
-  merge, under the
-  [lifecycle](docs/development-lifecycle.md) step 5 and its
-  [shipping criteria](docs/development-lifecycle.md#shipping-criteria).
+
+## Repository facts
+
+### Default branch and merge method
+
+Work only on the host-provided branch; do not switch to or update `master`
+locally to integrate. Commit, push, open a PR or merge only when the user
+authorizes the action, including through the
+[worklog shipping loop](docs/development-lifecycle.md#ready-implementation-and-done).
+When authorized to merge, squash-merge into `master`. Respect host
+restrictions. For local-only work, do not push, open a PR or merge the
+local candidate.
+
+### Worklogs and decision records
+
+Verify the issue repository; do not infer it. See the lifecycle for
+[shipping authorization and manual checks](docs/development-lifecycle.md#ready-implementation-and-done)
+and [worklog labels, phases and history](docs/development-lifecycle.md#worklog-state).
+Creating or updating a worklog is not permission to implement it.
+Creating repository labels or changing their definitions requires separate
+approval; a worklog request does not authorize applying a label sync.
+See [technical decisions](docs/technical-decisions.md) for durable design
+records.
+
+### Test commands
+
+Run analyzers, formatters and focused checks directly in the development
+environment above. For example, on macOS/Linux:
+`nix develop -c go -C apps/tuna test ./scheduler -run '^TestWeightedFIFOWithBoundedBackfill$' -count=1`.
+Use the [installed shared runner](docs/development-lifecycle.md#gates) for
+full suites and compiles, including `dart tool/dev.dart check <app|all>`.
+If the broker is unavailable, report it; never run heavy work unlocked,
+run another checkout's code or change machine settings to bypass contention.
+
+### Gates
+
+Follow the [shipping criteria](docs/development-lifecycle.md#shipping-criteria)
+for exact-head hosted CI on macOS arm64, Windows x64 and Ubuntu x64. Do not
+request waivers for duplicate local gates that CI covers. Record manual and
+install acceptance separately. Use the [CLI and monitor gates](docs/development-lifecycle.md#gates)
+for the checks that prove the result: an analyzer is not a build, and monitor
+diagnostics do not prove what the UI renders.
+
+### Live operations
+
+Production heavy commands keep the shared runner defaults. Use a temporary
+test broker, port, state and lock location only in isolated test child
+processes. Do not disturb the live broker, remove shared lock files or state,
+or kill runners with `SIGKILL`. Record the target port and process identity;
+check broker `Health` and process liveness separately. Waiting alone is not
+a failure, and cached status is not evidence that the broker is alive.
+
+### Risk areas
+
+- Prioritize broker/runner/monitor compatibility and process lifetime:
+  singleton lock, process-tree cleanup and process identity. Match PID and
+  process-start identity; snapshots can race with forks and exits.
+- Check durable state and recovery, admission and sharing, nested runs, exit
+  propagation, stale versus live status, and cross-repository attribution.
+  Verify findings on affected supported platforms and broker heavy rechecks
+  as described under [Test commands](#test-commands). Check docs and skills
+  against the commands consumers actually run.
+- Use real child processes and isolated test brokers for admission, nesting,
+  exit codes and cancellation. Reuse fake process tables for deterministic
+  snapshot races. Use handshakes or bounded condition waits, and clean up
+  children and temporary paths even on failure.

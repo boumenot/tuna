@@ -83,5 +83,12 @@ puts the runner. Reload Copilot and invoke `/tuna` to confirm discovery.
 [skills/list-worklogs](../skills/list-worklogs/) is an optional portable
 read-only queue skill; install it the same way into
 `~/.copilot/skills/list-worklogs`. It needs `gh` and `jq`.
-The repository's `.github/skills/` contains adapted worklog, implementation,
-verification, TDD and debugging guidance; repository skills load only here.
+
+Tuna's only repository-local skill is
+[`tuna-modeling`](../.github/skills/tuna-modeling/SKILL.md).
+Worklog, shipping and review, verification, test-driven development, and
+debugging procedures use
+[Echobase's shared user-level skills](https://github.com/boumenot/echobase/blob/master/skills/README.md).
+That link requires access to Echobase.
+Tuna's [repository facts](../AGENTS.md#repository-facts) describe the checks,
+constraints and risks those skills use here.
