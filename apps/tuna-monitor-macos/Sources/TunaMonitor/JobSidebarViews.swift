@@ -41,33 +41,50 @@ struct SidebarCommandView: View {
 
 struct SidebarHeading: View {
     let jobID: String?
+    @State private var copied = false
+    @State private var revert: Task<Void, Never>?
 
     var body: some View {
         HStack(spacing: 6) {
             Text("Selected job").font(.headline).help(self.jobID ?? "")
             if let jobID {
                 Button {
-                    copySidebarText(jobID)
+                    if copySidebarText(jobID) { self.showCopied() }
                 } label: {
-                    Image(systemName: "doc.on.doc")
+                    Image(systemName: self.copied ? "checkmark" : "doc.on.doc")
+                        .contentTransition(.symbolEffect(.replace))
                 }
                 .buttonStyle(.borderless)
-                .foregroundStyle(.secondary)
-                .help("Copy job ID")
-                .accessibilityLabel("Copy job ID")
+                .foregroundStyle(self.copied ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary))
+                .help(self.copied ? "Copied" : "Copy job ID")
+                .accessibilityLabel(self.copied ? "Copied job ID" : "Copy job ID")
             }
+        }
+        .onChange(of: self.jobID) {
+            self.revert?.cancel()
+            self.copied = false
+        }
+    }
+
+    private func showCopied() {
+        self.revert?.cancel()
+        self.copied = true
+        self.revert = Task {
+            try? await Task.sleep(for: .seconds(1.5))
+            if !Task.isCancelled { self.copied = false }
         }
     }
 }
 
 @MainActor
-func copySidebarText(_ text: String) {
+@discardableResult
+func copySidebarText(_ text: String) -> Bool {
     NSPasteboard.general.clearContents()
-    if !NSPasteboard.general.setString(text, forType: .string) {
-        let alert = NSAlert()
-        alert.messageText = "Could not copy to the clipboard"
-        alert.runModal()
-    }
+    if NSPasteboard.general.setString(text, forType: .string) { return true }
+    let alert = NSAlert()
+    alert.messageText = "Could not copy to the clipboard"
+    alert.runModal()
+    return false
 }
 
 struct SidebarCheckoutView: View {

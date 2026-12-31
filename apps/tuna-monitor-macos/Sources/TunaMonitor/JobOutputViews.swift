@@ -15,7 +15,7 @@ struct JobContextView: View {
                             Text(item.label).foregroundStyle(.secondary)
                             Group {
                                 if let url = item.url {
-                                    Link(item.value, destination: url).help(url.absoluteString)
+                                    Link(item.value, destination: url).help(item.help ?? url.absoluteString)
                                 } else {
                                     Text(item.value).help(item.help ?? "")
                                 }

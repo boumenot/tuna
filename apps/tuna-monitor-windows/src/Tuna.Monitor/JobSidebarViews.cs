@@ -10,6 +10,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace Tuna.Monitor;
 
@@ -112,18 +113,20 @@ internal sealed class SidebarHeading : StackPanel
         ToolTip = "Copy job ID",
         Visibility = Visibility.Collapsed,
     };
+    private readonly DispatcherTimer revert = new() { Interval = TimeSpan.FromSeconds(1.5) };
     private string? jobId;
 
     public SidebarHeading()
     {
+        this.revert.Tick += (_, _) => this.ShowCopied(false);
         this.Orientation = Orientation.Horizontal;
         this.Margin = new Thickness(0, 0, 0, 6);
         AutomationProperties.SetName(this.copy, "Copy job ID");
         this.copy.Click += (_, _) =>
         {
-            if (this.jobId is { } id)
+            if (this.jobId is { } id && SidebarActions.Copy(id))
             {
-                SidebarActions.Copy(id);
+                this.ShowCopied(true);
             }
         };
         this.Children.Add(this.title);
@@ -137,9 +140,23 @@ internal sealed class SidebarHeading : StackPanel
             return;
         }
         this.jobId = id;
+        this.ShowCopied(false);
         this.title.ToolTip = id;
         this.copy.Visibility = id is null ? Visibility.Collapsed : Visibility.Visible;
         sidebar.ContextMenu = id is null ? null : new ContextMenu { Items = { SidebarActions.CopyJobId(id) } };
+    }
+
+    private void ShowCopied(bool copied)
+    {
+        this.revert.Stop();
+        this.copy.Content = copied ? "\uE73E" : "\uE8C8";
+        this.copy.Foreground = copied ? MainWindow.Green : MainWindow.Secondary;
+        this.copy.ToolTip = copied ? "Copied" : "Copy job ID";
+        AutomationProperties.SetName(this.copy, copied ? "Copied job ID" : "Copy job ID");
+        if (copied)
+        {
+            this.revert.Start();
+        }
     }
 }
 
@@ -152,15 +169,17 @@ internal static class SidebarActions
         return item;
     }
 
-    public static void Copy(string text)
+    public static bool Copy(string text)
     {
         try
         {
             Clipboard.SetDataObject(text, true);
+            return true;
         }
         catch (ExternalException error)
         {
             MessageBox.Show(error.Message, "Could not copy to the clipboard");
+            return false;
         }
     }
 

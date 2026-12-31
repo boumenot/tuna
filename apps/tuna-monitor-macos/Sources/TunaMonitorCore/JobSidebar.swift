@@ -98,9 +98,11 @@ public enum JobSidebar {
         var items: [ContextItem] = JobOutput.context(job).compactMap { item -> ContextItem? in
             switch item.label {
             case "Repository": ContextItem(label: item.label, value: item.value, url: Self.repositoryURL(job))
-            case "Commit" where item.value.count > 7:
-                ContextItem(label: item.label, value: String(item.value.prefix(7)), help: item.value)
-            case "Commit", "Purpose": ContextItem(label: item.label, value: item.value)
+            case "Commit":
+                ContextItem(
+                    label: item.label, value: String(item.value.prefix(7)),
+                    help: item.value.count > 7 ? item.value : nil, url: Self.commitURL(job, item.value))
+            case "Purpose": ContextItem(label: item.label, value: item.value)
             default: nil
             }
         }
@@ -119,6 +121,13 @@ public enum JobSidebar {
             !part.isEmpty && part.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "-._:".contains($0)) }
         }
         return parts.count == 2 && valid ? URL(string: "https://\(host)/\(parts[0])/\(parts[1])") : nil
+    }
+
+    private static func commitURL(_ job: Tuna_Job, _ commit: String) -> URL? {
+        guard !commit.isEmpty, commit.allSatisfy(\.isHexDigit), commit.allSatisfy(\.isASCII),
+            let repository = repositoryURL(job)
+        else { return nil }
+        return repository.appendingPathComponent("commit").appendingPathComponent(commit)
     }
 
     public static func platform(

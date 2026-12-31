@@ -1608,7 +1608,7 @@
         "copy": "dart '--define=name with spaces' tool/dev.dart check --target tuna-monitor-macos --output '/Users/dev/Build Output' --count=-2 --verbose -- /Users/dev/src/a /Users/developer/b",
         "context": [
           "Repository: boumenot/tuna · link https://github.com/boumenot/tuna",
-          "Commit: 706a5d8 · hover 706a5d821ebfe12358eeacf025dbce21fd029d0e",
+          "Commit: 706a5d8 · link https://github.com/boumenot/tuna/commit/706a5d821ebfe12358eeacf025dbce21fd029d0e · hover 706a5d821ebfe12358eeacf025dbce21fd029d0e",
           "PID: 40001"
         ]
       }

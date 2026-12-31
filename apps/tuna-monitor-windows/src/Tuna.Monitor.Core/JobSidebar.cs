@@ -103,7 +103,11 @@ public static partial class JobSidebar
                     items.Add(new(item.Label, item.Value, Url: RepositoryUrl(job)));
                     break;
                 case "Commit":
-                    items.Add(item.Value.Length > 7 ? new(item.Label, item.Value[..7], item.Value) : new(item.Label, item.Value));
+                    items.Add(new(
+                        item.Label,
+                        item.Value.Length > 7 ? item.Value[..7] : item.Value,
+                        item.Value.Length > 7 ? item.Value : null,
+                        CommitUrl(job, item.Value)));
                     break;
                 case "Purpose":
                     items.Add(new(item.Label, item.Value));
@@ -131,6 +135,11 @@ public static partial class JobSidebar
             ? url
             : null;
     }
+
+    private static Uri? CommitUrl(Job job, string commit) =>
+        commit.Length > 0 && commit.All(char.IsAsciiHexDigit) && RepositoryUrl(job) is { } repository
+            ? new Uri($"{repository.AbsoluteUri.TrimEnd('/')}/commit/{commit}")
+            : null;
 
     public static string? Platform(Job job, string? brokerVersion, ClientOS os, ClientArchitecture architecture, string osVersion)
     {

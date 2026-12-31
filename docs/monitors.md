@@ -99,10 +99,12 @@ sidebar links `repo · Worklog #N` and the issue title, resolved with `gh`.
 The recorded issue URL stays usable without a title. The branch opens
 Terminal in the checkout (or the recorded working directory when the
 checkout cannot be resolved); hover to see the full path. The heading's
-tooltip shows the ID; the copy icon beside the heading and the **Copy job
-ID** item in both context menus copy it. Job context links the repository
-when its host is recorded, shortens the commit to seven characters (full
-hash on hover) and shows a running job's PID.
+tooltip shows the ID; the copy icon beside the heading (which briefly shows
+a checkmark) and the **Copy job ID** item in both context menus copy it. Job
+context links the repository and commit when the repository's host is
+recorded, shortens the commit to seven characters (full hash on hover) and
+shows a running job's PID. The commit link may not resolve if the commit
+was never pushed.
 The command block shortens home paths and folds long commands; **Copy**
 keeps the original command verbatim. Client platform and Tuna version
 appear only when they differ from the broker's. Each job's available actions

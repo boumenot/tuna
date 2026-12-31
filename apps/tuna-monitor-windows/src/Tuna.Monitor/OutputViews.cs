@@ -26,7 +26,7 @@ internal static class OutputViews
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var label = new TextBlock { Text = items[index].Label, Foreground = MainWindow.Secondary, Margin = new Thickness(0, 1, 8, 1) };
             FrameworkElement value = items[index].Url is { } url
-                ? new TextBlock { Inlines = { MainWindow.Link(items[index].Value, url, url.AbsoluteUri) }, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 1, 0, 1) }
+                ? new TextBlock { Inlines = { MainWindow.Link(items[index].Value, url, items[index].Help ?? url.AbsoluteUri) }, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 1, 0, 1) }
                 : new TextBox
                 {
                     Text = items[index].Value,
