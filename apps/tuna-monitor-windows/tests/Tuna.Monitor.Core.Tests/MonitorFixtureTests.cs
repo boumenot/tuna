@@ -188,6 +188,7 @@ public sealed class MonitorFixtureTests
                 ["command"] = row.Command,
                 ["summary"] = row.Summary,
                 ["warnings"] = new JsonArray([.. row.Warnings.Select(warning => (JsonNode)warning)]),
+                ["weight"] = new JsonArray([.. Presentation.WeightDetails(selected).Select(line => (JsonNode)line)]),
                 ["cwd"] = row.CwdDisplay,
                 ["actions"] = new JsonArray([.. ControlAction.JobActions(selected, state.Queue).Select(action => (JsonNode)action.Title)]),
                 ["headline"] = selected.State == JobState.Finished ? null : ActiveWork.Headline(selected, state, now),

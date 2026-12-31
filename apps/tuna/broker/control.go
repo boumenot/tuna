@@ -80,7 +80,8 @@ func controlError(err error) error {
 func (c *Control) GetHealth(ctx context.Context, _ *pb.GetHealthRequest) (*pb.Health, error) {
 	h := &pb.Health{Live: true, ServiceVersion: c.opts.ServiceVersion, StartedAt: contract.Timestamp(c.started),
 		SchemaVersion: storage.SchemaVersion, ServiceIdentity: contract.ServiceIdentity,
-		ProtocolVersion: contract.ProtocolVersion, MinProtocolVersion: contract.MinProtocolVersion}
+		ProtocolVersion: contract.ProtocolVersion, MinProtocolVersion: contract.MinProtocolVersion,
+		AutomaticWeights: true}
 	snapshot, err := c.s.Snapshot(ctx)
 	if errors.Is(err, storage.ErrUnavailable) {
 		detail := err.Error()
@@ -400,4 +401,12 @@ func (c *Control) WatchEvents(req *pb.WatchEventsRequest, stream grpc.ServerStre
 			}
 		}
 	}
+}
+
+func (c *Control) GetWeightReport(ctx context.Context, _ *pb.GetWeightReportRequest) (*pb.WeightReport, error) {
+	report, err := c.s.WeightReport(ctx)
+	if err != nil {
+		return nil, controlError(err)
+	}
+	return report, nil
 }

@@ -90,6 +90,11 @@ type RunnerServiceClient interface {
 	// Any positive weight is accepted. Admission reserves min(weight, current
 	// capacity), so a weight above capacity takes every slot. Job.weight keeps
 	// the requested value; Grant.weight is the reserved one.
+	// With weight_mode AUTO (weight must be 0) the broker resolves the weight
+	// from the match key's history in the transaction that accepts the
+	// submission, before any no-wait decision, and stores it with
+	// Job.weight_decision; a duplicate returns the stored weight. Brokers
+	// without Health.automatic_weights reject weight_mode and match_key.
 	// A key previously rejected by TrySubmitAndWatch returns
 	// FAILED_PRECONDITION / ADMISSION_BUSY, regardless of payload.
 	// The queue entry commits unregistered: grace starts at this commit and
@@ -380,6 +385,11 @@ type RunnerServiceServer interface {
 	// Any positive weight is accepted. Admission reserves min(weight, current
 	// capacity), so a weight above capacity takes every slot. Job.weight keeps
 	// the requested value; Grant.weight is the reserved one.
+	// With weight_mode AUTO (weight must be 0) the broker resolves the weight
+	// from the match key's history in the transaction that accepts the
+	// submission, before any no-wait decision, and stores it with
+	// Job.weight_decision; a duplicate returns the stored weight. Brokers
+	// without Health.automatic_weights reject weight_mode and match_key.
 	// A key previously rejected by TrySubmitAndWatch returns
 	// FAILED_PRECONDITION / ADMISSION_BUSY, regardless of payload.
 	// The queue entry commits unregistered: grace starts at this commit and
@@ -836,6 +846,7 @@ const (
 	ControlService_WatchEvents_FullMethodName      = "/tuna.ControlService/WatchEvents"
 	ControlService_SetCapacity_FullMethodName      = "/tuna.ControlService/SetCapacity"
 	ControlService_SetLoadLimit_FullMethodName     = "/tuna.ControlService/SetLoadLimit"
+	ControlService_GetWeightReport_FullMethodName  = "/tuna.ControlService/GetWeightReport"
 )
 
 // ControlServiceClient is the client API for ControlService service.
@@ -976,6 +987,10 @@ type ControlServiceClient interface {
 	SetCapacity(ctx context.Context, in *SetCapacityRequest, opts ...grpc.CallOption) (*BrokerStatus, error)
 	// Change the CPU sharing limit until restart without changing queue mode.
 	SetLoadLimit(ctx context.Context, in *SetLoadLimitRequest, opts ...grpc.CallOption) (*BrokerStatus, error)
+	// Read-only automatic-weight report: for each match key with retained
+	// jobs, its usable runs and the weight the next WEIGHT_MODE_AUTO
+	// submission would get now. It changes no state.
+	GetWeightReport(ctx context.Context, in *GetWeightReportRequest, opts ...grpc.CallOption) (*WeightReport, error)
 }
 
 type controlServiceClient struct {
@@ -1205,6 +1220,16 @@ func (c *controlServiceClient) SetLoadLimit(ctx context.Context, in *SetLoadLimi
 	return out, nil
 }
 
+func (c *controlServiceClient) GetWeightReport(ctx context.Context, in *GetWeightReportRequest, opts ...grpc.CallOption) (*WeightReport, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(WeightReport)
+	err := c.cc.Invoke(ctx, ControlService_GetWeightReport_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ControlServiceServer is the server API for ControlService service.
 // All implementations must embed UnimplementedControlServiceServer
 // for forward compatibility.
@@ -1343,6 +1368,10 @@ type ControlServiceServer interface {
 	SetCapacity(context.Context, *SetCapacityRequest) (*BrokerStatus, error)
 	// Change the CPU sharing limit until restart without changing queue mode.
 	SetLoadLimit(context.Context, *SetLoadLimitRequest) (*BrokerStatus, error)
+	// Read-only automatic-weight report: for each match key with retained
+	// jobs, its usable runs and the weight the next WEIGHT_MODE_AUTO
+	// submission would get now. It changes no state.
+	GetWeightReport(context.Context, *GetWeightReportRequest) (*WeightReport, error)
 	mustEmbedUnimplementedControlServiceServer()
 }
 
@@ -1415,6 +1444,9 @@ func (UnimplementedControlServiceServer) SetCapacity(context.Context, *SetCapaci
 }
 func (UnimplementedControlServiceServer) SetLoadLimit(context.Context, *SetLoadLimitRequest) (*BrokerStatus, error) {
 	return nil, status.Error(codes.Unimplemented, "method SetLoadLimit not implemented")
+}
+func (UnimplementedControlServiceServer) GetWeightReport(context.Context, *GetWeightReportRequest) (*WeightReport, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetWeightReport not implemented")
 }
 func (UnimplementedControlServiceServer) mustEmbedUnimplementedControlServiceServer() {}
 func (UnimplementedControlServiceServer) testEmbeddedByValue()                        {}
@@ -1808,6 +1840,24 @@ func _ControlService_SetLoadLimit_Handler(srv interface{}, ctx context.Context, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ControlService_GetWeightReport_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetWeightReportRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ControlServiceServer).GetWeightReport(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ControlService_GetWeightReport_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ControlServiceServer).GetWeightReport(ctx, req.(*GetWeightReportRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // ControlService_ServiceDesc is the grpc.ServiceDesc for ControlService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1894,6 +1944,10 @@ var ControlService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SetLoadLimit",
 			Handler:    _ControlService_SetLoadLimit_Handler,
+		},
+		{
+			MethodName: "GetWeightReport",
+			Handler:    _ControlService_GetWeightReport_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

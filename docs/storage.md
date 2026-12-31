@@ -143,10 +143,20 @@ version 1, with one row in `schema_migrations`. Prerelease databases are not
 migrated, backed up, or deleted by the broker. See the
 [first-release cutover](supervision.md#first-release-cutover).
 
-Future releases migrate older released schemas one version at a time using
+Later releases migrate older released schemas one version at a time using
 `storage/migrate.go`, and refuse newer or mismatched schemas. Every schema
 change after 1.0.0 needs a migration whose result matches `schema.sql`
 exactly.
+
+Schema 2 adds automatic job weights (#205): `jobs.match_key` and
+`jobs.weight_mode`, the runner's total CPU time and source on
+`job_resource_summaries`, and the `job_weight_decisions`,
+`weight_observations` and `weight_estimates` tables. The migration computes
+every existing job's match key. Earlier runs have no total CPU source, so
+they never become weight observations; automatic weights start from runs
+recorded by schema 2. The migration is one-way: an older executable refuses
+the migrated database, so going back means restoring the pre-migration
+backup and losing later work.
 
 Configured settings are WAL, FULL synchronous on each connection, macOS
 fullfsync ON, foreign keys ON, 5 s busy timeout, 16 MiB cache and up to 256 MiB

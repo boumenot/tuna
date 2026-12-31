@@ -215,6 +215,9 @@ func newRESTHandler(broker Broker) http.Handler {
 		}
 		return broker.GetJobAnalytics(r.Context(), request)
 	}}})
+	register("/weights", map[string]endpoint{http.MethodGet: {call: func(r *http.Request) (proto.Message, error) {
+		return broker.GetWeightReport(r.Context(), &tunapb.GetWeightReportRequest{})
+	}}})
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		writeRESTError(w, contract.Error(codes.NotFound, tunapb.ErrorReason_HTTP_ROUTE_NOT_FOUND,
 			"REST route not found", nil), http.StatusNotFound)

@@ -268,6 +268,11 @@ extension Tuna_RunnerService {
         /// > Any positive weight is accepted. Admission reserves min(weight, current
         /// > capacity), so a weight above capacity takes every slot. Job.weight keeps
         /// > the requested value; Grant.weight is the reserved one.
+        /// > With weight_mode AUTO (weight must be 0) the broker resolves the weight
+        /// > from the match key's history in the transaction that accepts the
+        /// > submission, before any no-wait decision, and stores it with
+        /// > Job.weight_decision; a duplicate returns the stored weight. Brokers
+        /// > without Health.automatic_weights reject weight_mode and match_key.
         /// > A key previously rejected by TrySubmitAndWatch returns
         /// > FAILED_PRECONDITION / ADMISSION_BUSY, regardless of payload.
         /// > The queue entry commits unregistered: grace starts at this commit and
@@ -677,6 +682,11 @@ extension Tuna_RunnerService {
         /// > Any positive weight is accepted. Admission reserves min(weight, current
         /// > capacity), so a weight above capacity takes every slot. Job.weight keeps
         /// > the requested value; Grant.weight is the reserved one.
+        /// > With weight_mode AUTO (weight must be 0) the broker resolves the weight
+        /// > from the match key's history in the transaction that accepts the
+        /// > submission, before any no-wait decision, and stores it with
+        /// > Job.weight_decision; a duplicate returns the stored weight. Brokers
+        /// > without Health.automatic_weights reject weight_mode and match_key.
         /// > A key previously rejected by TrySubmitAndWatch returns
         /// > FAILED_PRECONDITION / ADMISSION_BUSY, regardless of payload.
         /// > The queue entry commits unregistered: grace starts at this commit and
@@ -1190,6 +1200,11 @@ extension Tuna_RunnerService.ClientProtocol {
     /// > Any positive weight is accepted. Admission reserves min(weight, current
     /// > capacity), so a weight above capacity takes every slot. Job.weight keeps
     /// > the requested value; Grant.weight is the reserved one.
+    /// > With weight_mode AUTO (weight must be 0) the broker resolves the weight
+    /// > from the match key's history in the transaction that accepts the
+    /// > submission, before any no-wait decision, and stores it with
+    /// > Job.weight_decision; a duplicate returns the stored weight. Brokers
+    /// > without Health.automatic_weights reject weight_mode and match_key.
     /// > A key previously rejected by TrySubmitAndWatch returns
     /// > FAILED_PRECONDITION / ADMISSION_BUSY, regardless of payload.
     /// > The queue entry commits unregistered: grace starts at this commit and
@@ -1642,6 +1657,11 @@ extension Tuna_RunnerService.ClientProtocol {
     /// > Any positive weight is accepted. Admission reserves min(weight, current
     /// > capacity), so a weight above capacity takes every slot. Job.weight keeps
     /// > the requested value; Grant.weight is the reserved one.
+    /// > With weight_mode AUTO (weight must be 0) the broker resolves the weight
+    /// > from the match key's history in the transaction that accepts the
+    /// > submission, before any no-wait decision, and stores it with
+    /// > Job.weight_decision; a duplicate returns the stored weight. Brokers
+    /// > without Health.automatic_weights reject weight_mode and match_key.
     /// > A key previously rejected by TrySubmitAndWatch returns
     /// > FAILED_PRECONDITION / ADMISSION_BUSY, regardless of payload.
     /// > The queue entry commits unregistered: grace starts at this commit and
@@ -2391,6 +2411,19 @@ public enum Tuna_ControlService: Sendable {
                 type: .unary
             )
         }
+        /// Namespace for "GetWeightReport" metadata.
+        public enum GetWeightReport: Sendable {
+            /// Request type for "GetWeightReport".
+            public typealias Input = Tuna_GetWeightReportRequest
+            /// Response type for "GetWeightReport".
+            public typealias Output = Tuna_WeightReport
+            /// Descriptor for "GetWeightReport".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "tuna.ControlService"),
+                method: "GetWeightReport",
+                type: .unary
+            )
+        }
         /// Descriptors for all methods in the "tuna.ControlService" service.
         public static let descriptors: [GRPCCore.MethodDescriptor] = [
             GetHealth.descriptor,
@@ -2413,7 +2446,8 @@ public enum Tuna_ControlService: Sendable {
             GetJobOutput.descriptor,
             WatchEvents.descriptor,
             SetCapacity.descriptor,
-            SetLoadLimit.descriptor
+            SetLoadLimit.descriptor,
+            GetWeightReport.descriptor
         ]
     }
 }
@@ -2990,6 +3024,31 @@ extension Tuna_ControlService {
             deserializer: some GRPCCore.MessageDeserializer<Tuna_BrokerStatus>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Tuna_BrokerStatus>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "GetWeightReport" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Read-only automatic-weight report: for each match key with retained
+        /// > jobs, its usable runs and the weight the next WEIGHT_MODE_AUTO
+        /// > submission would get now. It changes no state.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Tuna_GetWeightReportRequest` message.
+        ///   - serializer: A serializer for `Tuna_GetWeightReportRequest` messages.
+        ///   - deserializer: A deserializer for `Tuna_WeightReport` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func getWeightReport<Result>(
+            request: GRPCCore.ClientRequest<Tuna_GetWeightReportRequest>,
+            serializer: some GRPCCore.MessageSerializer<Tuna_GetWeightReportRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Tuna_WeightReport>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Tuna_WeightReport>) async throws -> Result
         ) async throws -> Result where Result: Sendable
     }
 
@@ -3796,6 +3855,42 @@ extension Tuna_ControlService {
                 onResponse: handleResponse
             )
         }
+
+        /// Call the "GetWeightReport" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Read-only automatic-weight report: for each match key with retained
+        /// > jobs, its usable runs and the weight the next WEIGHT_MODE_AUTO
+        /// > submission would get now. It changes no state.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Tuna_GetWeightReportRequest` message.
+        ///   - serializer: A serializer for `Tuna_GetWeightReportRequest` messages.
+        ///   - deserializer: A deserializer for `Tuna_WeightReport` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func getWeightReport<Result>(
+            request: GRPCCore.ClientRequest<Tuna_GetWeightReportRequest>,
+            serializer: some GRPCCore.MessageSerializer<Tuna_GetWeightReportRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Tuna_WeightReport>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Tuna_WeightReport>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Tuna_ControlService.Method.GetWeightReport.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
     }
 }
 
@@ -4471,6 +4566,37 @@ extension Tuna_ControlService.ClientProtocol {
             request: request,
             serializer: GRPCProtobuf.ProtobufSerializer<Tuna_SetLoadLimitRequest>(),
             deserializer: GRPCProtobuf.ProtobufDeserializer<Tuna_BrokerStatus>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "GetWeightReport" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Read-only automatic-weight report: for each match key with retained
+    /// > jobs, its usable runs and the weight the next WEIGHT_MODE_AUTO
+    /// > submission would get now. It changes no state.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Tuna_GetWeightReportRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func getWeightReport<Result>(
+        request: GRPCCore.ClientRequest<Tuna_GetWeightReportRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Tuna_WeightReport>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.getWeightReport(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Tuna_GetWeightReportRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Tuna_WeightReport>(),
             options: options,
             onResponse: handleResponse
         )
@@ -5232,6 +5358,41 @@ extension Tuna_ControlService.ClientProtocol {
             metadata: metadata
         )
         return try await self.setLoadLimit(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "GetWeightReport" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Read-only automatic-weight report: for each match key with retained
+    /// > jobs, its usable runs and the weight the next WEIGHT_MODE_AUTO
+    /// > submission would get now. It changes no state.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func getWeightReport<Result>(
+        _ message: Tuna_GetWeightReportRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Tuna_WeightReport>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Tuna_GetWeightReportRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.getWeightReport(
             request: request,
             options: options,
             onResponse: handleResponse

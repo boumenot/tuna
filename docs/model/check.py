@@ -173,6 +173,15 @@ CASES = {
     "LiveCapacitySafe": None,
     "LiveCapacityNoGuard": "ValidAdmission",
     "LiveCapacityDrainReached": "NeverAdmitAfterShrink",
+    "AutoWeightQuick": None,
+    "AutoWeightSafe": None,
+    "AutoWeightRecompute": "StableDecision",
+    "AutoWeightNoStep": "LowerSlowly",
+    "AutoWeightUnusable": "OnlyUsable",
+    "AutoWeightEarly": "EstimateWithJob",
+    "AutoWeightLowered": "NeverLowered",
+    "AutoWeightRaised": "NeverRaised",
+    "AutoWeightStale": "NeverStaleRetransmit",
 }
 
 
@@ -246,6 +255,7 @@ def main():
                         "Monitor", "RunnerExit", "QueuePriority", "SSEReplay",
                         "FinishedHistory", "Windows", "Linux",
                         "ProcessBoot", "StorageInitialization", "ReleasePublication",
+                        "AutoWeight",
                     )
                 ):
                     command.extend(["-coverage", "1"])
@@ -266,6 +276,7 @@ def main():
                         else "ReleasePublication.tla" if case.startswith("ReleasePublication")
                         else "MaintenanceUpgrade.tla" if case.startswith("MaintenanceUpgrade")
                         else "LiveCapacity.tla" if case.startswith("LiveCapacity")
+                        else "AutoWeight.tla" if case.startswith("AutoWeight")
                         else "BrokerRunner.tla"
                     ),
                 ])

@@ -320,3 +320,23 @@ func exitStatus(state *os.ProcessState) (int, *pb.Outcome) {
 	code := uint32(state.ExitCode())
 	return int(code), &pb.Outcome{Kind: pb.OutcomeKind_OUTCOME_KIND_EXITED, ExitCode: ptr(int64(code))}
 }
+
+// totalCPU is the job object's accounting of every process in the job.
+func totalCPU(cmd *exec.Cmd, _ *int64, logf func(string, ...any)) (*int64, pb.CpuTotalSource) {
+	value, ok := windowsCommands.Load(cmd.Process)
+	if !ok {
+		return nil, pb.CpuTotalSource_CPU_TOTAL_SOURCE_UNSPECIFIED
+	}
+	state := value.(*windowsCommand)
+	state.mu.Lock()
+	defer state.mu.Unlock()
+	if state.job == 0 {
+		return nil, pb.CpuTotalSource_CPU_TOTAL_SOURCE_UNSPECIFIED
+	}
+	total, err := procid.JobCPUTime(state.job)
+	if err != nil {
+		logf("could not read the command job's CPU accounting: %v", err)
+		return nil, pb.CpuTotalSource_CPU_TOTAL_SOURCE_UNSPECIFIED
+	}
+	return ptr(total.Milliseconds()), pb.CpuTotalSource_CPU_TOTAL_SOURCE_JOB_OBJECT
+}

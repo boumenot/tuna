@@ -239,7 +239,9 @@ func (m *resourceManager) Finish(ctx context.Context, req *pb.ReportFinishedRequ
 	}
 	final := entry.aggregate.Clone()
 	final.Finish(elapsed, cpu)
-	result, err := commit(final.Summary())
+	summary := final.Summary()
+	summary.TotalCpuTime, summary.TotalCpuSource = req.TotalCpuTime, req.TotalCpuSource
+	result, err := commit(summary)
 	if result != nil {
 		if result.State == pb.JobState_JOB_STATE_FINISHED {
 			delete(m.entries, req.JobId)

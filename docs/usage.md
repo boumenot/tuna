@@ -10,8 +10,9 @@ tuna service [--port 49783] [--data-dir DIR] [--capacity N] [--backfill-limit K]
   [--event-max-count 100000] [--launch-timeout 30s] \
   [--cancel-ack-timeout 5s] [--cancel-completion-timeout 30s]  # per-user broker; one per user
 tuna supervise --log ABSOLUTE_PATH [service options]  # Windows: restart the broker after exit
-tuna [--port 49783] [--weight heavy|light|N] [--priority N] [--repository [HOST/]OWNER/NAME] \
-  [--worklog N|[HOST/]OWNER/NAME#N] [--no-wait] [--retries 0-3] [--no-capture] \
+tuna [--port 49783] [--weight heavy|light|N|auto] [--key TEXT] [--priority N] \
+  [--repository [HOST/]OWNER/NAME] [--worklog N|[HOST/]OWNER/NAME#N] \
+  [--no-wait] [--retries 0-3] [--no-capture] \
   -- <command> [arguments...]
 ```
 
@@ -206,6 +207,7 @@ tuna queue --json
 tuna jobs --page-size 50                    # newest-first history and live jobs
 tuna jobs --page-token TOKEN                # next page, with unchanged filters
 tuna job JOB_UUID                           # or --job JOB_UUID; adds capture and last 10 lines
+tuna weights                                # read-only automatic-weight suggestions
 tuna wait JOB_UUID [--timeout DURATION] [--port PORT]
 tuna logs JOB_UUID [--streams] [--timestamps[=elapsed|wall|utc]] [--tail N] [--stdout|--stderr]
 tuna pause
@@ -246,7 +248,7 @@ includes the gRPC code and stable reason. All CLI controls execute without
 confirmation, including cancel and force-start; monitor confirmations
 remain the monitor's responsibility.
 
-Unary REST routes are `/health`, `/status`, `/queue`, `/jobs`,
+Unary REST routes are `/health`, `/status`, `/queue`, `/weights`, `/jobs`,
 `/jobs/{job_id}`, `/jobs/{job_id}/output` and `/submissions/{idempotency_key}` for inspection;
 POST `/queue/pause`, `/queue/resume`, `/queue/maintenance/begin`,
 `/queue/maintenance/end`,
@@ -302,6 +304,40 @@ the machine, the queue-head message gives the relevant percentages, for
 example `Waiting for CPU load: 302% of 6 cores (limit 100%)`. On Windows
 that warning uses CPU utilization instead. Other warnings identify the
 free-memory floor, settling interval, or unavailable resource readings.
+
+### Automatic weights
+
+`--weight auto` asks the broker to choose the weight from this work's own
+past runs; it is opt-in per job and every other weight is unchanged. Runs
+are grouped by a match key: the repository, the worklog and the command
+without wrappers (`env`, `nix develop -c`, `caffeinate`, `time` and similar),
+a shell script's setup and output filters, paths and identifiers. `--key
+TEXT` (nonempty, at most 256 bytes) replaces the computed key, for example
+to group a script's variants. A run is usable when it exited 0, was not
+cancelled, ran at least 5 seconds and recorded its total CPU time: the
+root's wait accounting on macOS and Linux (every descendant the command
+waited for), or the job object's on Windows. Processes that outlive the
+command are not counted.
+
+With at least 5 usable runs, the broker takes the 90th percentile of the
+newest 20 runs' average cores (total CPU / elapsed) and divides it by the
+cores per slot (logical CPUs / capacity), rounding up and clamping to 1 and
+the capacity. It raises the weight at once but lowers it by only one step
+per 5 new usable runs. With fewer runs the weight is 2. The broker decides
+once, when it accepts the submission, and stores the decision with the job,
+so a retransmitted submission never changes it. `tuna job` and the job lines
+of `tuna queue` and `tuna jobs` explain it, for example `weight=3 (auto: p90
+4.3 cores, 20 runs)` or `weight=2 (auto: default, 3 of 5 runs)`, and show
+the job's `Match key`; the monitors show it for the selected job.
+
+`tuna weights` (and REST `/weights`) is a read-only report: each match key's
+retained jobs, the weight of its latest job, its usable runs, median and
+p90 cores, and the weight `--weight auto` would get now. It changes nothing,
+so you can compare suggestions with today's weights before using `auto`.
+Runs recorded before schema 2 have no total CPU time and are never used.
+An older broker does not support `--weight auto`, `--key` or `tuna
+weights`; the runner and the command exit 70 and ask you to upgrade the
+broker.
 
 ### Wait for an existing job
 

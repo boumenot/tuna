@@ -37,8 +37,11 @@ func validateSubmission(req *pb.SubmitJobRequest) error {
 	if req == nil || !uuidPattern.MatchString(req.IdempotencyKey) {
 		return errors.New("canonical UUIDv4 idempotency key is required")
 	}
-	if req.Command == "" || !utf8.ValidString(req.Command) || strings.ContainsRune(req.Command, 0) || req.Weight == 0 {
-		return errors.New("nonempty UTF-8 command without NUL and positive weight are required")
+	if req.Command == "" || !utf8.ValidString(req.Command) || strings.ContainsRune(req.Command, 0) {
+		return errors.New("nonempty UTF-8 command without NUL is required")
+	}
+	if err := validWeightRequest(req); err != nil {
+		return err
 	}
 	if !validRunner(req.Runner) {
 		return errors.New("runner incarnation and positive process identity are required")
@@ -101,6 +104,9 @@ type Submission struct {
 	ServiceVersion string
 	ServiceRunID   int64
 	Admission      *Admission
+	// Weight is required for, and only for, a WEIGHT_MODE_AUTO request; it
+	// must be resolved in the same Write from the request's MatchKey.
+	Weight *WeightResolution
 }
 
 type SubmissionResult struct {
@@ -153,6 +159,15 @@ func (tx *Tx) Submit(req *pb.SubmitJobRequest, options Submission) (SubmissionRe
 	if options.Mode == contract.AdmissionNoWait && options.Admission != nil && options.Admission.Forced {
 		return result, errors.New("no-wait submissions cannot bypass normal admission")
 	}
+	auto := req.WeightMode == pb.WeightMode_WEIGHT_MODE_AUTO
+	if auto != (options.Weight != nil) {
+		return result, errors.New("automatic weight requires exactly one resolution")
+	}
+	weight, mode := req.Weight, "explicit"
+	if auto {
+		weight, mode = options.Weight.Decision.Weight, "auto"
+	}
+	key := MatchKey(req)
 	attempt := 1
 	if req.RetryOfJobId != nil {
 		var state, outcome string
@@ -208,14 +223,19 @@ func (tx *Tx) Submit(req *pb.SubmitJobRequest, options Submission) (SubmissionRe
 	err = tx.exec(`INSERT INTO jobs (id,idempotency_key,request_sha256,command,cwd,weight,state,
 		queued_at_ns,service_version,retry_of_job_id,attempt,client_name,client_version,client_os,
 		client_os_version,client_architecture,repository,branch,worklog,agent_session,purpose,commit_sha,
-		build_target,build_configuration,metadata_json,priority)
-		VALUES (?,?,?,?,?,?,'queued',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		id, req.IdempotencyKey, hash[:], req.Command, req.Cwd, req.Weight, tx.at,
+		build_target,build_configuration,metadata_json,priority,match_key,weight_mode)
+		VALUES (?,?,?,?,?,?,'queued',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		id, req.IdempotencyKey, hash[:], req.Command, req.Cwd, weight, tx.at,
 		options.ServiceVersion, req.RetryOfJobId, attempt, client.Name, client.Version,
 		optionalEnum(client.Os.String(), "CLIENT_OS_"), client.OsVersion, optionalEnum(client.Architecture.String(), "CLIENT_ARCHITECTURE_"),
-		a.Repository, a.Branch, a.Worklog, a.AgentSession, a.Purpose, a.CommitSha, a.BuildTarget, a.BuildConfiguration, string(metadata), contract.SubmitPriority(req))
+		a.Repository, a.Branch, a.Worklog, a.AgentSession, a.Purpose, a.CommitSha, a.BuildTarget, a.BuildConfiguration, string(metadata), contract.SubmitPriority(req), key, mode)
 	if err != nil {
 		return result, err
+	}
+	if auto {
+		if err := tx.saveWeightDecision(id, key, *options.Weight); err != nil {
+			return result, err
+		}
 	}
 	if options.Mode == contract.AdmissionNoWait {
 		if err := tx.reserve(id, req.Runner, options.ServiceRunID, *options.Admission); err != nil {
@@ -302,7 +322,7 @@ func (r *Reader) Job(id string) (*pb.Job, error) {
 		admitted_by_backfill,backfill_bypass_count,retry_of_job_id,attempt,
 		client_name,client_version,client_os,client_os_version,client_architecture,
 		repository,branch,worklog,agent_session,purpose,commit_sha,build_target,build_configuration,metadata_json,
-		coalesce(outcome_kind,''),exit_code,signal_number,signal_name,outcome_detail,priority FROM jobs WHERE id=?`,
+		coalesce(outcome_kind,''),exit_code,signal_number,signal_name,outcome_detail,priority,match_key FROM jobs WHERE id=?`,
 		[]any{id}, &j.JobId, &j.IdempotencyKey, &state, &j.Command, &j.Cwd, &j.Weight, &j.Forced,
 		&j.ServiceVersion, &queued, &admitted, &started, &finished,
 		&cancelled, &j.CancelReason, &acknowledged, &j.CancelFailureDetail,
@@ -311,7 +331,7 @@ func (r *Reader) Job(id string) (*pb.Job, error) {
 		&j.Client.Name, &j.Client.Version, &osName, &j.Client.OsVersion, &archName,
 		&j.Attribution.Repository, &j.Attribution.Branch, &j.Attribution.Worklog, &j.Attribution.AgentSession,
 		&j.Attribution.Purpose, &j.Attribution.CommitSha, &j.Attribution.BuildTarget, &j.Attribution.BuildConfiguration, &metadata,
-		&outcome, &o.ExitCode, &o.SignalNumber, &o.SignalName, &o.Detail, &j.Priority)
+		&outcome, &o.ExitCode, &o.SignalNumber, &o.SignalName, &o.Detail, &j.Priority, &j.MatchKey)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -377,11 +397,13 @@ func (r *Reader) Job(id string) (*pb.Job, error) {
 	}
 	summary := &pb.ResourceSummary{}
 	var completeness string
-	var elapsedMs, cpuMs *int64
+	var elapsedMs, cpuMs, totalMs *int64
+	var totalSource *string
 	err = r.scan(`SELECT elapsed_ms,cpu_time_ms,peak_cpu_percent,peak_combined_rss_bytes,
-		sample_count,measurement_completeness,incompleteness_reason FROM job_resource_summaries WHERE job_id=?`,
+		sample_count,measurement_completeness,incompleteness_reason,total_cpu_time_ms,total_cpu_source
+		FROM job_resource_summaries WHERE job_id=?`,
 		[]any{id}, &elapsedMs, &cpuMs, &summary.PeakCpuPercent, &summary.PeakCombinedRssBytes,
-		&summary.SampleCount, &completeness, &summary.IncompletenessReason)
+		&summary.SampleCount, &completeness, &summary.IncompletenessReason, &totalMs, &totalSource)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
@@ -392,8 +414,17 @@ func (r *Reader) Job(id string) (*pb.Job, error) {
 		if summary.CpuTime, err = r.storedDuration(cpuMs); err != nil {
 			return nil, err
 		}
+		if summary.TotalCpuTime, err = r.storedDuration(totalMs); err != nil {
+			return nil, err
+		}
+		if totalSource != nil {
+			summary.TotalCpuSource = pb.CpuTotalSource(pb.CpuTotalSource_value["CPU_TOTAL_SOURCE_"+strings.ToUpper(*totalSource)])
+		}
 		summary.Completeness = pb.MeasurementCompleteness(pb.MeasurementCompleteness_value["MEASUREMENT_COMPLETENESS_"+strings.ToUpper(completeness)])
 		j.Resources = summary
+	}
+	if j.WeightDecision, err = r.weightDecision(id); err != nil {
+		return nil, err
 	}
 	return j, nil
 }

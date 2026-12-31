@@ -71,6 +71,96 @@ named after database schema versions (`schema_v1.sql`, `schema_v2.sql`)
 describe schema versions, not service versions. The legacy event timestamp
 conversion stays for databases written by earlier builds.
 
+## Automatic job weights
+
+**Decision (#205).** A runner may ask the broker to choose a job's weight
+from the job's own past runs with `--weight auto`; an explicit numeric weight
+(including the `heavy` default) is unchanged on the wire and in behavior.
+The broker, not the runner, resolves `auto` because only it holds the
+history, the live capacity and the processor count, and it resolves it once:
+inside the write transaction that accepts the submission, before the no-wait
+admission decision, so the decision, the job and its reservation commit
+together. A retransmission with the same idempotency key returns the stored
+weight and explanation and never recomputes against newer history; a
+`--retries` retry is a new submission and resolves against the history at
+its own acceptance. A no-wait busy refusal stores only its key, as before.
+
+- **Contract.** `SubmitJobRequest` gains `weight_mode` (`AUTO`; unspecified
+  means the numeric `weight`, which must then be 0 for `AUTO`, so `auto` is
+  never encoded as an invalid number) and an optional `match_key`. Both join
+  the canonical hash as named extensions only when present, so earlier
+  hashes are unchanged. `Job` gains `match_key` and, for automatic weights,
+  a `WeightDecision` (basis, runs, median and p90 cores, cores per slot,
+  target, previous weight and whether capacity or the lowering limit
+  applied). `ResourceSummary` gains `total_cpu_time` and its
+  `total_cpu_source`; `ReportFinishedRequest` gains the runner's total and
+  source. `Health.automatic_weights` advertises support. An older broker
+  rejects the new request fields (its canonical hashing refuses unknown
+  fields), so the runner checks `automatic_weights` first and fails an
+  `auto` or `--key` submission with "upgrade the broker" before submitting.
+  The protocol range stays 1-1, so numeric submissions keep working between
+  any mix of old and new runners and brokers. Older clients ignore the new
+  fields; older monitors show the resolved weight as before.
+- **Match key.** Repository, then the worklog when recorded, then the
+  command with wrappers (`env`, assignments, `nix develop/shell -c`,
+  `caffeinate`, `direnv exec`, `time`, `nice`, `timeout`; a shell's `-c`
+  script keeps only the steps that do the work, without `cd`, tests,
+  output filters such as `| tail` and redirections), paths (interpreter scripts keep their
+  base name) and identifiers (UUIDs, hashes, numbers of four or more digits)
+  removed. `--key TEXT` replaces the whole key. The broker computes and
+  stores the key on every job, so numeric jobs contribute history; the
+  schema migration backfills keys for existing jobs.
+- **CPU source.** A job's total CPU is the CPU time the runner observes at
+  the root's exit: on macOS and Linux the root's wait accounting, which
+  includes every descendant the tree waited for; on Windows the job
+  object's accounting of every process that ran in it. Sampling now only
+  supplies peaks. Descendants that outlive or escape the root (orphans,
+  daemons) are not counted, so the source is recorded and never reported as
+  complete. The existing `cpu_time` keeps its meaning (sampled tree plus
+  the root's final wait delta). Investigation for #205 showed it
+  double-counts waited descendants that were also sampled: on this Mac 433
+  of 783 runs longer than 30 s averaged more cores than their own sampled
+  peak and 10 averaged more than its 6 CPUs. It is kept for compatibility
+  and analytics but never used for weights.
+- **Estimate.** Usable observations are runs with the same key that exited
+  with code 0, were not cancelled, ran at least 5 s and recorded a total
+  CPU source; cores are total CPU divided by root elapsed time. Over the
+  newest 20, by a durable observation sequence assigned when the finish
+  report records the total (never by wall-clock time), with at least 5,
+  the target is `ceil(p90 cores / cores per slot)` clamped to 1 and the
+  live capacity, where cores per slot is the broker's processor count
+  divided by its capacity. Percentiles use nearest rank. Each key keeps a
+  durable current weight (initially the default 2) and the observation
+  sequence of its last step. A higher target is adopted at once. A lower
+  target lowers the weight by one, and only when at least 5 usable runs
+  have been observed since the last step, so concurrent submissions over
+  the same history lower it at most once and runs on an overloaded machine
+  cannot pull it down quickly. Fewer than 5 usable runs falls back to 2.
+  Unusable runs never enter the estimate.
+- **Explanation.** The monitor's selected job and the CLI job lines show
+  the stored decision, for example `auto 3 (p90 4.3 cores, 20 runs)` or
+  `auto→default 2 (3 runs)`. `tuna weights` is a read-only report of each
+  key's run count, median and p90 cores, current weight and the weight the
+  next automatic submission would get; it never changes state.
+- **Scope.** `auto` is opt-in. No broker setting makes it the default in
+  this change; numeric submissions stay explicit. Enforcing budgets at run
+  time (#204) and over-reservation display (#203) are separate.
+- **Storage.** Schema version 2 adds the job's key, weight mode and
+  decision, the summary's total CPU and source, the observation sequence
+  and per-key estimates. It is Tuna's first released migration: the broker
+  takes its pre-migration backup, and an older broker refuses the migrated
+  database. Earlier runs have no recorded total CPU source and are never
+  observations, so automatic weights start from new runs and fall back to 2
+  until a key has 5 (the user chose this over a bridge from the legacy
+  `cpu_time`, for simpler code).
+
+**Alternatives.** Resolving in the runner would need the history on every
+client and could not be atomic with admission. Recomputing on each read
+would let a retransmission change a committed job's weight. A protocol bump
+would make new runners refuse older brokers even for numeric weights.
+Using the legacy `cpu_time` would learn from double-counted observations.
+A machine-learning model is out of scope; the estimate uses percentiles.
+
 ## Repository skills and lifecycle
 
 Keep `tuna-modeling` repository-local. Use the

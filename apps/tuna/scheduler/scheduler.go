@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"runtime"
 	"slices"
 	"sync"
 	"time"
@@ -417,12 +418,15 @@ func (s *Scheduler) Submit(ctx context.Context, req *pb.SubmitJobRequest) (stora
 	now := s.clock()
 	events, err := s.write(ctx, func(tx *storage.Tx) error {
 		tx.ProjectEvent = s.project(true)
-		if _, err := s.fresh(tx, req); err != nil {
+		fresh, err := s.fresh(tx, req)
+		if err != nil {
 			return err
 		}
-		var err error
-		result, err = tx.Submit(req, storage.Submission{Mode: contract.AdmissionQueued,
-			ServiceVersion: s.version, ServiceRunID: s.run})
+		options := storage.Submission{Mode: contract.AdmissionQueued, ServiceVersion: s.version, ServiceRunID: s.run}
+		if options.Weight, err = s.resolveWeight(tx, req, fresh); err != nil {
+			return err
+		}
+		result, err = tx.Submit(req, options)
 		if err != nil || result.Busy {
 			return err
 		}
@@ -454,6 +458,30 @@ func (s *Scheduler) fresh(tx *storage.Tx, req *pb.SubmitJobRequest) (bool, error
 	}
 }
 
+// resolveWeight decides a fresh automatic submission's weight from history
+// committed before this transaction. An existing key keeps its stored
+// decision, so a retry never recalculates against newer runs.
+func (s *Scheduler) resolveWeight(tx *storage.Tx, req *pb.SubmitJobRequest, fresh bool) (*storage.WeightResolution, error) {
+	if !fresh || req.GetWeightMode() != pb.WeightMode_WEIGHT_MODE_AUTO {
+		return nil, nil
+	}
+	w, err := tx.ResolveWeight(storage.MatchKey(req), s.cfg.Capacity, s.coresPerSlot())
+	return &w, err
+}
+
+// coresPerSlot is the logical CPUs one weight unit represents at the
+// current capacity.
+func (s *Scheduler) coresPerSlot() float64 {
+	return float64(runtime.NumCPU()) / float64(max(s.cfg.Capacity, 1))
+}
+
+func submittedWeight(req *pb.SubmitJobRequest, options storage.Submission) uint32 {
+	if options.Weight != nil {
+		return options.Weight.Decision.Weight
+	}
+	return req.GetWeight()
+}
+
 // TrySubmitAndWatch registers the calling stream and makes exactly one
 // normal-admission decision, as if the candidate were queued after its
 // priority peers. It reserves the candidate only when it is the next normal choice;
@@ -479,6 +507,9 @@ func (s *Scheduler) TrySubmitAndWatch(ctx context.Context, req *pb.SubmitJobRequ
 			return err
 		}
 		options := storage.Submission{Mode: contract.AdmissionNoWait, ServiceVersion: s.version, ServiceRunID: s.run}
+		if options.Weight, err = s.resolveWeight(tx, req, fresh); err != nil {
+			return err
+		}
 		if fresh {
 			state, err := s.state(&tx.Reader, true, p.sharing)
 			if err != nil {
@@ -489,7 +520,7 @@ func (s *Scheduler) TrySubmitAndWatch(ctx context.Context, req *pb.SubmitJobRequ
 			if i := slices.IndexFunc(state.Queue, func(entry Entry) bool { return entry.Priority > priority }); i >= 0 {
 				position = i
 			}
-			state.Queue = slices.Insert(state.Queue, position, Entry{JobID: candidateID, Weight: req.GetWeight(), Priority: priority, Connected: true})
+			state.Queue = slices.Insert(state.Queue, position, Entry{JobID: candidateID, Weight: submittedWeight(req, options), Priority: priority, Connected: true})
 			d := Decide(state)
 			if ctx.Err() != nil {
 				return ErrStreamClosed
@@ -1102,4 +1133,21 @@ func (p *probe) freeMemory() *int64 {
 	}
 	free := int64(min(sample.AvailableMemoryBytes, 1<<62))
 	return &free
+}
+
+// WeightReport is the read-only automatic-weight report at the current
+// capacity.
+func (s *Scheduler) WeightReport(ctx context.Context) (*pb.WeightReport, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.usable(false); err != nil {
+		return nil, err
+	}
+	var report *pb.WeightReport
+	err := s.store.View(ctx, func(r *storage.Reader) error {
+		var err error
+		report, err = r.WeightReport(s.cfg.Capacity, s.coresPerSlot())
+		return err
+	})
+	return report, err
 }

@@ -366,6 +366,7 @@ public static class Presentation
         {
             details.Add($"Ran {Duration(elapsed.Seconds)}");
         }
+        details.AddRange(WeightDetails(job));
         if (job.AdmittedByBackfill)
         {
             details.Add("Admitted by backfill");
@@ -426,6 +427,40 @@ public static class Presentation
             AgentSession.From(job),
             details,
             warnings);
+    }
+
+    /// <summary>
+    /// How the broker chose an automatic weight, e.g. <c>Weight auto 3 · p90 4.3 cores over 20 runs</c>,
+    /// then the key it matched; empty for an explicit weight.
+    /// </summary>
+    public static IReadOnlyList<string> WeightDetails(Job job)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        if (job.WeightDecision is not { } d)
+        {
+            return [];
+        }
+        string text;
+        if (d.Basis == WeightDecision.Types.Basis.History)
+        {
+            text = string.Create(CultureInfo.InvariantCulture,
+                $"Weight auto {job.Weight} · p90 {d.P90Cores:0.0} cores over {d.Runs} runs");
+            if (d.Capped)
+            {
+                text += " · capped at capacity";
+            }
+            if (d.LoweringLimited)
+            {
+                text += string.Create(CultureInfo.InvariantCulture,
+                    $" · lowering toward {d.TargetWeight}, 1 step per {d.RunsNeeded} runs");
+            }
+        }
+        else
+        {
+            text = string.Create(CultureInfo.InvariantCulture,
+                $"Weight auto→default {job.Weight} · {d.Runs} of {d.RunsNeeded} runs needed");
+        }
+        return job.HasMatchKey ? [text, $"Matched as {job.MatchKey}"] : [text];
     }
 
     /// <summary>

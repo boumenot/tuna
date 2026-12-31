@@ -648,6 +648,7 @@ func (a *attempt) childExited(exit childExit) (result, bool) {
 			return r.client.ReportFinished(commandContext(c, a.cmd), &pb.ReportFinishedRequest{
 				JobId: jobID, GrantId: grant, Outcome: outcome, Runner: r.inc, Process: proc,
 				Elapsed: optionalMilliseconds(exit.elapsedMs), RootCpuTime: optionalMilliseconds(exit.rootCPUMs),
+				TotalCpuTime: optionalMilliseconds(exit.totalCPUMs), TotalCpuSource: exit.totalSource,
 			})
 		})
 	})

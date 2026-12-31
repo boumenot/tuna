@@ -15,6 +15,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"github.com/boumenot/tuna/apps/tuna/attribution"
 	"github.com/boumenot/tuna/apps/tuna/cli"
@@ -54,7 +55,11 @@ const (
 		"Runner options:\n" +
 		"  --port <port>          broker port on 127.0.0.1; required unless\n" +
 		"                         TUNA_PORT is set (--port wins)\n" +
-		"  --weight <weight>      heavy (default), light, or a positive integer\n" +
+		"  --weight <weight>      heavy (default), light, a positive integer, or auto\n" +
+		"                         (the broker chooses from this work's past runs;\n" +
+		"                         2 until it has 5 usable runs)\n" +
+		"  --key <text>           group runs for --weight auto under this key instead\n" +
+		"                         of the repository, worklog and command\n" +
 		"  --priority <integer>   queue admission priority (default 1337; lower first)\n" +
 		"  --repository <repo>    attribute the job to [HOST/]OWNER/NAME instead of\n" +
 		"                         the working directory's git remote\n" +
@@ -180,8 +185,16 @@ func dispatch(args []string, stdout, stderr io.Writer, l launcher) int {
 			o.Port, err = parsePort(value)
 		case "--weight":
 			var valid bool
-			if o.Weight, valid = runner.ParseWeight(value); !valid {
-				err = fmt.Errorf("--weight must be heavy, light or a positive integer")
+			if o.AutoWeight = value == "auto"; o.AutoWeight {
+				o.Weight = 0
+			} else if o.Weight, valid = runner.ParseWeight(value); !valid {
+				err = fmt.Errorf("--weight must be heavy, light, a positive integer or auto")
+			}
+		case "--key":
+			if value == "" || len(value) > storage.MaxMatchKeyBytes || !utf8.ValidString(value) || strings.ContainsRune(value, 0) {
+				err = fmt.Errorf("--key must be nonempty UTF-8 without NUL of at most %d bytes", storage.MaxMatchKeyBytes)
+			} else {
+				o.MatchKey = &value
 			}
 		case "--priority":
 			var n int64
@@ -323,7 +336,7 @@ func dispatchSupervise(args []string, stdout, stderr io.Writer, l launcher) int 
 	return l.supervise(supervisor.Options{Log: log, ServiceArgs: append([]string(nil), args...)})
 }
 
-var valued = map[string]bool{"--port": true, "--weight": true, "--priority": true, "--worklog": true, "--repository": true, "--retries": true}
+var valued = map[string]bool{"--port": true, "--weight": true, "--priority": true, "--worklog": true, "--repository": true, "--retries": true, "--key": true}
 
 // option reads a valued option written as "--name value" or "--name=value".
 // Each option may be given once.

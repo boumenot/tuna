@@ -549,18 +549,37 @@ func (tx *Tx) SaveResources(id string, s *pb.ResourceSummary) error {
 	if err != nil {
 		return fmt.Errorf("invalid CPU duration: %w", err)
 	}
+	total, err := contract.OptionalMilliseconds(s.TotalCpuTime)
+	if err != nil {
+		return fmt.Errorf("invalid total CPU duration: %w", err)
+	}
+	if _, ok := pb.CpuTotalSource_name[int32(s.TotalCpuSource)]; !ok ||
+		(total == nil) != (s.TotalCpuSource == pb.CpuTotalSource_CPU_TOTAL_SOURCE_UNSPECIFIED) {
+		return errors.New("total CPU time and its source must be reported together")
+	}
 	if _, err := tx.Job(id); err != nil {
 		return err
 	}
+	// A later summary without a total (a sampling checkpoint) keeps the
+	// runner's reported one.
 	if err := tx.exec(`INSERT INTO job_resource_summaries(job_id,elapsed_ms,cpu_time_ms,peak_cpu_percent,
-		peak_combined_rss_bytes,sample_count,measurement_completeness,incompleteness_reason,updated_at_ns)
-		VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(job_id) DO UPDATE SET
+		peak_combined_rss_bytes,sample_count,measurement_completeness,incompleteness_reason,updated_at_ns,
+		total_cpu_time_ms,total_cpu_source)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(job_id) DO UPDATE SET
 		elapsed_ms=excluded.elapsed_ms,cpu_time_ms=excluded.cpu_time_ms,peak_cpu_percent=excluded.peak_cpu_percent,
 		peak_combined_rss_bytes=excluded.peak_combined_rss_bytes,sample_count=excluded.sample_count,
 		measurement_completeness=excluded.measurement_completeness,incompleteness_reason=excluded.incompleteness_reason,
-		updated_at_ns=excluded.updated_at_ns`, id, elapsed, cpu, s.PeakCpuPercent, s.PeakCombinedRssBytes,
-		s.SampleCount, strings.ToLower(strings.TrimPrefix(s.Completeness.String(), "MEASUREMENT_COMPLETENESS_")), s.IncompletenessReason, tx.at); err != nil {
+		updated_at_ns=excluded.updated_at_ns,
+		total_cpu_time_ms=coalesce(excluded.total_cpu_time_ms,total_cpu_time_ms),
+		total_cpu_source=coalesce(excluded.total_cpu_source,total_cpu_source)`, id, elapsed, cpu, s.PeakCpuPercent, s.PeakCombinedRssBytes,
+		s.SampleCount, strings.ToLower(strings.TrimPrefix(s.Completeness.String(), "MEASUREMENT_COMPLETENESS_")), s.IncompletenessReason, tx.at,
+		total, totalCPUSource(s.TotalCpuSource)); err != nil {
 		return err
+	}
+	if total != nil {
+		if err := tx.recordWeightObservation(id); err != nil {
+			return err
+		}
 	}
 	return tx.jobChanged(id)
 }
