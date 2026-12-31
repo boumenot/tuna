@@ -40,7 +40,7 @@ internal sealed class ActiveWorkView
     };
     private readonly StackPanel selectedBody = new();
     private readonly StackPanel selectedPanel = new() { Margin = new Thickness(12), Background = Brushes.Transparent };
-    private readonly TextBlock selectedHeading = new() { Text = "Selected job", FontWeight = FontWeights.SemiBold, FontSize = 14, Margin = new Thickness(0, 0, 0, 6) };
+    private readonly SidebarHeading selectedHeading = new();
     private readonly SidebarCommandView command = new();
     private readonly SidebarMetadataView metadata;
     private readonly StackPanel details = new();
@@ -693,7 +693,7 @@ internal sealed class ActiveWorkView
 
     private void ShowSelected(MonitorState state, Job? job)
     {
-        SidebarActions.SetCopyJobId(this.selectedPanel, this.selectedHeading, job?.JobId);
+        this.selectedHeading.Show(this.selectedPanel, job?.JobId);
         this.selectedEmpty.Visibility = job is null ? Visibility.Visible : Visibility.Collapsed;
         this.selectedBody.Visibility = job is null ? Visibility.Collapsed : Visibility.Visible;
         if (job is null)

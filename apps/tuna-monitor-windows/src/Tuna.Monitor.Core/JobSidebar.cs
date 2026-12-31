@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace Tuna.Monitor;
@@ -88,8 +89,48 @@ public static partial class JobSidebar
     public static string? Branch(Job job, string? fallback = null) =>
         job.Attribution is { HasBranch: true, Branch.Length: > 0 } attribution ? attribution.Branch : fallback;
 
-    public static IReadOnlyList<ContextItem> Context(Job job) =>
-        [.. JobOutput.Context(job).Where(item => item.Label is "Repository" or "Commit" or "Purpose")];
+    public sealed record ContextItem(string Label, string Value, string? Help = null, Uri? Url = null);
+
+    public static IReadOnlyList<ContextItem> Context(Job job)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        var items = new List<ContextItem>();
+        foreach (var item in JobOutput.Context(job))
+        {
+            switch (item.Label)
+            {
+                case "Repository":
+                    items.Add(new(item.Label, item.Value, Url: RepositoryUrl(job)));
+                    break;
+                case "Commit":
+                    items.Add(item.Value.Length > 7 ? new(item.Label, item.Value[..7], item.Value) : new(item.Label, item.Value));
+                    break;
+                case "Purpose":
+                    items.Add(new(item.Label, item.Value));
+                    break;
+            }
+        }
+        if (job.State == JobState.Running && job.Process is { Pid: > 0 } process)
+        {
+            items.Add(new("PID", process.Pid.ToString(CultureInfo.InvariantCulture)));
+        }
+        return items;
+    }
+
+    public static Uri? RepositoryUrl(Job job)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        if (job.Attribution is not { HasRepository: true } attribution
+            || !attribution.Extra.TryGetValue(AttributionKey.RepositoryHost, out var host))
+        {
+            return null;
+        }
+        var parts = attribution.Repository.Split('/');
+        return parts.Length == 2 && parts.Prepend(host).All(part => part.Length > 0 && part.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '.' or '_' or ':'))
+            && Uri.TryCreate($"https://{host}/{parts[0]}/{parts[1]}", UriKind.Absolute, out var url)
+            ? url
+            : null;
+    }
 
     public static string? Platform(Job job, string? brokerVersion, ClientOS os, ClientArchitecture architecture, string osVersion)
     {

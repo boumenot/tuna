@@ -461,7 +461,7 @@ struct ActiveWorkView<Details: View>: View {
                 }
                 Divider()
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Selected job").font(.headline).help(selected?.jobID ?? "")
+                    SidebarHeading(jobID: selected?.jobID)
                     if let job = selected {
                         self.details(job).id(job.jobID)
                     } else {

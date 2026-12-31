@@ -3,7 +3,7 @@ import TunaContract
 import TunaMonitorCore
 
 struct JobContextView: View {
-    let items: [JobOutput.ContextItem]
+    let items: [JobSidebar.ContextItem]
 
     var body: some View {
         if !self.items.isEmpty {
@@ -13,9 +13,15 @@ struct JobContextView: View {
                     ForEach(self.items, id: \.label) { item in
                         GridRow {
                             Text(item.label).foregroundStyle(.secondary)
-                            Text(item.value)
-                                .font(Self.monospaced(item.label) ? .callout.monospaced() : .callout)
-                                .fixedSize(horizontal: false, vertical: true)
+                            Group {
+                                if let url = item.url {
+                                    Link(item.value, destination: url).help(url.absoluteString)
+                                } else {
+                                    Text(item.value).help(item.help ?? "")
+                                }
+                            }
+                            .font(Self.monospaced(item.label) ? .callout.monospaced() : .callout)
+                            .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
@@ -25,7 +31,7 @@ struct JobContextView: View {
     }
 
     private static func monospaced(_ label: String) -> Bool {
-        ["Cwd", "Branch", "Agent session", "Commit"].contains(label)
+        ["Cwd", "Branch", "Agent session", "Commit", "PID"].contains(label)
     }
 }
 

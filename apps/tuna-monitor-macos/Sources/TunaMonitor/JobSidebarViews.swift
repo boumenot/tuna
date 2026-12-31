@@ -39,6 +39,27 @@ struct SidebarCommandView: View {
     }
 }
 
+struct SidebarHeading: View {
+    let jobID: String?
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text("Selected job").font(.headline).help(self.jobID ?? "")
+            if let jobID {
+                Button {
+                    copySidebarText(jobID)
+                } label: {
+                    Image(systemName: "doc.on.doc")
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
+                .help("Copy job ID")
+                .accessibilityLabel("Copy job ID")
+            }
+        }
+    }
+}
+
 @MainActor
 func copySidebarText(_ text: String) {
     NSPasteboard.general.clearContents()

@@ -37,7 +37,7 @@ internal sealed class FinishedHistoryView
     private readonly StackPanel summary = new() { Margin = new Thickness(12) };
     private readonly StackPanel selected = new();
     private readonly StackPanel selectedPanel = new() { Margin = new Thickness(12), Background = Brushes.Transparent };
-    private readonly TextBlock selectedHeading = new() { Text = "Selected job", FontWeight = FontWeights.SemiBold, FontSize = 14, Margin = new Thickness(0, 0, 0, 6) };
+    private readonly SidebarHeading selectedHeading = new();
     private readonly SidebarCommandView command = new();
     private readonly SidebarMetadataView metadata;
     private readonly TextBlock selectedEmpty = new() { Foreground = MainWindow.Secondary, TextWrapping = TextWrapping.Wrap };
@@ -655,7 +655,7 @@ internal sealed class FinishedHistoryView
 
     private void ShowSelected(MonitorState state, FinishedHistoryEntry? entry)
     {
-        SidebarActions.SetCopyJobId(this.selectedPanel, this.selectedHeading, entry?.Job.JobId);
+        this.selectedHeading.Show(this.selectedPanel, entry?.Job.JobId);
         this.selectedEmpty.Visibility = entry is null ? Visibility.Visible : Visibility.Collapsed;
         this.command.Visibility = entry is null ? Visibility.Collapsed : Visibility.Visible;
         this.selected.Visibility = entry is null ? Visibility.Collapsed : Visibility.Visible;

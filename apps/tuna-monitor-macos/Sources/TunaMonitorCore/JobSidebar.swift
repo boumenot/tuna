@@ -87,8 +87,38 @@ public enum JobSidebar {
         job.attribution.hasBranch && !job.attribution.branch.isEmpty ? job.attribution.branch : fallback
     }
 
-    public static func context(_ job: Tuna_Job) -> [JobOutput.ContextItem] {
-        JobOutput.context(job).filter { ["Repository", "Commit", "Purpose"].contains($0.label) }
+    public struct ContextItem: Equatable {
+        public let label: String
+        public let value: String
+        public var help: String? = nil
+        public var url: URL? = nil
+    }
+
+    public static func context(_ job: Tuna_Job) -> [ContextItem] {
+        var items: [ContextItem] = JobOutput.context(job).compactMap { item -> ContextItem? in
+            switch item.label {
+            case "Repository": ContextItem(label: item.label, value: item.value, url: Self.repositoryURL(job))
+            case "Commit" where item.value.count > 7:
+                ContextItem(label: item.label, value: String(item.value.prefix(7)), help: item.value)
+            case "Commit", "Purpose": ContextItem(label: item.label, value: item.value)
+            default: nil
+            }
+        }
+        if job.state == .running, job.hasProcess, job.process.pid > 0 {
+            items.append(ContextItem(label: "PID", value: String(job.process.pid)))
+        }
+        return items
+    }
+
+    public static func repositoryURL(_ job: Tuna_Job) -> URL? {
+        guard job.attribution.hasRepository, let host = job.attribution.extra[AttributionKey.repositoryHost] else {
+            return nil
+        }
+        let parts = job.attribution.repository.split(separator: "/", omittingEmptySubsequences: false)
+        let valid = ([Substring(host)] + parts).allSatisfy { part in
+            !part.isEmpty && part.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "-._:".contains($0)) }
+        }
+        return parts.count == 2 && valid ? URL(string: "https://\(host)/\(parts[0])/\(parts[1])") : nil
     }
 
     public static func platform(

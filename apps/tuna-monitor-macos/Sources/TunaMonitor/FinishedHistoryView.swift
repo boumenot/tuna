@@ -90,7 +90,7 @@ struct FinishedHistoryView<Details: View>: View {
                         ScrollViewReader { proxy in
                             ScrollView {
                                 VStack(alignment: .leading, spacing: 7) {
-                                    Text("Selected job").font(.headline).help(selected?.id ?? "")
+                                    SidebarHeading(jobID: selected?.id)
                                     if let selected {
                                         self.details(selected.job).id(selected.id)
                                     } else {

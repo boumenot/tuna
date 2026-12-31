@@ -143,8 +143,9 @@ them on both platforms.
 
 ### Selected-job sidebar
 
-- The heading's tooltip is the full job ID. **Copy job ID** is on both the
-  row and sidebar context menus. No visible ID, session link, or repeat of
+- The heading's tooltip is the full job ID, and a copy icon beside the
+  heading copies it. **Copy job ID** is also on both the row and sidebar
+  context menus. No visible ID, session link, or repeat of
   the row's state, weight, start/queue time or elapsed/waiting time.
 - Worklogs show `repo · Worklog #N`, then one title line, truncated at the
   end. Both link to the same issue and show the full issue title on hover.
@@ -168,6 +169,12 @@ them on both platforms.
   display-only. Commands through eight lines are fully shown; longer ones
   start with six lines and `Show all N lines`. **Copy** always copies
   the recorded command verbatim, not the displayed lines.
+- **Job context** lists the repository, commit and purpose when recorded.
+  The repository links to `https://HOST/OWNER/NAME` only when the runner
+  recorded its host; otherwise it is plain text. The commit shows its first
+  seven characters, with the full hash on hover. A running job also shows
+  its command's `PID`; finished jobs don't, because the number may already
+  belong to another process.
 
 ### Clock
 

@@ -9,6 +9,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Media;
 
 namespace Tuna.Monitor;
 
@@ -95,6 +96,53 @@ internal sealed class SidebarCommandView : Border
     }
 }
 
+internal sealed class SidebarHeading : StackPanel
+{
+    private readonly TextBlock title = new() { Text = "Selected job", FontWeight = FontWeights.SemiBold, FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
+    private readonly Button copy = new()
+    {
+        Content = "\uE8C8",
+        FontFamily = MainWindow.Glyphs,
+        Foreground = MainWindow.Secondary,
+        Background = Brushes.Transparent,
+        BorderThickness = new Thickness(0),
+        Padding = new Thickness(3, 1, 3, 1),
+        Margin = new Thickness(6, 0, 0, 0),
+        VerticalAlignment = VerticalAlignment.Center,
+        ToolTip = "Copy job ID",
+        Visibility = Visibility.Collapsed,
+    };
+    private string? jobId;
+
+    public SidebarHeading()
+    {
+        this.Orientation = Orientation.Horizontal;
+        this.Margin = new Thickness(0, 0, 0, 6);
+        AutomationProperties.SetName(this.copy, "Copy job ID");
+        this.copy.Click += (_, _) =>
+        {
+            if (this.jobId is { } id)
+            {
+                SidebarActions.Copy(id);
+            }
+        };
+        this.Children.Add(this.title);
+        this.Children.Add(this.copy);
+    }
+
+    public void Show(FrameworkElement sidebar, string? id)
+    {
+        if (id == this.jobId)
+        {
+            return;
+        }
+        this.jobId = id;
+        this.title.ToolTip = id;
+        this.copy.Visibility = id is null ? Visibility.Collapsed : Visibility.Visible;
+        sidebar.ContextMenu = id is null ? null : new ContextMenu { Items = { SidebarActions.CopyJobId(id) } };
+    }
+}
+
 internal static class SidebarActions
 {
     public static MenuItem CopyJobId(string id)
@@ -102,15 +150,6 @@ internal static class SidebarActions
         var item = new MenuItem { Header = "Copy job ID" };
         item.Click += (_, _) => Copy(id);
         return item;
-    }
-
-    public static void SetCopyJobId(FrameworkElement sidebar, TextBlock heading, string? id)
-    {
-        if (!Equals(heading.ToolTip, id))
-        {
-            heading.ToolTip = id;
-            sidebar.ContextMenu = id is null ? null : new ContextMenu { Items = { CopyJobId(id) } };
-        }
     }
 
     public static void Copy(string text)

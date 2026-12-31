@@ -203,7 +203,9 @@ public sealed class MonitorFixtureTests
                     ["lines"] = new JsonArray([.. command.Lines.Select(line => (JsonNode)new JsonArray(line.Flag, line.Value))]),
                     ["initialLineCount"] = command.InitialLineCount,
                     ["copy"] = command.Original,
-                    ["context"] = new JsonArray([.. JobSidebar.Context(selected).Select(item => (JsonNode)$"{item.Label}: {item.Value}")]),
+                    ["context"] = new JsonArray([.. JobSidebar.Context(selected).Select(item => (JsonNode)(
+                        $"{item.Label}: {item.Value}" + (item.Url is { } url ? $" · link {url.AbsoluteUri.TrimEnd('/')}" : "")
+                        + (item.Help is { } help ? $" · hover {help}" : "")))]),
                 },
                 ["reason"] = reason?.Reason,
                 ["detail"] = reason?.Detail,
