@@ -10,6 +10,7 @@ struct TunaMonitorApp: App {
     @State private var session: MonitorSession
     @State private var diagnostics: DiagnosticsHost
     @State private var metadata = JobMetadata()
+    @State private var outputs = OutputWindows(preferences: OutputPreferences())
     private let port: Int
 
     init() {
@@ -42,11 +43,21 @@ struct TunaMonitorApp: App {
     var body: some Scene {
         Window("Tuna Monitor \(TunaContract.serviceVersion)", id: "main") {
             MonitorView(
-                session: self.session, port: self.port, diagnostics: self.diagnostics.status, metadata: self.metadata
+                session: self.session, port: self.port, diagnostics: self.diagnostics.status, metadata: self.metadata,
+                outputs: self.outputs
             )
             .frame(minWidth: 560, minHeight: 420)
             .task { self.session.start() }
         }
+        WindowGroup("Output", id: OutputWindows.id, for: String.self) { $jobID in
+            if let jobID {
+                OutputWindow(jobID: jobID, outputs: self.outputs, session: self.session)
+            }
+        }
+        .commandsRemoved()
+        .defaultSize(width: 900, height: 640)
+        .windowResizability(.contentMinSize)
+        .restorationBehavior(.disabled)
     }
 
     /// `--port N` (for example via `open … --args --port N`), then

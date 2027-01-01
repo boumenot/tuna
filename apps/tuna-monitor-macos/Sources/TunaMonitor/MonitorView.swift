@@ -10,12 +10,13 @@ struct MonitorView: View {
     var fixture: MonitorFixture?
     @State private var dockTile = DockTileView(frame: NSRect(x: 0, y: 0, width: 128, height: 128))
     @State private var page: MonitorFixture.View.Page
-    @State private var viewerJob: Tuna_Job?
-    @State private var outputPreferences: OutputPreferences
+    @State private var outputs: OutputWindows
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
 
     init(
         session: MonitorSession, port: Int, diagnostics: DiagnosticsHost.Status, metadata: JobMetadata,
-        fixture: MonitorFixture? = nil
+        outputs: OutputWindows? = nil, fixture: MonitorFixture? = nil
     ) {
         self.session = session
         self.port = port
@@ -23,7 +24,8 @@ struct MonitorView: View {
         self.metadata = metadata
         self.fixture = fixture
         self._page = State(initialValue: fixture?.view.page ?? .active)
-        self._outputPreferences = State(initialValue: OutputPreferences(fixture: fixture?.view))
+        self._outputs = State(
+            initialValue: outputs ?? OutputWindows(preferences: OutputPreferences(fixture: fixture?.view)))
     }
 
     var body: some View {
@@ -96,13 +98,6 @@ struct MonitorView: View {
                 set: { self.session.suppressPendingConfirmation = $0 }
             )
         )
-        .sheet(
-            isPresented: Binding(get: { self.viewerJob != nil }, set: { if !$0 { self.viewerJob = nil } })
-        ) {
-            if let job = self.viewerJob {
-                self.outputViewer(job).frame(minWidth: 760, idealWidth: 900, minHeight: 480, idealHeight: 640)
-            }
-        }
         .overlay {
             if let fixture = self.fixture, fixture.view.outputViewer,
                 let job = state.recent.first(where: { $0.jobID == fixture.view.selectedJobID })
@@ -113,6 +108,9 @@ struct MonitorView: View {
         }
         .onChange(of: Presentation.dockTile(state), initial: true) { _, tile in
             if self.fixture == nil { self.dockTile.show(tile) }
+        }
+        .onDisappear {
+            if self.fixture == nil { self.outputs.closeAll(with: self.dismissWindow) }
         }
     }
 
@@ -231,7 +229,9 @@ struct MonitorView: View {
             self.sidebarMetadata(job, row: row, state: state)
             JobContextView(items: JobSidebar.context(job)).textSelection(.enabled)
             if let panel = JobOutput.panel(state, job: job) {
-                OutputPanelView(panel: panel, preferences: self.outputPreferences) { self.viewerJob = job }
+                OutputPanelView(panel: panel, preferences: self.outputs.preferences) {
+                    self.outputs.open(job, with: self.openWindow)
+                }
             }
             if job.attribution.hasBuildTarget {
                 Text("Target: \(job.attribution.buildTarget)").font(.callout).textSelection(.enabled)
@@ -252,15 +252,13 @@ struct MonitorView: View {
         }
     }
 
-    @ViewBuilder
-    private func outputViewer(_ job: Tuna_Job, initial: JobOutput.Full? = nil) -> some View {
+    private func outputViewer(_ job: Tuna_Job, initial: JobOutput.Full) -> some View {
         let session = self.session
         let jobID = job.jobID
-        OutputViewer(
+        return OutputViewer(
             job: job, reason: FailureReason.of(job)?.reason, initial: initial,
-            filter: self.fixture?.view.outputFilter ?? .all, preferences: self.outputPreferences,
-            load: { try await session.fullOutput(jobID) },
-            close: { self.viewerJob = nil })
+            filter: self.fixture?.view.outputFilter ?? .all, preferences: self.outputs.preferences,
+            load: { try await session.fullOutput(jobID) }, close: {})
     }
 
     @ViewBuilder

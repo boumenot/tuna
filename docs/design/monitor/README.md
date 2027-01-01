@@ -371,7 +371,7 @@ version verbatim; neither display is used for compatibility.
 | Confirmations | SwiftUI alerts | `MessageBox` dialogs |
 | Context menus | SwiftUI `contextMenu` | WPF `ContextMenu` |
 | Workload charts | Swift Charts, with its axes and legends | Drawn on a WPF `Canvas` with the same series, colours and axis labels |
-| Full-output viewer | A sheet over the window | An owned window centred on the monitor |
+| Full-output viewer | A separate resizable window per job; reopening a job's output brings its window forward, and closing the monitor closes them | An owned, resizable window centred on the monitor, opened anew each time |
 
 ## Differences from the mockup
 
