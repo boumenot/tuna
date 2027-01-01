@@ -364,8 +364,9 @@ struct FinishedHistoryView<Details: View>: View {
                         .truncationMode(.middle)
                         .help(entry.job.command)
                     if let reason = entry.reason {
-                        (Text(reason.reason).bold().foregroundColor(Self.color(entry.outcome))
-                            + Text(reason.detail.map { " · \($0)" } ?? "").foregroundColor(.secondary))
+                        let reasonText = Text(reason.reason).bold().foregroundColor(Self.color(entry.outcome))
+                        let detailText = Text(reason.detail.map { " · \($0)" } ?? "").foregroundColor(.secondary)
+                        Text("\(reasonText)\(detailText)")
                             .font(.callout)
                             .lineLimit(1)
                             .truncationMode(.tail)
