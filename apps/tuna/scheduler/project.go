@@ -99,11 +99,14 @@ func (s *Scheduler) projectStatus(r *storage.Reader, st *pb.BrokerStatus, ready 
 	st.CpuLoadPercent = nil
 	if sample := s.lastSample; sample != nil {
 		free := int64(min(sample.AvailableMemoryBytes, math.MaxInt64))
-		cpuLoad := sample.CPULoadPercent
-		st.CpuLoadPercent = &cpuLoad
-		load1, load5, load15 := sample.LoadAverage1m, sample.LoadAverage5m, sample.LoadAverage15m
 		st.FreeMemoryBytes = &free
+		if sample.ProcessorCount != 0 {
+			*st.ProcessorCount = sample.ProcessorCount
+		}
 		if !sample.LoadAverageUnavailable {
+			cpuLoad := sample.CPULoadPercent
+			st.CpuLoadPercent = &cpuLoad
+			load1, load5, load15 := sample.LoadAverage1m, sample.LoadAverage5m, sample.LoadAverage15m
 			st.LoadAverage_1M, st.LoadAverage_5M, st.LoadAverage_15M = &load1, &load5, &load15
 		}
 	}

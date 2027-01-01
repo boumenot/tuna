@@ -213,9 +213,9 @@ most recent 10, 20, 25 or 50 jobs; it is
 marked current only after the event stream reaches the history query's
 sequence. The Workload tab draws the same charts, inspector and notes as
 the macOS view. The cancellation category includes signals following a cancellation
-request, which does not establish what caused the signal. Windows brokers
-report no load averages, so the status line
-omits them. The macOS Dock tile's equivalent appears as the
+request, which does not establish what caused the signal. The status line
+shows Windows load estimates when the broker has a valid reading. The macOS
+Dock tile's equivalent appears as the
 notification-area icon and the taskbar button: the same ring, label and
 stop light, with the queued count as a taskbar overlay badge and the
 state in the tooltip. The notification-area menu shows the window, pauses

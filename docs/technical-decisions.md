@@ -780,14 +780,29 @@ when ownership, DACL or reparse checks fail; no existing ACL is silently
 rewritten. SQLite file URIs normalize Windows separators while retaining WAL,
 foreign keys and synchronous FULL. Darwin alone keeps fullfsync.
 
-Windows has no load average. Existing protobuf/JSON fields are already
-optional and existing Go/Swift consumers accept absence, so Windows omits
-them without a contract change. Native available physical memory and interval
-CPU utilization determine sharing. Identity-bound process CPU/working-set
+Identity-bound process CPU/working-set
 samples feed the existing historical aggregate and retain its incompleteness
 warnings. `RtlGetVersion` provides native OS version attribution.
 Console interrupt/close events use Go's interrupt/SIGTERM mappings;
 Windows service-manager supervision is decided below.
+
+**Load averages (#226).** Replace interval CPU utilization in broker status
+and admission with normalized one-minute estimated load. PDH's English
+`Processor Information(_Total)\% Processor Time` is the
+[machine-wide aggregate across processor groups](https://www.zabbix.com/documentation/current/en/manual/appendix/items/system_cpu_util);
+pair it with
+`GetActiveProcessorCount(ALL_PROCESSOR_GROUPS)` for both the busy CPU
+estimate and normalization. `GetSystemTimes` and Go's `runtime.NumCPU`
+can describe only one group, so neither supplies inputs to this estimate.
+The separate PDH `System\Processor Queue Length` counter contributes zero
+if unavailable; a CPU counter failure instead makes load unavailable. The
+first valid reading seeds all three windows; subsequent observations use
+`exp(-elapsed/window)` as the weight on the previous average. The result is
+an approximation, not a native Unix load measure. PDH queries live only
+for the broker's sampling loop. Resource sharing still uses fresh native
+available physical memory; historical host utilization is unchanged.
+Existing optional protobuf fields carry the raw averages, processor count,
+and normalized load with no wire change.
 
 ## Windows broker supervision
 

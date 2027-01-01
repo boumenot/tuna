@@ -290,11 +290,10 @@ support the command.
 ### Live load limit
 
 `tuna load-limit PERCENT` accepts a positive whole percent and reports the
-effective setting on success and in `tuna status --json`. macOS and Linux
-compare the one-minute load average with the processor count times
-`PERCENT / 100`; 100 means one unit
-of load per logical CPU, and values above 100 allow more sharing. Windows
-uses the existing sampled CPU utilization instead. An increase rechecks
+effective setting on success and in `tuna status --json`. The broker
+compares the one-minute load average with the logical processor count times
+`PERCENT / 100`; 100 means one unit of load per logical CPU, and values
+above 100 allow more sharing. An increase rechecks
 admission immediately, but the 25% free-memory floor and 60-second settling
 period still apply. The limit affects jobs that would share the machine,
 not the first job or already held reservations. Restart restores the
@@ -303,9 +302,16 @@ startup flag or the default. Older brokers require an upgrade.
 `tuna status` and both monitors keep the raw 1m, 5m, and 15m load averages
 where available. When the head fits the remaining slots but cannot share
 the machine, the queue-head message gives the relevant percentages, for
-example `Waiting for CPU load: 302% of 6 cores (limit 100%)`. On Windows
-that warning uses CPU utilization instead. Other warnings identify the
-free-memory floor, settling interval, or unavailable resource readings.
+example `Waiting for CPU load: 302% of 6 cores (limit 100%)`. Other warnings
+identify the free-memory floor, settling interval, or unavailable readings.
+
+Windows estimates load rather than reading a Unix load average. About every
+five seconds, even when no Tuna jobs are queued, the broker adds the system
+processor queue length to its estimate of how many logical CPUs are busy.
+Each average starts at the first valid reading and smooths later readings
+over its own window. If the queue counter cannot be read, only busy CPUs
+contribute. Until a valid CPU reading arrives, or while CPU readings are
+unavailable, the broker omits load and jobs cannot share the machine.
 
 ### Automatic weights
 

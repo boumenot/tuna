@@ -441,10 +441,9 @@ restarts only its own supervised broker (logon task) and waits for readiness; se
 bootstrap or cutover without a compatible shared broker requires explicit
 authorization. Native Windows runner/broker adapters are implemented;
 full checks and installation still require a compatible installed shared
-broker. Windows has no Unix load average: the existing optional status fields
-are omitted, while native memory availability and interval CPU utilization
-govern resource sharing. Process CPU time and observed working-set peaks are
-historical metrics, not release evidence.
+broker. Windows uses [estimated load averages](scheduler.md#policy) and
+native memory availability for resource sharing. Process CPU time and
+observed working-set peaks are historical metrics, not release evidence.
 
 ### Continuous integration
 
