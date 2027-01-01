@@ -82,15 +82,25 @@ void main() {
       );
     });
 
-    test('CI native command failure stops before broker bootstrap', () async {
+    test('CI prepares Go temp before checks and stops on failure', () async {
       await File('${repo.path}/tool/ci-windows.ps1')
           .copy('${checkout.path}/tool/ci-windows.ps1');
-      for (final name in [
-        'setup-windows-toolchain.ps1',
-        'check-windows-toolchain.ps1',
-      ]) {
-        await File('${checkout.path}/tool/$name').writeAsString('exit 0\r\n');
-      }
+      await File('${checkout.path}/tool/setup-windows-toolchain.ps1')
+          .writeAsString('exit 0\r\n');
+      await File('${checkout.path}/tool/check-windows-toolchain.ps1')
+          .writeAsString(r'''
+$root = Split-Path -Parent $PSScriptRoot
+$sdk = Join-Path $env:RUNNER_TEMP 'tuna-toolchain'
+if ($env:GOTMPDIR -ne (Join-Path $root 'build\go-tmp') -or
+    -not (Test-Path -LiteralPath $env:GOTMPDIR -PathType Container)) {
+    throw 'Go temp directory is not ready for the toolchain check.'
+}
+if ($env:GOCACHE -ne (Join-Path $sdk 'go-build-cache') -or
+    $env:GOPATH -ne (Join-Path $sdk 'go-work') -or
+    $env:PUB_CACHE -ne (Join-Path $sdk 'pub-cache')) {
+    throw 'CI cache locations changed.'
+}
+''');
       await File('${bin.path}/dart.cmd').writeAsString(
         '@echo off\r\n'
         'if "%1"=="analyze" exit /b 23\r\n'
@@ -102,6 +112,7 @@ void main() {
         'RUNNER_OS': 'Windows',
         'RUNNER_ARCH': 'X64',
         'RUNNER_TEMP': temporary.path,
+        'GOTMPDIR': temporary.path,
       });
       final failed = await runScript('ci-windows.ps1', []);
       expect(failed.exitCode, isNot(0));

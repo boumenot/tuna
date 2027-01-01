@@ -30,6 +30,7 @@ $env:GOENV = 'off'
 $env:GOTELEMETRY = 'off'
 $env:GOPATH = Join-Path $sdk 'go-work'
 $env:GOCACHE = Join-Path $sdk 'go-build-cache'
+$env:GOTMPDIR = [IO.Directory]::CreateDirectory((Join-Path $root 'build\go-tmp')).FullName
 $env:PUB_CACHE = Join-Path $sdk 'pub-cache'
 $env:TLA2TOOLS_JAR = Join-Path $sdk 'tla2tools.jar'
 $env:DOTNET_ROOT = Join-Path $sdk 'dotnet'

@@ -378,13 +378,14 @@ settings. Choose a directory you explicitly want to create:
 $Sdk = Join-Path $env:USERPROFILE 'dev\tuna-toolchain'
 powershell.exe -NoProfile -File .\tool\setup-windows-toolchain.ps1 -Destination $Sdk
 
-# These environment changes affect this PowerShell session only.
+# From the checkout root. These environment changes affect this session only.
 $env:GOROOT = Join-Path $Sdk 'go'
 $env:GOTOOLCHAIN = 'local'
 $env:GOENV = 'off'
 $env:GOTELEMETRY = 'off'
 $env:GOPATH = Join-Path $Sdk 'go-work'
 $env:GOCACHE = Join-Path $Sdk 'go-build-cache'
+$env:GOTMPDIR = [IO.Directory]::CreateDirectory((Join-Path (Get-Location).Path 'build\go-tmp')).FullName
 $env:PUB_CACHE = Join-Path $Sdk 'pub-cache'
 $env:TLA2TOOLS_JAR = Join-Path $Sdk 'tla2tools.jar'
 $env:DOTNET_ROOT = Join-Path $Sdk 'dotnet'
@@ -406,6 +407,14 @@ The checker verifies the native core-tool versions and the x64 host/SDK reports.
 The model harness runs the pinned jar with Java on Windows; it uses `tlc`
 from Nix unchanged on macOS/Linux. Setup failures retain the explicitly
 chosen directory for inspection and never overwrite an existing destination.
+
+The local setup and Windows CI both put Go build intermediates in the
+checkout's Git-ignored `build\go-tmp` directory, separate from the Go caches.
+Create it before Go starts: Go creates its per-build work directories inside
+`GOTMPDIR` but doesn't create `GOTMPDIR` itself. Rerunning the setup reuses it.
+If Defender already excludes the checkout, this also keeps those intermediates
+out of `%TEMP%` without changing Defender settings. Keep `%TEMP%` scanned:
+downloads, browsers, and installers can write files there.
 
 From a fresh checkout, after configuring the toolchain:
 
