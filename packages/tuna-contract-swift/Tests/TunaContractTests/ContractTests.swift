@@ -1,6 +1,6 @@
 import Foundation
-import TunaContract
 import Testing
+import TunaContract
 
 private let submitJobHex =
     "0a2431623461323765632d376537352d346333612d396436322d33323236326538613836343812096461727420746573"

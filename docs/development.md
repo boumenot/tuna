@@ -221,7 +221,9 @@ just setup
 `just check` runs the language checks listed in [AGENTS.md](../AGENTS.md#gates),
 including .NET builds on hosts with .NET application targets. `just fmt`
 applies Dart, Go and shell formatters, plus C# for the host's .NET solutions.
-On macOS, `just fmt --swift apps/tuna-monitor-macos/Package.swift` formats
+On macOS it also runs `swift format` with the root `.swift-format` on tracked
+handwritten Swift; generated bindings are excluded and `just check` does not
+check Swift. `just fmt --swift apps/tuna-monitor-macos/Package.swift` formats
 only the named Swift file. Give one or more tracked handwritten Swift
 paths relative to the repository root; regenerate bindings separately.
 Use `just fmt --dry-run` or `just fmt --dry-run --swift <file...>` to see

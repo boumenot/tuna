@@ -1,6 +1,6 @@
 import Foundation
-import TunaContract
 import Observation
+import TunaContract
 
 /// Keeps `state` synchronized with the broker: checks health, follows
 /// `WatchEvents`, resumes after disconnects, refreshes from a snapshot after
@@ -50,7 +50,8 @@ public final class MonitorSession {
     /// never started, so `state` does not change.
     public convenience init(showing state: MonitorState) {
         self.init(
-            client: UnavailableBrokerClient(message: "fixture render"), confirmationPreferences: ConfirmationPreferences())
+            client: UnavailableBrokerClient(message: "fixture render"),
+            confirmationPreferences: ConfirmationPreferences())
         self.state = state
     }
 
@@ -255,7 +256,8 @@ public final class MonitorSession {
                     }
                 } else if let failure = error as? BrokerFailure, failure.isEventsExpired {
                     self.state.requireSnapshot(
-                        notice: "Event replay expired; refreshed from a new snapshot. Intermediate changes are not shown."
+                        notice:
+                            "Event replay expired; refreshed from a new snapshot. Intermediate changes are not shown."
                     )
                     self.markUnavailable("event replay expired; refreshing")
                     continue
@@ -355,7 +357,8 @@ public final class MonitorSession {
         if case .snapshot = event.event { wasSnapshot = true } else { wasSnapshot = false }
         let needsRefill: Bool
         if case .jobDeleted(let id) = event.event {
-            needsRefill = self.state.recentLoad == .available
+            needsRefill =
+                self.state.recentLoad == .available
                 && event.eventSeq > self.state.recentSnapshotSeq
                 && self.state.recent.contains { $0.jobID == id }
         } else {

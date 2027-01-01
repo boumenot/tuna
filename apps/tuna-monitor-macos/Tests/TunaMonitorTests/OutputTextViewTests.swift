@@ -12,7 +12,8 @@ struct OutputTextViewTests {
     @Test func viewerPassesMouseEventsToOutput() throws {
         _ = NSApplication.shared
         let fixture = try MonitorFixture(
-            data: Data(#"""
+            data: Data(
+                #"""
                 {
                   "now":"2026-01-01T00:00:00Z",
                   "recent":{"jobs":[{"jobId":"copy","state":"JOB_STATE_FINISHED","command":"copy probe"}]},
@@ -40,8 +41,9 @@ struct OutputTextViewTests {
         let pasteboard = NSPasteboard.withUniqueName()
         defer { pasteboard.releaseGlobally() }
         let method = try #require(class_getClassMethod(NSPasteboard.self, #selector(getter: NSPasteboard.general)))
-        let replacement = imp_implementationWithBlock({ (_: AnyObject) -> NSPasteboard in pasteboard }
-            as @convention(block) (AnyObject) -> NSPasteboard)
+        let replacement = imp_implementationWithBlock(
+            { (_: AnyObject) -> NSPasteboard in pasteboard }
+                as @convention(block) (AnyObject) -> NSPasteboard)
         let original = method_setImplementation(method, replacement)
         defer {
             method_setImplementation(method, original)
@@ -69,7 +71,8 @@ struct OutputTextViewTests {
     func selectionSurvivesIdenticalRefresh(wrapped: Bool) throws {
         _ = NSApplication.shared
         let fixture = try MonitorFixture(
-            data: Data(#"""
+            data: Data(
+                #"""
                 {
                   "now":"2026-01-01T00:00:00Z",
                   "fullOutput":{"lines":[
@@ -113,7 +116,8 @@ struct OutputTextViewTests {
     @Test func sheetRoutesCopyToOutput() throws {
         let app = NSApplication.shared
         let fixture = try MonitorFixture(
-            data: Data(#"""
+            data: Data(
+                #"""
                 {
                   "now":"2026-01-01T00:00:00Z",
                   "recent":{"jobs":[{"jobId":"copy","state":"JOB_STATE_FINISHED","command":"copy probe"}]},

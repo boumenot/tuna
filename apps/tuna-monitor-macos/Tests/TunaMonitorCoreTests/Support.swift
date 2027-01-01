@@ -1,6 +1,6 @@
 import Foundation
-import TunaContract
 import Synchronization
+import TunaContract
 import TunaMonitorCore
 
 final class FakeBroker: BrokerClient {

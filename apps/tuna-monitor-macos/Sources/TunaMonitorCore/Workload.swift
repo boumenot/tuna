@@ -217,10 +217,12 @@ public enum Workload {
             notes.append("No host CPU or memory samples in this window.")
         } else if response.hasHostCpuCoverageFrom, response.hostCpuCoverageFrom.date > from {
             notes.append(
-                "Host samples begin \(Self.stamp(response.hostCpuCoverageFrom.date, clock)); earlier buckets have no host data.")
+                "Host samples begin \(Self.stamp(response.hostCpuCoverageFrom.date, clock)); earlier buckets have no host data."
+            )
         } else if missing > 0 {
             notes.append(
-                "\(missing) of \(buckets.count) buckets have no host samples, for example while the broker was not running.")
+                "\(missing) of \(buckets.count) buckets have no host samples, for example while the broker was not running."
+            )
         }
         return notes
     }
@@ -264,7 +266,8 @@ public enum Workload {
         }) {
             lines.append(
                 "Host memory peak: \(Presentation.bytes(Int64(clamping: peak.element.hostMemoryUsedPeakBytes))) of "
-                    + "\(Presentation.bytes(Int64(clamping: peak.element.hostMemoryTotalBytes))) at \(buckets[peak.offset].label)")
+                    + "\(Presentation.bytes(Int64(clamping: peak.element.hostMemoryTotalBytes))) at \(buckets[peak.offset].label)"
+            )
         } else {
             lines.append("Host memory: not recorded")
         }
@@ -346,7 +349,8 @@ public enum Workload {
     ) -> String {
         guard stats[keyPath: has] else { return "—" }
         let duration = stats[keyPath: value]
-        return FinishedHistory.formatElapsed(FinishedHistory.measurement(seconds: duration.seconds, nanos: duration.nanos))
+        return FinishedHistory.formatElapsed(
+            FinishedHistory.measurement(seconds: duration.seconds, nanos: duration.nanos))
     }
 
     // MARK: Formatting

@@ -28,7 +28,8 @@ Commands:
   list                         Show applications and their host support.
   setup [--dry-run]             Check host tools and restore Dart dependencies.
   gates                        Run the language gates through Tuna.
-  fmt [--dry-run]                Format Dart, Go, shell and applicable C# sources.
+  fmt [--dry-run]                Format Dart, Go, shell, applicable C# and, on
+                                macOS, handwritten Swift sources.
   fmt [--dry-run] --swift <file...>
                                 Format only named, tracked Swift files on macOS.
   build <app|all>              Compile into build/<app>/. Does not run tests.

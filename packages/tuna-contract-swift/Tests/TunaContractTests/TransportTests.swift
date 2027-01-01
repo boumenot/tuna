@@ -2,18 +2,19 @@ import Foundation
 import GRPCCore
 import GRPCNIOTransportHTTP2TransportServices
 import GRPCProtobuf
-import TunaContract
 import Testing
+import TunaContract
 
 private enum ProbeError: Error {
     case invalidPort
     case missingEvent
 }
 
-@Test(.enabled(
-    if: ProcessInfo.processInfo.environment["TUNA_TEST_SWIFT_PORT"] != nil,
-    "Run through the shared-port Go integration probe"
-))
+@Test(
+    .enabled(
+        if: ProcessInfo.processInfo.environment["TUNA_TEST_SWIFT_PORT"] != nil,
+        "Run through the shared-port Go integration probe"
+    ))
 func swiftGRPCSharedPort() async throws {
     guard let portText = ProcessInfo.processInfo.environment["TUNA_TEST_SWIFT_PORT"],
         let port = Int(portText), (1...65535).contains(port)

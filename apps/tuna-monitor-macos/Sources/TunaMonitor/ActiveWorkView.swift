@@ -156,7 +156,9 @@ struct ActiveWorkView<Details: View>: View {
             .foregroundStyle(chip.attention || chip.head ? color : .primary)
             .padding(.horizontal, 6)
             .frame(height: 22)
-            .overlay { RoundedRectangle(cornerRadius: 3).stroke(color.opacity(chip.head || chip.attention ? 0.8 : 0.35)) }
+            .overlay {
+                RoundedRectangle(cornerRadius: 3).stroke(color.opacity(chip.head || chip.attention ? 0.8 : 0.35))
+            }
     }
 
     // MARK: Tabs and matrix
@@ -337,11 +339,16 @@ struct ActiveWorkView<Details: View>: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     Text((row.attention ? "⚠ " : "") + "\(row.status) · w\(row.weight)")
                         .font(.callout)
-                        .foregroundStyle(row.attention ? Color.orange : row.status == "Awaiting launch" ? .secondary : .primary)
+                        .foregroundStyle(
+                            row.attention ? Color.orange : row.status == "Awaiting launch" ? .secondary : .primary
+                        )
                         .lineLimit(1)
                         .frame(width: 190, alignment: .leading)
-                    self.bar(row.seconds, longest: longest, color: row.position == nil ? (row.attention ? .orange : .blue) : .gray)
-                        .frame(width: 60)
+                    self.bar(
+                        row.seconds, longest: longest,
+                        color: row.position == nil ? (row.attention ? .orange : .blue) : .gray
+                    )
+                    .frame(width: 60)
                     Text(row.secondsText ?? "—")
                         .font(.callout.monospacedDigit())
                         .frame(width: 92, alignment: .trailing)

@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
-import TunaContract
 import Testing
+import TunaContract
 
 @testable import TunaMonitorCore
 
@@ -113,7 +113,8 @@ private func waitFor(seconds: Int = 10, _ condition: () -> Bool) async -> Bool {
     return condition()
 }
 
-private func launch(_ executable: String, _ arguments: [String], environment: [String: String] = [:]) throws -> Process {
+private func launch(_ executable: String, _ arguments: [String], environment: [String: String] = [:]) throws -> Process
+{
     let process = Process()
     process.executableURL = URL(fileURLWithPath: executable)
     process.arguments = arguments

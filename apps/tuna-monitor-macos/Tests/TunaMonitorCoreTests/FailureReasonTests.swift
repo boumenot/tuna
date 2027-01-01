@@ -18,7 +18,8 @@ import TunaContract
     }
 
     static var cases: [Case] {
-        let url = MonitorFixtureTests.directory.deletingLastPathComponent().appendingPathComponent("failure-reasons.json")
+        let url = MonitorFixtureTests.directory.deletingLastPathComponent().appendingPathComponent(
+            "failure-reasons.json")
         guard let data = try? Data(contentsOf: url),
             let file = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
             let cases = file["cases"] as? [[String: Any]]

@@ -10,7 +10,8 @@ struct SidebarCommandView: View {
         VStack(alignment: .leading, spacing: 5) {
             ScrollView(.horizontal) {
                 VStack(alignment: .leading, spacing: 2) {
-                    ForEach(0..<(self.expanded ? self.command.lines.count : self.command.initialLineCount), id: \.self) { index in
+                    ForEach(0..<(self.expanded ? self.command.lines.count : self.command.initialLineCount), id: \.self)
+                    { index in
                         let line = self.command.lines[index]
                         let flag = Text(verbatim: line.flag).foregroundColor(.secondary)
                         Text("\(flag)\(Text(verbatim: line.value))")
@@ -101,10 +102,13 @@ struct SidebarCheckoutView: View {
         .buttonStyle(.borderless)
         .font(.callout)
         .help(self.path)
-        .alert("Could not open Terminal", isPresented: Binding(
-            get: { self.error != nil },
-            set: { if !$0 { self.error = nil } }
-        )) {
+        .alert(
+            "Could not open Terminal",
+            isPresented: Binding(
+                get: { self.error != nil },
+                set: { if !$0 { self.error = nil } }
+            )
+        ) {
             Button("OK") { self.error = nil }
         } message: {
             Text(self.error ?? "")
