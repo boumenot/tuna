@@ -296,6 +296,9 @@
                         pkgs.git
                         pkgs.gh
                         pkgs.jq
+                        pkgs.just
+                        pkgs.shellcheck
+                        pkgs.shfmt
                         (tlaplus pkgs)
                       ];
                   }

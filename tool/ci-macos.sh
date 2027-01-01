@@ -68,8 +68,8 @@ for _ in $(seq 240); do
     echo "CI broker exited before readiness (exit $code)." >&2
     exit 1
   fi
-  if health="$(curl --fail --silent --show-error --max-time 2 http://127.0.0.1:49783/health 2>/dev/null)" &&
-    jq -e '.live and .ready and .serviceIdentity == "tuna"' <<<"$health" >/dev/null; then
+  if health="$(curl --fail --silent --show-error --max-time 2 http://127.0.0.1:49783/health 2>/dev/null)" \
+    && jq -e '.live and .ready and .serviceIdentity == "tuna"' <<<"$health" >/dev/null; then
     ready=1
     break
   fi
@@ -97,10 +97,16 @@ for fixture in docs/design/monitor/fixtures/*.json; do
   name="$(basename "$fixture" .json)"
   "build/tuna-monitor-macos/Tuna Monitor.app/Contents/MacOS/TunaMonitor" \
     --render-fixture "$fixture" --output "$screens/$name.png"
-  [[ -s $screens/$name.png ]] || { echo "No screenshot for $name." >&2; exit 1; }
+  [[ -s $screens/$name.png ]] || {
+    echo "No screenshot for $name." >&2
+    exit 1
+  }
   # Opaque, so the screenshot reads on any viewer background.
-  sips -g hasAlpha "$screens/$name.png" | grep -q 'hasAlpha: no' ||
-    { echo "Screenshot for $name has an alpha channel." >&2; exit 1; }
+  sips -g hasAlpha "$screens/$name.png" | grep -q 'hasAlpha: no' \
+    || {
+      echo "Screenshot for $name has an alpha channel." >&2
+      exit 1
+    }
 done
 gate dart tool/dev.dart package release
 gate nix build .#tuna --no-link --print-build-logs

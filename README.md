@@ -106,6 +106,25 @@ knows how to send heavy commands through Tuna.
 
 ## Contributing
 
+Run `just` to list the development commands. On macOS or Linux, start in
+`nix develop`; on Windows x64, install `just` with
+`winget install --id Casey.Just --exact` and prepare the
+[native toolchain](docs/development.md#windows-x64-development).
+
+Use `just setup` to check the toolchain and restore Dart packages.
+Run `just build <app|all>`, `just test <app|all>`, `just check`,
+`just verify <app|all>` and `just generate [--check]` through the installed
+Tuna runner. For example, on macOS or Linux:
+
+```bash
+"$HOME/.local/bin/tuna" --port 49783 -- just check
+"$HOME/.local/bin/tuna" --port 49783 -- just verify all
+```
+
+`just check` runs the language gates. `just verify all` builds and tests the
+host's applications through the existing `dart tool/dev.dart check all`.
+Hosted CI remains the merge gate.
+
 See [AGENTS.md](AGENTS.md), the
 [development lifecycle](docs/development-lifecycle.md) and
 [technical decisions](docs/technical-decisions.md).

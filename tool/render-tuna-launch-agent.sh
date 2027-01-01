@@ -9,13 +9,25 @@ fi
 binary=$1
 log=$2
 port=${3-49783}
-case "$binary" in /*) ;; *) echo "binary path must be absolute" >&2; exit 64 ;; esac
-case "$log" in /*) ;; *) echo "log path must be absolute" >&2; exit 64 ;; esac
+case "$binary" in /*) ;; *)
+  echo "binary path must be absolute" >&2
+  exit 64
+  ;;
+esac
+case "$log" in /*) ;; *)
+  echo "log path must be absolute" >&2
+  exit 64
+  ;;
+esac
 if [ "$binary" = "$log" ]; then
   echo "binary and log paths must differ" >&2
   exit 64
 fi
-case "$port" in ''|0*|*[!0-9]*) echo "port must be between 1 and 65535" >&2; exit 64 ;; esac
+case "$port" in '' | 0* | *[!0-9]*)
+  echo "port must be between 1 and 65535" >&2
+  exit 64
+  ;;
+esac
 if [ "${#port}" -gt 5 ] || [ "$port" -gt 65535 ]; then
   echo "port must be between 1 and 65535" >&2
   exit 64

@@ -50,8 +50,8 @@ tools="$(mktemp -d /tmp/tunaarchive-path.XXXXXX)"
 chmod 0755 "$tools"
 for tool in /usr/bin/*; do
   case "$(basename "$tool")" in
-  go | go[0-9]* | gofmt | dart* | nix*) ;;
-  *) ln -s "$tool" "$tools/" ;;
+    go | go[0-9]* | gofmt | dart* | nix*) ;;
+    *) ln -s "$tool" "$tools/" ;;
   esac
 done
 

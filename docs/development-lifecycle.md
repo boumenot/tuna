@@ -80,25 +80,24 @@ Hosted CI uses `nix develop .#ci` for pinned Go and Dart. Swift comes from
 system Xcode.
 
 ```bash
-dart pub get
-export GOTOOLCHAIN=local
-bash tool/check-host-toolchain.sh --race
-dart analyze
-dart format --output=none --set-exit-if-changed tool
-gofmt -l apps/tuna
-go -C apps/tuna vet ./...
-"$HOME/.local/bin/tuna" --port 49783 -- dart tool/dev.dart check all
+just setup
+"$HOME/.local/bin/tuna" --port 49783 -- just check
+"$HOME/.local/bin/tuna" --port 49783 -- just verify all
 ```
 
 On Windows x64, use the pinned native toolchain and PowerShell commands in
 the [Windows development instructions](development.md#windows-x64-development).
-The equivalent brokered gate is:
+The equivalent gates are:
 
 ```powershell
-& "$env:LOCALAPPDATA\Tuna\bin\tuna.exe" --port 49783 -- dart .\tool\dev.dart check all
+just setup
+& "$env:LOCALAPPDATA\Tuna\bin\tuna.exe" --port 49783 -- just check
+& "$env:LOCALAPPDATA\Tuna\bin\tuna.exe" --port 49783 -- just verify all
 ```
 
-`check all` builds and tests every application implemented for the host
+`just check` runs the [language gates](../AGENTS.md#gates), including .NET
+builds on macOS and Windows. `just verify all` calls `dart tool/dev.dart
+check all`, which builds and tests every application implemented for the host
 (on macOS, `tuna`, the Swift and .NET contract libraries and the monitor; the
 monitor's broker integration test runs when
 `build/tuna/tuna-test-broker` exists, which `check all` builds first; on
@@ -109,7 +108,7 @@ including broker/runner scenarios and their witnesses; TLC logs go under
 `build/tuna-model`.
 Focused tests run directly, e.g. `dart test tool/test/dev_test.dart` for the
 orchestrator.
-The two host-wide operations are brokered `check all` (build and test),
+Before installing, run brokered `just verify all` (build and test),
 then `dart tool/dev.dart install all` (deploy the unchanged validated
 artifacts, without builds/tests); use `nix develop -c` on macOS.
 Installation is not a verification gate
@@ -129,8 +128,7 @@ installer tests. An unavailable/incompatible shared broker blocks heavy
 validation; bootstrap/cutover exceptions must be explicitly authorized,
 never inferred from another worklog.
 Regenerate contract bindings through the shared runner with
-`nix develop -c tool/generate.sh` on macOS, or
-`powershell.exe -NoProfile -File .\tool\generate.ps1` on Windows; add
+`just generate` on macOS (inside `nix develop`) or Windows; add
 `--check` to verify them. Windows checks Go and C# bindings; macOS checks
 Go, Swift and C#. The `tuna-contract-dotnet` test target runs the .NET gRPC
 interoperability probe. The opt-in Swift gRPC interoperability probe

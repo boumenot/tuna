@@ -185,7 +185,7 @@ Dart must satisfy the workspace range `>=3.13.0 <4.0.0`, enforced by
 `dart pub get`. The shell requires Nix with `nix-command` and `flakes`
 enabled and provides the Protocol Buffers compiler (`protoc`) and Go protobuf/gRPC plugins
 (from pinned `nixpkgs-unstable`, see [flake.lock](../flake.lock)), Python 3,
-git, `gh`, `jq` and TLA+ 1.7.4 (`tlc`, `tlasany`, with a bundled Java 21
+git, `gh`, `jq`, `just`, ShellCheck, shfmt and TLA+ 1.7.4 (`tlc`, `tlasany`, with a bundled Java 21
 runtime). Windows and Nix pin the same stable release jar and SHA-256; the
 1.8.0 prerelease asset is republished upstream and must not be used as a
 fixed dependency. Dart runs only the `tool/` orchestrator. Swift comes from the
@@ -212,15 +212,20 @@ update`, then rerun all gates.
 Gates, from inside `nix develop`:
 
 ```bash
-dart pub get
-export GOTOOLCHAIN=local
-bash tool/check-host-toolchain.sh --race
-dart analyze
-dart format --output=none --set-exit-if-changed tool
-gofmt -l apps/tuna
-go -C apps/tuna vet ./...
-"$HOME/.local/bin/tuna" --port 49783 -- dart tool/dev.dart check all
+just
+just setup
+"$HOME/.local/bin/tuna" --port 49783 -- just check
+"$HOME/.local/bin/tuna" --port 49783 -- just verify all
 ```
+
+`just check` runs the language checks listed in [AGENTS.md](../AGENTS.md#gates),
+including .NET builds on hosts with .NET application targets. `just fmt`
+applies Dart, Go and shell formatters, plus C# for the host's .NET solutions.
+On macOS, `just fmt --swift apps/tuna-monitor-macos/Package.swift` formats
+only the named Swift file. Give one or more tracked handwritten Swift
+paths relative to the repository root; regenerate bindings separately.
+Use `just fmt --dry-run` or `just fmt --dry-run --swift <file...>` to see
+the commands without editing files.
 
 The root `pubspec.yaml` is a pub workspace over `tool`. Focused tests, such
 as `dart test tool/test/dev_test.dart` or a single Go package, run directly.
@@ -321,16 +326,21 @@ From the Linux checkout, after installation and admission:
 ```bash
 export GOTOOLCHAIN=local
 nix develop                 # default shell; .#tuna is a package, not a shell
-bash tool/check-host-toolchain.sh --race
-dart pub get --enforce-lockfile
-dart analyze
-dart format --output=none --set-exit-if-changed tool
+just setup
 python3 tool/test/host_toolchain_test.py
 dart test tool/test/dev_test.dart --name '^targets '
 dart test tool/test/ci_macos_test.dart tool/test/ci_linux_test.dart
 ```
 
-Under that arrangement, run heavy commands sequentially:
+With a compatible Linux runner and broker installed, run the language
+gates through Tuna:
+
+```bash
+"$HOME/.local/bin/tuna" --port 49783 -- just check
+```
+
+Under the admission arrangement above, run the remaining bootstrap checks
+sequentially:
 
 ```bash
 nix flake check --system x86_64-linux
@@ -398,13 +408,22 @@ chosen directory for inspection and never overwrite an existing destination.
 From a fresh checkout, after configuring the toolchain:
 
 ```powershell
-dart pub get
-dart analyze
-dart format --output=none --set-exit-if-changed tool
-gofmt -l apps\tuna
-go -C apps\tuna vet ./...
+just
+just setup
+& "$env:LOCALAPPDATA\Tuna\bin\tuna.exe" --port 49783 -- just check
+& "$env:LOCALAPPDATA\Tuna\bin\tuna.exe" --port 49783 -- just verify all
+```
+
+Install `just` with `winget install --id Casey.Just --exact`, and put
+PowerShell 7.4 or newer (`pwsh.exe`), `shellcheck` and `shfmt` on `PATH`.
+Recipes use `pwsh -CommandWithArgs` to preserve argument boundaries even
+when launched from Windows PowerShell. Use `just test all` through the same
+runner to run the test suites without the orchestrator's build phase.
+
+Focused checks are still available:
+
+```powershell
 dart test tool\test\dev_test.dart
-dotnet test packages\tuna-contract-dotnet\TunaContract.slnx -p:RestoreLockedMode=true
 python .\tool\test\model_command_test.py
 & "$env:LOCALAPPDATA\Tuna\bin\tuna.exe" --port 49783 -- dart .\tool\dev.dart check tuna
 & "$env:LOCALAPPDATA\Tuna\bin\tuna.exe" --port 49783 -- dart .\tool\dev.dart check tuna-contract-dotnet
@@ -414,7 +433,7 @@ Go sources check out with LF so `gofmt -l` works even with
 `core.autocrlf=true`. An older checkout may retain CRLF until it is safely
 refreshed; preserve local edits when doing so.
 
-For installation, first run the brokered `check all` command above to create
+For installation, first run the brokered `just verify all` command above to create
 the validation receipt, then separately authorize deployment, let jobs drain,
 exit the monitor, and run `dart .\tool\dev.dart install all`. It stops and
 restarts only its own supervised broker (logon task) and waits for readiness; see

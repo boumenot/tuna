@@ -2,7 +2,7 @@
 # Direct preflight only; this does not grant admission to builds or race tests.
 set -euo pipefail
 
-if [[ $# -gt 1 || ( $# -eq 1 && $1 != --race ) ]]; then
+if [[ $# -gt 1 || ($# -eq 1 && $1 != --race) ]]; then
   echo 'Usage: bash tool/check-host-toolchain.sh [--race]' >&2
   exit 64
 fi
@@ -26,9 +26,9 @@ if [[ ${1:-} == --race ]]; then
     exit 1
   fi
   read -r -a compiler <<<"$cc"
-  if [[ ${#compiler[@]} -eq 0 ]] ||
-    ! command -v "${compiler[0]}" >/dev/null ||
-    ! "${compiler[@]}" --version; then
+  if [[ ${#compiler[@]} -eq 0 ]] \
+    || ! command -v "${compiler[0]}" >/dev/null \
+    || ! "${compiler[@]}" --version; then
     echo 'Host C compiler is missing or unusable; install a compiler or set CC before cgo/race gates.' >&2
     exit 1
   fi

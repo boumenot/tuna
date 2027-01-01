@@ -37,8 +37,8 @@ go version
 dart --version
 # Containment needs the job user's systemd manager to delegate a scope; the
 # workflow starts it (linger) before entering the Nix shell.
-systemctl --user --no-pager show --property=Version,DefaultDelegate 2>/dev/null ||
-  true
+systemctl --user --no-pager show --property=Version,DefaultDelegate 2>/dev/null \
+  || true
 if ! busctl --user status >/dev/null 2>&1; then
   echo 'The user systemd manager is not reachable; Linux containment cannot be verified.' >&2
   exit 1
@@ -89,8 +89,8 @@ for _ in $(seq 240); do
     echo "CI broker exited before readiness (exit $code)." >&2
     exit 1
   fi
-  if health="$(curl --fail --silent --show-error --max-time 2 http://127.0.0.1:49783/health 2>/dev/null)" &&
-    jq -e '.live and .ready and .serviceIdentity == "tuna"' <<<"$health" >/dev/null; then
+  if health="$(curl --fail --silent --show-error --max-time 2 http://127.0.0.1:49783/health 2>/dev/null)" \
+    && jq -e '.live and .ready and .serviceIdentity == "tuna"' <<<"$health" >/dev/null; then
     ready=1
     break
   fi
@@ -107,7 +107,8 @@ gate() {
 }
 
 # The runner admits, runs and reports the job's own exit status.
-gate /bin/sh -c 'test -n "$TUNA_JOB_ID"'
+job_id="$(gate /usr/bin/printenv TUNA_JOB_ID)"
+[[ -n $job_id ]]
 code=0
 gate /bin/sh -c 'exit 3' || code=$?
 if [[ $code != 3 ]]; then
