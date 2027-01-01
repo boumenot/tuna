@@ -60,13 +60,13 @@ coverage:
 coverage:
     $ErrorActionPreference = 'Stop'; dart tool/dev.dart coverage tuna; exit $LASTEXITCODE
 
-# Format sources [--dry-run] or named Swift files on macOS [--swift <file...>].
+# Format sources, with handwritten Swift on macOS [--dry-run], or only named Swift files [--swift <file...>].
 [unix]
 [positional-arguments]
 fmt *args:
     dart tool/dev.dart fmt "$@"
 
-# Format sources [--dry-run] or named Swift files on macOS [--swift <file...>].
+# Format sources, with handwritten Swift on macOS [--dry-run], or only named Swift files [--swift <file...>].
 [windows]
 [positional-arguments]
 fmt *args:

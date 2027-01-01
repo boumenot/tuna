@@ -342,9 +342,31 @@ void main() {
         );
       });
 
-      test('default formatting does not include Swift', () async {
-        expect(await dev(['fmt', '--dry-run']), 0);
-        expect('$out', isNot(contains('"swift"')));
+      test(
+        'default formatting on macOS includes handwritten Swift only',
+        () async {
+          expect(await dev(['fmt', '--dry-run'], os: 'macos'), 0);
+          expect(
+            (jsonDecode('$out') as List).where((step) => step[0] == 'swift'),
+            [
+              ['swift', 'format', '--in-place', '--', other, selected],
+            ],
+          );
+        },
+      );
+
+      test('default formatting elsewhere omits Swift', () async {
+        for (final os in ['linux', 'windows']) {
+          out.clear();
+          expect(await dev(['fmt', '--dry-run'], os: os), 0);
+          expect('$out', isNot(contains('"swift"')));
+        }
+      });
+
+      test('gates do not check Swift formatting', () async {
+        expect(await dev(['gates'], os: 'macos'), 0);
+        expect(shell.steps, contains('shfmt -d'));
+        expect(shell.steps, isNot(contains('swift format')));
       });
 
       test('explicit formatting includes only the named Swift files', () async {

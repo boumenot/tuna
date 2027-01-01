@@ -135,7 +135,8 @@ struct Request: Equatable {
         var headers: [String: String] = [:]
         for line in lines.dropFirst() {
             guard let colon = line.firstIndex(of: ":") else { continue }
-            headers[line[..<colon].lowercased()] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            headers[line[..<colon].lowercased()] = line[line.index(after: colon)...].trimmingCharacters(
+                in: .whitespaces)
         }
         self.headers = headers
     }
@@ -183,8 +184,10 @@ struct Response: Equatable {
 
     func encoded() -> Data {
         let reason =
-            [200: "OK", 400: "Bad Request", 404: "Not Found", 405: "Method Not Allowed", 421: "Misdirected Request",
-             431: "Request Header Fields Too Large", 500: "Internal Server Error"][self.status] ?? "Error"
+            [
+                200: "OK", 400: "Bad Request", 404: "Not Found", 405: "Method Not Allowed", 421: "Misdirected Request",
+                431: "Request Header Fields Too Large", 500: "Internal Server Error",
+            ][self.status] ?? "Error"
         var head = "HTTP/1.1 \(self.status) \(reason)\r\n"
         head += "Content-Type: \(self.contentType)\r\nContent-Length: \(self.body.count)\r\n"
         head += "Cache-Control: no-store\r\nConnection: close\r\n"

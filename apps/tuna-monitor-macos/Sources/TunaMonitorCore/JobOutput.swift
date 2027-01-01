@@ -269,7 +269,9 @@ public enum JobOutput {
             }
             let summary = response.summary
             let finished = job.state == .finished
-            let lines = Self.hasOutput(summary) ? Self.lines(
+            let lines =
+                Self.hasOutput(summary)
+                ? Self.lines(
                     response.lines, startedAt: summary.capture.hasStartedAt ? summary.capture.startedAt : nil
                 )
                 .suffix(Int(Self.tailLines)) : []

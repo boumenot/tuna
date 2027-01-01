@@ -1,9 +1,9 @@
 import AppKit
 import Foundation
 import Observation
-import TunaContract
 import Synchronization
 import Testing
+import TunaContract
 
 @testable import TunaMonitorCore
 
@@ -256,7 +256,8 @@ import Testing
         let queued = Presentation.row(job("big", .queued, weight: 5), capacity: 4, now: self.now)
         #expect(queued.summary.contains("weight 5 (uses 4)"))
         #expect(queued.warnings.isEmpty)
-        #expect(Presentation.row(job("ok", .queued, weight: 4), capacity: 4, now: self.now).summary.contains("weight 4 ·"))
+        #expect(
+            Presentation.row(job("ok", .queued, weight: 4), capacity: 4, now: self.now).summary.contains("weight 4 ·"))
         var running = job("big", .running, weight: 5)
         running.grant.weight = 4
         #expect(Presentation.row(running, capacity: 4, now: self.now).summary.contains("weight 5 (uses 4)"))
@@ -424,7 +425,8 @@ import Testing
         queueEvent.queueChanged.headResourceBlock.observedPercent = 23.5
         queueEvent.queueChanged.headResourceBlock.thresholdPercent = 25
         _ = state.apply(queueEvent, at: self.now)
-        #expect(Presentation.statusLine(state)?.contains("Queue head: Waiting for free memory: 23.5% (floor 25%)") == true)
+        #expect(
+            Presentation.statusLine(state)?.contains("Queue head: Waiting for free memory: 23.5% (floor 25%)") == true)
 
         var statusEvent = Tuna_BrokerEvent()
         statusEvent.eventSeq = 3
@@ -517,10 +519,11 @@ import Testing
         deletion.eventSeq = 2
         deletion.jobDeleted = first.jobID
         stream.yield(deletion)
-        #expect(await eventually {
-            session.state.recent.map(\.jobID) == ["second", "replacement"]
-                && session.state.isRecentCurrent
-        })
+        #expect(
+            await eventually {
+                session.state.recent.map(\.jobID) == ["second", "replacement"]
+                    && session.state.isRecentCurrent
+            })
         #expect(broker.snapshot.recentRequests == 2)
     }
 
@@ -614,7 +617,8 @@ import Testing
         defer { session.stop() }
         broker.setHealth(.failure(BrokerFailure(code: "unavailable", message: "connection refused")))
         first.finish(throwing: BrokerFailure(code: "unavailable", message: "connection refused"))
-        #expect(await eventually { session.state.connection == .unavailable("cannot connect; is `tuna service` running?") })
+        #expect(
+            await eventually { session.state.connection == .unavailable("cannot connect; is `tuna service` running?") })
         #expect(session.state.queue.map(\.jobID) == ["q"])
 
         let resumed = broker.openStream()
@@ -719,10 +723,11 @@ import Testing
         let session = MonitorSession(client: broker, reconnectDelay: .milliseconds(20))
         session.start()
         defer { session.stop() }
-        #expect(await eventually {
-            if case .incompatible = session.state.connection { return true }
-            return false
-        })
+        #expect(
+            await eventually {
+                if case .incompatible = session.state.connection { return true }
+                return false
+            })
         #expect(broker.snapshot.watches.isEmpty)
     }
 
@@ -733,12 +738,13 @@ import Testing
         var event = heartbeatEvent(seq: 1, intervalMs: 1_000)
         event.heartbeat.heartbeatInterval.nanos = 1_000_000_000
         stream.yield(event)
-        #expect(await eventually {
-            if case .unavailable(let detail) = session.state.connection {
-                return detail.contains("invalid heartbeat interval")
-            }
-            return false
-        })
+        #expect(
+            await eventually {
+                if case .unavailable(let detail) = session.state.connection {
+                    return detail.contains("invalid heartbeat interval")
+                }
+                return false
+            })
     }
 
     @Test func failedBrokerStorageIsAnErrorAndNotWatched() async {
@@ -764,10 +770,11 @@ import Testing
         let session = MonitorSession(client: broker, reconnectDelay: .milliseconds(20))
         session.start()
         defer { session.stop() }
-        #expect(await eventually {
-            if case .incompatible = session.state.connection { return true }
-            return false
-        })
+        #expect(
+            await eventually {
+                if case .incompatible = session.state.connection { return true }
+                return false
+            })
         #expect(broker.snapshot.watches.isEmpty)
     }
 
@@ -778,7 +785,11 @@ import Testing
         #expect(await eventually { session.state.isRecentCurrent })
         let snapshotAt = try #require(session.state.lastUpdate)
         let changed = Mutex(false)
-        withObservationTracking { _ = session.state } onChange: { changed.withLock { $0 = true } }
+        withObservationTracking {
+            _ = session.state
+        } onChange: {
+            changed.withLock { $0 = true }
+        }
 
         try await Task.sleep(for: .milliseconds(10))
         stream.yield(heartbeatEvent(seq: 1))
@@ -802,10 +813,11 @@ import Testing
         defer { session.stop() }
         stream.yield(snapshotEvent(seq: 1))
         #expect(await eventually { session.state.isLive })
-        #expect(await eventually {
-            if case .unavailable(let message) = session.state.connection { return message.contains("no heartbeat") }
-            return false
-        })
+        #expect(
+            await eventually {
+                if case .unavailable(let message) = session.state.connection { return message.contains("no heartbeat") }
+                return false
+            })
     }
 
     @Test func routineControlsAreSentImmediately() async {
@@ -1072,13 +1084,17 @@ private func attributed(
     @Test func dockTileShowsLongestRunningWorklogOthersAndQueuedBadge() {
         var state = MonitorState()
         state.connection = .live
-        #expect(Presentation.dockTile(state) == .init(style: .idle, label: "—", otherRunning: 0, badge: nil, light: .unknown))
+        #expect(
+            Presentation.dockTile(state)
+                == .init(style: .idle, label: "—", otherRunning: 0, badge: nil, light: .unknown))
 
         state.active = [
             attributed("a", .running, worklog: "18"), attributed("b", .running), attributed("c", .reserved),
         ]
         state.queue = [job("q1", .queued), job("q2", .queued)]
-        #expect(Presentation.dockTile(state) == .init(style: .running, label: "#18", otherRunning: 1, badge: "2", light: .unknown))
+        #expect(
+            Presentation.dockTile(state)
+                == .init(style: .running, label: "#18", otherRunning: 1, badge: "2", light: .unknown))
 
         state.active = [attributed("b", .running), attributed("a", .running, worklog: "owner/repo#7")]
         #expect(Presentation.dockTile(state).label == "#?")
@@ -1180,7 +1196,8 @@ private func attributed(
         legacy.attribution.extra = [AttributionKey.repositoryHost: "ghe.example"]
         #expect(
             WorklogReference(legacy)
-                == WorklogReference(repository: "ghe.example/o/r", number: 16, url: URL(string: "https://ghe.example/o/r/issues/16")))
+                == WorklogReference(
+                    repository: "ghe.example/o/r", number: 16, url: URL(string: "https://ghe.example/o/r/issues/16")))
         // Unsafe recorded URLs and sessions from other agents are not linked.
         var other = attributed("c", .running, worklog: "o/r#2")
         other.attribution.extra = [AttributionKey.worklogURL: "javascript:alert(1)", AttributionKey.aiAgent: "other"]
@@ -1226,6 +1243,7 @@ private func attributed(
         #expect(recorded.count == 3)
         #expect(recorded.contains(["gh", "/w/sub", "issue", "view", "18", "--json", "title,url"]))
         #expect(recorded.contains(["gh", "-", "issue", "view", "9", "--json", "title,url", "--repo", "o/r"]))
-        #expect(recorded.contains(["git", "-", "-C", "/w/sub", "rev-parse", "--show-toplevel", "--abbrev-ref", "HEAD"]))
+        #expect(
+            recorded.contains(["git", "-", "-C", "/w/sub", "rev-parse", "--show-toplevel", "--abbrev-ref", "HEAD"]))
     }
 }

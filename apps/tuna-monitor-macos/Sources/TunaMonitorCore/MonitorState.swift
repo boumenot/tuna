@@ -209,19 +209,27 @@ public struct MonitorState: Equatable, Sendable {
 
     private static func sortedRecent(_ jobs: [Tuna_Job]) -> [Tuna_Job] {
         jobs.sorted {
-            ($0.hasFinishedAt ? $0.finishedAt.seconds : Int64.min,
-                $0.hasFinishedAt ? $0.finishedAt.nanos : Int32.min, $0.jobID)
-                > ($1.hasFinishedAt ? $1.finishedAt.seconds : Int64.min,
-                    $1.hasFinishedAt ? $1.finishedAt.nanos : Int32.min, $1.jobID)
+            (
+                $0.hasFinishedAt ? $0.finishedAt.seconds : Int64.min,
+                $0.hasFinishedAt ? $0.finishedAt.nanos : Int32.min, $0.jobID
+            )
+                > (
+                    $1.hasFinishedAt ? $1.finishedAt.seconds : Int64.min,
+                    $1.hasFinishedAt ? $1.finishedAt.nanos : Int32.min, $1.jobID
+                )
         }
     }
 
     private static func sortedActive(_ jobs: [Tuna_Job]) -> [Tuna_Job] {
         jobs.sorted {
-            ($0.hasAdmittedAt ? $0.admittedAt.seconds : Int64.max,
-                $0.hasAdmittedAt ? $0.admittedAt.nanos : Int32.max, $0.jobID)
-                < ($1.hasAdmittedAt ? $1.admittedAt.seconds : Int64.max,
-                    $1.hasAdmittedAt ? $1.admittedAt.nanos : Int32.max, $1.jobID)
+            (
+                $0.hasAdmittedAt ? $0.admittedAt.seconds : Int64.max,
+                $0.hasAdmittedAt ? $0.admittedAt.nanos : Int32.max, $0.jobID
+            )
+                < (
+                    $1.hasAdmittedAt ? $1.admittedAt.seconds : Int64.max,
+                    $1.hasAdmittedAt ? $1.admittedAt.nanos : Int32.max, $1.jobID
+                )
         }
     }
 }

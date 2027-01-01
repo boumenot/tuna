@@ -94,11 +94,13 @@ struct FinishedHistoryView<Details: View>: View {
                                     if let selected {
                                         self.details(selected.job).id(selected.id)
                                     } else {
-                                        Text(history.entries.isEmpty
-                                            ? "Finished job details will appear here."
-                                            : "Choose another outcome or clear the worklog filter.")
-                                            .font(.callout)
-                                            .foregroundStyle(.secondary)
+                                        Text(
+                                            history.entries.isEmpty
+                                                ? "Finished job details will appear here."
+                                                : "Choose another outcome or clear the worklog filter."
+                                        )
+                                        .font(.callout)
+                                        .foregroundStyle(.secondary)
                                     }
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -134,7 +136,8 @@ struct FinishedHistoryView<Details: View>: View {
         case .unavailable(let message):
             "Finished history unavailable: \(message). Shown results are not current; retrying."
         case .available:
-            self.state.isRecentCurrent ? nil : "Finished history is catching up or not live; shown results are not current."
+            self.state.isRecentCurrent
+                ? nil : "Finished history is catching up or not live; shown results are not current."
         }
     }
 
@@ -174,7 +177,9 @@ struct FinishedHistoryView<Details: View>: View {
                                     .opacity(visible.contains(where: { $0.id == entry.id }) ? 1 : 0.5)
                             }
                             .buttonStyle(.plain)
-                            .help("\(entry.outcome.title)\(entry.reason.map { " · \($0.reason)" } ?? ""): \(entry.job.command)")
+                            .help(
+                                "\(entry.outcome.title)\(entry.reason.map { " · \($0.reason)" } ?? ""): \(entry.job.command)"
+                            )
                             .accessibilityLabel("\(entry.outcome.title), \(entry.job.command)")
                         }
                     }
@@ -216,7 +221,9 @@ struct FinishedHistoryView<Details: View>: View {
                 .font(.callout)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 4)
-                .background(selected ? Color.blue.opacity(0.16) : Color.secondary.opacity(0.06), in: .rect(cornerRadius: 4))
+                .background(
+                    selected ? Color.blue.opacity(0.16) : Color.secondary.opacity(0.06), in: .rect(cornerRadius: 4)
+                )
                 .overlay {
                     RoundedRectangle(cornerRadius: 4)
                         .stroke(selected ? Color.blue.opacity(0.7) : Color.secondary.opacity(0.25))
@@ -301,11 +308,13 @@ struct FinishedHistoryView<Details: View>: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(history.entries.isEmpty ? "No retained finished jobs" : "No matching jobs")
                             .font(.headline)
-                        Text(history.entries.isEmpty
-                            ? "Finished jobs will appear here."
-                            : "Choose another outcome or clear the worklog filter.")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
+                        Text(
+                            history.entries.isEmpty
+                                ? "Finished jobs will appear here."
+                                : "Choose another outcome or clear the worklog filter."
+                        )
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(12)
@@ -429,7 +438,9 @@ struct FinishedHistoryView<Details: View>: View {
             Text(
                 "Mean \(FinishedHistory.formatElapsed(summary.mean)) · median \(FinishedHistory.formatElapsed(summary.median))"
             )
-            Text("Longest \(FinishedHistory.formatElapsed(summary.longest)) · measured \(summary.measured)/\(summary.total)")
+            Text(
+                "Longest \(FinishedHistory.formatElapsed(summary.longest)) · measured \(summary.measured)/\(summary.total)"
+            )
             Text("Root wall-clock elapsed · not CPU")
         }
         .font(.callout)

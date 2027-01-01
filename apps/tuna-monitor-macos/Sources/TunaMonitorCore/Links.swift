@@ -1,6 +1,6 @@
 import Foundation
-import TunaContract
 import Observation
+import TunaContract
 
 /// Attribution extra keys recorded by the tuna runner.
 public enum AttributionKey {
@@ -79,7 +79,8 @@ public struct AgentSession: Equatable, Sendable {
     public init?(_ job: Tuna_Job) {
         guard job.attribution.hasAgentSession, !job.attribution.agentSession.isEmpty else { return nil }
         let id = job.attribution.agentSession
-        let valid = id.count <= 128 && id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "._-".contains($0)) }
+        let valid =
+            id.count <= 128 && id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "._-".contains($0)) }
         let app = job.attribution.extra[AttributionKey.aiAgent] == "github_copilot_app_agent"
         self.init(id: id, url: app && valid ? URL(string: "ghapp://sessions/\(id)") : nil)
     }

@@ -134,14 +134,18 @@ struct OutputViewer: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(([Presentation.row(self.job, capacity: nil, now: nil).command] + [self.reason].compactMap { $0 })
-                        .joined(separator: " · "))
-                        .font(.headline.monospaced())
-                        .lineLimit(1)
-                    Text(([self.job.jobID] + [WorklogReference(self.job)?.qualifiedLabel].compactMap { $0 })
-                        .joined(separator: " · "))
-                        .font(.callout.monospaced())
-                        .foregroundStyle(.secondary)
+                    Text(
+                        ([Presentation.row(self.job, capacity: nil, now: nil).command] + [self.reason].compactMap { $0 })
+                            .joined(separator: " · ")
+                    )
+                    .font(.headline.monospaced())
+                    .lineLimit(1)
+                    Text(
+                        ([self.job.jobID] + [WorklogReference(self.job)?.qualifiedLabel].compactMap { $0 })
+                            .joined(separator: " · ")
+                    )
+                    .font(.callout.monospaced())
+                    .foregroundStyle(.secondary)
                 }
                 Spacer()
                 Button("Back to selected job", action: self.close).keyboardShortcut(.cancelAction)

@@ -135,7 +135,8 @@ public enum ActiveWork {
             if job.hasCancelRequestedAt { return "Cancelling" }
             if !job.runnerConnected {
                 return "Disconnected"
-                    + (job.hasGraceRemaining ? " · \(Presentation.duration(seconds: job.graceRemaining.seconds)) grace" : "")
+                    + (job.hasGraceRemaining
+                        ? " · \(Presentation.duration(seconds: job.graceRemaining.seconds)) grace" : "")
             }
             switch job.blockedReason {
             case .paused: return "Paused"
@@ -222,7 +223,8 @@ public enum ActiveWork {
     }
 
     /// Jobs per worklog: active and queued work, plus the finished window.
-    public static func activity(_ state: MonitorState, finishedLimit: Int = FinishedHistory.defaultLimit) -> [Activity] {
+    public static func activity(_ state: MonitorState, finishedLimit: Int = FinishedHistory.defaultLimit) -> [Activity]
+    {
         var keys: [FinishedHistory.Worklog] = []
         var rows: [FinishedHistory.Worklog: Activity] = [:]
         func add(_ job: Tuna_Job, _ update: (inout Activity) -> Void) {
@@ -238,7 +240,8 @@ public enum ActiveWork {
         for entry in FinishedHistory(jobs: state.recent, limit: finishedLimit).entries {
             add(entry.job) { $0.finished += 1 }
         }
-        return keys
+        return
+            keys
             .map { (key: $0, count: rows[$0]!.total) }
             .sorted(by: FinishedHistory.Worklog.ordered)
             .map { rows[$0.key]! }

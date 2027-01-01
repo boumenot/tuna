@@ -111,9 +111,13 @@ import TunaContract
         var last = Self.line(2, .stdout, "same day")
         last.elapsed = Google_Protobuf_Duration(seconds: 1, nanos: 0)
         let lines = JobOutput.lines([first, next, last], startedAt: start)
-        #expect(JobOutput.timestamp(lines[1], mode: .local, previous: lines[0], timeZone: zone).text == "2026-12-05 00:00:00.000001")
-        #expect(JobOutput.timestamp(lines[2], mode: .local, previous: lines[1], timeZone: zone).text == "00:00:00.999999")
-        #expect(JobOutput.timestamp(lines[1], mode: .utc, previous: lines[0], timeZone: zone).text == "08:00:00.000001Z")
+        #expect(
+            JobOutput.timestamp(lines[1], mode: .local, previous: lines[0], timeZone: zone).text
+                == "2026-12-05 00:00:00.000001")
+        #expect(
+            JobOutput.timestamp(lines[2], mode: .local, previous: lines[1], timeZone: zone).text == "00:00:00.999999")
+        #expect(
+            JobOutput.timestamp(lines[1], mode: .utc, previous: lines[0], timeZone: zone).text == "08:00:00.000001Z")
     }
 
     @Test func emptyCapturedOutputCannotOpenAViewer() {
@@ -145,10 +149,11 @@ import TunaContract
         summary.skippedBytes = 2048
         summary.skippedLines = 1234
         let full = JobOutput.Full(
-            summary: summary, lines: [
-            Self.line(0, .stdout, "a", newline: false), Self.line(1, .stdout, "b"), Self.line(2, .stderr, "e"),
-            Self.line(8, .stdout, "c"), Self.line(9, .stderr, "f"),
-        ])
+            summary: summary,
+            lines: [
+                Self.line(0, .stdout, "a", newline: false), Self.line(1, .stdout, "b"), Self.line(2, .stderr, "e"),
+                Self.line(8, .stdout, "c"), Self.line(9, .stderr, "f"),
+            ])
         let all = JobOutput.rows(full, filter: .all).map(Self.describe)
         #expect(
             all == ["0 out ab", "2 err e", "··· 2 KiB, 1,234 lines skipped ···", "8 out c", "9 err f"])

@@ -132,7 +132,9 @@ public enum Presentation {
         ].compactMap { $0 }
         if !loads.isEmpty { parts.append("load " + loads.joined(separator: " / ")) }
         var line = parts.joined(separator: " · ")
-        if let head = Self.headResourceText(state) ?? Self.blockedText(state.headBlockedReason, job: nil, capacity: status.capacity) {
+        if let head = Self.headResourceText(state)
+            ?? Self.blockedText(state.headBlockedReason, job: nil, capacity: status.capacity)
+        {
             line += "\nQueue head: \(head)"
         }
         return line
@@ -149,7 +151,8 @@ public enum Presentation {
             }
             return "Waiting for CPU utilization: \(percent) (limit \(limit))"
         case .freeMemory:
-            return String(format: "Waiting for free memory: %.1f%% (floor %g%%)", block.observedPercent, block.thresholdPercent)
+            return String(
+                format: "Waiting for free memory: %.1f%% (floor %g%%)", block.observedPercent, block.thresholdPercent)
         case .settling:
             return block.hasSettleInterval ? "Waiting for \(block.settleInterval.seconds) s between admissions" : nil
         case .sampleUnavailable:
@@ -241,13 +244,16 @@ public enum Presentation {
 
         var warnings: [String] = []
         if job.state == .queued {
-            if let blocked = Self.blockedText(job.blockedReason, job: job, capacity: capacity) { warnings.append(blocked) }
+            if let blocked = Self.blockedText(job.blockedReason, job: job, capacity: capacity) {
+                warnings.append(blocked)
+            }
         }
         // The broker projects runner connectivity only for queued jobs.
         if job.state == .queued, !job.runnerConnected {
             warnings.append(
                 "Runner disconnected"
-                    + (job.hasGraceRemaining ? "; \(Self.duration(seconds: job.graceRemaining.seconds)) grace left" : ""))
+                    + (job.hasGraceRemaining
+                        ? "; \(Self.duration(seconds: job.graceRemaining.seconds)) grace left" : ""))
         }
         if job.hasCancelRequestedAt, job.state != .finished {
             var text = "Cancellation requested"
@@ -315,7 +321,8 @@ public enum Presentation {
         let parts = [
             [os, client.hasOsVersion ? client.osVersion : nil].compactMap { $0 }.joined(separator: " "),
             architecture ?? "",
-            [client.hasName ? client.name : nil, client.hasVersion ? client.version : nil].compactMap { $0 }.joined(separator: " "),
+            [client.hasName ? client.name : nil, client.hasVersion ? client.version : nil].compactMap { $0 }.joined(
+                separator: " "),
         ].filter { !$0.isEmpty }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }

@@ -1,7 +1,7 @@
 import AppKit
-import TunaContract
 import Observation
 import SwiftUI
+import TunaContract
 import TunaMonitorCore
 
 @main
@@ -42,9 +42,10 @@ struct TunaMonitorApp: App {
     var body: some Scene {
         Window("Tuna Monitor \(TunaContract.serviceVersion)", id: "main") {
             MonitorView(
-                session: self.session, port: self.port, diagnostics: self.diagnostics.status, metadata: self.metadata)
-                .frame(minWidth: 560, minHeight: 420)
-                .task { self.session.start() }
+                session: self.session, port: self.port, diagnostics: self.diagnostics.status, metadata: self.metadata
+            )
+            .frame(minWidth: 560, minHeight: 420)
+            .task { self.session.start() }
         }
     }
 

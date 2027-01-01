@@ -100,9 +100,10 @@ import TunaContract
         let history = FinishedHistory(jobs: state.recent, limit: fixture.view.finishedLimit)
         result["finished"] = [
             "total": history.summary.total,
-            "counts": Dictionary(uniqueKeysWithValues: FinishedHistory.Outcome.allCases.map {
-                ($0.rawValue, history.summary.counts[$0] ?? 0)
-            }),
+            "counts": Dictionary(
+                uniqueKeysWithValues: FinishedHistory.Outcome.allCases.map {
+                    ($0.rawValue, history.summary.counts[$0] ?? 0)
+                }),
             "measured": history.summary.measured,
             "mean": FinishedHistory.formatElapsed(history.summary.mean),
             "median": FinishedHistory.formatElapsed(history.summary.median),
@@ -183,27 +184,28 @@ import TunaContract
             let view = fixture.view
             let filter = JobOutput.availableFilter(full.summary, view.outputFilter)
             var previous: JobOutput.Line?
-            result["viewer"] = [
-                "filter": filter.rawValue,
-                "filterTitles": JobOutput.Filter.allCases.map(\.title),
-                "timestampMode": view.timestampMode.rawValue,
-                "wrapLines": view.wrapLines,
-                "colors": view.colors,
-                "streams": Dictionary(
-                    uniqueKeysWithValues: JobOutput.Filter.allCases.map {
-                    ($0.rawValue, JobOutput.streamAvailable(full.summary, $0))
-                }),
-                "rows": JobOutput.rows(full, filter: filter).map { row -> String in
-                    switch row {
-                    case .line(let line):
-                        let label = JobOutput.timestamp(
-                            line, mode: view.timestampMode, previous: previous, timeZone: view.outputTimeZone)
-                        previous = line
-                        return (label.text.map { $0 + " " } ?? "") + (line.stderr ? "err " : "") + line.text
-                    case .skipped(let text): return text
-                    }
-                },
-            ] as [String: Any]
+            result["viewer"] =
+                [
+                    "filter": filter.rawValue,
+                    "filterTitles": JobOutput.Filter.allCases.map(\.title),
+                    "timestampMode": view.timestampMode.rawValue,
+                    "wrapLines": view.wrapLines,
+                    "colors": view.colors,
+                    "streams": Dictionary(
+                        uniqueKeysWithValues: JobOutput.Filter.allCases.map {
+                            ($0.rawValue, JobOutput.streamAvailable(full.summary, $0))
+                        }),
+                    "rows": JobOutput.rows(full, filter: filter).map { row -> String in
+                        switch row {
+                        case .line(let line):
+                            let label = JobOutput.timestamp(
+                                line, mode: view.timestampMode, previous: previous, timeZone: view.outputTimeZone)
+                            previous = line
+                            return (label.text.map { $0 + " " } ?? "") + (line.stderr ? "err " : "") + line.text
+                        case .skipped(let text): return text
+                        }
+                    },
+                ] as [String: Any]
         } else {
             result["viewer"] = NSNull()
         }

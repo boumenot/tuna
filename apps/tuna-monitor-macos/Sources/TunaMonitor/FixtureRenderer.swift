@@ -82,7 +82,8 @@ enum FixtureRenderer {
             NSColor.windowBackgroundColor.setFill()
             NSRect(origin: .zero, size: size).fill()
         }
-        content.draw(in: NSRect(origin: .zero, size: size), from: .zero, operation: .sourceOver, fraction: 1,
+        content.draw(
+            in: NSRect(origin: .zero, size: size), from: .zero, operation: .sourceOver, fraction: 1,
             respectFlipped: false, hints: nil)
         Self.drawScrollers(host, in: host, height: size.height)
         context.flushGraphics()
@@ -134,9 +135,11 @@ enum FixtureRenderer {
                 let container = scroll.text.textContainer
             {
                 var continuations = 0
-                manager.enumerateLineFragments(forGlyphRange: manager.glyphRange(for: container)) { _, _, _, glyphs, _ in
+                manager.enumerateLineFragments(forGlyphRange: manager.glyphRange(for: container)) {
+                    _, _, _, glyphs, _ in
                     let index = manager.characterIndexForGlyph(at: glyphs.location)
-                    let paragraph = (scroll.text.string as NSString).paragraphRange(for: NSRange(location: index, length: 0))
+                    let paragraph = (scroll.text.string as NSString).paragraphRange(
+                        for: NSRange(location: index, length: 0))
                     if index > paragraph.location { continuations += 1 }
                 }
                 guard continuations > 0, scroll.text.frame.width <= scroll.contentSize.width + 1

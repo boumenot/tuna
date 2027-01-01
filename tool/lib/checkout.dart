@@ -44,10 +44,7 @@ Future<int> _checkout(
         context.err.writeln('Swift formatting requires macOS with Xcode.');
         return unavailableExitCode;
       }
-      final tracked = (await _trackedFiles(context, [
-        '*.swift',
-        ':(exclude)packages/tuna-contract-swift/Sources/TunaContract/tuna.*.swift',
-      ])).toSet();
+      final tracked = (await _handwrittenSwift(context)).toSet();
       for (final path in swiftFiles) {
         if (!tracked.contains(path) ||
             await FileSystemEntity.type(
@@ -62,9 +59,7 @@ Future<int> _checkout(
           return usageExitCode;
         }
       }
-      steps = [
-        ('swift', ['format', '--in-place', '--', ...swiftFiles]),
-      ];
+      steps = [_swiftFormat(swiftFiles)];
     }
     if (dryRun) {
       context.out.writeln(
@@ -138,6 +133,9 @@ Future<List<_CheckoutStep>> _checkoutSteps(
   }
   final check = command == 'gates';
   final scripts = await _trackedFiles(context, ['*.sh']);
+  final swift = check || !mac
+      ? const <String>[]
+      : await _handwrittenSwift(context);
   return [
     if (check) (context.dart, ['analyze', '--fatal-infos']),
     (
@@ -174,8 +172,20 @@ Future<List<_CheckoutStep>> _checkoutSteps(
           ],
         ),
     ],
+    if (swift.isNotEmpty) _swiftFormat(swift),
   ];
 }
+
+_CheckoutStep _swiftFormat(List<String> files) =>
+    ('swift', ['format', '--in-place', '--', ...files]);
+
+Future<List<String>> _handwrittenSwift(DevContext context) => _trackedFiles(
+  context,
+  [
+    '*.swift',
+    ':(exclude)packages/tuna-contract-swift/Sources/TunaContract/tuna.*.swift',
+  ],
+);
 
 Future<List<String>> _trackedFiles(
   DevContext context,

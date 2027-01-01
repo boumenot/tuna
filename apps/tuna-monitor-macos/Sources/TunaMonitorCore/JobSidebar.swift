@@ -28,11 +28,13 @@ public enum JobSidebar {
                 if index > 0, options, JobSidebar.isFlag(token) {
                     if let split = token.firstIndex(of: "=") {
                         let raw = String(token[token.index(after: split)...])
-                        let value = token.hasPrefix("'")
+                        let value =
+                            token.hasPrefix("'")
                             ? String(JobSidebar.path("'" + raw, home: home).dropFirst())
                             : JobSidebar.path(raw, home: home)
                         lines.append(Line(flag: String(token[..<split]), value: "=" + value))
-                    } else if index + 1 < tokens.count, !JobSidebar.isFlag(tokens[index + 1]), tokens[index + 1] != "--" {
+                    } else if index + 1 < tokens.count, !JobSidebar.isFlag(tokens[index + 1]), tokens[index + 1] != "--"
+                    {
                         index += 1
                         lines.append(Line(flag: token, value: " " + JobSidebar.path(tokens[index], home: home)))
                     } else {
@@ -48,7 +50,8 @@ public enum JobSidebar {
     }
 
     private static func isFlag(_ token: String) -> Bool {
-        let candidate = token.hasPrefix("'") && token.hasSuffix("'") && token.contains("=") ? token.dropFirst() : token[...]
+        let candidate =
+            token.hasPrefix("'") && token.hasSuffix("'") && token.contains("=") ? token.dropFirst() : token[...]
         return candidate.first == "-"
             && candidate.drop(while: { $0 == "-" }).first.map { $0.isASCII && $0.isLetter } == true
     }
@@ -65,7 +68,7 @@ public enum JobSidebar {
         let prefix = String(path.prefix(normalizedHome.count))
         let rest = path.dropFirst(normalizedHome.count)
         if !normalizedHome.isEmpty,
-            (windows ? prefix.lowercased() == normalizedHome.lowercased() : prefix == normalizedHome),
+            windows ? prefix.lowercased() == normalizedHome.lowercased() : prefix == normalizedHome,
             rest.isEmpty || rest.first == "/" || (windows && rest.first == "\\")
         {
             return self.display(quote + "~" + rest.replacingOccurrences(of: "\\", with: windows ? "/" : "\\") + quote)
@@ -131,7 +134,8 @@ public enum JobSidebar {
     }
 
     public static func platform(
-        _ job: Tuna_Job, brokerVersion: String?, os: Tuna_ClientOS, architecture: Tuna_ClientArchitecture, osVersion: String
+        _ job: Tuna_Job, brokerVersion: String?, os: Tuna_ClientOS, architecture: Tuna_ClientArchitecture,
+        osVersion: String
     ) -> String? {
         guard job.hasClient else { return nil }
         let client = job.client

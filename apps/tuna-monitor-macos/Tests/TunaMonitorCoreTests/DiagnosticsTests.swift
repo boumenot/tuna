@@ -1,7 +1,7 @@
 import Foundation
-import TunaContract
 import Synchronization
 import Testing
+import TunaContract
 
 @testable import TunaMonitorCore
 
@@ -21,9 +21,15 @@ import Testing
                 arguments: ["--diagnostics-port", "50100"], environment: ["TUNA_MONITOR_DIAGNOSTICS_PORT": "1"])
                 == .enabled(port: 50100))
         guard case .invalid = DiagnosticsConfiguration.parse(arguments: ["--diagnostics-port", "0"], environment: [:])
-        else { Issue.record("port 0 accepted"); return }
+        else {
+            Issue.record("port 0 accepted")
+            return
+        }
         guard case .invalid = DiagnosticsConfiguration.parse(arguments: ["--diagnostics-port"], environment: [:])
-        else { Issue.record("missing port accepted"); return }
+        else {
+            Issue.record("missing port accepted")
+            return
+        }
     }
 
     @Test func snapshotReportsWhatTheWindowAndDockPresentWithoutJobDetails() throws {
@@ -75,7 +81,8 @@ import Testing
 
         var brokerStatus = status()
         let cases: [(Tuna_QueueMode, String)] = [
-            (.enabled, "enabled"), (.paused, "paused"), (.maintenance, "maintenance"), (.unspecified, "unknown"), (.UNRECOGNIZED(123), "unknown"),
+            (.enabled, "enabled"), (.paused, "paused"), (.maintenance, "maintenance"), (.unspecified, "unknown"),
+            (.UNRECOGNIZED(123), "unknown"),
         ]
         for (mode, expected) in cases {
             brokerStatus.queueMode = mode
@@ -154,9 +161,13 @@ import Testing
         #expect(Request(Data("GET /diagnostics HTTP/1.1\r\nHost: 127.0.0.1:9".utf8)) == nil)
         #expect(Response.check(try request("GET /diagnostics HTTP/1.1\r\nHost: 127.0.0.1:9\r\n\r\n"), port: 9) == nil)
         #expect(Response.check(try request("GET /diagnostics?x HTTP/1.1\r\nHost: localhost:9\r\n\r\n"), port: 9) == nil)
-        #expect(Response.check(try request("GET /diagnostics HTTP/1.1\r\nHost: evil.example:9\r\n\r\n"), port: 9)?.status == 421)
+        #expect(
+            Response.check(try request("GET /diagnostics HTTP/1.1\r\nHost: evil.example:9\r\n\r\n"), port: 9)?.status
+                == 421)
         #expect(Response.check(try request("GET /diagnostics HTTP/1.1\r\n\r\n"), port: 9)?.status == 421)
-        #expect(Response.check(try request("POST /diagnostics HTTP/1.1\r\nHost: 127.0.0.1:9\r\n\r\n"), port: 9)?.status == 405)
+        #expect(
+            Response.check(try request("POST /diagnostics HTTP/1.1\r\nHost: 127.0.0.1:9\r\n\r\n"), port: 9)?.status
+                == 405)
         #expect(Response.check(try request("GET / HTTP/1.1\r\nHost: 127.0.0.1:9\r\n\r\n"), port: 9)?.status == 404)
         #expect(Response.check(try request("garbage\r\nHost: 127.0.0.1:9\r\n\r\n"), port: 9)?.status == 400)
     }
@@ -202,7 +213,12 @@ import Testing
                     case .failed(let message): .failure(StartFailure(message: message))
                     default: nil
                     }
-                guard let result, resumed.withLock({ done in defer { done = true }; return !done }) else { return }
+                guard let result,
+                    resumed.withLock({ done in
+                        defer { done = true }
+                        return !done
+                    })
+                else { return }
                 continuation.resume(with: result)
             }
         }

@@ -110,7 +110,8 @@ public struct FailureReason: Equatable, Sendable {
             if name.isEmpty, outcome.hasSignalNumber { name = Self.signalNames[outcome.signalNumber] ?? "" }
             if let known = Self.signals[name] {
                 reason = known
-                code = outcome.hasSignalName && !outcome.signalName.isEmpty
+                code =
+                    outcome.hasSignalName && !outcome.signalName.isEmpty
                     ? outcome.signalName : "signal \(outcome.signalNumber)"
             } else if !name.isEmpty {
                 reason = "Killed by signal \(name)"

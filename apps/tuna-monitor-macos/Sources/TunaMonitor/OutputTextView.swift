@@ -16,9 +16,10 @@ struct OutputTextView: NSViewRepresentable {
     var actionTitle = "Show full output"
     var activate: (() -> Void)?
 
-    init(rows: [JobOutput.Row], preferences: OutputPreferences, tail: Bool = false,
-        actionTitle: String = "Show full output", activate: (() -> Void)? = nil)
-    {
+    init(
+        rows: [JobOutput.Row], preferences: OutputPreferences, tail: Bool = false,
+        actionTitle: String = "Show full output", activate: (() -> Void)? = nil
+    ) {
         self.rows = rows
         self.timestampMode = preferences.timestampMode
         self.wrapLines = preferences.wrapLines

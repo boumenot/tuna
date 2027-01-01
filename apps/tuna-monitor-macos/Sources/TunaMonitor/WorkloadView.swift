@@ -42,11 +42,14 @@ struct WorkloadView: View {
             if let message = page.message {
                 VStack {
                     Spacer()
-                    Label(message, systemImage: self.state.analyticsLoad == .unsupported
-                        ? "exclamationmark.triangle" : "chart.bar.xaxis")
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .padding(24)
+                    Label(
+                        message,
+                        systemImage: self.state.analyticsLoad == .unsupported
+                            ? "exclamationmark.triangle" : "chart.bar.xaxis"
+                    )
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(24)
                     Spacer()
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -205,9 +208,10 @@ struct WorkloadView: View {
                     segment += 1
                     continue
                 }
-                points.append(Point(
-                    id: "\(metric) \(bucket.label)", label: bucket.label, metric: metric,
-                    series: "\(metric) \(segment)", value: value))
+                points.append(
+                    Point(
+                        id: "\(metric) \(bucket.label)", label: bucket.label, metric: metric,
+                        series: "\(metric) \(segment)", value: value))
             }
         }
         return points

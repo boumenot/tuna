@@ -1,5 +1,5 @@
-import TunaContract
 import SwiftUI
+import TunaContract
 import TunaMonitorCore
 
 struct MonitorView: View {
@@ -268,7 +268,8 @@ struct MonitorView: View {
         if job.hasResources {
             let resources = job.resources
             if resources.hasCpuTime {
-                let cpu = FinishedHistory.measurement(seconds: resources.cpuTime.seconds, nanos: resources.cpuTime.nanos)
+                let cpu = FinishedHistory.measurement(
+                    seconds: resources.cpuTime.seconds, nanos: resources.cpuTime.nanos)
                 Text("Observed CPU \(FinishedHistory.formatElapsed(cpu))").font(.callout)
             } else {
                 Text("Observed CPU not recorded").font(.callout).foregroundStyle(.secondary)
@@ -309,9 +310,9 @@ struct MonitorView: View {
         if let worklog = row.worklog { self.worklogLink(worklog, cwd: row.cwd) }
         self.checkoutLink(job, cwd: row.cwd)
         #if arch(arm64)
-        let arch: Tuna_ClientArchitecture = .arm64
+            let arch: Tuna_ClientArchitecture = .arm64
         #else
-        let arch: Tuna_ClientArchitecture = .amd64
+            let arch: Tuna_ClientArchitecture = .amd64
         #endif
         let os = ProcessInfo.processInfo.operatingSystemVersion
         if let platform = JobSidebar.platform(

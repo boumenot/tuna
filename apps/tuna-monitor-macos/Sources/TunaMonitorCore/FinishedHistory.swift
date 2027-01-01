@@ -140,7 +140,8 @@ public struct FinishedHistory: Sendable {
             if grouped[entry.worklog] == nil { keys.append(entry.worklog) }
             grouped[entry.worklog, default: []].append(entry)
         }
-        self.groups = keys
+        self.groups =
+            keys
             .map { (key: $0, count: grouped[$0, default: []].count) }
             .sorted(by: Worklog.ordered)
             .map { item in
