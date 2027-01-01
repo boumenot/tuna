@@ -241,3 +241,53 @@ func BenchmarkDarwinSnapshot(b *testing.B) {
 	}
 	b.ReportMetric(float64(processes), "processes")
 }
+
+func TestParseCPUTime(t *testing.T) {
+	const second = int64(time.Second)
+	const minute = int64(time.Minute)
+	const hour = int64(time.Hour)
+	valid := []struct {
+		raw  string
+		want int64
+	}{
+		{"0:00.00", 0},
+		{"0:01.50", second + second/2},
+		{"12:34", 12*minute + 34*second},
+		{"75:00.00", 75 * minute},
+		{"1:02:03.25", hour + 2*minute + 3*second + second/4},
+		{"27:00:00", 27 * hour},
+		{"2-03:04:05.5", 51*hour + 4*minute + 5*second + second/2},
+		{"0-00:00:00", 0},
+	}
+	for _, tc := range valid {
+		got, err := parseCPUTime(tc.raw)
+		if err != nil || got != tc.want {
+			t.Errorf("parseCPUTime(%q) = %d, %v; want %d", tc.raw, got, err, tc.want)
+		}
+	}
+	invalid := []string{
+		"",
+		"12",
+		"1:2:3:4",
+		":05",
+		"1:",
+		"a:05",
+		"-1:05",
+		"1:05.1.2",
+		"1:60",
+		"1:05e1",
+		"1:60:00",
+		"1-2-03:04:05",
+		"-03:04:05",
+		"1-24:00:00",
+		"1-x:00:00",
+		"384307168202282326-00:00:00",
+		"9223372036854775807:00:00",
+		"153722867280912931:00",
+	}
+	for _, raw := range invalid {
+		if got, err := parseCPUTime(raw); err == nil {
+			t.Errorf("parseCPUTime(%q) = %d, want error", raw, got)
+		}
+	}
+}

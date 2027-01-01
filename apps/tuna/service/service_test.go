@@ -639,6 +639,40 @@ func TestNestedRunBypassesBroker(t *testing.T) {
 	}
 }
 
+func TestNestedRunForwardsSignalsToTheCommand(t *testing.T) {
+	dir := t.TempDir()
+	ready := filepath.Join(dir, "ready")
+	env := append(cleanEnv(), runner.MarkerVariable+"=1b4e28ba-2fa1-41d2-883f-0016d3cca427")
+	var log, output syncBuffer
+	sigs := make(chan os.Signal, 1)
+	done := make(chan int, 1)
+	exited := make(chan struct{})
+	go func() {
+		defer close(exited)
+		done <- runner.Run(context.Background(), runner.Options{Port: freePort(t), Env: env, Log: &log, Signals: sigs,
+			Stdin: strings.NewReader(""), Stdout: &output, Stderr: &output,
+			Command: []string{"/bin/sh", "-c", `trap 'exit 7' TERM; touch "$0"; i=0; while [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done`, ready}})
+	}()
+	t.Cleanup(func() { <-exited })
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if _, err := os.Stat(ready); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("nested command did not start; log: %s", log.String())
+		}
+	}
+	sigs <- syscall.SIGTERM
+	select {
+	case code := <-done:
+		if code != 7 {
+			t.Fatalf("exit %d, want the trap's 7; log: %s", code, log.String())
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatalf("forwarded SIGTERM did not stop the command; log: %s", log.String())
+	}
+}
+
 func TestUnreachableBrokerFailsFast(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "ran")
 	var log bytes.Buffer

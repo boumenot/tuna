@@ -195,10 +195,17 @@ func TestSSEStartupFailureAndInvalidRequests(t *testing.T) {
 		{"/events?afterEventId=", "", 400, "INVALID_ARGUMENT_FIELD"},
 		{"/events?unknown=1", "", 400, "INVALID_ARGUMENT_FIELD"},
 		{"/events", "ffffffffffffffffffffffffffffffff:1", 400, "EVENTS_EXPIRED"},
+		{"/events", epoch + ":9223372036854775808", 400, "INVALID_ARGUMENT_FIELD"},
+		{"/events", epoch, 400, "INVALID_ARGUMENT_FIELD"},
+		{"/events", "EPOCH:1", 400, "INVALID_ARGUMENT_FIELD"},
+		{"/events", epoch + ":-1", 400, "INVALID_ARGUMENT_FIELD"},
+		{"/events", epoch + ":1," + epoch + ":2", 400, "INVALID_ARGUMENT_FIELD"},
 	} {
 		req := httptest.NewRequest(http.MethodGet, "http://localhost:49783"+tt.path, nil)
-		if tt.lastID != "" {
-			req.Header.Set("Last-Event-ID", tt.lastID)
+		for _, id := range strings.Split(tt.lastID, ",") {
+			if id != "" {
+				req.Header.Add("Last-Event-ID", id)
+			}
 		}
 		rec := &deadlineRecorder{httptest.NewRecorder()}
 		serveEvents(rec, req, broker, epoch, nil)
