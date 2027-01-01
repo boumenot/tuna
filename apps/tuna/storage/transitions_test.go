@@ -906,3 +906,18 @@ func TestEventsPruningDeletionAndBulkHistoryKeepLiveRetry(t *testing.T) {
 		return nil
 	})
 }
+
+func TestRepeatedReleaseIsIdempotentOnlyForTheSameReason(t *testing.T) {
+	f := setup(t)
+	req := f.request()
+	j := f.submit(req, contract.AdmissionNoWait, &Admission{}).Job
+	f.finish(j, req, 0)
+	before := f.job(j.JobId)
+	if events := f.write(func(tx *Tx) error { return tx.Release(j.JobId, "processes_exited") }); len(events) != 0 {
+		t.Fatalf("repeated release emitted events: %v", events)
+	}
+	if after := f.job(j.JobId); !proto.Equal(before, after) {
+		t.Fatalf("repeated release changed the job:\nbefore %v\nafter  %v", before, after)
+	}
+	f.expect(ErrIdentity, func(tx *Tx) error { return tx.Release(j.JobId, "launch_failed") })
+}

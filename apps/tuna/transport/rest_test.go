@@ -480,6 +480,7 @@ func TestRESTRejectsAmbiguousAndUnsupportedRequests(t *testing.T) {
 		{"duplicate query", http.MethodGet, "/jobs?pageSize=1&pageSize=2", "", "", 400, codes.InvalidArgument, tunapb.ErrorReason_INVALID_ARGUMENT_FIELD, "pageSize"},
 		{"duplicate finished order", http.MethodGet, "/jobs?orderByFinishedAt=true&orderByFinishedAt=false", "", "", 400, codes.InvalidArgument, tunapb.ErrorReason_INVALID_ARGUMENT_FIELD, "orderByFinishedAt"},
 		{"invalid finished order", http.MethodGet, "/jobs?orderByFinishedAt=1", "", "", 400, codes.InvalidArgument, tunapb.ErrorReason_INVALID_ARGUMENT_FIELD, "orderByFinishedAt"},
+		{"query on fixed route", http.MethodGet, "/status?verbose=1", "", "", 400, codes.InvalidArgument, tunapb.ErrorReason_INVALID_ARGUMENT_FIELD, "query"},
 		{"unknown query", http.MethodGet, "/jobs?unknown=1", "", "", 400, codes.InvalidArgument, tunapb.ErrorReason_INVALID_ARGUMENT_FIELD, "unknown"},
 		{"overflow", http.MethodDelete, "/history?finishedBefore=2262-04-11T23:47:16.854775808Z", "", "", 400, codes.InvalidArgument, tunapb.ErrorReason_INVALID_ARGUMENT_FIELD, "finishedBefore"},
 		{"subnanosecond", http.MethodGet, "/jobs?queuedAfter=2026-11-26T22:00:00.1234567891Z", "", "", 400, codes.InvalidArgument, tunapb.ErrorReason_INVALID_ARGUMENT_FIELD, "queuedAfter"},

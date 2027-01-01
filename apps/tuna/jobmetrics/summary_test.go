@@ -202,3 +202,31 @@ func TestRootCPUIsCombinedWithTreeCPUAndUnknownDiffersFromZero(t *testing.T) {
 		t.Fatalf("explicit zero measurements lost presence: %v", summary)
 	}
 }
+
+func TestDuplicatePIDIsNotAttributed(t *testing.T) {
+	root := Identity{PID: 100, StartTimeUnixNs: 10}
+	first := Identity{PID: 101, StartTimeUnixNs: 20}
+	second := Identity{PID: 101, StartTimeUnixNs: 25}
+	a := New(root, nil, false)
+	a.Observe(0, Snapshot{Processes: []Process{
+		sampleProcess(root, 1, time.Second, 4),
+		sampleProcess(first, 100, time.Hour, 1000),
+		sampleProcess(second, 100, time.Hour, 1000),
+	}})
+	s := a.Summary()
+	if s.GetCpuTime().AsDuration() != time.Second || s.GetPeakCombinedRssBytes() != 4 {
+		t.Fatalf("duplicate PID was attributed to the tree: %+v", s)
+	}
+	if s.Completeness != pb.MeasurementCompleteness_MEASUREMENT_COMPLETENESS_PARTIAL ||
+		!strings.Contains(s.GetIncompletenessReason(), "duplicate PID") {
+		t.Fatalf("duplicate PID did not mark the summary partial: %+v", s)
+	}
+
+	a.Observe(5*time.Second, Snapshot{Processes: []Process{
+		sampleProcess(root, 1, 2*time.Second, 4),
+		sampleProcess(Identity{PID: 100, StartTimeUnixNs: 30}, 1, time.Hour, 1000),
+	}})
+	if got := a.Summary().GetCpuTime().AsDuration(); got != time.Second {
+		t.Fatalf("a duplicated known PID must not be attributed: got %v", got)
+	}
+}

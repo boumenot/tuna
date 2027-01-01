@@ -3,6 +3,7 @@ package broker
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
@@ -282,4 +283,78 @@ type testSampler struct{}
 
 func (testSampler) Sample(context.Context) (scheduler.Sample, error) {
 	return scheduler.Sample{}, nil
+}
+
+func TestWeightReportAndDeleteHistoryMapStorageOutcomes(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "broker.db")
+	store, err := storage.Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	s, _, err := scheduler.Start(ctx, store, scheduler.Options{
+		Config: scheduler.DefaultConfig(3), ServiceVersion: "test", PID: 123, Sampler: testSampler{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.MarkReady(ctx); err != nil {
+		t.Fatal(err)
+	}
+	hub := NewHub()
+	c, err := NewControl(s, store, Options{ServiceVersion: "test", Hub: hub})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := NewRunner(s, hub, RunnerOptions{HeartbeatInterval: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for i := 1; i <= 2; i++ {
+		submitted, err := r.SubmitJob(ctx, &pb.SubmitJobRequest{
+			IdempotencyKey: fmt.Sprintf("00000000-0000-4000-8000-%012d", i), Command: "job", Weight: 1,
+			Runner: testRunner("1b4e28ba-2fa1-41d2-883f-0016d3cca427"),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, submitted.Job.JobId)
+	}
+	if _, err := c.CancelJob(ctx, &pb.CancelJobRequest{JobId: ids[0]}); err != nil {
+		t.Fatal(err)
+	}
+
+	report, err := c.GetWeightReport(ctx, &pb.GetWeightReportRequest{})
+	if err != nil || report.Capacity != 3 || len(report.Keys) != 1 ||
+		report.Keys[0].MatchKey != "(no repository): job" || report.Keys[0].Jobs != 2 {
+		t.Fatalf("weight report = %v, %v", report, err)
+	}
+
+	_, err = c.DeleteHistory(ctx, nil)
+	expectContractError(t, "nil delete request", err, codes.InvalidArgument, pb.ErrorReason_INVALID_ARGUMENT_FIELD)
+	deleted, err := c.DeleteHistory(ctx, &pb.DeleteHistoryRequest{FinishedBefore: contract.Timestamp(time.Now().Add(time.Hour).UnixNano())})
+	if err != nil || deleted.Deleted != 1 || deleted.Skipped != 1 {
+		t.Fatalf("delete history = %v, %v; want the finished job deleted and the queued job skipped", deleted, err)
+	}
+	if _, err := c.GetJob(ctx, &pb.GetJobRequest{JobId: ids[0]}); status.Code(err) != codes.NotFound {
+		t.Fatalf("deleted job lookup: %v", err)
+	}
+
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec("CREATE TRIGGER fail_writes BEFORE UPDATE ON broker_state BEGIN SELECT RAISE(ABORT, 'injected'); END"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.PauseQueue(ctx, &pb.PauseQueueRequest{}); err == nil || store.Failure() == nil {
+		t.Fatalf("injected write failure did not fail storage: %v", err)
+	}
+	_, err = c.GetWeightReport(ctx, &pb.GetWeightReportRequest{})
+	expectContractError(t, "weight report after storage failure", err, codes.Unavailable, pb.ErrorReason_STORAGE_UNAVAILABLE)
+	_, err = c.DeleteHistory(ctx, &pb.DeleteHistoryRequest{FinishedBefore: contract.Timestamp(1)})
+	expectContractError(t, "delete history after storage failure", err, codes.Unavailable, pb.ErrorReason_STORAGE_UNAVAILABLE)
 }

@@ -1,6 +1,10 @@
 package weights
 
-import "testing"
+import (
+	"strings"
+	"testing"
+	"unicode/utf8"
+)
 
 func TestCommandKeyRemovesWrappersPathsAndIDs(t *testing.T) {
 	for _, tc := range []struct{ command, want string }{
@@ -54,5 +58,17 @@ func TestMatchKeyCombinesRepositoryWorklogAndCommand(t *testing.T) {
 		if got := MatchKey(tc.repository, tc.worklog, "cargo test"); got != tc.want {
 			t.Errorf("MatchKey = %q, want %q", got, tc.want)
 		}
+	}
+}
+
+func TestCommandKeyTruncatesAtRuneBoundary(t *testing.T) {
+	ascii := "cargo " + strings.Repeat("a", 300)
+	if got := CommandKey(ascii); got != ascii[:maxCommandKey] {
+		t.Fatalf("ASCII key = %q, want the first %d bytes", got, maxCommandKey)
+	}
+	prefix := "cargo " + strings.Repeat("a", maxCommandKey-7)
+	got := CommandKey(prefix + "é" + strings.Repeat("b", 50))
+	if got != prefix || !utf8.ValidString(got) {
+		t.Fatalf("multi-byte key = %q (%d bytes), want %d bytes ending before é", got, len(got), len(prefix))
 	}
 }

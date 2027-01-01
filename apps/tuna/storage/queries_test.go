@@ -9,6 +9,7 @@ import (
 
 	"github.com/boumenot/tuna/apps/tuna/contract"
 	pb "github.com/boumenot/tuna/apps/tuna/gen/tunapb"
+	"google.golang.org/protobuf/proto"
 )
 
 func TestFinishedOrderPaginationAndSequence(t *testing.T) {
@@ -178,5 +179,101 @@ func TestFinishedPageUsesCompletionIndex(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestListJobsFilters(t *testing.T) {
+	f := setup(t)
+	type spec struct{ repository, client string }
+	specs := []spec{{"a/one", "cli"}, {"a/one", "ide"}, {"b/two", "cli"}, {"", "cli"}}
+	var ids []string
+	for i, s := range specs {
+		req := f.request()
+		req.Client = &pb.ClientInfo{Name: proto.String(s.client)}
+		if s.repository != "" {
+			req.Attribution = &pb.Attribution{Repository: proto.String(s.repository)}
+		}
+		job := f.submit(req, contract.AdmissionQueued, nil).Job
+		ids = append(ids, job.JobId)
+		f.write(func(tx *Tx) error {
+			return tx.exec("UPDATE jobs SET queued_at_ns=? WHERE id=?", (i+1)*100, job.JobId)
+		})
+	}
+	f.write(func(tx *Tx) error { return tx.Cancel(ids[1], nil) })
+
+	list := func(req *pb.ListJobsRequest) ([]string, string, error) {
+		var got []string
+		var next string
+		err := f.store.View(f.ctx, func(r *Reader) error {
+			page, err := r.ListJobs(req)
+			if err != nil {
+				return err
+			}
+			for _, job := range page.Jobs {
+				got = append(got, job.JobId)
+			}
+			next = page.NextPageToken
+			return nil
+		})
+		return got, next, err
+	}
+	for name, tc := range map[string]struct {
+		req  *pb.ListJobsRequest
+		want []string
+	}{
+		"all":          {&pb.ListJobsRequest{}, []string{ids[3], ids[2], ids[1], ids[0]}},
+		"queued":       {&pb.ListJobsRequest{States: []pb.JobState{pb.JobState_JOB_STATE_QUEUED}}, []string{ids[3], ids[2], ids[0]}},
+		"finished":     {&pb.ListJobsRequest{States: []pb.JobState{pb.JobState_JOB_STATE_FINISHED}}, []string{ids[1]}},
+		"two states":   {&pb.ListJobsRequest{States: []pb.JobState{pb.JobState_JOB_STATE_RUNNING, pb.JobState_JOB_STATE_FINISHED}}, []string{ids[1]}},
+		"repository":   {&pb.ListJobsRequest{Repository: proto.String("a/one")}, []string{ids[1], ids[0]}},
+		"client":       {&pb.ListJobsRequest{ClientName: proto.String("cli")}, []string{ids[3], ids[2], ids[0]}},
+		"both":         {&pb.ListJobsRequest{Repository: proto.String("a/one"), ClientName: proto.String("cli")}, []string{ids[0]}},
+		"no match":     {&pb.ListJobsRequest{Repository: proto.String("missing")}, nil},
+		"after":        {&pb.ListJobsRequest{QueuedAfter: contract.Timestamp(200)}, []string{ids[3], ids[2], ids[1]}},
+		"before":       {&pb.ListJobsRequest{QueuedBefore: contract.Timestamp(200)}, []string{ids[0]}},
+		"window":       {&pb.ListJobsRequest{QueuedAfter: contract.Timestamp(200), QueuedBefore: contract.Timestamp(400)}, []string{ids[2], ids[1]}},
+		"largest page": {&pb.ListJobsRequest{PageSize: 500}, []string{ids[3], ids[2], ids[1], ids[0]}},
+	} {
+		got, next, err := list(tc.req)
+		if err != nil || next != "" || strings.Join(got, ",") != strings.Join(tc.want, ",") {
+			t.Errorf("%s: got %v next=%q err=%v, want %v", name, got, next, err, tc.want)
+		}
+	}
+
+	var got []string
+	req := &pb.ListJobsRequest{ClientName: proto.String("cli"), PageSize: 2}
+	for {
+		page, next, err := list(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, page...)
+		if next == "" {
+			break
+		}
+		req.PageToken = next
+	}
+	if want := []string{ids[3], ids[2], ids[0]}; strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("filtered pages = %v, want %v", got, want)
+	}
+
+	_, next, err := list(&pb.ListJobsRequest{Repository: proto.String("a/one"), PageSize: 1})
+	if err != nil || next == "" {
+		t.Fatalf("first repository page: next=%q err=%v", next, err)
+	}
+	for name, req := range map[string]*pb.ListJobsRequest{
+		"changed filter": {Repository: proto.String("b/two"), PageSize: 1, PageToken: next},
+		"bad encoding":   {PageToken: "!"},
+		"bad json":       {PageToken: "bm90LWpzb24"},
+		"oversized page": {PageSize: 501},
+	} {
+		if _, _, err := list(req); !errors.Is(err, ErrPageToken) {
+			t.Errorf("%s: err = %v, want ErrPageToken", name, err)
+		}
+	}
+	for _, state := range []pb.JobState{pb.JobState_JOB_STATE_UNSPECIFIED, pb.JobState(99)} {
+		if _, _, err := list(&pb.ListJobsRequest{States: []pb.JobState{state}}); err == nil {
+			t.Errorf("state %v accepted", state)
+		}
 	}
 }

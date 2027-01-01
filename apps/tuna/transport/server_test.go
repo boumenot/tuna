@@ -153,27 +153,49 @@ func TestRESTAuthoritiesAndPreflightErrors(t *testing.T) {
 		})
 	}
 	for _, tt := range []struct {
-		name   string
-		method string
-		header string
-		code   int
+		name           string
+		origin         string
+		method         string
+		header         string
+		privateNetwork string
+		code           int
+		field          string
 	}{
-		{"unsupported method", "DELETE", "content-type", 405},
-		{"unsupported header", "POST", "authorization", 400},
+		{"unsupported method", "https://any.example", "DELETE", "content-type", "", 405, ""},
+		{"unsupported header", "https://any.example", "POST", "authorization", "", 400, "Access-Control-Request-Headers"},
+		{"missing origin", "", "POST", "", "", 400, "Origin"},
+		{"invalid private network", "https://any.example", "POST", "", "false", 400, "Access-Control-Request-Private-Network"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			request := httptest.NewRequest(http.MethodOptions, "http://localhost:49783/queue/pause", nil)
-			request.Header.Set("Origin", "https://any.example")
+			if tt.origin != "" {
+				request.Header.Set("Origin", tt.origin)
+			}
 			request.Header.Set("Access-Control-Request-Method", tt.method)
 			request.Header.Set("Access-Control-Request-Headers", tt.header)
+			if tt.privateNetwork != "" {
+				request.Header.Set("Access-Control-Request-Private-Network", tt.privateNetwork)
+			}
 			response := httptest.NewRecorder()
 			handler.ServeHTTP(response, request)
-			if response.Code != tt.code || response.Header().Get("Access-Control-Allow-Origin") != "*" {
+			if response.Code != tt.code || response.Header().Get("Access-Control-Allow-Origin") != "*" ||
+				response.Header().Get("Access-Control-Allow-Private-Network") != "" {
 				t.Fatalf("preflight = %d, headers = %v", response.Code, response.Header())
 			}
-			errorReason(t, response)
+			if _, _, metadata := errorReason(t, response); metadata["field"] != tt.field {
+				t.Fatalf("field = %q, want %q", metadata["field"], tt.field)
+			}
 		})
 	}
+	t.Run("plain OPTIONS", func(t *testing.T) {
+		request := httptest.NewRequest(http.MethodOptions, "http://localhost:49783/queue/pause", nil)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		if response.Code != http.StatusNoContent || response.Header().Get("Allow") != "POST, OPTIONS" ||
+			response.Header().Get("Access-Control-Allow-Methods") != "" {
+			t.Fatalf("OPTIONS = %d, headers = %v", response.Code, response.Header())
+		}
+	})
 }
 
 func startProbe(t *testing.T, broker Broker) (*Server, string) {
