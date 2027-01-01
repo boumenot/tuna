@@ -42,7 +42,12 @@ Both monitors have one 1080×760 window with:
    (`Queue head: …`). The queue state is part of the status line rather than
    a separate indicator.
 2. **Three top-level views**, `Running & queued`, `Recently finished` and
-   `Workload`.
+   `Workload`. Changing views keeps the chosen Workload time window, the
+   Active tab, and the Finished job limit, outcome and worklog filters for
+   the lifetime of the window. Both job views remember the selected job
+   while it remains available in the filtered list. On macOS the pages are
+   rebuilt when selected, so the window owns these selections; on Windows
+   the same tab controls are reused.
 3. **Running & queued:** on the left,
    - a strip with **Slots** (300 wide: one cell per running or reserved job,
      proportional to its held weight (the grant's weight, which the broker

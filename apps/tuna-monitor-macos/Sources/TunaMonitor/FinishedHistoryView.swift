@@ -6,27 +6,27 @@ struct FinishedHistoryView<Details: View>: View {
     let state: MonitorState
     @ViewBuilder let details: (Tuna_Job) -> Details
 
-    @State private var limit = FinishedHistory.defaultLimit
-    @State private var outcome: FinishedHistory.Outcome?
-    @State private var worklog: FinishedHistory.Worklog?
-    @State private var selectedID: String?
-    @State private var matrixOpen = false
-    private var revealOutput = false
+    @Binding private var limit: Int
+    @Binding private var outcome: FinishedHistory.Outcome?
+    @Binding private var worklog: FinishedHistory.Worklog?
+    @Binding private var selectedID: String?
+    @State private var matrixOpen: Bool
+    private let revealOutput: Bool
     @FocusState private var focusedID: String?
 
     init(
-        state: MonitorState, initial: MonitorFixture.View? = nil,
+        state: MonitorState, limit: Binding<Int>, outcome: Binding<FinishedHistory.Outcome?>,
+        worklog: Binding<FinishedHistory.Worklog?>, selectedID: Binding<String?>, matrixOpen: Bool, revealOutput: Bool,
         @ViewBuilder details: @escaping (Tuna_Job) -> Details
     ) {
         self.state = state
         self.details = details
-        if let initial {
-            self._limit = State(initialValue: initial.finishedLimit)
-            self._outcome = State(initialValue: initial.outcome)
-            self._selectedID = State(initialValue: initial.selectedJobID)
-            self._matrixOpen = State(initialValue: initial.worklogExpanded)
-            self.revealOutput = initial.revealOutput
-        }
+        self._limit = limit
+        self._outcome = outcome
+        self._worklog = worklog
+        self._selectedID = selectedID
+        self._matrixOpen = State(initialValue: matrixOpen)
+        self.revealOutput = revealOutput
     }
 
     var body: some View {

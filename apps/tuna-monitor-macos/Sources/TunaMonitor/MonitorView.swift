@@ -10,6 +10,13 @@ struct MonitorView: View {
     var fixture: MonitorFixture?
     @State private var dockTile = DockTileView(frame: NSRect(x: 0, y: 0, width: 128, height: 128))
     @State private var page: MonitorFixture.View.Page
+    @State private var activeTab: ActiveTab
+    @State private var activeJobID: String?
+    @State private var finishedLimit: Int
+    @State private var finishedOutcome: FinishedHistory.Outcome?
+    @State private var finishedWorklog: FinishedHistory.Worklog?
+    @State private var finishedJobID: String?
+    @State private var workloadWindow: WorkloadWindow
     @State private var outputs: OutputWindows
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
@@ -24,6 +31,12 @@ struct MonitorView: View {
         self.metadata = metadata
         self.fixture = fixture
         self._page = State(initialValue: fixture?.view.page ?? .active)
+        self._activeTab = State(initialValue: fixture?.view.tab ?? .active)
+        self._activeJobID = State(initialValue: fixture?.view.selectedJobID)
+        self._finishedLimit = State(initialValue: fixture?.view.finishedLimit ?? FinishedHistory.defaultLimit)
+        self._finishedOutcome = State(initialValue: fixture?.view.outcome)
+        self._finishedJobID = State(initialValue: fixture?.view.selectedJobID)
+        self._workloadWindow = State(initialValue: fixture?.view.workloadWindow ?? .defaultWindow)
         self._outputs = State(
             initialValue: outputs ?? OutputWindows(preferences: OutputPreferences(fixture: fixture?.view)))
     }
@@ -56,17 +69,23 @@ struct MonitorView: View {
                     ActiveWorkView(
                         session: self.session, state: state,
                         clock: { Presentation.observationTime(state, now: self.fixture?.now ?? $0) },
-                        initial: self.fixture?.view
+                        tab: self.$activeTab, selectedID: self.$activeJobID,
+                        matrixOpen: self.fixture?.view.worklogExpanded ?? false
                     ) { job in
                         self.activeDetails(job, state: state)
                     }
                 case .finished:
-                    FinishedHistoryView(state: state, initial: self.fixture?.view) { job in
+                    FinishedHistoryView(
+                        state: state, limit: self.$finishedLimit, outcome: self.$finishedOutcome,
+                        worklog: self.$finishedWorklog, selectedID: self.$finishedJobID,
+                        matrixOpen: self.fixture?.view.worklogExpanded ?? false,
+                        revealOutput: self.fixture?.view.revealOutput ?? false
+                    ) { job in
                         self.finishedDetails(job, state: state)
                     }
                 case .workload:
                     WorkloadView(
-                        session: self.session, state: state, initial: self.fixture?.view, live: self.fixture == nil)
+                        session: self.session, state: state, live: self.fixture == nil, window: self.$workloadWindow)
                 }
             }
             .opacity(state.isLive ? 1 : 0.6)
