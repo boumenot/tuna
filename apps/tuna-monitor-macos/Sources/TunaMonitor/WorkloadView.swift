@@ -3,12 +3,25 @@ import SwiftUI
 import TunaContract
 import TunaMonitorCore
 
+#if DEBUG
+    final class WorkloadWindowProbe {
+        var selection: Binding<WorkloadWindow>?
+    }
+
+    extension EnvironmentValues {
+        @Entry var workloadWindowProbe: WorkloadWindowProbe? = nil
+    }
+#endif
+
 struct WorkloadView: View {
     let session: MonitorSession
     let state: MonitorState
     let live: Bool
 
     @Binding var window: WorkloadWindow
+    #if DEBUG
+        @Environment(\.workloadWindowProbe) private var windowProbe
+    #endif
 
     var body: some View {
         let page = Workload.page(self.state, window: self.window)
@@ -77,6 +90,10 @@ struct WorkloadView: View {
                 try? await Task.sleep(for: .seconds(60))
             }
         }
+        #if DEBUG
+            .onAppear { self.windowProbe?.selection = self.$window }
+            .onDisappear { self.windowProbe?.selection = nil }
+        #endif
     }
 
     // MARK: Charts
