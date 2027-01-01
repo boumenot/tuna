@@ -8,14 +8,7 @@ struct WorkloadView: View {
     let state: MonitorState
     let live: Bool
 
-    @State private var window: WorkloadWindow
-
-    init(session: MonitorSession, state: MonitorState, initial: MonitorFixture.View?, live: Bool) {
-        self.session = session
-        self.state = state
-        self.live = live
-        self._window = State(initialValue: initial?.workloadWindow ?? .defaultWindow)
-    }
+    @Binding var window: WorkloadWindow
 
     var body: some View {
         let page = Workload.page(self.state, window: self.window)

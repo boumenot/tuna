@@ -9,24 +9,22 @@ struct ActiveWorkView<Details: View>: View {
     let clock: (Date) -> Date?
     @ViewBuilder let details: (Tuna_Job) -> Details
 
-    @State private var tab: ActiveTab = .active
-    @State private var selectedID: String?
-    @State private var matrixOpen = false
+    @Binding private var tab: ActiveTab
+    @Binding private var selectedID: String?
+    @State private var matrixOpen: Bool
 
     init(
         session: MonitorSession, state: MonitorState, clock: @escaping (Date) -> Date?,
-        initial: MonitorFixture.View? = nil,
+        tab: Binding<ActiveTab>, selectedID: Binding<String?>, matrixOpen: Bool,
         @ViewBuilder details: @escaping (Tuna_Job) -> Details
     ) {
         self.session = session
         self.state = state
         self.clock = clock
         self.details = details
-        if let initial {
-            self._tab = State(initialValue: initial.tab)
-            self._selectedID = State(initialValue: initial.selectedJobID)
-            self._matrixOpen = State(initialValue: initial.worklogExpanded)
-        }
+        self._tab = tab
+        self._selectedID = selectedID
+        self._matrixOpen = State(initialValue: matrixOpen)
     }
 
     var body: some View {
