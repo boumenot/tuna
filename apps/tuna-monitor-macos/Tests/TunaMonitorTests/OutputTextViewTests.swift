@@ -113,7 +113,7 @@ struct OutputTextViewTests {
         #expect(pasteboard.string(forType: .string) == "copy")
     }
 
-    @Test func sheetRoutesCopyToOutput() throws {
+    @Test func outputWindowRoutesCopyToOutput() throws {
         let app = NSApplication.shared
         let fixture = try MonitorFixture(
             data: Data(
@@ -128,27 +128,20 @@ struct OutputTextViewTests {
             job: try #require(fixture.state.recent.first), reason: nil, initial: fixture.fullOutput,
             preferences: OutputPreferences(fixture: fixture.view), load: { throw CancellationError() },
             close: {})
-        let parent = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 1000, height: 700), styleMask: [.titled],
-            backing: .buffered, defer: false)
-        let host = NSHostingView(rootView: viewer.frame(width: 900, height: 640))
-        let sheet = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 900, height: 640), styleMask: [.titled],
-            backing: .buffered, defer: false)
-        sheet.contentView = host
-        parent.beginSheet(sheet)
-        defer {
-            parent.endSheet(sheet)
-            sheet.contentView = nil
-        }
+        let host = NSHostingView(rootView: viewer.frame(minWidth: 760, minHeight: 480))
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 900, height: 640),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        window.contentView = host
+        defer { window.contentView = nil }
         host.layoutSubtreeIfNeeded()
         let text = try #require(Self.findText(host))
-        #expect(sheet.makeFirstResponder(text))
+        #expect(window.makeFirstResponder(text))
         text.selectAll(nil)
-        #expect(sheet.firstResponder === text)
+        #expect(window.firstResponder === text)
         let copy = #selector(NSText.copy(_:))
-        #expect(sheet.firstResponder?.responds(to: copy) == true)
-        if app.keyWindow === sheet {
+        #expect(window.firstResponder?.responds(to: copy) == true)
+        if app.keyWindow === window {
             #expect(app.target(forAction: copy) as AnyObject? === text)
         }
     }
