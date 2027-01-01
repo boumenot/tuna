@@ -101,12 +101,12 @@ diagnostics do not prove what the UI renders.
 ### Heavy commands
 
 Run `just build <app|all>`, `just test <app|all>`, `just check`,
-`just verify <app|all>` and `just generate [--check]` through the installed
-shared Tuna runner. Use the personal command prefix for worklog attribution
-when applicable. Never run these unlocked. `just verify all` invokes the
-existing `dart tool/dev.dart check all` build-and-test gate and writes the
-validation receipt; `just check` does not. Run focused tests and formatters
-directly.
+`just verify <app|all>`, `just coverage` and `just generate [--check]`
+through the installed shared Tuna runner. Use the personal command prefix
+for worklog attribution when applicable. Never run these unlocked.
+`just verify all` invokes the existing `dart tool/dev.dart check all`
+build-and-test gate and writes the validation receipt; `just check` does not.
+Run focused tests and formatters directly.
 
 ### Live operations
 

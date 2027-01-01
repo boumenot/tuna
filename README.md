@@ -113,8 +113,8 @@ Run `just` to list the development commands. On macOS or Linux, start in
 
 Use `just setup` to check the toolchain and restore Dart packages.
 Run `just build <app|all>`, `just test <app|all>`, `just check`,
-`just verify <app|all>` and `just generate [--check]` through the installed
-Tuna runner. For example, on macOS or Linux:
+`just verify <app|all>`, `just coverage` and `just generate [--check]`
+through the installed Tuna runner. For example, on macOS or Linux:
 
 ```bash
 "$HOME/.local/bin/tuna" --port 49783 -- just check
@@ -123,6 +123,9 @@ Tuna runner. For example, on macOS or Linux:
 
 `just check` runs the language gates. `just verify all` builds and tests the
 host's applications through the existing `dart tool/dev.dart check all`.
+`just coverage` reports
+[Go behavior coverage](docs/development-lifecycle.md#coverage) against its
+floor.
 Hosted CI remains the merge gate.
 
 See [AGENTS.md](AGENTS.md), the

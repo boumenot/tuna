@@ -161,8 +161,43 @@ is human; CI does not compare pixels.
 
 Check CLI exit propagation, admission/no-wait, nesting, cancellation and the
 shared default port when changing runner behavior. Use temporary brokers
-only for isolated tests. Record the platforms actually exercised. Tuna adds
-no fixed coverage percentage.
+only for isolated tests. Record the platforms actually exercised.
+
+### Coverage
+
+The target for Go behavior coverage of `apps/tuna` is at least 90%. It is
+reported, not yet enforced. Run it through the shared broker:
+
+```bash
+"$HOME/.local/bin/tuna" --port 49783 -- just coverage
+```
+
+`just coverage` runs `dart tool/dev.dart coverage tuna`: the Go tests with
+`-covermode=atomic -coverpkg=./...` write `build/coverage/tuna.out`, then
+[`covercheck`](../apps/tuna/tools/covercheck/main.go) prints per-package and
+total behavior coverage and whether the total meets the floor. Test failures
+and checker errors fail the command; coverage below the floor does not.
+Behavior coverage counts hand-written statements, including the checker's
+own package, and leaves out:
+
+- generated files (a `// Code generated ... DO NOT EDIT.` header), such as
+  `gen/tunapb`;
+- error-forwarding blocks: an `if X != nil` without `else` whose body is a
+  single `return` that passes `X` through, optionally wrapped (for example
+  `return nil, fmt.Errorf("open: %w", err)`). Compound conditions such as
+  `err != nil && !errors.Is(err, sql.ErrNoRows)` still count.
+
+Only files compiled for the measuring host and default build tags are
+measured, so macOS leaves out other-OS files and the `tuna_test_broker`
+build. The floor applies to the whole module, not to each package or to the
+lines a PR changes. Raise coverage by testing behavior; do not add tests that
+only execute forwarding or other lines to move the number. The macOS arm64 CI
+job reports the number. It sits at the floor and moves by a few statements
+between runs, so enforcement waits for headroom
+([#223](https://github.com/boumenot/tuna/issues/223)). Windows and
+Linux are not measured yet
+([#222](https://github.com/boumenot/tuna/issues/222)). Swift, Dart and C#
+coverage is reported in worklogs when measured, not gated.
 
 ### Continuous integration
 
@@ -183,7 +218,8 @@ request runs are cancelled; `master` runs are not. Its platform jobs are:
 The macOS and Windows jobs check pinned toolchains and locked dependencies,
 then run analyzers, formatters and vet directly. Brokered checks cover binding
 staleness, tooling tests, models, the host's supported apps and release
-packaging. macOS also runs the Nix package build and Go race tests. Ubuntu
+packaging. macOS also runs the Nix package build and Go race tests, and
+reports [Go behavior coverage](#coverage). Ubuntu
 runs the native Linux runner, broker and containment tests and fails if
 required coverage is skipped; it also checks the host toolchain, Linux app,
 Nix flake/package and race tests, then packages the Linux release archive

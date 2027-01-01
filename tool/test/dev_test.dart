@@ -716,6 +716,53 @@ void main() {
       },
     );
 
+    test(
+      'tuna coverage writes the profile, then reports against the floor',
+      () async {
+        final profile = '$root/build/coverage/tuna.out';
+        await File(profile).create(recursive: true);
+        expect(await dev(['coverage', 'tuna']), 0, reason: '$err');
+        expect(shell.steps, ['go test', 'go run']);
+        expect(
+          shell.calls.first,
+          containsAllInOrder([
+            '-covermode=atomic',
+            '-coverpkg=./...',
+            '-coverprofile=$profile',
+            './...',
+          ]),
+        );
+        expect(shell.calls.last, [
+          'go',
+          'run',
+          './tools/covercheck',
+          '-profile',
+          profile,
+          '-report',
+        ]);
+        expect(shell.directories, everyElement('$root/apps/tuna'));
+        expect(
+          await File(profile).exists(),
+          isFalse,
+          reason: 'a stale profile must not be checked',
+        );
+
+        shell.calls.clear();
+        shell.failing.add('go run');
+        expect(await dev(['coverage', 'tuna']), 3);
+
+        shell.calls.clear();
+        shell.failing.add('go test');
+        expect(await dev(['coverage', 'tuna']), 3);
+        expect(shell.steps, ['go test']);
+
+        shell.calls.clear();
+        expect(await dev(['coverage', 'monitor-macos']), usageExitCode);
+        expect('$err', contains('Coverage is measured only for tuna'));
+        expect(shell.calls, isEmpty);
+      },
+    );
+
     test('tuna builds atomically', () async {
       expect(await dev(['build', 'tuna']), 0, reason: '$err');
       expect(shell.steps, ['go build', 'go build']);
