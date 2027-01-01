@@ -34,6 +34,9 @@ Commands:
   build <app|all>              Compile into build/<app>/. Does not run tests.
   test <app|all>               Run the application's tests.
   check <app|all>              Build, then test; reports both results.
+  coverage tuna                Run the Go tests with coverage into
+                               build/coverage/ and report behavior
+                               coverage against the floor (not enforced).
   install all                  Install the unchanged artifacts from check all;
                                on Windows also registers and (re)starts the
                                per-user broker logon task and creates the
@@ -235,6 +238,8 @@ Future<int> runDev(List<String> arguments, DevContext context) async {
         context,
         () => _forTargets(context, command, rest.single),
       );
+    case 'coverage' when rest.length == 1:
+      return _withArtifactsLock(context, () => _coverage(context, rest.single));
     case 'install' when rest.length == 1:
       return _withArtifactsLock(context, () => _install(context, rest.single));
     case 'uninstall' when rest.length == 1:
@@ -377,6 +382,40 @@ Future<int> _forTargets(
     }
   }
   return 0;
+}
+
+Future<int> _coverage(DevContext context, String target) async {
+  if (target != 'tuna') {
+    context.err.writeln('Coverage is measured only for tuna, not $target.');
+    return usageExitCode;
+  }
+  final directory = Directory('${context.buildRoot}/coverage');
+  await directory.create(recursive: true);
+  final profile = File('${directory.path}/tuna.out');
+  if (await profile.exists()) await profile.delete();
+  final package = '${context.root}/apps/tuna';
+  const environment = {'GOTOOLCHAIN': 'local'};
+  final code = await context.shell.run(
+    'go',
+    [
+      'test',
+      ..._goVersionArgs((await context._buildStamp).fullVersion),
+      '-count=1',
+      '-covermode=atomic',
+      '-coverpkg=./...',
+      '-coverprofile=${profile.path}',
+      './...',
+    ],
+    workingDirectory: package,
+    environment: environment,
+  );
+  if (code != 0) return code;
+  return context.shell.run(
+    'go',
+    ['run', './tools/covercheck', '-profile', profile.path, '-report'],
+    workingDirectory: package,
+    environment: environment,
+  );
 }
 
 class FutureApp extends App {

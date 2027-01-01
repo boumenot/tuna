@@ -50,6 +50,16 @@ check:
 check:
     $ErrorActionPreference = 'Stop'; dart tool/dev.dart gates; exit $LASTEXITCODE
 
+# Report Go behavior coverage for tuna against the floor. Run through Tuna.
+[unix]
+coverage:
+    dart tool/dev.dart coverage tuna
+
+# Report Go behavior coverage for tuna against the floor. Run through Tuna.
+[windows]
+coverage:
+    $ErrorActionPreference = 'Stop'; dart tool/dev.dart coverage tuna; exit $LASTEXITCODE
+
 # Format sources [--dry-run] or named Swift files on macOS [--swift <file...>].
 [unix]
 [positional-arguments]

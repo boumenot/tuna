@@ -321,6 +321,7 @@
             pname = "tuna";
             version = "0.0.0";
             src = ./apps/tuna;
+            subPackages = [ "." ];
             vendorHash = "sha256-KlOqqkJ2bk6cT6BgjoZ7TLy5MICUfaZW5YPoaZ1srEE=";
             ldflags = [
               "-X github.com/boumenot/tuna/apps/tuna/contract.buildRevision=${self.rev or self.dirtyRev or "unknown"}"

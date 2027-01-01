@@ -89,6 +89,7 @@ gate dart test tool/test
 gate python3 tool/test/model_command_test.py
 gate python3 tool/test/host_toolchain_test.py
 gate dart tool/dev.dart check all
+gate dart tool/dev.dart coverage tuna
 # Paired fixture screenshots for human review (docs/design/monitor); the
 # workflow uploads them with the Windows job's.
 screens="$RUNNER_TEMP/monitor-fixtures/macos"
