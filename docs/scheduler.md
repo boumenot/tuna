@@ -52,17 +52,23 @@ sharing check:
 - Sharing checks, in order and with these defaults: settle 60 s since the
   previous admission, then a live sample (unavailable means wait to run
   alone), then at least 25% free memory and at most 100% CPU load by default.
-  CPU load is the one-minute load average divided by processor count on
-  macOS/Linux, and sampled CPU utilization on Windows. A job that would run
-  alone (occupied 0) is exempt.
+  CPU load is the one-minute load average as a percentage of the logical
+  processor count. A job that would run alone (occupied 0) is exempt.
 
 `DefaultCapacity` is `min(processors/3, memoryGiB/4)` clamped to
 2..8. `DarwinSampler` reads `sysctl -n hw.memsize vm.loadavg
 kern.memorystatus_level`; `LinuxSampler` reads `MemTotal` and
 `MemAvailable` from `/proc/meminfo` and the load averages from
 `/proc/loadavg`, with CPU load as the 1-minute load relative to the
-processor count, as on macOS; Windows uses `WindowsSampler`. Platforms
-without a sampler wait to run alone.
+processor count, as on macOS. Windows samples CPU load in the background
+about every five seconds, including while idle. It estimates runnable work
+as busy CPU fraction times the system-wide logical processor count plus the
+system processor queue length (zero if unavailable). It seeds the 1m, 5m,
+and 15m averages from the first valid reading and updates them using
+elapsed-time exponential smoothing. The CPU load fields are unavailable
+while the CPU counter warms up or fails. Windows still reads live available
+physical memory when making an admission decision. Platforms without a
+sampler wait to run alone.
 
 ## Serialization and durability
 
@@ -73,14 +79,16 @@ transaction per reservation until the policy admits nothing. The returned
 events are committed; an operation can return events with an error when an
 earlier transaction committed and a later one failed.
 
-The live sample is read at most once per decision, inside the write
+The admission sample is read at most once per decision, inside the write
 transaction and only when needed (sharing or the recorded free memory at
 admission). It is a bounded read-only probe (5 s timeout), not an external
 effect. Writes and samples ignore caller cancellation: a cancelled write would
 roll back the decision, and a closing runner
 stream must not become a resource refusal for other jobs. Event projection
 never samples: head reasons and status readings use
-the last sample and the settle clock.
+the last sample and the settle clock. The Windows background sampler also
+refreshes that cache when there is no admission probe; it emits a status
+event when load becomes available or unavailable, not on every idle sample.
 
 ## Controls
 

@@ -176,6 +176,7 @@ type Scheduler struct {
 	launch            map[string]time.Duration
 	cancellation      map[string]cancelClock
 	lastSample        *Sample
+	lastPublishedLoad bool
 	lastResourceBlock *pb.ResourceBlock
 	lastResourceEvent time.Duration
 	publish           func([]*pb.BrokerEvent)
@@ -355,6 +356,7 @@ func (s *Scheduler) write(ctx context.Context, mutate func(*storage.Tx) error) (
 			if status := event.GetStatusChanged(); status != nil {
 				s.lastResourceBlock = status.GetHeadResourceBlock()
 				s.lastResourceEvent = s.clock()
+				s.lastPublishedLoad = status.LoadAverage_1M != nil
 			}
 			if job := event.GetJobChanged(); job != nil && job.State == pb.JobState_JOB_STATE_FINISHED {
 				delete(s.probeFailures, job.JobId)
@@ -1092,6 +1094,39 @@ func (s *Scheduler) stateOf(status *pb.BrokerStatus, queue *pb.Queue, ready bool
 			Connected: j.RunnerConnected && s.streams[j.JobId] != nil, BypassCount: j.BackfillBypassCount})
 	}
 	return state
+}
+
+// RunResourceSampling runs the optional background sampler for the broker's
+// lifetime. Admission still reads memory on demand.
+func (s *Scheduler) RunResourceSampling(ctx context.Context) {
+	sampler, ok := s.sampler.(interface {
+		run(context.Context, func(), func(string, ...any))
+	})
+	if ok {
+		sampler.run(ctx, func() {
+			if err := s.refreshResourceSample(ctx); err != nil {
+				s.warnf("publish resource sample availability: %v", err)
+			}
+		}, s.warnf)
+	}
+}
+
+func (s *Scheduler) refreshResourceSample(ctx context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if ctx.Err() != nil || s.stopped {
+		return nil
+	}
+	sample := (&probe{s: s, ctx: ctx}).read()
+	hasLoad := sample != nil && !sample.LoadAverageUnavailable
+	if s.lastPublishedLoad != hasLoad {
+		_, err := s.write(ctx, func(tx *storage.Tx) error {
+			tx.ProjectEvent = s.project(s.ready)
+			return tx.RefreshStatus()
+		})
+		return err
+	}
+	return nil
 }
 
 // probe samples live resources at most once per decision, and only when a

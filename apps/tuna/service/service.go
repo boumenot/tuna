@@ -184,14 +184,21 @@ func Run(ctx context.Context, o Options) (err error) {
 	if _, err := sched.MarkReady(ctx); err != nil && !sched.Ready() {
 		return fmt.Errorf("open admission: %w", err)
 	}
+	var wg sync.WaitGroup
+	maintenance, stop := context.WithCancel(ctx)
+	defer func() { stop(); wg.Wait() }()
+	if runtime.GOOS == "windows" {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sched.RunResourceSampling(maintenance)
+		}()
+	}
 	logf("ready on 127.0.0.1:%d with capacity %d", server.Port(), o.Capacity)
 	if o.Ready != nil {
 		o.Ready(server.Port())
 	}
 
-	var wg sync.WaitGroup
-	maintenance, stop := context.WithCancel(ctx)
-	defer func() { stop(); wg.Wait() }()
 	wg.Add(3)
 	go func() {
 		defer wg.Done()

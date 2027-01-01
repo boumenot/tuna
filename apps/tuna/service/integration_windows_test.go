@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"os"
@@ -107,7 +108,7 @@ func startWindowsBroker(t *testing.T, ctx context.Context, dir string) *windowsB
 	return child
 }
 
-func TestWindowsBrokerResourcesMetricsAndRestart(t *testing.T) {
+func TestWindowsBrokerIdleLoadResourcesMetricsAndRestart(t *testing.T) {
 	t.Setenv("TUNA_JOB_ID", "00000000-0000-4000-8000-000000000001")
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -135,6 +136,31 @@ func TestWindowsBrokerResourcesMetricsAndRestart(t *testing.T) {
 	if code, handled := cli.Run(ctx, []string{"status", "--port", strconv.Itoa(child.port)}, &statusOut, &statusErr, contract.ServiceVersion); !handled || code != 0 {
 		t.Fatalf("status CLI: code=%d handled=%v %s", code, handled, statusErr.String())
 	}
+	loadCtx, stopLoad := context.WithTimeout(ctx, 15*time.Second)
+	defer stopLoad()
+	events, err := control.WatchEvents(loadCtx, &pb.WatchEventsRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for {
+		event, err := events.Recv()
+		if err != nil {
+			t.Fatalf("waiting for idle Windows broker load: %v", err)
+		}
+		status := event.GetStatusChanged()
+		if snapshot := event.GetSnapshot(); snapshot != nil {
+			status = snapshot.GetStatus()
+		}
+		if status != nil && status.LoadAverage_1M != nil {
+			if status.FreeMemoryBytes == nil || status.LoadAverage_5M == nil || status.LoadAverage_15M == nil ||
+				status.CpuLoadPercent == nil || status.GetProcessorCount() == 0 ||
+				math.Abs(status.GetCpuLoadPercent()-status.GetLoadAverage_1M()/float64(status.GetProcessorCount())*100) > 1e-8 {
+				t.Fatalf("invalid idle Windows resource status: %v", status)
+			}
+			break
+		}
+	}
+	stopLoad()
 	second := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestWindowsServiceChild$")
 	second.Env = child.cmd.Env
 	if err := second.Run(); err == nil {
@@ -163,14 +189,6 @@ func TestWindowsBrokerResourcesMetricsAndRestart(t *testing.T) {
 	id := strings.TrimSpace(line)
 	if _, err := control.GetJob(ctx, &pb.GetJobRequest{JobId: id}); err != nil {
 		t.Fatal(err)
-	}
-	nativeStatus, err := control.GetStatus(ctx, &pb.GetStatusRequest{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if nativeStatus.FreeMemoryBytes == nil || nativeStatus.LoadAverage_1M != nil ||
-		nativeStatus.LoadAverage_5M != nil || nativeStatus.LoadAverage_15M != nil {
-		t.Fatalf("invalid Windows resource status: %v", nativeStatus)
 	}
 	if err := workInput.Close(); err != nil {
 		t.Fatal(err)

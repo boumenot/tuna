@@ -140,8 +140,7 @@ public static class Presentation
 
     /// <summary>
     /// Queue and capacity summary, or null before any status is known. Load
-    /// averages and free memory are optional broker fields (a Windows broker
-    /// reports no load averages) and are shown only when present.
+    /// averages and free memory are shown only when present.
     /// </summary>
     public static string? StatusLine(MonitorState state)
     {

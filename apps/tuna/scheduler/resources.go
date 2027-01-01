@@ -81,9 +81,10 @@ type Sample struct {
 	LoadAverage1m          float64
 	LoadAverage5m          float64
 	LoadAverage15m         float64
-	LoadAverageUnavailable bool
+	LoadAverageUnavailable bool   // memory is available, but CPU load cannot be used for sharing
+	ProcessorCount         uint32 // when nonzero, overrides the runtime CPU count in status
 	// CPULoadPercent is runnable work relative to the processor count; it
-	// may exceed 100 on macOS and Linux. Windows uses interval CPU utilization.
+	// may exceed 100.
 	CPULoadPercent float64
 }
 
@@ -95,8 +96,8 @@ func (s Sample) String() string {
 	return fmt.Sprintf("%.0f%% memory free, CPU load %.0f%%", s.FreeMemoryPercent(), s.CPULoadPercent)
 }
 
-// Sampler reads live machine load. An error means the sample is unavailable,
-// and work then waits to run alone.
+// Sampler reads machine resources. An error or unavailable CPU load means
+// work waits to run alone.
 type Sampler interface {
 	Sample(context.Context) (Sample, error)
 }
@@ -105,7 +106,7 @@ func (c Config) sharing(sample *Sample, sinceLastAdmission time.Duration) Sharin
 	if sinceLastAdmission < c.Settle {
 		return Sharing{Block: &pb.ResourceBlock{Check: pb.ResourceBlock_SETTLING, SettleInterval: durationpb.New(c.Settle)}}
 	}
-	if sample == nil {
+	if sample == nil || sample.LoadAverageUnavailable {
 		return Sharing{Block: &pb.ResourceBlock{Check: pb.ResourceBlock_SAMPLE_UNAVAILABLE}}
 	}
 	if free := sample.FreeMemoryPercent(); free < c.MinFreeMemoryPercent {
