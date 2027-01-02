@@ -358,11 +358,16 @@ public sealed class MonitorSessionTests
         Assert.IsTrue(await Eventually(() => session.Heartbeats == 1));
         var surface = new CountingSurface(() => session.State);
         var refresh = new MonitorRefresh(surface, () => session.State, MonitorPage.Finished);
+        var disconnectedRedraw = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         session.Changed += (_, _) =>
         {
             lock (surface)
             {
                 refresh.Changed();
+                if (session.State.Connection.Kind == ConnectionKind.Unavailable && surface.All > 0)
+                {
+                    disconnectedRedraw.TrySetResult();
+                }
             }
         };
         var before = session.State.LastUpdate;
@@ -381,12 +386,8 @@ public sealed class MonitorSessionTests
         Assert.AreEqual(before, session.State.LastUpdate);
 
         stream.Complete();
-        Assert.IsTrue(await Eventually(() => session.State.Connection.Kind == ConnectionKind.Unavailable));
+        await disconnectedRedraw.Task.WaitAsync(TimeSpan.FromSeconds(2));
         Assert.IsGreaterThan(before!.Value, session.State.LastUpdate!.Value);
-        lock (surface)
-        {
-            Assert.IsGreaterThan(0, surface.All);
-        }
     }
 
     [TestMethod]
