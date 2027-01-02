@@ -17,7 +17,7 @@ public sealed class FinishedHistoryTests
             Finished("unknown", OutcomeKind.Unknown),
         };
 
-        var history = FinishedHistory.Create(jobs, 20);
+        var history = FinishedHistory.Create(jobs, 50);
         var filtered = history.Filter(FinishedHistoryFilter.Failed);
 
         Assert.AreEqual(4, history.Summary.Total);
@@ -41,7 +41,7 @@ public sealed class FinishedHistoryTests
         second.Outcome = new Outcome { Kind = OutcomeKind.Exited, ExitCode = 1 };
         var unlinked = Finished("unlinked", OutcomeKind.Exited, exitCode: 0);
 
-        var history = FinishedHistory.Create([first, second, unlinked], 20);
+        var history = FinishedHistory.Create([first, second, unlinked], 50);
 
         Assert.AreEqual(2, history.Groups.Count);
         Assert.AreEqual(2, history.Groups.Single(group => group.Key?.IssueNumber == 74).Count);
@@ -61,15 +61,15 @@ public sealed class FinishedHistoryTests
     [TestMethod]
     public void AvailableWindowsAreBoundedAndLimitTheHistory()
     {
-        var jobs = Enumerable.Range(0, 51)
+        var jobs = Enumerable.Range(0, 501)
             .Select(index => Finished($"job-{index}", OutcomeKind.Exited, exitCode: 0))
             .ToArray();
 
-        var history = FinishedHistory.Create(jobs, 10);
+        var history = FinishedHistory.Create(jobs, 100);
 
-        CollectionAssert.AreEqual(new[] { 10, 20, 25, 50 }, FinishedHistory.AvailableLimits.ToArray());
-        Assert.AreEqual(10, history.Limit);
-        Assert.AreEqual(10, history.Entries.Count);
+        CollectionAssert.AreEqual(new[] { 50, 100, 500 }, FinishedHistory.AvailableLimits.ToArray());
+        Assert.AreEqual(100, history.Limit);
+        Assert.AreEqual(100, history.Entries.Count);
     }
 
     [TestMethod]
@@ -85,7 +85,7 @@ public sealed class FinishedHistoryTests
         windowsExit.CancelRequestedAt = Timestamp.FromDateTimeOffset(Now);
         windowsExit.CancelAcknowledgedAt = Timestamp.FromDateTimeOffset(Now);
 
-        var history = FinishedHistory.Create([interrupted, cancelled, acknowledged, windowsExit], 20);
+        var history = FinishedHistory.Create([interrupted, cancelled, acknowledged, windowsExit], 50);
 
         Assert.AreEqual(2, history.Summary.Failed);
         Assert.AreEqual(2, history.Summary.Cancelled);
@@ -102,7 +102,7 @@ public sealed class FinishedHistoryTests
             Elapsed = new Duration { Seconds = 2, Nanos = 1_000_000_000 },
         };
 
-        var history = FinishedHistory.Create([noExitCode, malformedDuration], 20);
+        var history = FinishedHistory.Create([noExitCode, malformedDuration], 50);
 
         Assert.AreEqual(1, history.Summary.Unknown);
         Assert.AreEqual(1, history.Summary.Succeeded);

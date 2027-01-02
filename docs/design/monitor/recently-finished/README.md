@@ -5,8 +5,8 @@ record the design approved for [#77](https://github.com/boumenot/tuna/issues/77)
 Download the HTML and open it locally; it is self-contained and uses
 illustrative, not live, jobs. The screenshot shows its default collapsed
 worklog matrix. The prototype's 10/25/50 choices and initial 25-job window
-were examples; the macOS implementation defaults to 20 to preserve its
-previous convention and supports 10, 20, 25 and 50.
+were examples; both monitors default to 50 and offer 50, 100 and 500
+(contract C6).
 
 The reference is platform-neutral: other monitors should preserve the
 behavior and information hierarchy while using their own native controls,

@@ -183,11 +183,8 @@ public sealed class MonitorFixture
             "unknown" => FinishedOutcome.Unknown,
             var other => throw Invalid(name, $"unknown outcome {other}"),
         };
-        var limit = view?["finishedLimit"]?.GetValue<int>() ?? FinishedHistory.DefaultLimit;
-        if (!FinishedHistory.AvailableLimits.Contains(limit))
-        {
-            throw Invalid(name, $"finishedLimit {limit} is not an available window");
-        }
+        var requestedLimit = view?["finishedLimit"]?.GetValue<int>() ?? FinishedHistory.DefaultLimit;
+        var limit = FinishedHistory.AvailableLimits.Contains(requestedLimit) ? requestedLimit : FinishedHistory.DefaultLimit;
         this.View = new MonitorFixtureView(
             page,
             tab,

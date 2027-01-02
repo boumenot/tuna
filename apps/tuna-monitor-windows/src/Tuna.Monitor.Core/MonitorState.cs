@@ -64,7 +64,7 @@ public enum ApplyResult
 /// </summary>
 public sealed class MonitorState
 {
-    public const int RecentFetchLimit = 50;
+    public const int RecentFetchLimit = 500;
 
     public Connection Connection { get; set; } = Connection.Connecting;
 

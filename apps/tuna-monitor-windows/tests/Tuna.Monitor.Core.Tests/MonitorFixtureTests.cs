@@ -47,10 +47,10 @@ public sealed class MonitorFixtureTests
             "gap"));
 
     [TestMethod]
-    public void RejectsUnavailableWindow() =>
-        Assert.ThrowsExactly<InvalidDataException>(() => MonitorFixture.Parse(
-            """{"now": "2026-12-04T14:30:00Z", "view": {"finishedLimit": 30}}""",
-            "window"));
+    public void WithdrawnWindowFallsBackToTheDefault() =>
+        Assert.AreEqual(50, MonitorFixture.Parse(
+            """{"now": "2026-12-04T14:30:00Z", "view": {"finishedLimit": 20}}""",
+            "window").View.FinishedLimit);
 
     /// <summary>What the Core presents for a fixture, in the shape of its <c>expect</c> block.</summary>
     internal static JsonObject Observed(MonitorFixture fixture)

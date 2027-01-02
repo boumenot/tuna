@@ -67,8 +67,8 @@ as live, and disables controls.
 It shows capacity, occupancy, running/queued counts, pause state and the
 head's blocked reason in the header, and the contract's two views:
 Running & queued (capacity slots, admission order, running and queued
-tables and an inspector) and Recently finished. The monitor keeps the latest 50 completions and
-summarizes the last 20 by default; 10, 20, 25 and 50 are selectable. It
+tables and an inspector) and Recently finished. The monitor keeps the latest 500 completions and
+summarizes the last 50 by default; 50, 100 and 500 are selectable. It
 reconciles the completion-ordered `ListJobs` page's event sequence with the
 stream, refills after deletion, and labels unavailable or catching-up history
 as not current. Outcome counts, the ribbon and worklog matrix describe the
@@ -209,7 +209,7 @@ each row and in its context menu, and confirmations for cancel and force-start.
 Windows follows the same [session-only confirmation rules](design/monitor/README.md#job-control-confirmations)
 as macOS.
 Finished history has outcome and worklog filters, and summaries over the
-most recent 10, 20, 25 or 50 jobs; it is
+most recent 50, 100 or 500 jobs, from the latest 500 it keeps; it is
 marked current only after the event stream reaches the history query's
 sequence. The Workload tab draws the same charts, inspector and notes as
 the macOS view. The cancellation category includes signals following a cancellation

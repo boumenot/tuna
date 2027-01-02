@@ -113,9 +113,9 @@ public sealed record FinishedWorklogGroup(
 /// <summary>Outcome and elapsed-time summaries for a bounded recent window.</summary>
 public sealed class FinishedHistory
 {
-    public const int DefaultLimit = 20;
+    public const int DefaultLimit = 50;
 
-    public static IReadOnlyList<int> AvailableLimits { get; } = [10, 20, 25, 50];
+    public static IReadOnlyList<int> AvailableLimits { get; } = [50, 100, 500];
 
     private FinishedHistory(int limit, IReadOnlyList<FinishedHistoryEntry> entries)
     {

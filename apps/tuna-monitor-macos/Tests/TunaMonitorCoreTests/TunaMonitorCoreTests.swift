@@ -104,6 +104,19 @@ import TunaContract
         #expect(state.recent.map(\.jobID) == ["c", "a", "b"])
     }
 
+    @Test func finishedEventsKeepTheLatest500() {
+        var state = MonitorState()
+        _ = state.apply(snapshotEvent(seq: 1), at: self.now)
+        state.setRecent([], through: 1)
+        for index in 0..<505 {
+            var finished = job("f\(index)", .finished)
+            finished.finishedAt.seconds = Int64(index)
+            _ = state.apply(jobEvent(seq: Int64(index) + 2, finished), at: self.now)
+        }
+        #expect(state.recent.count == 500)
+        #expect(state.recent.first?.jobID == "f504")
+    }
+
     @Test func historySnapshotDoesNotResurrectAnAlreadyDeletedJob() {
         var state = MonitorState()
         _ = state.apply(snapshotEvent(seq: 1), at: self.now)

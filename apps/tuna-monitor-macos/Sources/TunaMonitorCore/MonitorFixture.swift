@@ -171,10 +171,9 @@ public struct MonitorFixture {
             }
             return outcome
         }
-        let limit = view["finishedLimit"] as? Int ?? FinishedHistory.defaultLimit
-        guard FinishedHistory.availableLimits.contains(limit) else {
-            throw LoadError.invalid("\(name): finishedLimit \(limit) is not an available window")
-        }
+        let requestedLimit = view["finishedLimit"] as? Int ?? FinishedHistory.defaultLimit
+        let limit =
+            FinishedHistory.availableLimits.contains(requestedLimit) ? requestedLimit : FinishedHistory.defaultLimit
         self.view = View(
             page: page, tab: tab, selectedJobID: view["selectedJobId"] as? String, finishedLimit: limit,
             outcome: outcome, worklogExpanded: view["worklogExpanded"] as? Bool ?? false,
