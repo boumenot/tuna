@@ -310,6 +310,48 @@ void main() {
       expect(shell.calls, isEmpty);
     });
 
+    group('shell tools', () {
+      const script = 'example.sh';
+
+      setUp(() async {
+        final git = const ProcessShell();
+        expect(await git.run('git', ['init', '-q'], workingDirectory: root), 0);
+        await File('$root/$script').writeAsString('#!/bin/sh\n');
+        expect(
+          await git.run('git', [
+            '-c',
+            'core.autocrlf=false',
+            'add',
+            '--',
+            script,
+          ], workingDirectory: root),
+          0,
+        );
+      });
+
+      for (final command in ['gates', 'fmt']) {
+        test('$command works on Windows without shell tools', () async {
+          shell.failingArguments.addAll(['shellcheck', 'shfmt']);
+          expect(await dev([command], os: 'windows'), 0, reason: '$err');
+          expect(shell.steps, contains('dotnet format'));
+        });
+
+        test(
+          '$command still processes tracked shell scripts on Unix',
+          () async {
+            expect(await dev([command], os: 'linux'), 0, reason: '$err');
+            expect(shell.calls.where((call) => call.first == 'shellcheck'), [
+              if (command == 'gates')
+                ['shellcheck', '--severity=style', script],
+            ]);
+            expect(shell.calls.where((call) => call.first == 'shfmt'), [
+              ['shfmt', command == 'gates' ? '-d' : '-w', script],
+            ]);
+          },
+        );
+      }
+    });
+
     group('Swift formatting', () {
       const selected = 'Selected File.swift';
       const other = 'Other.swift';

@@ -132,7 +132,9 @@ Future<List<_CheckoutStep>> _checkoutSteps(
     ];
   }
   final check = command == 'gates';
-  final scripts = await _trackedFiles(context, ['*.sh']);
+  final scripts = windows
+      ? const <String>[]
+      : await _trackedFiles(context, ['*.sh']);
   final swift = check || !mac
       ? const <String>[]
       : await _handwrittenSwift(context);
@@ -148,8 +150,10 @@ Future<List<_CheckoutStep>> _checkoutSteps(
     ),
     ('gofmt', [check ? '-l' : '-w', 'apps/tuna']),
     if (check) ('go', ['-C', 'apps/tuna', 'vet', './...']),
-    if (check) ('shellcheck', ['--severity=style', ...scripts]),
-    ('shfmt', [check ? '-d' : '-w', ...scripts]),
+    if (!windows) ...[
+      if (check) ('shellcheck', ['--severity=style', ...scripts]),
+      ('shfmt', [check ? '-d' : '-w', ...scripts]),
+    ],
     for (final solution in [
       if (mac || windows) 'packages/tuna-contract-dotnet/TunaContract.slnx',
       if (windows) 'apps/tuna-monitor-windows/TunaMonitorWindows.slnx',

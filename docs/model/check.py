@@ -13,7 +13,7 @@ import time
 
 
 # Windows can briefly lock files after TLC exits; give it a bounded window.
-CLEANUP_ATTEMPTS = 20
+CLEANUP_ATTEMPTS = 121
 CLEANUP_DELAY_SECONDS = 0.25
 WORKERS = 1
 FPMEM = 0.05
