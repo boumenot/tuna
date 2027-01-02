@@ -36,13 +36,10 @@ An unavailable output button or missing marker fails the output journey;
 a count or unrelated job's output is not a substitute. Use the inline
 viewer rather than opening external links or inspecting real job output.
 
-**Failing steps: the Finished job window limit and the Streams filter.**
-Both are menu pickers (`AXPopUpButton`). Their `AXValue` can't be set,
-and `AXPress`, their only action, opens a menu that takes keyboard focus.
-On the hidden candidate, closing that menu made the monitor quit. So the
-journey checks the default limit of 50 but never changes it, and never
-filters streams; it records both steps as failed. Product follow-up:
-[#246](https://github.com/boumenot/tuna/issues/246).
+The hidden journey checks the default limit and unfiltered output without
+opening any menus. The [consented visible journey](../SKILL.md#consented-visible-picker-journey)
+checks all Finished job window, output Time and Streams values, including
+disabled choices on partially captured output.
 
 The outcome ribbon above the table always covers the full window, so an
 outcome filter changes only the table rows, which end in `, elapsed`.

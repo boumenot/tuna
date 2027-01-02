@@ -7,6 +7,9 @@ Run-owned isolated broker, monitor and fixture for verify-tuna-monitor.
 Usage (from the repository root, after `just build tuna` and
 `just build tuna-monitor-macos`):
   proof.sh serve [PORT DIAGNOSTICS_PORT]   keep running until `stop`
+  proof.sh prepare-pickers PORT DIAGNOSTICS_PORT
+                                           seed fixtures and wait without launching a monitor
+  proof.sh pickers RUN --acknowledged       release the visible run only after user acknowledgement
   proof.sh doctor RUN
   proof.sh submit RUN [EXIT]               submit fixture fNN and become its runner until
                                            it exits; held until `release` unless EXIT is given
@@ -57,7 +60,7 @@ load() {
   local key value
   while IFS='=' read -r key value; do
     case $key in
-      run | port | diagnostics_port | app | broker_pid | broker_start | monitor_pid | monitor_start)
+      run | port | diagnostics_port | app | broker_pid | broker_start | monitor_pid | monitor_start | launch_mode)
         printf -v "$key" '%s' "$value"
         ;;
       *) die "unexpected key in $1/ids: $key" ;;
@@ -92,7 +95,15 @@ teardown() {
     adopt_monitor || true
   fi
   if [ -n "${monitor_pid:-}" ]; then
-    if term "$monitor_pid" "$monitor_start"; then monitor_pid=; else failed=1; fi
+    if term "$monitor_pid" "$monitor_start"; then
+      monitor_pid=
+      if [ "${launch_mode:-}" = visible ]; then
+        echo "proof: visible monitor stopped; free to use the computer; interruption $(($(date +%s) - launched))s"
+        forget_prefs || failed=1
+      fi
+    else
+      failed=1
+    fi
   elif [ -n "${launched:-}" ] && [ -n "$(port_monitors)" ]; then
     echo "proof: untracked candidate monitor remains: $(port_monitors)" >&2
     failed=1
@@ -160,7 +171,7 @@ rendered() {
   [[ $tree == */diagnostics* ]]
 }
 
-serve() {
+start_broker() {
   port=${1:-54983} diagnostics_port=${2:-54984}
   local p
   [ "$port" != "$diagnostics_port" ] || die "ports must differ"
@@ -181,24 +192,35 @@ serve() {
   broker_start=$(started "$broker_pid")
   await 30 owns "$port" "$broker_pid" || die "test broker did not own $port"
   curl "${curl_args[@]}" "http://127.0.0.1:$port/health" >/dev/null
+}
 
-  focus before-launch
-  sample "$run" &
-  sampler_pid=$!
+launch_monitor() {
+  launch_mode=$1
+  local flags=(-n -F)
+  if [ "$launch_mode" = hidden ]; then flags+=(-g -j); fi
   [ -z "$(port_monitors)" ] || die "a candidate monitor already uses these ports: $(port_monitors)"
   launched=$(date +%s)
-  open -g -j -n -F --stdout "$run/monitor.log" --stderr "$run/monitor.log" \
+  open "${flags[@]}" --stdout "$run/monitor.log" --stderr "$run/monitor.log" \
     "$app" --args --port "$port" --diagnostics-port "$diagnostics_port" \
     || die "open failed"
   await 30 adopt_monitor || die "no single candidate monitor process for this launch"
-  local seen=$monitor_pid
   await 30 owns "$diagnostics_port" "$monitor_pid" \
     || die "monitor $monitor_pid did not own $diagnostics_port"
 
   printf '%s\n' "run=$run" "port=$port" "diagnostics_port=$diagnostics_port" \
     "app=$app" "broker_pid=$broker_pid" "broker_start=$broker_start" \
-    "monitor_pid=$monitor_pid" "monitor_start=$monitor_start" >"$run/ids"
+    "monitor_pid=$monitor_pid" "monitor_start=$monitor_start" \
+    "launch_mode=$launch_mode" >"$run/ids"
   await 30 rendered "$run" || die "monitor window did not render"
+}
+
+serve() {
+  start_broker "$@"
+  focus before-launch
+  sample "$run" &
+  sampler_pid=$!
+  launch_monitor hidden
+  local seen=$monitor_pid
   focus after-launch
   echo "RUN=$run"
   cat "$run/ids"
@@ -255,12 +277,16 @@ doctor() {
 }
 
 new_fixture() {
-  local code=$1 n=1 dir label
+  local code=$1 kind=${2:-} n=1 dir label
   while ! mkdir "$(printf '%s/f%02d' "$run" "$n")" 2>/dev/null; do n=$((n + 1)); done
   dir=$(printf '%s/f%02d' "$run" "$n")
   label=$(label_of "$n")
   if [ -n "$code" ]; then
-    printf '%s\n' "printf '%s marker\\n' \"\$1\"" "exit $code" >"$dir/$label"
+    printf '%s\n' "printf '%s marker\\n' \"\$1\"" >"$dir/$label"
+    if [ -n "$kind" ]; then
+      printf '%s\n' "printf '%s error\\n' \"\$1\" >&2" >>"$dir/$label"
+    fi
+    echo "exit $code" >>"$dir/$label"
   else
     cat >"$dir/$label" <<'SH'
 printf '%s marker\n' "$1"
@@ -279,11 +305,16 @@ SH
 record_runner() { printf '%s\n' "$2" "$(started "$2")" >"$(printf '%s/f%02d' "$run" "$1")/runner"; }
 
 run_fixture() {
-  local label
+  local label kind=${2:-}
   label=$(label_of "$1")
   cd "$(printf '%s/f%02d' "$run" "$1")"
-  exec env -u TUNA_JOB_ID -u TUNA_PORT "$runner_bin" --port "$port" --weight light \
-    -- /bin/sh "./$label" "$label" </dev/null >runner.log 2>&1
+  local cmd=(env -u TUNA_JOB_ID -u TUNA_PORT "$runner_bin" --port "$port" --weight light
+    -- /bin/sh "./$label" "$label")
+  case $kind in
+    stdout) exec /usr/bin/script -q /dev/null /bin/sh -c 'exec "$@" >retained-stdout.log' sh "${cmd[@]}" </dev/null >runner.log 2>&1 ;;
+    stderr) exec /usr/bin/script -q /dev/null /bin/sh -c 'exec "$@" 2>runner.log' sh "${cmd[@]}" </dev/null >/dev/null ;;
+    *) exec "${cmd[@]}" </dev/null >runner.log 2>&1 ;;
+  esac
 }
 
 check_broker() {
@@ -313,7 +344,8 @@ withdraw() {
 
 fixture() {
   local dir=$run/${1##*-}
-  [[ $1 == "monitor-proof-${run##*.}-f"[0-9][0-9] ]] && [ -d "$dir" ] || die "unknown fixture $1"
+  [[ $1 == "monitor-proof-${run##*.}-f"[0-9][0-9] || $1 == "monitor-proof-${run##*.}-f"10[01] ]] \
+    && [ -d "$dir" ] || die "unknown fixture $1"
   echo "$dir"
 }
 
@@ -321,7 +353,7 @@ job() {
   load "$1"
   local dir id
   dir=$(fixture "${2:?LABEL}")
-  id=$(sed -n 's/^tuna: submitted job //p' "$dir/runner.log" 2>/dev/null | head -1)
+  id=$(fixture_id "$dir")
   [ -n "$id" ] || die "$2 has no submitted job yet"
   curl "${curl_args[@]}" "http://127.0.0.1:$port/jobs/$id" \
     | jq -c '{jobId, state, startedAt, kind: .outcome.kind, exitCode: .outcome.exitCode}'
@@ -344,7 +376,7 @@ ax() {
   [ -x "$ax_bin" ] || die "build $ax_bin first"
   local epoch
   epoch=$(epoch "$monitor_start")
-  "$ax_bin" --pid "$monitor_pid" --start-epoch "$epoch" --app "$app" "$@"
+  "$ax_bin" --pid "$monitor_pid" --start-epoch "$epoch" --app "$app" --mode "$launch_mode" "$@"
 }
 
 say() { echo "proof: [$journey] $*"; }
@@ -408,7 +440,9 @@ row() {
 
 label_of() { printf 'monitor-proof-%s-f%02d' "${run##*.}" "$1"; }
 
-uuid_of() { sed -n 's/^tuna: submitted job //p' "$run/$(printf 'f%02d' "$1")/runner.log" 2>/dev/null | head -1; }
+fixture_id() { sed -n 's/^.*tuna: submitted job //p' "$1/runner.log" 2>/dev/null | tr -d '\r' | head -1; }
+
+uuid_of() { fixture_id "$run/$(printf 'f%02d' "$1")"; }
 
 # The inspector's lines: those after fixture N's "Selected job" heading, until the indentation shrinks.
 inspector_has() {
@@ -443,8 +477,8 @@ queued_or_done() { [ -n "$(uuid_of "$1")" ]; }
 spawn() {
   local n
   check_broker
-  n=$(new_fixture "${1:-}")
-  run_fixture "$n" &
+  n=$(new_fixture "${1:-}" "${2:-}")
+  run_fixture "$n" "${2:-}" &
   spawned[n]=$!
   spawned_start[n]=$(started "$!")
   record_runner "$n" "$!"
@@ -629,8 +663,193 @@ journey_workload() {
   expect "the same totals after switching pages" "Workload window = 24 hours" "= 2 jobs"
 }
 
+prepare_pickers() {
+  [ "$#" = 2 ] || usage
+  journey=pickers
+  spawned=() spawned_start=()
+  start_broker "$@"
+  trap 'reap; abandon' EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  "$ax_bin" focus accessibility-check
+  local n
+  for ((n = 1; n <= 98; n++)); do
+    spawn 0
+    finished "$n" 0
+  done
+  spawn 0 both
+  finished 99 0
+  spawn 0 stdout
+  finished 100 0
+  spawn 0 stderr
+  finished 101 0
+  await 30 analytics_finished 101 || die "broker analytics never counted all 101 finished fixtures"
+  say "broker analytics: $(analytics)"
+
+  prefs_domain="com.boumenot.tuna-monitor.proof.${run##*.}"
+  local source=$app
+  app="$(cd "$run" && pwd -P)/Tuna Monitor.app"
+  ditto "$source" "$app"
+  /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $prefs_domain" "$app/Contents/Info.plist"
+  /usr/bin/codesign --force --sign - "$app"
+  /usr/bin/codesign --verify --strict "$app"
+
+  touch "$run/pickers-ready"
+  echo "RUN=$run"
+  say "ready for acknowledgement; no monitor launched"
+  if await 300 picker_decision && [ ! -f "$run/stop" ]; then
+    launch_monitor visible
+    doctor "$run"
+    expect "the isolated live window" "Live · broker" "http://127.0.0.1:$diagnostics_port/diagnostics"
+    journey_pickers
+    teardown || die "teardown failed"
+    say "PASS"
+  else
+    say "not run: no acknowledgement or run skipped"
+    teardown || die "teardown failed"
+  fi
+  [ -z "$(listener "$port")" ] && [ -z "$(listener "$diagnostics_port")" ] \
+    || die "a private listener remains; $run kept"
+  trap - EXIT
+  rm -rf -- "$run"
+}
+
+picker_decision() { [ -f "$run/stop" ] || [ -f "$run/pickers-acknowledged" ]; }
+
+acknowledge_pickers() {
+  [ "$#" = 2 ] && [ "$2" = --acknowledged ] || usage
+  [ -f "$1/pickers-ready" ] && [ ! -f "$1/stop" ] && [ ! -e "$1/ids" ] \
+    || die "no prepared picker run awaiting acknowledgement"
+  touch "$1/pickers-acknowledged"
+}
+
+forget_prefs() {
+  [ -n "${prefs_domain:-}" ] || return 0
+  local plist=$HOME/Library/Preferences/$prefs_domain.plist
+  defaults delete "$prefs_domain" >/dev/null 2>&1 || true
+  rm -f -- "$plist"
+  if [ -e "$plist" ]; then
+    echo "proof: preferences for $prefs_domain remain" >&2
+    return 1
+  fi
+}
+
+menu() {
+  [ ! -f "$run/stop" ] || die "[$journey] stopped on request"
+  doctor "$run"
+  act menu "$@"
+}
+
+expect_choice() {
+  expect "$1 set to $2" "AXPopUpButton = $2"
+}
+
+output_matches() {
+  local output
+  output=$(ax "$run" output) || return 1
+  [[ $output =~ $1 && (-z ${2:-} || ! $output =~ $2) ]] || return 1
+  printf '%s\n' "$output"
+}
+
+expect_output() {
+  local what=$1
+  shift
+  await 15 output_matches "$@" || die "[$journey] expected $what in retained output"
+  say "saw $what"
+}
+
+show_output() {
+  doctor "$run"
+  pick --contains "$(label_of "$1"), elapsed"
+  expect_inspector "the fixture's output tail" "$1" "Show full output = "
+  doctor "$run"
+  act press "Show full output"
+  expect "the fixture's output window" "AXWindow | Output · /bin/sh ./$(label_of "$1")" "Back to selected job"
+}
+
+back_from_output() {
+  doctor "$run"
+  act press "Back to selected job"
+  expect_not "output window" "AXWindow | Output"
+}
+
+journey_pickers() {
+  local choice count buckets fixture f99 f100 f101 marker error clock
+  f99=$(label_of 99) f100=$(label_of 100) f101=$(label_of 101)
+  clock='[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{6}'
+  pick --role AXRadioButton "Recently finished"
+  expect "the 50-job default" "Finished job window = 50" 'Last 50 finished jobs'
+  for choice in 100 500 50; do
+    count=$choice
+    if [ "$choice" = 500 ]; then count=101; fi
+    menu "Finished job window" "$choice"
+    expect "window $choice with $count retained jobs" "Finished job window = $choice" "Last $count finished jobs" "jobs · $count retained"
+  done
+
+  doctor "$run"
+  pick --role AXRadioButton "Workload"
+  expect "the 24-hour default" "Workload window = 24 hours" "1-hour buckets" "= 101 jobs"
+  for choice in '7 days' '30 days' '24 hours'; do
+    case $choice in
+      '7 days') buckets='6-hour buckets' ;;
+      '30 days') buckets='1-day buckets' ;;
+      *) buckets='1-hour buckets' ;;
+    esac
+    menu "Workload window" "$choice"
+    expect "window $choice with $buckets" "Workload window = $choice" "$buckets" "= 101 jobs"
+  done
+
+  doctor "$run"
+  pick --role AXRadioButton "Recently finished"
+  show_output 99
+  marker="$f99 marker" error="$f99 error"
+  expect_output "both fixture streams" "$marker"$'.*\n.*'"$error|$error"$'.*\n.*'"$marker"
+  for choice in Elapsed Local UTC Off; do
+    menu Time "$choice" --window "Output"
+    expect_choice Time "$choice"
+    case $choice in
+      Elapsed) expect_output "elapsed timestamp" "\+[0-9]+:[0-9]{2}\.[0-9]{6}"$'\t\t'"$marker" ;;
+      Local) expect_output "local timestamp without Z" "$clock"$'\t\t'"$marker" ;;
+      UTC) expect_output "UTC timestamp ending in Z" "${clock}Z"$'\t\t'"$marker" ;;
+      Off) expect_output "stdout line without a timestamp" "(^|"$'\n'")"$'\t'"$marker" ;;
+    esac
+  done
+  menu Streams stdout --window "Output"
+  expect_choice Streams stdout
+  expect_output "stdout only" "$marker" "$error"
+  menu Streams stderr --window "Output"
+  expect_choice Streams stderr
+  expect_output "stderr only" "$error" "$marker"
+  menu Streams "All output" --window "Output"
+  expect_choice Streams "All output"
+  expect_output "both streams again" "$marker"$'.*\n.*'"$error|$error"$'.*\n.*'"$marker"
+  back_from_output
+
+  for fixture in 100 101; do
+    show_output "$fixture"
+    if [ "$fixture" = 100 ]; then
+      menu Streams stdout --window "Output" --disabled stderr
+      expect_choice Streams stdout
+      expect_output "stdout captured and stderr unavailable" "$f100 marker" "$f100 error"
+    else
+      menu Streams stderr --window "Output" --disabled stdout
+      expect_choice Streams stderr
+      expect_output "stderr captured and stdout unavailable" "$f101 error" "$f101 marker"
+    fi
+    back_from_output
+  done
+}
+
 case "${1:-}" in
   serve) serve "${2:-}" "${3:-}" ;;
+  prepare-pickers)
+    shift
+    prepare_pickers "$@"
+    ;;
+  pickers)
+    shift
+    acknowledge_pickers "$@"
+    ;;
   doctor) doctor "${2:?RUN}" ;;
   submit | job | release | withdraw) "$1" "${2:?RUN}" "${3:-}" ;;
   ax) shift && ax "${1:?RUN}" "${@:2}" ;;

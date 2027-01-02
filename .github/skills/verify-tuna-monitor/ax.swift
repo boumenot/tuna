@@ -9,6 +9,9 @@ let usage = """
       dump                      print the monitor windows' AX tree
       press [--role R] [--contains] LABEL   AXPress the unique control labeled LABEL
       select [--role R] LABEL               set AXSelected on the unique control labeled LABEL
+      menu PICKER OPTION [--window PREFIX] [--disabled LABEL]
+                                          AXPress a visible picker and its enabled option
+      output                              print the Retained output text, visible run only
     Exits 3 if the app rejects the action itself, and 1 for any other failure.
     LABEL matches an AXTitle, AXDescription or AXHelp exactly, or with a trailing
     count (\"Queued\" matches \"Queued 1\"); with --contains, any of them may contain it.
@@ -33,11 +36,14 @@ let pid = take("--pid").flatMap { pid_t($0) } ?? 0
 let startEpoch = take("--start-epoch").flatMap { Int($0) } ?? -1
 let appPath = take("--app") ?? ""
 let role = take("--role")
+let mode = take("--mode") ?? "hidden"
+let disabled = take("--disabled")
+let windowPrefix = take("--window")
 let containing = args.contains("--contains")
 args.removeAll { $0 == "--contains" }
-let arity = ["dump": 1, "focus": 2, "press": 2, "select": 2]
+let arity = ["dump": 1, "focus": 2, "press": 2, "select": 2, "menu": 3, "output": 1]
 guard let command = args.first, arity[command] == args.count else { fail(usage) }
-let label = args.count == 2 ? args[1] : nil
+let label = args.count > 1 ? args[1] : nil
 guard command == "focus" || (pid > 0 && startEpoch >= 0 && !appPath.isEmpty) else { fail(usage) }
 
 func verifyIdentity() {
@@ -141,6 +147,9 @@ let app = AXUIElementCreateApplication(pid)
 AXUIElementSetMessagingTimeout(app, 3)
 let windows = children(app, kAXWindowsAttribute)
 guard !windows.isEmpty else { fail("PID \(pid) exposes no AX windows") }
+guard !["menu", "output"].contains(command) || mode == "visible" else {
+    fail("\(command) requires a consented visible run")
+}
 
 if command == "dump" {
     for window in windows {
@@ -158,11 +167,48 @@ if command == "dump" {
     exit(0)
 }
 
+func find(in roots: [AXUIElement], where predicate: (AXUIElement) -> Bool) -> [AXUIElement] {
+    var found: [AXUIElement] = []
+    for root in roots {
+        walk(root) { element, _ in
+            if predicate(element), !found.contains(where: { CFEqual($0, element) }) { found.append(element) }
+        }
+    }
+    return found
+}
+
+if command == "output" {
+    let fields = find(in: windows) {
+        text($0, kAXRoleAttribute) == kAXTextAreaRole && matches($0, "Retained output")
+    }
+    guard fields.count == 1, let output = text(fields[0], kAXValueAttribute) else {
+        fail("expected one nonempty Retained output text area")
+    }
+    print(output)
+    exit(0)
+}
+
 let before = environment()
 let beforeSampledAt = pointerSampledAt
 let wanted = label!
-var found: [AXUIElement] = []
-for window in windows { walk(window) { element, _ in if matches(element, wanted) { found.append(element) } } }
+let roots =
+    windowPrefix.map { prefix in
+        windows.filter { text($0, kAXTitleAttribute)?.hasPrefix(prefix) == true }
+    } ?? windows
+func matchesPicker(_ element: AXUIElement, label: String) -> Bool {
+    guard text(element, kAXRoleAttribute) == kAXPopUpButtonRole else { return false }
+    if matches(element, label) { return true }
+    guard let parent = value(element, kAXParentAttribute), CFGetTypeID(parent) == AXUIElementGetTypeID()
+    else { return false }
+    let siblings = children(parent as! AXUIElement)
+    guard let index = siblings.firstIndex(where: { CFEqual($0, element) }), index > 0 else { return false }
+    let preceding = siblings[index - 1]
+    return text(preceding, kAXRoleAttribute) == kAXStaticTextRole && text(preceding, kAXValueAttribute) == label
+}
+
+let found = find(in: roots) {
+    command == "menu" ? matchesPicker($0, label: wanted) : matches($0, wanted)
+}
 guard found.count == 1 else {
     fail(
         "\(found.count) controls match \"\(wanted)\"\(role.map { " with role \($0)" } ?? ""): "
@@ -187,7 +233,44 @@ func lastHidMouseMove() -> Date {
 var error: AXError
 switch command {
 case "press":
+    if [kAXPopUpButtonRole, kAXMenuButtonRole, kAXMenuItemRole].contains(text(control, kAXRoleAttribute) ?? "") {
+        fail("use menu on a consented visible run; refusing a generic menu press")
+    }
     error = press(control)
+case "menu":
+    guard NSRunningApplication(processIdentifier: pid)?.isHidden == false else {
+        fail("the candidate is hidden; refusing to open \(wanted)")
+    }
+    let openError = press(control)
+    emit(["command": "AXPress menu", "control": describe(control), "axError": Int(openError.rawValue)])
+    // AppKit can keep AXPress pending until the native menu closes.
+    guard openError == .success || openError == .cannotComplete else {
+        fail("opening \(wanted) failed with AXError \(openError.rawValue)")
+    }
+    var items: [AXUIElement] = []
+    for _ in 0..<20 where items.isEmpty {
+        items = find(in: children(control)) { text($0, kAXRoleAttribute) == kAXMenuItemRole }
+        if items.isEmpty { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
+    }
+    let state: [[String: Any]] = items.map { item in
+        [
+            "label": text(item, kAXTitleAttribute) ?? text(item, kAXDescriptionAttribute) ?? "",
+            "enabled": value(item, kAXEnabledAttribute) ?? kCFNull!,
+        ]
+    }
+    emit(["command": "inspect menu", "control": wanted, "items": state])
+    if let disabled {
+        let matches = items.filter { matches($0, disabled) }
+        guard matches.count == 1, (value(matches[0], kAXEnabledAttribute) as? Bool) == false else {
+            fail("expected exactly one disabled option \(disabled) in \(wanted)")
+        }
+    }
+    let option = args[2]
+    let choices = items.filter { matches($0, option) }
+    guard choices.count == 1, (value(choices[0], kAXEnabledAttribute) as? Bool) == true else {
+        fail("expected exactly one enabled option \(option) in \(wanted)")
+    }
+    error = press(choices[0])
 default:
     var settable = DarwinBoolean(false)
     guard AXUIElementIsAttributeSettable(control, kAXSelectedAttribute as CFString, &settable) == .success,
@@ -207,11 +290,16 @@ let lastMove = lastHidMouseMove()
 // The last move, not the first: while the user keeps moving, it falls just after the second sample.
 let mouseInput = lastMove >= beforeSampledAt
 emit([
-    "command": command, "control": describe(control), "axError": Int(error.rawValue), "before": before,
+    "command": command, "control": describe(control), "option": command == "menu" ? args[2] : "",
+    "axError": Int(error.rawValue), "before": before,
     "after": after, "focusUnchanged": focusUnchanged, "pointerUnchanged": pointerUnchanged,
     "hardwareMouseMoveSinceFirstSample": mouseInput,
 ])
-guard focusUnchanged else { fail("the frontmost or focused app changed during \(command) \"\(wanted)\"") }
+guard
+    focusUnchanged
+        || (mode == "visible" && (after["frontmost"] as? String)?.hasSuffix(" pid \(pid)") == true
+            && (after["axFocusedPid"] as? Int) == Int(pid))
+else { fail("the frontmost or focused app changed during \(command) \"\(wanted)\"") }
 guard pointerUnchanged || mouseInput else {
     fail("the pointer moved during \(command) \"\(wanted)\" with no hardware mouse input")
 }
