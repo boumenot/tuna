@@ -426,10 +426,12 @@ just setup
 ```
 
 Install `just` with `winget install --id Casey.Just --exact`, and put
-PowerShell 7.4 or newer (`pwsh.exe`), `shellcheck` and `shfmt` on `PATH`.
-Recipes use `pwsh -CommandWithArgs` to preserve argument boundaries even
-when launched from Windows PowerShell. Use `just test all` through the same
-runner to run the test suites without the orchestrator's build phase.
+PowerShell 7.4 or newer (`pwsh.exe`) on `PATH`. Windows `just check` and
+`just fmt` skip the shell-script checks and formatting; neither requires
+`shellcheck` or `shfmt`. Recipes use `pwsh -CommandWithArgs` to preserve
+argument boundaries even when launched from Windows PowerShell. Use
+`just test all` through the same runner to run the test suites without the
+orchestrator's build phase.
 
 Focused checks are still available:
 

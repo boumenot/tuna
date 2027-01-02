@@ -85,8 +85,9 @@ run another checkout's code or change machine settings to bypass contention.
 ### Gates
 
 `just check` runs `dart analyze --fatal-infos`, the Dart formatter check on
-`tool`, `gofmt -l apps/tuna`, `go -C apps/tuna vet ./...`, and `shellcheck
---severity=style` and `shfmt -d` on tracked `*.sh` files. It also runs
+`tool`, `gofmt -l apps/tuna`, and `go -C apps/tuna vet ./...`. On macOS and
+Linux it also runs `shellcheck --severity=style` and `shfmt -d` on tracked
+`*.sh` files. It runs
 locked restore, `dotnet format --verify-no-changes --no-restore`, and a
 warnings-as-errors Release build on the .NET contract solution on macOS and
 Windows and the WPF monitor solution on Windows.

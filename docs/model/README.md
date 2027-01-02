@@ -234,9 +234,9 @@ default (`--workers N` overrides it; see the
 [worker-count results](benchmark.md#worker-count-tlc-219-safety-2026-12-10)) and a
 temporary state directory, records the complete TLC log, and rejects parse
 errors, incomplete runs, wrong exit codes or unexpected properties. On
-Windows it retries removing that directory for up to five seconds when a
-file is briefly locked after TLC exits; a lock that persists still fails the
-run. Pass `--coverage` to enable TLC action coverage for every requested case;
+Windows it allows up to 30 seconds of retry delays when a file remains locked
+after TLC exits; a lock that persists still fails the run. Pass `--coverage`
+to enable TLC action coverage for every requested case;
 some families already enable it by default. Coverage can increase checking
 time and memory. Positive cases require TLC exit 0 and a completed search.
 Negative witnesses require

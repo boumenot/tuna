@@ -83,6 +83,24 @@ class ModelCommandTest(unittest.TestCase):
         self.assertEqual(len(attempts), 3)
         self.assertEqual(sleep.call_count, 2)
 
+    @unittest.skipUnless(os.name == "nt", "requires Windows file sharing")
+    def test_windows_state_cleanup_survives_a_lock_past_five_seconds(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            state = Path(temporary) / "state"
+            state.mkdir()
+            with (state / "Model-0.st").open("w") as locked:
+                waited = 0.0
+
+                def release_after_six_seconds(delay):
+                    nonlocal waited
+                    waited += delay
+                    if waited >= 6:
+                        locked.close()
+
+                with patch.object(MODEL.time, "sleep", release_after_six_seconds):
+                    MODEL.remove_state(state, windows=True)
+            self.assertFalse(state.exists())
+
     def test_state_cleanup_fails_if_the_lock_persists(self):
         for windows, expected_attempts in [(True, MODEL.CLEANUP_ATTEMPTS), (False, 1)]:
             with self.subTest(windows=windows):
