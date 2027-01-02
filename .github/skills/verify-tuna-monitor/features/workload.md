@@ -28,13 +28,9 @@ nonzero CPU in every bucket, and do not populate history with real jobs.
 If analytics is unavailable or the freshly finished fixture is missing,
 record the actual state and fail the journey.
 
-**Failing step: changing the time window.** The **Workload window**
-picker is a menu picker (`AXPopUpButton`) with the same limitation as the
-Recently finished limit: its value can't be set, and opening its menu
-takes keyboard focus and can make the hidden monitor quit. The journey
-proves only the default 24-hour window and records the change to 7 days
-as failed. Product follow-up:
-[#246](https://github.com/boumenot/tuna/issues/246).
+The hidden journey proves the default 24-hour window without opening its
+menu. The [consented visible journey](../SKILL.md#consented-visible-picker-journey)
+checks the bucket labels and totals for all three windows.
 
 The page loads analytics when it opens, when the window or the live
 state changes, and then every 60 seconds. It asks for hour-aligned

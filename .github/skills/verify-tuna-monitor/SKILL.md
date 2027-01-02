@@ -96,7 +96,7 @@ or work around the permission. Without a proven target, stop.
 
 ## Drive
 
-Use the macOS segmented `Page` picker and the exact labels in the
+For hidden journeys, use the macOS segmented `Page` picker and the exact labels in the
 [feature map](features/README.md). Act only through `tuna-ax`, so the
 user's pointer, keyboard focus and frontmost app are never taken:
 
@@ -145,6 +145,57 @@ transition, polling `dump`, then record a failure; observe again after
 broker state changes rather than blindly repeating an action. Never
 control queue state through REST, CLI or diagnostics in place of the UI.
 
+## Consented visible picker journey
+
+The four hidden journeys do not open menus. To verify the **Finished job
+window**, **Workload window**, output **Time** and **Streams** menus, run
+this separate journey. Menu `AXPress` can take keyboard focus, so do not
+launch the visible candidate before explicit user acknowledgement. Use
+only `tuna-ax`, never pointer or keyboard input or Computer Use.
+
+1. After the builds and read-only live broker baseline, run
+   `proof.sh prepare-pickers 54983 54984` in the background. It starts a
+   private broker and finishes 101 isolated fixtures before printing
+   `RUN=…` and `ready for acknowledgement`. No monitor is launched in
+   preparation. It copies the candidate bundle with a private bundle
+   identifier so output Time choices cannot change installed-app defaults,
+   and deletes that private preferences domain once the monitor stops.
+2. When ready, warn the user: “Please stop using the computer now. The
+   visible Tuna Monitor test will take keyboard focus for about 40
+   seconds. Please acknowledge when you are ready; I'll tell you when
+   you can use the computer again.” The last measured passing run took
+   34 seconds (2027-01-02, 15 menu selections); update this figure
+   after each measured run. Wait
+   for an explicit acknowledgement of this warning, not prior shipping
+   approval, silence or a status update. If declined or not acknowledged,
+   use `proof.sh stop RUN` to skip (preparation also expires after five
+   minutes). Record the visible journey as **not run**, never as passed.
+3. Only after acknowledgement, run `proof.sh pickers RUN --acknowledged`.
+   The preparation command then launches the visible candidate, proves
+   the isolated target, opens each real menu with `AXPress`, and presses
+   every available value. It checks the retained history count, Workload
+   bucket labels and totals, timestamp text, and stream-specific markers.
+   For the two partially captured fixtures, it records each unavailable
+   Streams item's `AXEnabled=false` and presses only an enabled item.
+   If the user asks to stop mid-run, `proof.sh stop RUN` aborts before
+   the next menu and tears down. Collect the preparation command's
+   output through teardown; the
+   acknowledgement command itself does not establish a pass.
+4. As soon as the visible monitor is confirmed stopped, tell the user
+   they are free to use the computer again, even if an assertion failed.
+   Record the actual interruption (visible launch through confirmed stop)
+   and the journey result in the evidence. If stop cannot be proven,
+   report that instead. Update the measured duration in this skill when
+   it changes materially. The hidden journeys still run separately.
+
+### Gotchas
+
+Never open a menu on a hidden monitor: closing the native menu can close
+its last window and make it quit. The menu pickers do not support setting
+`AXValue`; use the consented visible route rather than trying to set it.
+The output window's **Time** and **Streams** pop-ups have no AX title;
+their label is the preceding `AXStaticText`, which `tuna-ax menu` matches.
+
 ## Evidence
 
 Before setup, choose a durable note in the session's `files/` directory
@@ -189,6 +240,9 @@ it becomes the fixture's runner, whose output is in `RUN/fNN/runner.log`),
 `job` (read-only state of that fixture's job and its start marker),
 `ax` (the [`ax.swift`](ax.swift) accessibility driver, `tuna-ax`, bound
 to the recorded monitor), `journey`, `release`, `withdraw` and `stop`.
+`prepare-pickers` and `pickers` split fixture setup from the consented
+visible launch; the same run owner stops the candidate on success or
+failure.
 [`just build`](../../../justfile)
 creates `build/tuna/tuna-test-broker` and the native bundle. The sibling
 `build/tuna/tuna` is used only to submit fixtures, explicitly directed to
