@@ -550,11 +550,17 @@ snapshot with a notice. A heartbeat timeout of max(15 s, 3 × the advertised
 interval) marks the broker unavailable. When not live it keeps the last
 known state, dimmed and labelled with its age, and refuses controls; a
 pending confirmation is re-checked for liveness before sending. Recent
-history loads at most 50 jobs by `(finished_at, job_id)` on each snapshot,
+history loads at most 500 jobs by `(finished_at, job_id)` on each snapshot,
 then reconciles the atomic page sequence with ordered events. It refills
 after a displayed deletion and reports failed or still-catching-up loads as
-not current. The selected window defaults to 20, preserving the previous
-monitor convention, with 10, 20, 25 and 50 available. Its outcome ribbon,
+not current. Since #234 the selected window defaults to 50, with 50, 100 and
+500 available, because 20 and 25 were nearly the same and 50 was a low
+maximum. Both monitors load the broker's largest page, 500, so every choice
+is filled when history allows. The monitors lift the 4 MiB gRPC receive
+limit so a 500-job page of long commands still loads. A 500-job window costs more: the Windows rows
+are not virtualized and are rebuilt when the visible set changes, and the
+outcome ribbon draws a 22 px cell per job, about 12,500 px at 500. That cost
+is accepted and will be measured before it is optimized. Its outcome ribbon,
 statistics and collapsed worklog matrix describe the full window; outcome
 and worklog filters affect only the list. The inspector follows row
 selection on the right. Elapsed statistics exclude missing root wall-clock

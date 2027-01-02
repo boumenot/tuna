@@ -81,8 +81,8 @@ public struct FinishedHistory: Sendable {
         }
     }
 
-    public static let defaultLimit = 20
-    public static let availableLimits = [10, 20, 25, 50]
+    public static let defaultLimit = 50
+    public static let availableLimits = [50, 100, 500]
 
     public struct Entry: Identifiable, Sendable {
         public let job: Tuna_Job

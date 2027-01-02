@@ -1,5 +1,5 @@
 {
-  "description": "Recently finished with the default 20-job window over 24 finished jobs, grouped by worklog, the failed job selected.",
+  "description": "Recently finished with the default 50-job window over 24 finished jobs, grouped by worklog, the failed job selected.",
   "now": "2026-12-04T14:30:00Z",
   "window": {
     "width": 1080,
@@ -1383,7 +1383,7 @@
   },
   "view": {
     "page": "finished",
-    "finishedLimit": 20,
+    "finishedLimit": 50,
     "selectedJobId": "01JF0000000000000000000102"
   },
   "expect": {
@@ -1499,28 +1499,28 @@
         "running": 1
       },
       {
-        "finished": 3,
+        "finished": 4,
         "label": "acme/storefront#412",
         "queued": 0,
         "running": 1
       },
       {
-        "finished": 3,
+        "finished": 4,
         "label": "boumenot/tuna#88",
         "queued": 1,
         "running": 0
+      },
+      {
+        "finished": 3,
+        "label": "boumenot/tuna#90",
+        "queued": 0,
+        "running": 1
       },
       {
         "finished": 2,
         "label": "acme/storefront#415",
         "queued": 1,
         "running": 0
-      },
-      {
-        "finished": 2,
-        "label": "boumenot/tuna#90",
-        "queued": 0,
-        "running": 1
       },
       {
         "finished": 2,
@@ -1537,6 +1537,12 @@
       {
         "finished": 1,
         "label": "boumenot/tuna · docs refresh",
+        "queued": 0,
+        "running": 0
+      },
+      {
+        "finished": 1,
+        "label": "boumenot/tuna#87",
         "queued": 0,
         "running": 0
       }
@@ -1556,7 +1562,7 @@
       "counts": {
         "cancelled": 2,
         "failed": 4,
-        "success": 13,
+        "success": 17,
         "unknown": 1
       },
       "groups": [
@@ -1566,10 +1572,14 @@
         },
         {
           "label": "acme/storefront#412",
-          "total": 3
+          "total": 4
         },
         {
           "label": "boumenot/tuna#88",
+          "total": 4
+        },
+        {
+          "label": "boumenot/tuna#90",
           "total": 3
         },
         {
@@ -1581,23 +1591,23 @@
           "total": 2
         },
         {
-          "label": "boumenot/tuna#90",
-          "total": 2
-        },
-        {
           "label": "No worklog",
           "total": 2
         },
         {
           "label": "boumenot/tuna · docs refresh",
           "total": 1
+        },
+        {
+          "label": "boumenot/tuna#87",
+          "total": 1
         }
       ],
       "longest": "10m 1s",
-      "mean": "2m 14s",
-      "measured": 17,
-      "median": "1m 10s",
-      "total": 20,
+      "mean": "2m 1s",
+      "measured": 21,
+      "median": "1m 4s",
+      "total": 24,
       "visible": [
         {
           "elapsed": "5m 12s",
@@ -1735,6 +1745,34 @@
         {
           "elapsed": "1m 10s",
           "id": "01JF0000000000000000000120",
+          "outcome": "success",
+          "reason": null,
+          "detail": null
+        },
+        {
+          "elapsed": "55.5s",
+          "id": "01JF0000000000000000000121",
+          "outcome": "success",
+          "reason": null,
+          "detail": null
+        },
+        {
+          "elapsed": "38s",
+          "id": "01JF0000000000000000000122",
+          "outcome": "success",
+          "reason": null,
+          "detail": null
+        },
+        {
+          "elapsed": "2m 23s",
+          "id": "01JF0000000000000000000123",
+          "outcome": "success",
+          "reason": null,
+          "detail": null
+        },
+        {
+          "elapsed": "27.7s",
+          "id": "01JF0000000000000000000124",
           "outcome": "success",
           "reason": null,
           "detail": null

@@ -43,7 +43,7 @@ public struct MonitorState: Equatable, Sendable {
         case unavailable(String)
     }
 
-    public static let recentLimit = 50
+    public static let recentLimit = 500
 
     public var connection: Connection = .connecting
     public var health: Tuna_Health?

@@ -144,7 +144,8 @@ public sealed class GrpcBrokerClient : IBrokerClient, IDisposable
 
     public GrpcBrokerClient(int port = DefaultPort, TimeSpan? timeout = null)
     {
-        this.channel = GrpcChannel.ForAddress($"http://127.0.0.1:{port}");
+        this.channel = GrpcChannel.ForAddress(
+            $"http://127.0.0.1:{port}", new GrpcChannelOptions { MaxReceiveMessageSize = null });
         this.control = new ControlService.ControlServiceClient(this.channel);
         this.timeout = timeout ?? TimeSpan.FromSeconds(5);
     }

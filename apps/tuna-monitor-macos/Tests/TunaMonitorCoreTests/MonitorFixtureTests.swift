@@ -50,13 +50,12 @@ import TunaContract
         }
     }
 
-    @Test func rejectsUnavailableWindow() {
+    @Test func withdrawnWindowFallsBackToTheDefault() throws {
         let json = """
-            {"now": "2026-12-04T14:30:00Z", "view": {"finishedLimit": 30}}
+            {"now": "2026-12-04T14:30:00Z", "view": {"finishedLimit": 20}}
             """
-        #expect(throws: MonitorFixture.LoadError.self) {
-            try MonitorFixture(data: Data(json.utf8), name: "window")
-        }
+        let fixture = try MonitorFixture(data: Data(json.utf8), name: "window")
+        #expect(fixture.view.finishedLimit == 50)
     }
 
     /// What the Core presents for a fixture, in the shape of its `expect` block.

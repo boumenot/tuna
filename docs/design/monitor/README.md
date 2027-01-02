@@ -57,7 +57,7 @@ Both monitors have one 1080×760 window with:
      the job);
    - tabs `Active`, `Running`, `Queued` and `Attention` with counts;
    - the collapsed-by-default **Worklog activity matrix** (`N groups ·
-     running, queued and last 20 finished`);
+     running, queued and last 50 finished`);
    - the **Running · N** table (`Start`, `State · weight`, `Elapsed so far`)
      and the **Queued · N** table (`Queued`, `Admission status`, `Waiting so
      far`), each with the time, a marker (queue position, or a play or stop
@@ -68,7 +68,7 @@ Both monitors have one 1080×760 window with:
    On the right, a 290-wide inspector: the **overview** (title, capacity
    bar, labelled values, orange when they need attention), then the
    **Selected job**: command, warnings, and non-row details (C23).
-4. **Recently finished:** `Last [10|20|25|50] jobs · N retained`; the
+4. **Recently finished:** `Last [50|100|500] jobs · N retained`; the
    **Outcome ribbon · full window** (newest → oldest; choosing a cell
    selects that job); outcome tabs with counts; the collapsed-by-default
    **Worklog outcome matrix** (`N groups · full window`, ✓ ✕ – ? columns and
@@ -126,7 +126,7 @@ them on both platforms.
 | C3 | Worklog matrices are ordered by job count descending, then case-insensitive label, then checkout. |
 | C4 | Outcomes are `Success`, `Failed`, `Cancelled` and `Unknown`; finished tabs are `All`, `Failed`, `Cancelled`, `Unknown`, `Success`. |
 | C5 | Content that is not live is shown at 60% opacity, with controls disabled. |
-| C6 | The finished window defaults to 20 jobs, with 10, 20, 25 and 50 available; the monitor fetches the latest 50. |
+| C6 | The finished window defaults to 50 jobs, with 50, 100 and 500 available; the monitor fetches the latest 500 (the broker's largest page) and events keep that list current, capped at 500. A selection that is no longer offered, such as a fixture's `finishedLimit` of 10, 20 or 25, falls back to 50. At 500 the Windows rows (a non-virtualized panel rebuilt when the visible set changes) and the outcome ribbon (one 22 px cell per job, about 12,500 px wide) are slower and wider; this cost is accepted until it is measured. |
 | C7 | Memory uses binary units with invariant formatting, e.g. `18.4 GB`. |
 | C8 | Elapsed time: `<0.1s`, one decimal under a minute (`12.3s`), then `5m 18s`, `1h 4m`. |
 | C9 | Clock times use the local time zone and short time format; fixture renders use UTC and `en-US`. |

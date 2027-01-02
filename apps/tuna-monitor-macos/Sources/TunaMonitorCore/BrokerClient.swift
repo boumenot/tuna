@@ -72,7 +72,11 @@ public final class GRPCBrokerClient: BrokerClient {
     public init(port: Int = GRPCBrokerClient.defaultPort, timeout: Duration = .seconds(5)) throws {
         let transport = try HTTP2ClientTransport.TransportServices(
             target: .ipv4(address: "127.0.0.1", port: port),
-            transportSecurity: .plaintext
+            transportSecurity: .plaintext,
+            // The NIO transport caps response messages with maxRequestMessageBytes.
+            serviceConfig: ServiceConfig(methodConfig: [
+                MethodConfig(names: [MethodConfig.Name(service: "")], maxRequestMessageBytes: Int.max)
+            ])
         )
         let grpc = GRPCClient(transport: transport)
         self.grpc = grpc

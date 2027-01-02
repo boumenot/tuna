@@ -30,7 +30,13 @@ let package = Package(
         ),
         .testTarget(
             name: "TunaMonitorCoreTests",
-            dependencies: ["TunaMonitorCore", .product(name: "TunaContract", package: "tuna-contract-swift")]
+            dependencies: [
+                "TunaMonitorCore",
+                .product(name: "TunaContract", package: "tuna-contract-swift"),
+                .product(name: "GRPCCore", package: "grpc-swift-2"),
+                .product(name: "GRPCProtobuf", package: "grpc-swift-protobuf"),
+                .product(name: "GRPCNIOTransportHTTP2TransportServices", package: "grpc-swift-nio-transport"),
+            ]
         ),
         .testTarget(
             name: "TunaMonitorTests",
