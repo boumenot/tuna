@@ -413,6 +413,9 @@ public sealed class MonitorSessionTests
         Assert.AreEqual(ControlAction.ForceStart(queued), session.PendingConfirmation);
         session.DismissPending();
         Assert.IsNull(session.PendingConfirmation);
+        session.Request(ControlAction.ForceStart(queued));
+        Assert.AreEqual(ControlAction.ForceStart(queued), session.PendingConfirmation);
+        session.DismissPending();
 
         session.Request(ControlAction.Cancel(running));
         Assert.AreEqual(ControlAction.Cancel(running), session.PendingConfirmation);
@@ -421,6 +424,41 @@ public sealed class MonitorSessionTests
 
         session.ConfirmPending();
         Assert.IsTrue(await Eventually(() => broker.Performed.SequenceEqual([ControlAction.Cancel(running)])));
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task ConfirmedOptOutAppliesAcrossJobsOnlyForThatAction(bool forceStart)
+    {
+        var broker = new FakeBroker();
+        var (session, _) = await this.LiveSession(broker, Snapshot(1));
+        var first = JobReference.From(Job("first", JobState.Queued));
+        var second = JobReference.From(Job("second", JobState.Queued));
+        var third = JobReference.From(Job("third", JobState.Queued));
+        var initial = forceStart ? ControlAction.ForceStart(first) : ControlAction.Cancel(first);
+        var optOut = forceStart ? ControlAction.ForceStart(second) : ControlAction.Cancel(second);
+        var next = forceStart ? ControlAction.ForceStart(third) : ControlAction.Cancel(third);
+        var other = forceStart ? ControlAction.Cancel(third) : ControlAction.ForceStart(third);
+
+        session.Request(initial);
+        Assert.AreEqual(initial, session.PendingConfirmation);
+        session.ConfirmPending();
+
+        session.Request(optOut);
+        Assert.AreEqual(optOut, session.PendingConfirmation);
+        session.ConfirmPending(suppressFuturePrompts: true);
+
+        session.Request(next);
+        Assert.IsNull(session.PendingConfirmation);
+        session.Request(other);
+        Assert.AreEqual(other, session.PendingConfirmation);
+        await session.ControlsSettledAsync();
+        Assert.IsTrue(broker.Performed.SequenceEqual([initial, optOut, next]));
+
+        var (freshSession, _) = await this.LiveSession(new FakeBroker(), Snapshot(1));
+        freshSession.Request(next);
+        Assert.AreEqual(next, freshSession.PendingConfirmation);
     }
 
     [TestMethod]

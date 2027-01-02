@@ -5,6 +5,12 @@ namespace Tuna.Monitor;
 
 internal sealed class ConfirmationDialog : Window
 {
+    private readonly CheckBox suppressFuturePrompts = new()
+    {
+        Content = "Do not prompt me again",
+        Margin = new Thickness(0, 12, 0, 0),
+    };
+
     public ConfirmationDialog(Confirmation confirmation)
     {
         this.Title = confirmation.Title;
@@ -25,7 +31,10 @@ internal sealed class ConfirmationDialog : Window
         var body = new StackPanel { Margin = new Thickness(16), MaxWidth = 460 };
         body.Children.Add(new TextBlock { Text = confirmation.Title, FontWeight = FontWeights.SemiBold, FontSize = 14, TextWrapping = TextWrapping.Wrap });
         body.Children.Add(new TextBlock { Text = confirmation.Message, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) });
+        body.Children.Add(this.suppressFuturePrompts);
         body.Children.Add(buttons);
         this.Content = body;
     }
+
+    public bool SuppressFuturePrompts => this.suppressFuturePrompts.IsChecked == true;
 }

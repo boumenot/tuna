@@ -206,8 +206,8 @@ age-labelled stale state. Its Running & queued, Recently finished and
 Workload tabs have the contract's layout: selectable rows and an inspector, capacity
 slots, the admission-order strip, the attention view, job action buttons on
 each row and in its context menu, and confirmations for cancel and force-start.
-The session-only confirmation opt-outs are macOS-only; Windows continues to
-confirm every cancel and force-start.
+Windows follows the same [session-only confirmation rules](design/monitor/README.md#job-control-confirmations)
+as macOS.
 Finished history has outcome and worklog filters, and summaries over the
 most recent 10, 20, 25 or 50 jobs; it is
 marked current only after the event stream reaches the history query's

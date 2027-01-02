@@ -19,6 +19,7 @@ public sealed class MonitorSession : IDisposable
     private readonly long started;
     private readonly MonitorState state;
     private readonly HashSet<ControlAction> inFlight = [];
+    private readonly HashSet<ControlKind> suppressedConfirmations = [];
     private int analyticsGeneration;
     private int outputGeneration;
     private CancellationTokenSource? cancellation;
@@ -149,8 +150,8 @@ public sealed class MonitorSession : IDisposable
 
 
     /// <summary>
-    /// Sends a routine control at once; a cancellation or force-start waits
-    /// for <see cref="ConfirmPending"/>.
+    /// Sends routine controls at once; cancellation and force-start wait
+    /// for <see cref="ConfirmPending"/> unless the user opted out.
     /// </summary>
     public void Request(ControlAction action)
     {
@@ -161,7 +162,7 @@ public sealed class MonitorSession : IDisposable
             {
                 this.state.ControlError = $"The broker is not live; {action.Name} was not sent.";
             }
-            else if (action.Confirmation is not null)
+            else if (!this.suppressedConfirmations.Contains(action.Kind) && action.Confirmation is not null)
             {
                 this.pendingConfirmation = action;
             }
@@ -173,7 +174,7 @@ public sealed class MonitorSession : IDisposable
         this.OnChanged();
     }
 
-    public void ConfirmPending()
+    public void ConfirmPending(bool suppressFuturePrompts = false)
     {
         lock (this.gate)
         {
@@ -182,6 +183,10 @@ public sealed class MonitorSession : IDisposable
                 return;
             }
             this.pendingConfirmation = null;
+            if (suppressFuturePrompts)
+            {
+                this.suppressedConfirmations.Add(action.Kind);
+            }
             if (!this.state.IsLive)
             {
                 this.state.ControlError = $"The broker is no longer live; {action.Name} was not sent.";
