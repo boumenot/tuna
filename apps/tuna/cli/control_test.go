@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"math"
 	"net"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -20,6 +22,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 type compatibilityServer struct {
@@ -382,29 +385,88 @@ func TestHumanJobShowsRecordedAttribution(t *testing.T) {
 
 type maintenanceServer struct {
 	compatibilityServer
-	begin, end int
-	polls      int
-	quiesceAt  int
+	mu                  sync.Mutex
+	begin, end          int
+	statusCalls         int
+	quiesceOnStatusCall int
+	restoreOnStatusCall int
+	unavailableFrom     int
+	unavailableUntil    int
+	ignoresDrain        bool
+	enterBeforeBegin    bool
+	entered             bool
+	deadline            time.Time
+	drain               time.Duration
+	holders             []*pb.Job
 }
 
 func (s *maintenanceServer) status() *pb.BrokerStatus {
-	return &pb.BrokerStatus{QueueMode: pb.QueueMode_QUEUE_MODE_MAINTENANCE, Paused: true,
-		UnreleasedReservations: 1, MaintenanceQuiescent: s.quiesceAt >= 0 && s.polls >= s.quiesceAt}
+	if s.unavailableFrom > 0 && s.statusCalls >= s.unavailableFrom && (s.unavailableUntil == 0 || s.statusCalls < s.unavailableUntil) {
+		return &pb.BrokerStatus{StorageUnavailable: true, QueueState: pb.QueueState_QUEUE_STATE_ERROR,
+			HeadBlockedReason: pb.BlockedReason_BLOCKED_REASON_STORAGE_UNAVAILABLE}
+	}
+	if s.restoreOnStatusCall > 0 && s.statusCalls >= s.restoreOnStatusCall {
+		s.entered = false
+	}
+	if !s.entered {
+		return &pb.BrokerStatus{QueueMode: pb.QueueMode_QUEUE_MODE_ENABLED}
+	}
+	st := &pb.BrokerStatus{QueueMode: pb.QueueMode_QUEUE_MODE_MAINTENANCE, Paused: true,
+		ModeBeforeMaintenance: pb.QueueMode_QUEUE_MODE_ENABLED, UnreleasedReservations: uint32(max(1, len(s.holders)))}
+	if s.quiesceOnStatusCall > 0 && s.statusCalls >= s.quiesceOnStatusCall {
+		st.MaintenanceQuiescent, st.UnreleasedReservations = true, 0
+		return st
+	}
+	if !s.deadline.IsZero() {
+		st.MaintenanceDrainDeadline = timestamppb.New(s.deadline)
+	}
+	for _, j := range s.holders {
+		st.MaintenanceBlockingJobIds = append(st.MaintenanceBlockingJobIds, j.JobId)
+	}
+	return st
 }
 
-func (s *maintenanceServer) BeginMaintenance(context.Context, *pb.BeginMaintenanceRequest) (*pb.BrokerStatus, error) {
+func (s *maintenanceServer) BeginMaintenance(_ context.Context, req *pb.BeginMaintenanceRequest) (*pb.BrokerStatus, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.begin++
+	s.drain = req.GetDrainDeadline().AsDuration()
+	s.entered = s.entered || s.enterBeforeBegin
+	if !s.entered && !s.ignoresDrain && s.drain > 0 {
+		s.deadline = time.Now().Add(s.drain)
+	}
+	s.entered = true
 	return s.status(), nil
 }
 
 func (s *maintenanceServer) EndMaintenance(context.Context, *pb.EndMaintenanceRequest) (*pb.BrokerStatus, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.end++
-	return &pb.BrokerStatus{QueueMode: pb.QueueMode_QUEUE_MODE_ENABLED}, nil
+	s.entered, s.deadline = false, time.Time{}
+	return s.status(), nil
 }
 
 func (s *maintenanceServer) GetStatus(context.Context, *pb.GetStatusRequest) (*pb.BrokerStatus, error) {
-	s.polls++
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.statusCalls++
 	return s.status(), nil
+}
+
+func (s *maintenanceServer) begun() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.begin > 0
+}
+
+func (s *maintenanceServer) GetJob(_ context.Context, req *pb.GetJobRequest) (*pb.Job, error) {
+	for _, j := range s.holders {
+		if j.JobId == req.JobId {
+			return j, nil
+		}
+	}
+	return nil, status.Error(codes.NotFound, "no such job")
 }
 
 func serveMaintenance(t *testing.T, server *maintenanceServer, opts ...grpc.ServerOption) string {
@@ -421,39 +483,68 @@ func serveMaintenance(t *testing.T, server *maintenanceServer, opts ...grpc.Serv
 }
 
 func TestMaintenanceCommands(t *testing.T) {
-	run := func(server *maintenanceServer, args ...string) (int, string, string) {
-		var stdout, stderr bytes.Buffer
-		code, handled := Run(context.Background(), append(args, "--port", serveMaintenance(t, server)), &stdout, &stderr, "3.0.0")
-		if !handled {
-			t.Fatalf("%v was not handled", args)
+	t.Run("begin --wait reads status before beginning and polls until quiescent", func(t *testing.T) {
+		server := &maintenanceServer{quiesceOnStatusCall: 3}
+		if code, out, errOut := runMaintenance(t, server, "maintenance", "begin", "--wait"); code != 0 || server.begin != 1 || server.statusCalls != 3 ||
+			server.drain != DefaultDrainDeadline || !strings.Contains(out, "Mode: maintenance") || !strings.Contains(out, "quiescent: true") ||
+			!strings.Contains(out, "Maintenance: drained, ready to upgrade") {
+			t.Fatalf("begin --wait = %d, begin %d status calls %d drain %v; %q %q", code, server.begin, server.statusCalls, server.drain, out, errOut)
 		}
-		return code, stdout.String(), stderr.String()
-	}
-	server := &maintenanceServer{quiesceAt: 2}
-	if code, out, errOut := run(server, "maintenance", "begin", "--wait"); code != 0 || server.begin != 1 || server.polls != 2 ||
-		!strings.Contains(out, "Mode: maintenance") || !strings.Contains(out, "quiescent: true") {
-		t.Fatalf("begin --wait = %d, begin %d polls %d; %q %q", code, server.begin, server.polls, out, errOut)
-	}
-	server = &maintenanceServer{quiesceAt: -1}
-	if code, _, errOut := run(server, "maintenance", "begin", "--wait", "--timeout", "600ms"); code != 75 {
-		t.Fatalf("begin --wait timeout = %d; %q", code, errOut)
-	}
-	server = &maintenanceServer{quiesceAt: -1}
-	if code, out, _ := run(server, "maintenance", "begin"); code != 0 || server.polls != 0 || !strings.Contains(out, "quiescent: false") {
-		t.Fatalf("begin = %d polls %d; %q", code, server.polls, out)
-	}
-	if code, out, _ := run(server, "maintenance", "end"); code != 0 || server.end != 1 || !strings.Contains(out, "Mode: enabled") {
-		t.Fatalf("end = %d; %q", code, out)
-	}
-	if code, out, _ := run(server, "maintenance", "status", "--json"); code != 0 || !strings.Contains(out, `"maintenanceQuiescent"`) {
-		t.Fatalf("status = %d; %q", code, out)
-	}
-	for _, args := range [][]string{{"maintenance"}, {"maintenance", "begin", "--wait", "extra"}, {"maintenance", "end", "--wait"}} {
-		var stdout, stderr bytes.Buffer
-		if code, handled := Run(context.Background(), args, &stdout, &stderr, "3.0.0"); !handled || code != 64 {
-			t.Errorf("%v = %d handled %v", args, code, handled)
+	})
+	t.Run("begin --wait timeout reports the restore time", func(t *testing.T) {
+		server := &maintenanceServer{}
+		if code, _, errOut := runMaintenance(t, server, "maintenance", "begin", "--wait", "--timeout", "600ms"); code != 75 ||
+			!strings.Contains(errOut, "the broker restores the previous mode at ") {
+			t.Fatalf("begin --wait timeout = %d; %q", code, errOut)
 		}
-	}
+	})
+	t.Run("begin --wait --deadline 0 drains without a deadline", func(t *testing.T) {
+		server := &maintenanceServer{}
+		if code, _, errOut := runMaintenance(t, server, "maintenance", "begin", "--wait", "--deadline", "0", "--timeout", "600ms"); code != 75 ||
+			server.drain != 0 || strings.Contains(errOut, "restores") {
+			t.Fatalf("begin --wait --deadline 0 = %d drain %v; %q", code, server.drain, errOut)
+		}
+	})
+	t.Run("begin --wait with the largest --deadline", func(t *testing.T) {
+		server := &maintenanceServer{quiesceOnStatusCall: 2}
+		if code, _, errOut := runMaintenance(t, server, "maintenance", "begin", "--wait", "--deadline", "2562047h47m16.854775807s"); code != 0 || server.drain != math.MaxInt64 {
+			t.Fatalf("begin --wait huge deadline = %d drain %v; %q", code, server.drain, errOut)
+		}
+	})
+	t.Run("begin without --wait neither reads status nor arms a deadline", func(t *testing.T) {
+		server := &maintenanceServer{}
+		if code, out, _ := runMaintenance(t, server, "maintenance", "begin"); code != 0 || server.statusCalls != 0 || server.drain != 0 ||
+			!strings.Contains(out, "quiescent: false") || !strings.Contains(out, "Maintenance: draining, waiting on 1 job\n") {
+			t.Fatalf("begin = %d status calls %d drain %v; %q", code, server.statusCalls, server.drain, out)
+		}
+	})
+	t.Run("begin --deadline arms the deadline", func(t *testing.T) {
+		server := &maintenanceServer{}
+		if code, out, _ := runMaintenance(t, server, "maintenance", "begin", "--deadline", "30m"); code != 0 || server.drain != 30*time.Minute ||
+			!strings.Contains(out, "; gives up at ") {
+			t.Fatalf("begin --deadline = %d drain %v; %q", code, server.drain, out)
+		}
+	})
+	t.Run("end", func(t *testing.T) {
+		server := &maintenanceServer{entered: true}
+		if code, out, _ := runMaintenance(t, server, "maintenance", "end"); code != 0 || server.end != 1 || !strings.Contains(out, "Mode: enabled") {
+			t.Fatalf("end = %d; %q", code, out)
+		}
+	})
+	t.Run("status --json", func(t *testing.T) {
+		if code, out, _ := runMaintenance(t, &maintenanceServer{}, "maintenance", "status", "--json"); code != 0 || !strings.Contains(out, `"maintenanceQuiescent"`) {
+			t.Fatalf("status = %d; %q", code, out)
+		}
+	})
+	t.Run("invalid arguments", func(t *testing.T) {
+		for _, args := range [][]string{{"maintenance"}, {"maintenance", "begin", "--wait", "extra"}, {"maintenance", "end", "--wait"},
+			{"maintenance", "begin", "--deadline", "-1m"}, {"maintenance", "end", "--deadline", "1m"}} {
+			var stdout, stderr bytes.Buffer
+			if code, handled := Run(context.Background(), args, &stdout, &stderr, "3.0.0"); !handled || code != 64 {
+				t.Errorf("%v = %d handled %v", args, code, handled)
+			}
+		}
+	})
 }
 
 func TestMaintenanceWaitRPCError(t *testing.T) {
@@ -472,10 +563,10 @@ func TestMaintenanceWaitRPCError(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			received := make(chan struct{})
-			server := &maintenanceServer{quiesceAt: -1}
+			server := &maintenanceServer{}
 			port := serveMaintenance(t, server, grpc.UnaryInterceptor(func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
 				resp, err := handler(ctx, req)
-				if err != nil || info.FullMethod != tt.method {
+				if err != nil || info.FullMethod != tt.method || !server.begun() {
 					return resp, err
 				}
 				close(received)
@@ -543,5 +634,165 @@ func TestControlPortFromFlagOrEnvironment(t *testing.T) {
 				t.Fatalf("%v = %d,%v; stdout %q, stderr %q", tt.args, code, handled, stdout.String(), stderr.String())
 			}
 		})
+	}
+}
+
+func runMaintenance(t *testing.T, server *maintenanceServer, args ...string) (int, string, string) {
+	t.Helper()
+	var stdout, stderr bytes.Buffer
+	code, handled := Run(context.Background(), append(args, "--port", serveMaintenance(t, server)), &stdout, &stderr, "3.0.0")
+	if !handled {
+		t.Fatalf("%v was not handled", args)
+	}
+	return code, stdout.String(), stderr.String()
+}
+
+func TestMaintenanceWaitReportsDrainRestore(t *testing.T) {
+	t.Run("restore at the deadline names the holders", func(t *testing.T) {
+		started := timestamppb.New(time.Now().Add(-3*time.Hour - 12*time.Minute))
+		server := &maintenanceServer{restoreOnStatusCall: 3, holders: []*pb.Job{
+			{JobId: "11111111-1111-4111-8111-111111111111", Command: "cargo test", StartedAt: started,
+				Attribution: &pb.Attribution{Repository: proto.String("boumenot/grobid-rs"), Worklog: proto.String("31")}},
+			{JobId: "22222222-2222-4222-8222-222222222222", Command: "make"},
+		}}
+		code, out, errOut := runMaintenance(t, server, "maintenance", "begin", "--wait", "--deadline", "1ms")
+		for _, want := range []string{
+			"maintenance drain deadline passed with 2 reservations unreleased; the broker restored the previous mode (enabled)",
+			"\n  11111111-1111-4111-8111-111111111111 boumenot/grobid-rs#31, running 3h 12m, command \"cargo test\"",
+			"\n  22222222-2222-4222-8222-222222222222 (unattributed), command \"make\"",
+			"Nothing was changed; retry `tuna maintenance begin --wait` after they finish, or pass a longer --deadline",
+		} {
+			if !strings.Contains(errOut, want) {
+				t.Errorf("stderr lacks %q", want)
+			}
+		}
+		if code != 75 || out != "" || server.end != 0 {
+			t.Fatalf("restored drain = %d, end %d; stdout %q stderr %q", code, server.end, out, errOut)
+		}
+	})
+	t.Run("manual end before the deadline is not a restore", func(t *testing.T) {
+		server := &maintenanceServer{restoreOnStatusCall: 3}
+		if code, _, errOut := runMaintenance(t, server, "maintenance", "begin", "--wait"); code != 70 ||
+			!strings.Contains(errOut, "maintenance ended while waiting") {
+			t.Fatalf("ended drain = %d; %q", code, errOut)
+		}
+	})
+}
+
+func TestMaintenanceWaitTreatsUnavailableStorageAsUnknown(t *testing.T) {
+	t.Run("after the deadline it does not claim a restore", func(t *testing.T) {
+		server := &maintenanceServer{unavailableFrom: 2, holders: []*pb.Job{{JobId: "11111111-1111-4111-8111-111111111111"}}}
+		code, out, errOut := runMaintenance(t, server, "maintenance", "begin", "--wait", "--deadline", "1ms", "--timeout", "600ms")
+		if code != 75 || out != "" || server.end != 0 || strings.Contains(errOut, "restored") ||
+			!strings.Contains(errOut, "maintenance began, but its state could not be confirmed before the timeout") ||
+			!strings.Contains(errOut, "the broker restores the previous mode at ") {
+			t.Fatalf("unavailable after deadline = %d, end %d; stdout %q stderr %q", code, server.end, out, errOut)
+		}
+	})
+	t.Run("before the deadline it keeps waiting", func(t *testing.T) {
+		server := &maintenanceServer{unavailableFrom: 2, unavailableUntil: 4, quiesceOnStatusCall: 4}
+		if code, out, errOut := runMaintenance(t, server, "maintenance", "begin", "--wait"); code != 0 || server.statusCalls != 4 ||
+			!strings.Contains(out, "Maintenance: drained, ready to upgrade") {
+			t.Fatalf("unavailable then drained = %d, status calls %d; stdout %q stderr %q", code, server.statusCalls, out, errOut)
+		}
+	})
+}
+
+func TestMaintenanceBeginDetectsBrokerIgnoringDrainDeadline(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		server *maintenanceServer
+	}{
+		{"broker predates --deadline", &maintenanceServer{ignoresDrain: true}},
+		{"another client began maintenance first", &maintenanceServer{enterBeforeBegin: true}},
+	} {
+		t.Run(tt.name+" leaves maintenance on", func(t *testing.T) {
+			server := tt.server
+			code, out, errOut := runMaintenance(t, server, "maintenance", "begin", "--wait")
+			if code != 70 || out != "" || server.begin != 1 || server.end != 0 || !server.entered {
+				t.Fatalf("no deadline armed = %d, begin %d end %d entered %v; stdout %q stderr %q", code, server.begin, server.end, server.entered, out, errOut)
+			}
+			for _, want := range []string{"maintenance is on without a drain deadline", "predates --deadline", "another client began maintenance first",
+				"Run `tuna maintenance end` if this command began it", "--deadline 0"} {
+				if !strings.Contains(errOut, want) {
+					t.Errorf("stderr lacks %q: %q", want, errOut)
+				}
+			}
+		})
+	}
+	t.Run("still supports an unbounded drain", func(t *testing.T) {
+		server := &maintenanceServer{quiesceOnStatusCall: 1, ignoresDrain: true}
+		if code, _, errOut := runMaintenance(t, server, "maintenance", "begin", "--wait", "--deadline", "0"); code != 0 || server.end != 0 {
+			t.Fatalf("old broker unbounded = %d, end %d; %q", code, server.end, errOut)
+		}
+	})
+	t.Run("leaves an earlier maintenance without a deadline alone", func(t *testing.T) {
+		server := &maintenanceServer{quiesceOnStatusCall: 3, entered: true}
+		if code, _, errOut := runMaintenance(t, server, "maintenance", "begin", "--wait"); code != 0 || server.end != 0 || server.drain != DefaultDrainDeadline {
+			t.Fatalf("existing maintenance = %d, end %d; %q", code, server.end, errOut)
+		}
+	})
+}
+
+func TestMaintenanceText(t *testing.T) {
+	now := time.Date(2027, 3, 4, 11, 20, 0, 0, time.Local)
+	job := func(id, repository, worklog string, running time.Duration) *pb.Job {
+		j := &pb.Job{JobId: id, StartedAt: timestamppb.New(now.Add(-running)), Attribution: &pb.Attribution{}}
+		if repository != "" {
+			j.Attribution.Repository = proto.String(repository)
+		}
+		if worklog != "" {
+			j.Attribution.Worklog = proto.String(worklog)
+		}
+		return j
+	}
+	grobid := job("11111111-1111-4111-8111-111111111111", "boumenot/grobid-rs", "31", 3*time.Hour+12*time.Minute)
+	tuna := job("22222222-2222-4222-8222-222222222222", "boumenot/tuna", "", 5*time.Minute)
+	bare := job("33333333-3333-4333-8333-333333333333", "", "", 45*time.Second)
+	newest := job("44444444-4444-4444-8444-444444444444", "", "", 2*time.Second)
+	jobs := map[string]*pb.Job{}
+	for _, j := range []*pb.Job{grobid, tuna, bare, newest} {
+		jobs[j.JobId] = j
+	}
+	draining := func(deadline *timestamppb.Timestamp, ids ...string) *pb.BrokerStatus {
+		return &pb.BrokerStatus{QueueMode: pb.QueueMode_QUEUE_MODE_MAINTENANCE, UnreleasedReservations: uint32(len(ids)),
+			MaintenanceBlockingJobIds: ids, MaintenanceDrainDeadline: deadline}
+	}
+	gives := timestamppb.New(time.Date(2027, 3, 4, 14, 32, 0, 0, time.Local))
+	for _, tt := range []struct {
+		name string
+		st   *pb.BrokerStatus
+		want string
+	}{
+		{"drained", &pb.BrokerStatus{QueueMode: pb.QueueMode_QUEUE_MODE_MAINTENANCE, MaintenanceQuiescent: true},
+			"Maintenance: drained, ready to upgrade"},
+		{"one job with deadline", draining(gives, grobid.JobId),
+			"Maintenance: draining, waiting on 1 job (grobid-rs#31, 3h 12m); gives up at 14:32"},
+		{"two jobs longest first without deadline", draining(nil, tuna.JobId, grobid.JobId),
+			"Maintenance: draining, waiting on 2 jobs (grobid-rs#31, 3h 12m; tuna, 5m)"},
+		{"more than two", draining(gives, newest.JobId, bare.JobId, tuna.JobId, grobid.JobId),
+			"Maintenance: draining, waiting on 4 jobs (grobid-rs#31, 3h 12m; tuna, 5m; +2 more); gives up at 14:32"},
+		{"unknown job", draining(nil, "55555555-5555-4555-8555-555555555555"),
+			"Maintenance: draining, waiting on 1 job (55555555)"},
+		{"seconds", draining(nil, bare.JobId), "Maintenance: draining, waiting on 1 job (33333333, 45s)"},
+		{"deadline on another day", draining(timestamppb.New(now.Add(48*time.Hour)), bare.JobId),
+			"Maintenance: draining, waiting on 1 job (33333333, 45s); gives up at Mar 6 11:20"},
+		{"broker without job IDs", &pb.BrokerStatus{QueueMode: pb.QueueMode_QUEUE_MODE_MAINTENANCE, UnreleasedReservations: 3},
+			"Maintenance: draining, waiting on 3 jobs"},
+	} {
+		if got := maintenanceText(tt.st, jobs, now); got != tt.want {
+			t.Errorf("%s:\n got %q\nwant %q", tt.name, got, tt.want)
+		}
+	}
+}
+
+func TestCompactDuration(t *testing.T) {
+	for d, want := range map[time.Duration]string{
+		0: "0s", 45*time.Second + 900*time.Millisecond: "45s", time.Minute: "1m", 5*time.Minute + 59*time.Second: "5m",
+		3 * time.Hour: "3h", 3*time.Hour + 12*time.Minute + 30*time.Second: "3h 12m", 27*time.Hour + 5*time.Minute: "27h 5m",
+	} {
+		if got := compactDuration(d); got != want {
+			t.Errorf("compactDuration(%v) = %q, want %q", d, got, want)
+		}
 	}
 }

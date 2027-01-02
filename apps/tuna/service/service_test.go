@@ -207,7 +207,7 @@ func TestReleaseBaselineHealth(t *testing.T) {
 	if err := protojson.Unmarshal(body, &health); err != nil {
 		t.Fatal(err)
 	}
-	if !health.GetReady() || health.GetServiceVersion() != contract.ServiceVersion || health.GetSchemaVersion() != 2 ||
+	if !health.GetReady() || health.GetServiceVersion() != contract.ServiceVersion || health.GetSchemaVersion() != 3 ||
 		health.GetProtocolVersion() != 1 || health.GetMinProtocolVersion() != 1 || !health.GetAutomaticWeights() {
 		t.Fatalf("GET /health: %s", body)
 	}

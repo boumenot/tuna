@@ -2430,23 +2430,48 @@ environment-based and best effort: it is not verified with the broker, and
 the predecessor's marker is never treated as admission.
 
 **User decision (#89): pause-and-swap upgrades.** A durable `maintenance`
-queue mode (`tuna maintenance begin [--wait]`, `end`, `status`) is a full
-admission barrier: it blocks normal, no-wait and forced admission and
-ordinary pause/resume, survives restarts, and is quiescent once every
-reservation is released. Queued runners keep their places: a runner told of
-maintenance or shutdown on its job stream waits up to 30 minutes for the
-broker, while new submissions and other runners keep the two-minute window;
-retries back off to at most two seconds, so a waiting runner re-registers
+queue mode (`tuna maintenance begin [--wait] [--deadline DURATION]`, `end`,
+`status`) is a full admission barrier: it blocks normal, no-wait and forced
+admission and ordinary pause/resume, survives restarts, and is quiescent once
+every reservation is released. Submissions made during maintenance register
+and queue like any other; they do not fail. The reconnect windows apply only
+while the broker is unreachable: a queued runner told of maintenance or
+shutdown on its job stream, including one submitted during the drain, waits
+up to 30 minutes for the broker, while a runner that has not yet registered,
+a running job's runner and a queued runner that heard no announcement keep
+the two-minute window; retries back off to at most two seconds, so a waiting runner re-registers
 well within the 30-second queued-disconnect grace, and each reconnect
 re-checks health and protocol compatibility. The installer swaps a quiescent
 maintenance broker without stopping its waiting runners and leaves
 maintenance on; `tuna maintenance end` restores the previous mode.
+
+**User decision (#237): bounded drain.** `BeginMaintenance` takes an optional
+relative `drain_deadline`, which the broker turns into an absolute time on
+its own clock and stores durably. Only the call that enters maintenance arms
+it; a retry while already in maintenance keeps the existing deadline or its
+absence. `tuna maintenance begin --wait` requests ten minutes by default
+(`--deadline 0` disables it; without `--wait` only an explicit `--deadline`
+arms one). Once a second the broker checks an armed drain in one storage
+transaction: with no unreleased reservation it disarms and stays in
+maintenance, so the restore can never follow quiescence the installer may
+already have read; past the deadline with a reservation still held, it
+restores the previous mode as `end` would and logs each holder. The waiting
+CLI then exits 75, naming each holder and how to retry. While maintenance is
+not quiescent, status reports the armed deadline and the IDs of the jobs
+holding reservations, and `tuna status` summarizes them (for example
+`Maintenance: draining, waiting on 1 job (grobid-rs#31, 3h 12m); gives up at
+14:32`). The begin response is read in the same transaction as the
+transition, so it always shows the armed deadline. A CLI that requested a
+deadline but finds maintenance on without one fails without ending it: the
+broker is older or another client began maintenance first, and the CLI cannot
+tell which. While broker storage is unavailable the waiting CLI treats the
+mode as unknown and keeps waiting rather than reporting a restore.
 Compatible protocol ranges permit waiting runners to reconnect within the
 released line. The [first-release cutover](supervision.md#first-release-cutover)
 instead requires a full drain, retirement of all prerelease binaries and
 a fresh database. The
-[model](model/README.md) checks the barrier, quiescent swap and rollback
-guard.
+[model](model/README.md) checks the barrier, quiescent swap, drain expiry
+and rollback guard.
 
 Replacing an earlier Tuna installation is described in
 [supervision](supervision.md#migrating-an-earlier-installation). This design
@@ -3007,6 +3032,13 @@ service ControlService {
   // BrokerStatus.maintenance_quiescent is true (no unreleased reservations).
   // EndMaintenance restores the previous mode. Both are idempotent; a change
   // commits status_changed and queue_changed events.
+  // A BeginMaintenanceRequest.drain_deadline bounds the drain: if the broker
+  // is still not quiescent when it passes, the broker itself restores the
+  // previous mode exactly as EndMaintenance would, so a long job cannot hold
+  // every other admission for its whole run. Reaching quiescence disarms the
+  // deadline, so a quiescent broker is never reopened under an installer.
+  // Older brokers ignore the field; a client that requested a deadline
+  // detects that from BrokerStatus.maintenance_drain_deadline being unset.
   rpc BeginMaintenance(BeginMaintenanceRequest) returns (BrokerStatus);
   rpc EndMaintenance(EndMaintenanceRequest) returns (BrokerStatus);
 
@@ -3620,6 +3652,16 @@ message BrokerStatus {
   optional uint32 processor_count = 24; // processor count used by the load sampler
   optional double cpu_load_percent = 25; // normalized 1m load or Windows utilization
   ResourceBlock head_resource_block = 26;
+  // Set only while queue_mode is MAINTENANCE with an armed drain deadline
+  // (BeginMaintenanceRequest.drain_deadline): the broker-clock time at which
+  // it restores mode_before_maintenance unless the drain became quiescent
+  // first. Cleared when maintenance ends, expires or becomes quiescent.
+  google.protobuf.Timestamp maintenance_drain_deadline = 27;
+  // While queue_mode is MAINTENANCE and maintenance_quiescent is false: the
+  // jobs whose unreleased reservations the drain is waiting on, earliest
+  // reservation first (ties by job_id); one entry per reservation, read
+  // atomically with unreleased_reservations. Empty otherwise.
+  repeated string maintenance_blocking_job_ids = 28;
 }
 
 message GetQueueRequest {}
@@ -3699,7 +3741,13 @@ message SetCapacityRequest {
 message SetLoadLimitRequest {
   uint32 load_limit_percent = 1;   // positive whole percent; may exceed 100
 }
-message BeginMaintenanceRequest {}
+message BeginMaintenanceRequest {
+  // Optional positive bound on the drain, measured from this request by the
+  // broker's clock. Honored only by the call that enters maintenance: a
+  // retry while already in maintenance keeps the existing deadline (or
+  // none). Absent or zero means no deadline. See BeginMaintenance.
+  google.protobuf.Duration drain_deadline = 1;
+}
 message EndMaintenanceRequest {}
 
 message DeleteJobRequest {

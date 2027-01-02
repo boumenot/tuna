@@ -208,11 +208,19 @@ func (c *Control) ResumeQueue(ctx context.Context, _ *pb.ResumeQueueRequest) (*p
 	return c.GetStatus(ctx, &pb.GetStatusRequest{})
 }
 
-func (c *Control) BeginMaintenance(ctx context.Context, _ *pb.BeginMaintenanceRequest) (*pb.BrokerStatus, error) {
-	if _, err := c.s.BeginMaintenance(ctx); err != nil {
+func (c *Control) BeginMaintenance(ctx context.Context, req *pb.BeginMaintenanceRequest) (*pb.BrokerStatus, error) {
+	var drain time.Duration
+	if d := req.GetDrainDeadline(); d != nil {
+		if err := d.CheckValid(); err != nil || d.AsDuration() < 0 {
+			return nil, invalid("drain_deadline", "must be a nonnegative duration")
+		}
+		drain = d.AsDuration()
+	}
+	st, _, err := c.s.BeginMaintenance(ctx, drain)
+	if err != nil {
 		return nil, controlError(err)
 	}
-	return c.GetStatus(ctx, &pb.GetStatusRequest{})
+	return st, nil
 }
 
 func (c *Control) EndMaintenance(ctx context.Context, _ *pb.EndMaintenanceRequest) (*pb.BrokerStatus, error) {

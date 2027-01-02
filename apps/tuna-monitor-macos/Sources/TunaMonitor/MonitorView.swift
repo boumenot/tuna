@@ -151,7 +151,7 @@ struct MonitorView: View {
             if let detail = banner.detail {
                 Text(detail).foregroundStyle(.secondary)
             }
-            if let line = Presentation.statusLine(state) {
+            if let line = Presentation.statusLine(state, now: now) {
                 let lines = line.split(separator: "\n", maxSplits: 1).map(String.init)
                 Text(lines[0])
                 if lines.count > 1 {

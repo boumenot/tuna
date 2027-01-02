@@ -47,7 +47,9 @@ before running the installer. Retire all prerelease binaries and discard
 the old database offline; 1.0.0 starts fresh and takes no reset backup.
 For compatible released protocol ranges, run `tuna maintenance begin --wait`
 first and `tuna maintenance end` afterwards to keep queued runners waiting
-through the swap. The installer refuses a live swap unless the new broker
+through the swap. If running jobs outlast its ten-minute drain deadline, the
+broker restores the previous mode and the command exits 75 naming them; retry
+later or pass a longer `--deadline`. The installer refuses a live swap unless the new broker
 supports the installed broker's entire protocol range. It replaces the
 runner atomically and restores the previous one if replacement fails. Broker
 data and logs are kept. To roll back, do the same from an older directory;

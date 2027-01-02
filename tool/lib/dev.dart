@@ -637,6 +637,8 @@ class TunaApp extends App {
         'MaintenanceUpgradeForceStart',
         'MaintenanceUpgradeRollbackRestart',
         'MaintenanceUpgradeSwapReached',
+        'MaintenanceUpgradeExpiryNoGuard',
+        'MaintenanceUpgradeExpiryReached',
         'LiveCapacitySafe',
         'LiveCapacityNoGuard',
         'LiveCapacityDrainReached',

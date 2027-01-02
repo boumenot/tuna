@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"time"
 
 	"github.com/boumenot/tuna/apps/tuna/contract"
 	pb "github.com/boumenot/tuna/apps/tuna/gen/tunapb"
@@ -86,19 +87,60 @@ func (tx *Tx) SetQueueMode(mode pb.QueueMode) error {
 }
 
 // BeginMaintenance durably enters maintenance, remembering the current mode
-// (and a pause's time) for EndMaintenance. It is a no-op in maintenance.
-func (tx *Tx) BeginMaintenance() error {
+// (and a pause's time) for EndMaintenance. A positive drain arms a drain
+// deadline that far after this transaction; see ExpireMaintenanceDrain. It
+// is a no-op in maintenance: a retry never arms, moves or removes the
+// deadline of a maintenance it did not enter.
+func (tx *Tx) BeginMaintenance(drain time.Duration) error {
+	var deadline any
+	if drain > 0 {
+		deadline = tx.at + min(drain.Nanoseconds(), math.MaxInt64-tx.at)
+	}
 	return tx.changeMaintenance(true, `UPDATE broker_state
-		SET mode_before_maintenance=queue_mode,queue_mode='maintenance',maintenance_at_ns=?
-		WHERE id=1`, tx.at)
+		SET mode_before_maintenance=queue_mode,queue_mode='maintenance',maintenance_at_ns=?,maintenance_drain_deadline_ns=?
+		WHERE id=1`, tx.at, deadline)
 }
 
 // EndMaintenance restores the mode from before maintenance. It is a no-op
 // outside maintenance.
 func (tx *Tx) EndMaintenance() error {
-	return tx.changeMaintenance(false, `UPDATE broker_state
-		SET queue_mode=mode_before_maintenance,mode_before_maintenance=NULL,maintenance_at_ns=NULL
-		WHERE id=1`)
+	return tx.changeMaintenance(false, endMaintenance)
+}
+
+const endMaintenance = `UPDATE broker_state
+	SET queue_mode=mode_before_maintenance,mode_before_maintenance=NULL,maintenance_at_ns=NULL,maintenance_drain_deadline_ns=NULL
+	WHERE id=1`
+
+// ExpireMaintenanceDrain settles an armed drain deadline at wall-clock time
+// now (Unix nanoseconds). Once no reservation is unreleased the deadline is
+// disarmed and maintenance stays: a quiescent broker is never reopened.
+// Otherwise, once now reaches the deadline, it restores the previous mode
+// exactly as EndMaintenance does and returns the jobs that still held
+// reservations, earliest first. Everything else is a no-op, so a retry is
+// harmless.
+func (tx *Tx) ExpireMaintenanceDrain(now int64) ([]string, error) {
+	var mode string
+	var deadline *int64
+	if err := tx.scan("SELECT queue_mode,maintenance_drain_deadline_ns FROM broker_state WHERE id=1", nil, &mode, &deadline); err != nil {
+		return nil, err
+	}
+	if mode != "maintenance" || deadline == nil {
+		return nil, nil
+	}
+	holders, err := tx.maintenanceHolders()
+	if err != nil {
+		return nil, err
+	}
+	if len(holders) == 0 {
+		return nil, tx.exec("UPDATE broker_state SET maintenance_drain_deadline_ns=NULL WHERE id=1")
+	}
+	if now < *deadline {
+		return nil, nil
+	}
+	if err := tx.exec(endMaintenance); err != nil {
+		return nil, err
+	}
+	return holders, tx.QueueAndStatusChanged()
 }
 
 func (tx *Tx) changeMaintenance(begin bool, statement string, args ...any) error {

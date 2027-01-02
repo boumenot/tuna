@@ -330,7 +330,7 @@ import TunaContract
         var state = MonitorState()
         state.status = status(capacity: 2, occupied: 0)
         state.active = [job("a", .running, weight: 2, forced: true), job("b", .running, weight: 1)]
-        #expect(Presentation.statusLine(state)?.hasPrefix("Capacity 3/2 · over capacity ·") == true)
+        #expect(Presentation.statusLine(state, now: Date())?.hasPrefix("Capacity 3/2 · over capacity ·") == true)
     }
 
     @Test func countsFollowJobEventsWithoutStatusChanged() {
@@ -338,9 +338,9 @@ import TunaContract
         _ = state.apply(
             snapshotEvent(seq: 1, queue: [job("q", .queued, weight: 2)], status: status(capacity: 2, occupied: 0)),
             at: self.now)
-        #expect(Presentation.statusLine(state)?.hasPrefix("Capacity 0/2 · 0 running · 1 queued") == true)
+        #expect(Presentation.statusLine(state, now: Date())?.hasPrefix("Capacity 0/2 · 0 running · 1 queued") == true)
         _ = state.apply(jobEvent(seq: 2, job("q", .running, weight: 2)), at: self.now)
-        #expect(Presentation.statusLine(state)?.hasPrefix("Capacity 2/2 · 1 running · 0 queued") == true)
+        #expect(Presentation.statusLine(state, now: Date())?.hasPrefix("Capacity 2/2 · 1 running · 0 queued") == true)
     }
 
     @Test func displaysPresentLoadsAndLocalJobTime() {
@@ -349,7 +349,7 @@ import TunaContract
         sample.loadAverage1M = 0
         sample.loadAverage15M = 2.5
         state.status = sample
-        let line = Presentation.statusLine(state) ?? ""
+        let line = Presentation.statusLine(state, now: Date()) ?? ""
         #expect(line.contains("load 1m 0.00 / 15m 2.50"))
         #expect(!line.contains(" / 5m "))
 
@@ -395,7 +395,7 @@ import TunaContract
         snapshot.snapshot.queue.queueState = .idle
         _ = state.apply(snapshot, at: self.now)
         #expect(state.queueState == .idle)
-        #expect(Presentation.statusLine(state)?.contains("queue idle") == true)
+        #expect(Presentation.statusLine(state, now: Date())?.contains("queue idle") == true)
 
         var blocked = queue
         blocked.queueState = .blocked
@@ -405,7 +405,7 @@ import TunaContract
         queueEvent.queueChanged = blocked
         _ = state.apply(queueEvent, at: self.now)
         #expect(state.queueState == .blocked)
-        #expect(Presentation.statusLine(state)?.contains("queue blocked") == true)
+        #expect(Presentation.statusLine(state, now: Date())?.contains("queue blocked") == true)
 
         var paused = status(paused: true)
         paused.queueMode = .paused
@@ -429,7 +429,7 @@ import TunaContract
         initial.loadAverage15M = 2.15
         initial.loadLimitPercent = 100
         _ = state.apply(snapshotEvent(seq: 1, status: initial), at: self.now)
-        #expect(Presentation.statusLine(state)?.contains("load 1m 18.10 / 5m 2.87 / 15m 2.15") == true)
+        #expect(Presentation.statusLine(state, now: Date())?.contains("load 1m 18.10 / 5m 2.87 / 15m 2.15") == true)
 
         var queueEvent = Tuna_BrokerEvent()
         queueEvent.eventSeq = 2
@@ -439,14 +439,63 @@ import TunaContract
         queueEvent.queueChanged.headResourceBlock.thresholdPercent = 25
         _ = state.apply(queueEvent, at: self.now)
         #expect(
-            Presentation.statusLine(state)?.contains("Queue head: Waiting for free memory: 23.5% (floor 25%)") == true)
+            Presentation.statusLine(state, now: Date())?.contains(
+                "Queue head: Waiting for free memory: 23.5% (floor 25%)") == true)
 
         var statusEvent = Tuna_BrokerEvent()
         statusEvent.eventSeq = 3
         statusEvent.statusChanged = initial
         statusEvent.statusChanged.headBlockedReason = .resourceCheck
         _ = state.apply(statusEvent, at: self.now)
-        #expect(Presentation.statusLine(state)?.contains("Queue head: Waiting for memory/load checks") == true)
+        #expect(
+            Presentation.statusLine(state, now: Date())?.contains("Queue head: Waiting for memory/load checks") == true)
+    }
+
+    private func maintenanceLine(
+        blocking: [String] = [], deadline: Date? = nil, active: [Tuna_Job] = [], quiescent: Bool = false,
+        mode: Tuna_QueueMode = .maintenance
+    ) -> String? {
+        var maintenance = status(capacity: 4, occupied: 2)
+        maintenance.queueMode = mode
+        maintenance.unreleasedReservations = 2
+        maintenance.maintenanceBlockingJobIds = blocking
+        maintenance.maintenanceQuiescent = quiescent
+        if let deadline { maintenance.maintenanceDrainDeadline = .init(date: deadline) }
+        var state = MonitorState()
+        state.status = maintenance
+        state.active = active
+        return Presentation.maintenanceText(state, now: self.now, timeZone: TimeZone(identifier: "UTC")!)
+    }
+
+    @Test func maintenanceLineFromBrokerWithoutJobIDsCountsReservations() {
+        #expect(maintenanceLine() == "Maintenance: draining, waiting on 2 jobs")
+    }
+
+    @Test func maintenanceLineNamesJobMissingFromSnapshotByShortIDWithoutDuration() {
+        #expect(maintenanceLine(blocking: ["0123456789abcdef"]) == "Maintenance: draining, waiting on 1 job (01234567)")
+    }
+
+    @Test func maintenanceLineDatesDeadlineOnAnotherDay() {
+        #expect(
+            maintenanceLine(blocking: ["0123456789abcdef"], deadline: self.now.addingTimeInterval(86_400))
+                == "Maintenance: draining, waiting on 1 job (01234567); gives up at Jan 2 00:16")
+    }
+
+    @Test func maintenanceLineNamesRepositoryWithoutWorklogByShortName() {
+        var holder = job("0123456789abcdef", .running)
+        holder.attribution.repository = "acme/storefront"
+        holder.startedAt = .init(date: self.now.addingTimeInterval(-45))
+        #expect(
+            maintenanceLine(blocking: ["0123456789abcdef"], active: [holder])
+                == "Maintenance: draining, waiting on 1 job (storefront, 45s)")
+    }
+
+    @Test func maintenanceLineReportsQuiescentDrainAsReady() {
+        #expect(maintenanceLine(quiescent: true) == "Maintenance: drained, ready to upgrade")
+    }
+
+    @Test func maintenanceLineIsAbsentOutsideMaintenance() {
+        #expect(maintenanceLine(mode: .enabled) == nil)
     }
 
     @Test func controlsConfirmOnlyCancelAndForceStart() {

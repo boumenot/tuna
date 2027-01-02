@@ -5,6 +5,7 @@ import (
 	"math"
 	"time"
 
+	pb "github.com/boumenot/tuna/apps/tuna/gen/tunapb"
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -67,4 +68,18 @@ func OptionalMilliseconds(duration *durationpb.Duration) (*int64, error) {
 		return nil, errors.Join(errors.New("duration must be nonnegative and have millisecond precision"), err)
 	}
 	return &milliseconds, nil
+}
+
+// RunningFor is how long a job has held its reservation at now: since it
+// started, else since it was admitted; zero when neither is known or the
+// clock is behind.
+func RunningFor(job *pb.Job, now time.Time) time.Duration {
+	since := job.GetStartedAt()
+	if since == nil {
+		since = job.GetAdmittedAt()
+	}
+	if since == nil || since.CheckValid() != nil {
+		return 0
+	}
+	return max(now.Sub(since.AsTime()), 0)
 }

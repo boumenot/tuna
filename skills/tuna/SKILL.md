@@ -116,7 +116,8 @@ runner reports an unavailable broker with exit code 69; a command may itself
 return 69 or 75, so inspect the diagnostics.
 
 If the runner reports that the broker is in maintenance, the job stays
-queued while the broker is upgraded and runs afterwards; keep waiting. Do
+queued while the broker is upgraded and runs afterwards; keep waiting.
+`tuna status` names the jobs the drain waits on and when it gives up. Do
 not run `tuna maintenance end`, `resume` or `force-start` to get past it
 unless the user asks.
 

@@ -77,7 +77,7 @@ public sealed class MonitorFixtureTests
                 ["detail"] = banner.Detail,
                 ["tone"] = Name(banner.Tone),
             },
-            ["statusLine"] = Presentation.StatusLine(state),
+            ["statusLine"] = Presentation.StatusLine(state, fixture.Now, TimeZoneInfo.Utc),
             ["indicator"] = new JsonObject
             {
                 ["style"] = Name(indicator.Style),

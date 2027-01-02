@@ -3033,6 +3033,28 @@ public nonisolated struct Tuna_BrokerStatus: @unchecked Sendable {
   /// Clears the value of `headResourceBlock`. Subsequent reads from it will return its default value.
   public mutating func clearHeadResourceBlock() {_uniqueStorage()._headResourceBlock = nil}
 
+  /// Set only while queue_mode is MAINTENANCE with an armed drain deadline
+  /// (BeginMaintenanceRequest.drain_deadline): the broker-clock time at which
+  /// it restores mode_before_maintenance unless the drain became quiescent
+  /// first. Cleared when maintenance ends, expires or becomes quiescent.
+  public var maintenanceDrainDeadline: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_storage._maintenanceDrainDeadline ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_uniqueStorage()._maintenanceDrainDeadline = newValue}
+  }
+  /// Returns true if `maintenanceDrainDeadline` has been explicitly set.
+  public var hasMaintenanceDrainDeadline: Bool {_storage._maintenanceDrainDeadline != nil}
+  /// Clears the value of `maintenanceDrainDeadline`. Subsequent reads from it will return its default value.
+  public mutating func clearMaintenanceDrainDeadline() {_uniqueStorage()._maintenanceDrainDeadline = nil}
+
+  /// While queue_mode is MAINTENANCE and maintenance_quiescent is false: the
+  /// jobs whose unreleased reservations the drain is waiting on, earliest
+  /// reservation first (ties by job_id); one entry per reservation, read
+  /// atomically with unreleased_reservations. Empty otherwise.
+  public var maintenanceBlockingJobIds: [String] {
+    get {_storage._maintenanceBlockingJobIds}
+    set {_uniqueStorage()._maintenanceBlockingJobIds = newValue}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -3417,9 +3439,24 @@ public nonisolated struct Tuna_BeginMaintenanceRequest: Sendable {
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
+  /// Optional positive bound on the drain, measured from this request by the
+  /// broker's clock. Honored only by the call that enters maintenance: a
+  /// retry while already in maintenance keeps the existing deadline (or
+  /// none). Absent or zero means no deadline. See BeginMaintenance.
+  public var drainDeadline: SwiftProtobuf.Google_Protobuf_Duration {
+    get {_drainDeadline ?? SwiftProtobuf.Google_Protobuf_Duration()}
+    set {_drainDeadline = newValue}
+  }
+  /// Returns true if `drainDeadline` has been explicitly set.
+  public var hasDrainDeadline: Bool {self._drainDeadline != nil}
+  /// Clears the value of `drainDeadline`. Subsequent reads from it will return its default value.
+  public mutating func clearDrainDeadline() {self._drainDeadline = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
+
+  fileprivate var _drainDeadline: SwiftProtobuf.Google_Protobuf_Duration? = nil
 }
 
 public nonisolated struct Tuna_EndMaintenanceRequest: Sendable {
@@ -6545,7 +6582,7 @@ nonisolated extension Tuna_GetStatusRequest: SwiftProtobuf.Message, SwiftProtobu
 
 nonisolated extension Tuna_BrokerStatus: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".BrokerStatus"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}capacity\0\u{1}occupied\0\u{1}paused\0\u{3}paused_at\0\u{1}recovering\0\u{3}queued_jobs\0\u{3}running_jobs\0\u{3}head_blocked_reason\0\u{3}free_memory_bytes\0\u{3}load_average_1m\0\u{3}storage_unavailable\0\u{3}unreconciled_reservations\0\u{3}backfill_limit\0\u{3}queue_mode\0\u{3}queue_state\0\u{3}load_average_5m\0\u{3}load_average_15m\0\u{3}maintenance_at\0\u{3}mode_before_maintenance\0\u{3}unreleased_reservations\0\u{3}maintenance_quiescent\0\u{3}machine_id\0\u{3}load_limit_percent\0\u{3}processor_count\0\u{3}cpu_load_percent\0\u{3}head_resource_block\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}capacity\0\u{1}occupied\0\u{1}paused\0\u{3}paused_at\0\u{1}recovering\0\u{3}queued_jobs\0\u{3}running_jobs\0\u{3}head_blocked_reason\0\u{3}free_memory_bytes\0\u{3}load_average_1m\0\u{3}storage_unavailable\0\u{3}unreconciled_reservations\0\u{3}backfill_limit\0\u{3}queue_mode\0\u{3}queue_state\0\u{3}load_average_5m\0\u{3}load_average_15m\0\u{3}maintenance_at\0\u{3}mode_before_maintenance\0\u{3}unreleased_reservations\0\u{3}maintenance_quiescent\0\u{3}machine_id\0\u{3}load_limit_percent\0\u{3}processor_count\0\u{3}cpu_load_percent\0\u{3}head_resource_block\0\u{3}maintenance_drain_deadline\0\u{3}maintenance_blocking_job_ids\0")
 
   fileprivate class _StorageClass {
     var _capacity: UInt32 = 0
@@ -6574,6 +6611,8 @@ nonisolated extension Tuna_BrokerStatus: SwiftProtobuf.Message, SwiftProtobuf._M
     var _processorCount: UInt32? = nil
     var _cpuLoadPercent: Double? = nil
     var _headResourceBlock: Tuna_ResourceBlock? = nil
+    var _maintenanceDrainDeadline: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+    var _maintenanceBlockingJobIds: [String] = []
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -6610,6 +6649,8 @@ nonisolated extension Tuna_BrokerStatus: SwiftProtobuf.Message, SwiftProtobuf._M
       _processorCount = source._processorCount
       _cpuLoadPercent = source._cpuLoadPercent
       _headResourceBlock = source._headResourceBlock
+      _maintenanceDrainDeadline = source._maintenanceDrainDeadline
+      _maintenanceBlockingJobIds = source._maintenanceBlockingJobIds
     }
   }
 
@@ -6654,6 +6695,8 @@ nonisolated extension Tuna_BrokerStatus: SwiftProtobuf.Message, SwiftProtobuf._M
         case 24: try { try decoder.decodeSingularUInt32Field(value: &_storage._processorCount) }()
         case 25: try { try decoder.decodeSingularDoubleField(value: &_storage._cpuLoadPercent) }()
         case 26: try { try decoder.decodeSingularMessageField(value: &_storage._headResourceBlock) }()
+        case 27: try { try decoder.decodeSingularMessageField(value: &_storage._maintenanceDrainDeadline) }()
+        case 28: try { try decoder.decodeRepeatedStringField(value: &_storage._maintenanceBlockingJobIds) }()
         default: break
         }
       }
@@ -6744,6 +6787,12 @@ nonisolated extension Tuna_BrokerStatus: SwiftProtobuf.Message, SwiftProtobuf._M
       try { if let v = _storage._headResourceBlock {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 26)
       } }()
+      try { if let v = _storage._maintenanceDrainDeadline {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 27)
+      } }()
+      if !_storage._maintenanceBlockingJobIds.isEmpty {
+        try visitor.visitRepeatedStringField(value: _storage._maintenanceBlockingJobIds, fieldNumber: 28)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -6779,6 +6828,8 @@ nonisolated extension Tuna_BrokerStatus: SwiftProtobuf.Message, SwiftProtobuf._M
         if _storage._processorCount != rhs_storage._processorCount {return false}
         if _storage._cpuLoadPercent != rhs_storage._cpuLoadPercent {return false}
         if _storage._headResourceBlock != rhs_storage._headResourceBlock {return false}
+        if _storage._maintenanceDrainDeadline != rhs_storage._maintenanceDrainDeadline {return false}
+        if _storage._maintenanceBlockingJobIds != rhs_storage._maintenanceBlockingJobIds {return false}
         return true
       }
       if !storagesAreEqual {return false}
@@ -7432,18 +7483,33 @@ nonisolated extension Tuna_WeightReport.Key: SwiftProtobuf.Message, SwiftProtobu
 
 nonisolated extension Tuna_BeginMaintenanceRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".BeginMaintenanceRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}drain_deadline\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    // Load everything into unknown fields
-    while try decoder.nextFieldNumber() != nil {}
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._drainDeadline) }()
+      default: break
+      }
+    }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._drainDeadline {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Tuna_BeginMaintenanceRequest, rhs: Tuna_BeginMaintenanceRequest) -> Bool {
+    if lhs._drainDeadline != rhs._drainDeadline {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

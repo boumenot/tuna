@@ -170,6 +170,8 @@ CASES = {
     "MaintenanceUpgradeForceStart": "QuiescentSwap",
     "MaintenanceUpgradeRollbackRestart": "NoOldOnNewSchema",
     "MaintenanceUpgradeSwapReached": "NeverWaitingRunnerResumes",
+    "MaintenanceUpgradeExpiryNoGuard": "QuiescentSwap",
+    "MaintenanceUpgradeExpiryReached": "NeverReadmittedAfterExpiry",
     "LiveCapacitySafe": None,
     "LiveCapacityNoGuard": "ValidAdmission",
     "LiveCapacityDrainReached": "NeverAdmitAfterShrink",

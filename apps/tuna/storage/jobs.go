@@ -470,13 +470,13 @@ func (r *Reader) Status() (*pb.BrokerStatus, error) {
 	s := &pb.BrokerStatus{}
 	var mode string
 	var before *string
-	var pausedAt, maintenanceAt *int64
-	err := r.scan(`SELECT queue_mode,paused_at_ns,maintenance_at_ns,mode_before_maintenance,machine_id,
+	var pausedAt, maintenanceAt, drainDeadline *int64
+	err := r.scan(`SELECT queue_mode,paused_at_ns,maintenance_at_ns,maintenance_drain_deadline_ns,mode_before_maintenance,machine_id,
 		(SELECT coalesce(sum(weight),0) FROM reservations WHERE released_at_ns IS NULL),
 		(SELECT count(*) FROM reservations WHERE released_at_ns IS NULL),
 		(SELECT count(*) FROM queue_entries),
 		(SELECT count(*) FROM jobs WHERE state IN ('running','finishing')) FROM broker_state WHERE id=1`,
-		nil, &mode, &pausedAt, &maintenanceAt, &before, &s.MachineId,
+		nil, &mode, &pausedAt, &maintenanceAt, &drainDeadline, &before, &s.MachineId,
 		&s.Occupied, &s.UnreleasedReservations, &s.QueuedJobs, &s.RunningJobs)
 	if err != nil {
 		return s, err
@@ -493,9 +493,19 @@ func (r *Reader) Status() (*pb.BrokerStatus, error) {
 	}
 	maintenance := s.QueueMode == pb.QueueMode_QUEUE_MODE_MAINTENANCE
 	s.MaintenanceQuiescent = maintenance && s.UnreleasedReservations == 0
+	if maintenance && !s.MaintenanceQuiescent {
+		s.MaintenanceDrainDeadline = optionalTimestamp(drainDeadline)
+		if s.MaintenanceBlockingJobIds, err = r.maintenanceHolders(); err != nil {
+			return s, err
+		}
+	}
 	// Deprecated, but still set for older clients.
 	s.Paused = s.QueueMode == pb.QueueMode_QUEUE_MODE_PAUSED || maintenance
 	return s, nil
+}
+
+func (r *Reader) maintenanceHolders() ([]string, error) {
+	return r.ids("SELECT job_id FROM reservations WHERE released_at_ns IS NULL ORDER BY granted_at_ns, job_id")
 }
 
 func queueMode(value string) (pb.QueueMode, error) {

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	pb "github.com/boumenot/tuna/apps/tuna/gen/tunapb"
+	"google.golang.org/protobuf/proto"
 )
 
 func TestParseRepository(t *testing.T) {
@@ -235,6 +236,27 @@ func TestParseOSReleaseVersion(t *testing.T) {
 	} {
 		if got := ParseOSReleaseVersion(content); got != want {
 			t.Errorf("ParseOSReleaseVersion(%q) = %q, want %q", content, got, want)
+		}
+	}
+}
+
+func TestJobLabel(t *testing.T) {
+	const id = "d3123f63-6221-4e12-af16-c1d3987731ab"
+	for _, tt := range []struct {
+		name string
+		a    *pb.Attribution
+		want string
+	}{
+		{"repository and worklog", &pb.Attribution{Repository: proto.String("boumenot/grobid-rs"), Worklog: proto.String("31")}, "grobid-rs#31"},
+		{"qualified worklog in the same repository", &pb.Attribution{Repository: proto.String("boumenot/grobid-rs"), Worklog: proto.String("boumenot/grobid-rs#31")}, "grobid-rs#31"},
+		{"worklog in another repository", &pb.Attribution{Repository: proto.String("boumenot/grobid-rs"), Worklog: proto.String("github.com/boumenot/tuna#237")}, "tuna#237"},
+		{"repository only", &pb.Attribution{Repository: proto.String("boumenot/grobid-rs")}, "grobid-rs"},
+		{"host-qualified repository", &pb.Attribution{Repository: proto.String("org/repo"), Extra: map[string]string{RepositoryHostKey: "ghe.example"}}, "repo"},
+		{"nothing", nil, "d3123f63"},
+		{"unparseable worklog without repository", &pb.Attribution{Worklog: proto.String("junk")}, "d3123f63"},
+	} {
+		if got := JobLabel(tt.a, id); got != tt.want {
+			t.Errorf("%s: JobLabel = %q, want %q", tt.name, got, tt.want)
 		}
 	}
 }

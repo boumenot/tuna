@@ -71,7 +71,9 @@ before running the installer. Retire all prerelease binaries and discard
 the old database offline; 1.0.0 starts fresh and takes no reset backup.
 For compatible released protocol ranges, a broker with maintenance support
 can instead run `tuna maintenance begin --wait`; quit the monitor, install, then run
-`tuna maintenance end`. The installer refuses a live swap unless the new
+`tuna maintenance end`. If running jobs outlast its ten-minute drain
+deadline, the broker restores the previous mode and the command exits 75
+naming them; retry later or pass a longer `--deadline`. The installer refuses a live swap unless the new
 broker supports the installed broker's entire protocol range
 (see docs/supervision.md). It replaces the apps atomically and restores the
 previous ones if replacement fails. Broker data and logs are kept. To roll

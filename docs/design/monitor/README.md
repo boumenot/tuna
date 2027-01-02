@@ -39,8 +39,9 @@ Both monitors have one 1080×760 window with:
    `Resume Queue` on the right; the banner detail when there is one; the
    status line (capacity, running, queued, queue state, free memory, load);
    and, when the queue is blocked or paused, the queue-head line in orange
-   (`Queue head: …`). The queue state is part of the status line rather than
-   a separate indicator.
+   (`Queue head: …`), or during maintenance the maintenance line (C24) in
+   its place. The queue state is part of the status line rather than a
+   separate indicator.
 2. **Three top-level views**, `Running & queued`, `Recently finished` and
    `Workload`. Changing views keeps the chosen Workload time window, the
    Active tab, and the Finished job limit, outcome and worklog filters for
@@ -145,6 +146,7 @@ them on both platforms.
 | C21 | Clock ticks redraw only time-dependent text, and only while some is shown; see [Clock](#clock). |
 | C22 | A job whose weight the broker chose (`--weight auto`) adds detail lines to the selected job: `Weight auto 3 · p90 4.3 cores over 20 runs`, adding ` · capped at capacity` or ` · lowering toward 2, 1 step per 5 runs` when they apply, or `Weight auto→default 2 · 3 of 5 runs needed` without enough history; then `Matched as KEY`. Cores have one decimal. Rows keep `wN`. Fixtures `auto-weight` and `auto-weight-default`. |
 | C23 | All selected jobs use the [selected-job sidebar](#selected-job-sidebar) below. |
+| C24 | During maintenance (`queue_mode` MAINTENANCE) the orange second header line is the maintenance line instead of `Queue head: …`, shown even when nothing is queued, since maintenance holds every admission rather than just the head's. It is worded exactly as `tuna status` prints it: `Maintenance: drained, ready to upgrade` once quiescent, else `Maintenance: draining, waiting on N job(s)`, then up to two blocking jobs longest-running first with `+N more` for the rest, joined by `; ` in parentheses (`(grobid-rs#31, 3h 12m; tuna#237, 8m; +1 more)`), then `; gives up at 14:32` while a drain deadline is armed. A job is named by its worklog's repository name and number, else its repository name, else the first eight characters of its ID; its running time, since it started or else was admitted, uses the CLI's compact two-unit form (`3h 12m`, `3h`, `5m`, `45s`) and is omitted when unknown. Blocking jobs come from `maintenance_blocking_job_ids` and are looked up in the active snapshot; one not in it is named by its short ID without a time. An older broker that names none is counted from `unreleased_reservations`. The deadline is a local 24-hour `HH:mm`, with `MMM d ` before it when it is not on the observation day; unlike C9 this matches the CLI rather than the locale's short time. Running times and the day are measured at the observation time (C1). Queued jobs still show `Broker maintenance`. Fixtures `maintenance-draining` and `maintenance-drained`. |
 
 ### Selected-job sidebar
 
@@ -202,7 +204,8 @@ Workload page's own data refresh are not clock ticks.
 Once a second, while the condition holds:
 
 - the header redraws its last-known age (C1) while the broker is unavailable
-  and some state has been received;
+  and some state has been received, and its maintenance line (C24) while
+  live and the line names a blocking job's running time;
 - Running & queued redraws its runtimes and waits so far (rows, bars,
   `Longest running`, `Oldest wait`)
   while live with running, reserved, finishing or queued work. The rest of

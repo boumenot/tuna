@@ -204,7 +204,8 @@ func TestRESTJSONGoldenShapes(t *testing.T) {
 				"headBlockedReason":"BLOCKED_REASON_UNSPECIFIED","storageUnavailable":false,
 				"unreconciledReservations":0,"backfillLimit":0,"queueMode":"QUEUE_MODE_UNSPECIFIED",
 				"queueState":"QUEUE_STATE_UNSPECIFIED","modeBeforeMaintenance":"QUEUE_MODE_UNSPECIFIED",
-				"unreleasedReservations":0,"maintenanceQuiescent":false,"machineId":""}`,
+				"unreleasedReservations":0,"maintenanceQuiescent":false,"machineId":"",
+				"maintenanceBlockingJobIds":[]}`,
 		},
 		{
 			name: "timestamp and duration presence",
@@ -299,7 +300,7 @@ func TestRESTStatusLoadAveragesJSONOrder(t *testing.T) {
 				"storageUnavailable": true, "unreconciledReservations": float64(4), "backfillLimit": float64(5),
 				"queueMode": "QUEUE_MODE_PAUSED", "queueState": "QUEUE_STATE_UNSPECIFIED",
 				"modeBeforeMaintenance": "QUEUE_MODE_UNSPECIFIED", "unreleasedReservations": float64(0),
-				"maintenanceQuiescent": false, "machineId": "",
+				"maintenanceQuiescent": false, "machineId": "", "maintenanceBlockingJobIds": []any{},
 			}
 			var wantLoads []string
 			for i, name := range loadNames {

@@ -57,7 +57,7 @@ CREATE TABLE broker_state (
   machine_id        TEXT    NOT NULL CHECK (length(machine_id) = 36),
   -- Latest finished_at_ns of any deleted job; NULL if no job history was
   -- ever deleted. Analytics before it may be incomplete.
-  history_deleted_through_ns INTEGER,
+  history_deleted_through_ns INTEGER, maintenance_drain_deadline_ns INTEGER CHECK (maintenance_drain_deadline_ns IS NULL OR queue_mode = 'maintenance'),
   CHECK (event_floor_seq BETWEEN 0 AND last_event_seq),
   CHECK ((queue_mode = 'enabled' AND paused_at_ns IS NULL
             AND maintenance_at_ns IS NULL AND mode_before_maintenance IS NULL)
@@ -67,6 +67,11 @@ CREATE TABLE broker_state (
             AND ((mode_before_maintenance = 'enabled' AND paused_at_ns IS NULL)
               OR (mode_before_maintenance = 'paused' AND paused_at_ns IS NOT NULL))))
 ) STRICT;
+-- Schema 3 (#237) appended maintenance_drain_deadline_ns: the armed drain
+-- deadline of a bounded maintenance (broker wall clock). Set only by the
+-- BeginMaintenance that entered maintenance with a deadline; cleared when
+-- the drain becomes quiescent, expires (restoring mode_before_maintenance)
+-- or maintenance ends. NULL means the drain is unbounded.
 
 -- One row per broker process lifetime; used to exclude downtime from grace
 -- periods and to detect unclean shutdowns.
@@ -599,7 +604,9 @@ INSERT INTO schema_migrations (version, applied_at_ns, description)
            + CAST(substr(strftime('%f', 'now'), 4, 3) AS INTEGER) * 1000000,
           'initial schema'), (2, CAST(strftime('%s', 'now') AS INTEGER) * 1000000000
            + CAST(substr(strftime('%f', 'now'), 4, 3) AS INTEGER) * 1000000,
-          'automatic job weights');
-PRAGMA user_version = 2;
+          'automatic job weights'), (3, CAST(strftime('%s', 'now') AS INTEGER) * 1000000000
+           + CAST(substr(strftime('%f', 'now'), 4, 3) AS INTEGER) * 1000000,
+          'bounded maintenance drain');
+PRAGMA user_version = 3;
 
 COMMIT;

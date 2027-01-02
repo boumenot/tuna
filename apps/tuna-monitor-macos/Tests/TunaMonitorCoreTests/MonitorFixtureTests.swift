@@ -67,7 +67,8 @@ import TunaContract
         let counts = ActiveWork.counts(state, now: now)
         var result: [String: Any] = [
             "banner": ["title": banner.title, "detail": banner.detail as Any? ?? NSNull(), "tone": "\(banner.tone)"],
-            "statusLine": Presentation.statusLine(state) as Any? ?? NSNull(),
+            "statusLine": Presentation.statusLine(state, now: fixture.now, timeZone: TimeZone(identifier: "UTC")!)
+                as Any? ?? NSNull(),
             "indicator": [
                 "style": "\(tile.style)", "label": tile.label, "otherRunning": tile.otherRunning,
                 "badge": tile.badge as Any? ?? NSNull(), "light": "\(tile.light)",

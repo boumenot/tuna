@@ -60,7 +60,7 @@ import TunaContract
         #expect(diagnostics.broker.startedAt == Date(timeIntervalSince1970: 2_000))
         #expect(diagnostics.connection.state == "live")
         #expect(diagnostics.header.title == Presentation.banner(state, port: 49917, now: self.now).title)
-        #expect(diagnostics.header.statusLine == Presentation.statusLine(state))
+        #expect(diagnostics.header.statusLine == Presentation.statusLine(state, now: self.now))
         #expect(diagnostics.queue.mode == "paused")
         #expect(diagnostics.queue.state == "paused")
         #expect(diagnostics.dock.expected.light == "stopped")

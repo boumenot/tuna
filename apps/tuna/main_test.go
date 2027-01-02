@@ -66,9 +66,9 @@ func TestDispatch(t *testing.T) {
 		{name: "duplicate no-capture", args: []string{"--port", "1", "--no-capture", "--no-capture", "--", "echo"}, code: 64, wantError: "once"},
 		{name: "duplicate no-wait", args: []string{"--port", "1", "--no-wait", "--no-wait", "--", "echo"}, code: 64, wantError: "once"},
 		{name: "missing value", args: []string{"--port", "1", "--weight", "--", "echo"}, code: 64, wantError: "--weight"},
-		{name: "version", args: []string{"version"}, code: 0, wantOutput: fmt.Sprintf("tuna %s (protocol 1, minimum 1; schema 2)\n", version)},
+		{name: "version", args: []string{"version"}, code: 0, wantOutput: fmt.Sprintf("tuna %s (protocol 1, minimum 1; schema 3)\n", version)},
 		{name: "version json", args: []string{"version", "--json"}, code: 0,
-			wantOutput: fmt.Sprintf("{\"min_protocol_version\":1,\"protocol_version\":1,\"schema_version\":2,\"service_identity\":\"tuna\",\"service_version\":%q}\n", version)},
+			wantOutput: fmt.Sprintf("{\"min_protocol_version\":1,\"protocol_version\":1,\"schema_version\":3,\"service_identity\":\"tuna\",\"service_version\":%q}\n", version)},
 		{name: "version extra", args: []string{"version", "x"}, code: 64, wantError: "tuna version [--json]"},
 	}
 	for _, tt := range tests {

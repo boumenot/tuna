@@ -13,7 +13,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/boumenot/tuna/apps/tuna/attribution"
 	"github.com/boumenot/tuna/apps/tuna/broker"
+	"github.com/boumenot/tuna/apps/tuna/contract"
 	pb "github.com/boumenot/tuna/apps/tuna/gen/tunapb"
 	"github.com/boumenot/tuna/apps/tuna/hostmetrics"
 	"github.com/boumenot/tuna/apps/tuna/jobmetrics"
@@ -307,6 +309,16 @@ func maintain(ctx context.Context, sched *scheduler.Scheduler, b *composite, log
 		}
 		if _, err := sched.Tick(ctx); err != nil && ctx.Err() == nil {
 			logf("grace maintenance: %v", err)
+		}
+		now := time.Now()
+		if holders, _, err := sched.ExpireMaintenanceDrain(ctx, now); err != nil && ctx.Err() == nil {
+			logf("maintenance drain deadline: %v", err)
+		} else if len(holders) > 0 {
+			logf("maintenance drain deadline passed with %d job(s) still holding reservations; restored the previous queue mode", len(holders))
+			for _, j := range holders {
+				logf("maintenance drain held by job %s (%s): running %s, command %q",
+					j.JobId, attribution.JobLabel(j.Attribution, j.JobId), contract.RunningFor(j, now).Round(time.Second), j.Command)
+			}
 		}
 		discovery, cancel := context.WithTimeout(ctx, jobSampleTimeout)
 		err := sched.Discover(discovery, b.discovery)

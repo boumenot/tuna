@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -44,8 +45,11 @@ const Usage = "Controls: tuna <status|queue|jobs|job|weights|pause|resume|reorde
 	"  jobs: --page-size N, --page-token TOKEN (newest first)\n" +
 	"  weights: each match key's runs and the weight --weight auto would get\n" +
 	"    now (read-only)\n" +
-	"  maintenance begin: --wait waits until all reservations are released\n" +
-	"    (default --timeout 1h with --wait); exits 75 if the wait times out\n" +
+	"  maintenance begin: --wait waits until all reservations are released;\n" +
+	"    --deadline DURATION (default 10m with --wait, else none; 0 is none)\n" +
+	"    makes the broker restore the previous mode if reservations are still\n" +
+	"    unreleased then (default --timeout: deadline + 5m, or 1h without one);\n" +
+	"    exits 75 if the wait times out or the deadline restores the mode\n" +
 	"Controls never prompt. Cancel and force-start execute immediately.\n"
 
 // Run recognizes only controls, leaving runner/service dispatch to main.
@@ -110,8 +114,10 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 	var prioritySet bool
 	var pageSize uint
 	var wait bool
+	var drain time.Duration
 	if command == "maintenance begin" {
 		fs.BoolVar(&wait, "wait", false, "wait until quiescent")
+		fs.DurationVar(&drain, "deadline", 0, "drain deadline")
 	}
 	switch command {
 	case "job", "cancel", "force-start", "reorder", "priority":
@@ -162,10 +168,19 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 		return fail(64, fmt.Errorf("use tuna %s N [options]; N must be a positive 32-bit integer", command))
 	}
 	if wait {
-		explicit := false
-		fs.Visit(func(f *flag.Flag) { explicit = explicit || f.Name == "timeout" })
-		if !explicit {
+		explicitTimeout, explicitDeadline := false, false
+		fs.Visit(func(f *flag.Flag) {
+			explicitTimeout = explicitTimeout || f.Name == "timeout"
+			explicitDeadline = explicitDeadline || f.Name == "deadline"
+		})
+		if !explicitDeadline {
+			drain = DefaultDrainDeadline
+		}
+		if !explicitTimeout {
 			*timeout = time.Hour
+			if drain > 0 {
+				*timeout = drain + min(drainReportSlack, math.MaxInt64-drain)
+			}
 		}
 	}
 	portGiven := false
@@ -179,7 +194,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 			*port = envPort
 		}
 	}
-	if fs.NArg() != 0 || *port < 1 || *port > 65535 || *timeout <= 0 || pageSize > 500 || tail > 10000 || (onlyStdout && onlyStderr) {
+	if fs.NArg() != 0 || *port < 1 || *port > 65535 || *timeout <= 0 || drain < 0 || pageSize > 500 || tail > 10000 || (onlyStdout && onlyStderr) {
 		return fail(64, fmt.Errorf("invalid arguments; use tuna %s --help", command))
 	}
 	if command == "logs" && job == "" {
@@ -280,33 +295,10 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 	case "resume":
 		result, err = client.ResumeQueue(ctx, &pb.ResumeQueueRequest{})
 	case "maintenance begin":
-		var st *pb.BrokerStatus
-		st, err = client.BeginMaintenance(ctx, &pb.BeginMaintenanceRequest{})
-		if err != nil {
-			if wait && status.Code(err) == codes.DeadlineExceeded {
-				return fail(70, fmt.Errorf("maintenance outcome is unknown: %w", describeError(err)))
-			}
-			break
+		var code int
+		if result, code, err = beginMaintenance(ctx, client, drain, wait); code != 0 {
+			return fail(code, err)
 		}
-		for wait && !st.MaintenanceQuiescent {
-			if st.QueueMode != pb.QueueMode_QUEUE_MODE_MAINTENANCE {
-				return fail(70, fmt.Errorf("maintenance ended while waiting"))
-			}
-			select {
-			case <-ctx.Done():
-				return fail(75, fmt.Errorf("maintenance began, but %d reservations were still unreleased at the timeout", st.UnreleasedReservations))
-			case <-time.After(250 * time.Millisecond):
-			}
-			st, err = client.GetStatus(ctx, &pb.GetStatusRequest{})
-			if err != nil {
-				deadline, hasDeadline := ctx.Deadline()
-				if ctx.Err() != nil || (status.Code(err) == codes.DeadlineExceeded && hasDeadline && time.Until(deadline) <= 0) {
-					return fail(75, fmt.Errorf("maintenance began, but quiescence was not confirmed before the timeout: %w", err))
-				}
-				break
-			}
-		}
-		result = st
 	case "maintenance end":
 		result, err = client.EndMaintenance(ctx, &pb.EndMaintenanceRequest{})
 	case "maintenance status":
@@ -354,6 +346,10 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, clientVer
 			return fail(70, err)
 		}
 		if _, err := fmt.Fprintln(stdout, string(data)); err != nil {
+			return fail(70, err)
+		}
+	} else if st, ok := result.(*pb.BrokerStatus); ok {
+		if err := printBrokerStatus(stdout, st, readableJobs(ctx, client, st.MaintenanceBlockingJobIds), time.Now()); err != nil {
 			return fail(70, err)
 		}
 	} else if err := printResult(stdout, result); err != nil {
@@ -495,47 +491,55 @@ func printResult(w io.Writer, result proto.Message) error {
 	case *pb.WeightReport:
 		return printWeightReport(w, value)
 	case *pb.BrokerStatus:
-		if _, err := fmt.Fprintf(w, "Mode: %s; state: %s; capacity: %d; occupied: %d; queued: %d; running: %d; recovering: %t; storage unavailable: %t\n",
-			enumName(value.QueueMode.String(), "QUEUE_MODE_"), enumName(value.QueueState.String(), "QUEUE_STATE_"),
-			value.Capacity, value.Occupied, value.QueuedJobs, value.RunningJobs, value.Recovering, value.StorageUnavailable); err != nil {
-			return err
-		}
-		block := value.GetHeadResourceBlock()
-		if value.QueueMode == pb.QueueMode_QUEUE_MODE_MAINTENANCE {
-			since := "unknown"
-			if value.MaintenanceAt.CheckValid() == nil {
-				since = value.MaintenanceAt.AsTime().Local().Format(time.RFC3339)
-			}
-			if _, err := fmt.Fprintf(w, "Maintenance since %s; previous mode: %s; unreleased reservations: %d; quiescent: %t\n",
-				since, enumName(value.ModeBeforeMaintenance.String(), "QUEUE_MODE_"), value.UnreleasedReservations,
-				value.MaintenanceQuiescent); err != nil {
-				return err
-			}
-		}
-		var loads []string
-		for _, field := range []struct {
-			label string
-			value *float64
-		}{
-			{"1m", value.LoadAverage_1M},
-			{"5m", value.LoadAverage_5M},
-			{"15m", value.LoadAverage_15M},
-		} {
-			if field.value != nil {
-				loads = append(loads, fmt.Sprintf("%s=%.2f", field.label, *field.value))
-			}
-		}
-		if len(loads) > 0 {
-			if _, err := fmt.Fprintln(w, "Load averages:", strings.Join(loads, " ")); err != nil {
-				return err
-			}
-		}
-		if value.HeadBlockedReason == pb.BlockedReason_BLOCKED_REASON_RESOURCE_CHECK {
-			_, err := fmt.Fprintln(w, "Queue head:", resourceBlockText(block, value))
-			return err
-		}
+		return printBrokerStatus(w, value, nil, time.Now())
 	default:
 		return fmt.Errorf("unsupported response %T", result)
+	}
+	return nil
+}
+
+func printBrokerStatus(w io.Writer, value *pb.BrokerStatus, blockingJobs map[string]*pb.Job, now time.Time) error {
+	if _, err := fmt.Fprintf(w, "Mode: %s; state: %s; capacity: %d; occupied: %d; queued: %d; running: %d; recovering: %t; storage unavailable: %t\n",
+		enumName(value.QueueMode.String(), "QUEUE_MODE_"), enumName(value.QueueState.String(), "QUEUE_STATE_"),
+		value.Capacity, value.Occupied, value.QueuedJobs, value.RunningJobs, value.Recovering, value.StorageUnavailable); err != nil {
+		return err
+	}
+	block := value.GetHeadResourceBlock()
+	if value.QueueMode == pb.QueueMode_QUEUE_MODE_MAINTENANCE {
+		if _, err := fmt.Fprintln(w, maintenanceText(value, blockingJobs, now)); err != nil {
+			return err
+		}
+		since := "unknown"
+		if value.MaintenanceAt.CheckValid() == nil {
+			since = value.MaintenanceAt.AsTime().Local().Format(time.RFC3339)
+		}
+		if _, err := fmt.Fprintf(w, "Maintenance since %s; previous mode: %s; unreleased reservations: %d; quiescent: %t\n",
+			since, enumName(value.ModeBeforeMaintenance.String(), "QUEUE_MODE_"), value.UnreleasedReservations,
+			value.MaintenanceQuiescent); err != nil {
+			return err
+		}
+	}
+	var loads []string
+	for _, field := range []struct {
+		label string
+		value *float64
+	}{
+		{"1m", value.LoadAverage_1M},
+		{"5m", value.LoadAverage_5M},
+		{"15m", value.LoadAverage_15M},
+	} {
+		if field.value != nil {
+			loads = append(loads, fmt.Sprintf("%s=%.2f", field.label, *field.value))
+		}
+	}
+	if len(loads) > 0 {
+		if _, err := fmt.Fprintln(w, "Load averages:", strings.Join(loads, " ")); err != nil {
+			return err
+		}
+	}
+	if value.HeadBlockedReason == pb.BlockedReason_BLOCKED_REASON_RESOURCE_CHECK {
+		_, err := fmt.Fprintln(w, "Queue head:", resourceBlockText(block, value))
+		return err
 	}
 	return nil
 }
