@@ -69,13 +69,16 @@ read job details and control the queue. See the
 
 Prereleases are on
 [GitHub Releases](https://github.com/boumenot/tuna/releases); there is no
-stable release yet. Verify a download before installing it, either with
+stable release yet. To install or upgrade Tuna, use the archive for your
+platform attached to an official, published GitHub release. For normal use,
+never install from a checkout build, a draft release or a CI artifact. Verify
+a download before installing it, either with
 `ghr download boumenot/tuna@v<V>` (it must print `verified sha256`,
 `verified sigstore` and `verified github attestation` for Tuna's release
 workflow; on Windows add `--skip-authenticode`, as the guide explains) or
 with the `gh attestation verify` scripts in the
-[verification guide](docs/releases.md). To build Tuna from this
-checkout instead, follow the [build guide](docs/development.md#build), then the
+[verification guide](docs/releases.md). For development only, to build Tuna
+from this checkout, follow the [build guide](docs/development.md#build), then the
 [installation and supervision guide](docs/supervision.md#install), which
 explains how to start the broker. Tuna does not start it automatically when
 you run a command.

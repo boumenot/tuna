@@ -4,6 +4,13 @@ This page describes the published release assets, how to verify them, and the
 maintainer release process. The instructions packaged with a release are in
 [`tool/release/README.md`](../tool/release/README.md).
 
+Install or upgrade Tuna only from the verified archive for your platform
+attached to an official, published GitHub release. For normal use, never
+install from a checkout build, a draft release or a CI artifact. Verify the
+download first as described [below](#quick-check-with-ghr). Checkout builds
+are for development; see the [build guide](development.md#build) and the
+[installation and supervision guide](supervision.md#install).
+
 Releases are built only by the `Release` workflow
 (`.github/workflows/release.yml`) for **macOS 26+ on Apple Silicon**,
 **Windows 10/11 x64** and **Ubuntu 26.04 LTS x64**. Linux assets start with
