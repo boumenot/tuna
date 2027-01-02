@@ -75,7 +75,7 @@ public sealed record ControlAction(ControlKind Kind, JobReference? Job = null)
     };
 
     /// <summary>
-    /// Every cancellation and force-start is confirmed, whatever the job's
+    /// Cancellation and force-start have confirmations, whatever the job's
     /// state; pause, resume and reorder are sent without confirmation.
     /// </summary>
     public Confirmation? Confirmation

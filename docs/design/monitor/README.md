@@ -184,6 +184,14 @@ them on both platforms.
   its command's `PID`; finished jobs don't, because the number may already
   belong to another process.
 
+### Job control confirmations
+
+Force Start and Cancel ask for confirmation by default. Check the initially
+unchecked **Do not prompt me again** box and confirm to skip subsequent
+prompts for that action, across jobs and broker reconnects, until the monitor
+quits. The two choices are independent. Dismissing the dialog does not save
+the choice or send the action.
+
 ### Clock
 
 Periodic redraws are limited to time-dependent content. The monitor does no
@@ -373,7 +381,7 @@ version verbatim; neither display is used for compatibility.
 | Glyphs | SF Symbols | Segoe Fluent Icons and text glyphs (`✓ ✕ – ?`) |
 | Pickers and disclosure | SwiftUI menu `Picker`, `DisclosureGroup` | `ComboBox`, `Expander` |
 | Worklog title lookup without a recorded repository | Looks up the issue from the job's working directory | Shows `Title unavailable` |
-| Confirmations | SwiftUI alerts | `MessageBox` dialogs |
+| Confirmations | SwiftUI alerts with a suppression toggle | WPF modal dialogs with a suppression checkbox |
 | Context menus | SwiftUI `contextMenu` | WPF `ContextMenu` |
 | Workload charts | Swift Charts, with its axes and legends | Drawn on a WPF `Canvas` with the same series, colours and axis labels |
 | Full-output viewer | A separate resizable window per job; reopening a job's output brings its window forward, and closing the monitor closes them | An owned, resizable window centred on the monitor, opened anew each time |

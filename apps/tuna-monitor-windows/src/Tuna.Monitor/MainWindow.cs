@@ -345,7 +345,7 @@ internal sealed class MainWindow : Window, IMonitorSurface
                 this.dialog = null;
                 if (confirmed == true)
                 {
-                    this.session.ConfirmPending();
+                    this.session.ConfirmPending(dialog.SuppressFuturePrompts);
                 }
                 else
                 {
