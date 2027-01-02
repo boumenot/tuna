@@ -48,20 +48,49 @@ func (idleSampler) Sample(context.Context) (scheduler.Sample, error) {
 
 // syncBuffer is a log sink that tests can wait on.
 type syncBuffer struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
+	mu      sync.Mutex
+	buf     bytes.Buffer
+	changed chan struct{}
 }
 
 func (b *syncBuffer) Write(p []byte) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.buf.Write(p)
+	n, err := b.buf.Write(p)
+	if b.changed != nil {
+		close(b.changed)
+		b.changed = nil
+	}
+	return n, err
 }
 
 func (b *syncBuffer) String() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.buf.String()
+}
+
+func (b *syncBuffer) waitLine(want string) error {
+	timer := time.NewTimer(10 * time.Second)
+	defer timer.Stop()
+	for {
+		b.mu.Lock()
+		if strings.Contains("\n"+b.buf.String(), "\n"+want+"\n") {
+			b.mu.Unlock()
+			return nil
+		}
+		if b.changed == nil {
+			b.changed = make(chan struct{})
+		}
+		changed := b.changed
+		b.mu.Unlock()
+
+		select {
+		case <-changed:
+		case <-timer.C:
+			return fmt.Errorf("log lacks line %q:\n%s", want, b.String())
+		}
+	}
 }
 
 var jobLine = regexp.MustCompile(`submitted job ([0-9a-f-]{36})`)
@@ -888,6 +917,9 @@ func TestLifecycleLog(t *testing.T) {
 	queued := b.start(t, nil, "/usr/bin/true")
 	queuedID := queued.log.jobID(t)
 	b.waitState(t, queuedID, pb.JobState_JOB_STATE_QUEUED)
+	if err := b.journal.waitLine("job " + queuedID + " runner connected"); err != nil {
+		t.Error(err)
+	}
 	queued.sigs <- syscall.SIGTERM
 	queued.wait(t)
 	holder.sigs <- syscall.SIGTERM
