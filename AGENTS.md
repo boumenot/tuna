@@ -48,6 +48,9 @@ the [shared convention](https://github.com/boumenot/echobase/blob/master/docs/ju
   of builds.
 - Keep docs and consumer skills consistent with behavior. Do not change
   global personal skills as part of repository work.
+- For live macOS monitor journeys, use the [verify-tuna-monitor
+  skill](.github/skills/verify-tuna-monitor/SKILL.md). Never drive the
+  installed monitor against the shared broker for verification.
 
 ## Repository facts
 
