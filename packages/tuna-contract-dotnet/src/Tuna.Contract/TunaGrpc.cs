@@ -2156,6 +2156,13 @@ namespace Tuna {
       /// BrokerStatus.maintenance_quiescent is true (no unreleased reservations).
       /// EndMaintenance restores the previous mode. Both are idempotent; a change
       /// commits status_changed and queue_changed events.
+      /// A BeginMaintenanceRequest.drain_deadline bounds the drain: if the broker
+      /// is still not quiescent when it passes, the broker itself restores the
+      /// previous mode exactly as EndMaintenance would, so a long job cannot hold
+      /// every other admission for its whole run. Reaching quiescence disarms the
+      /// deadline, so a quiescent broker is never reopened under an installer.
+      /// Older brokers ignore the field; a client that requested a deadline
+      /// detects that from BrokerStatus.maintenance_drain_deadline being unset.
       /// </summary>
       /// <param name="request">The request to send to the server.</param>
       /// <param name="headers">The initial metadata to send with the call. This parameter is optional.</param>
@@ -2178,6 +2185,13 @@ namespace Tuna {
       /// BrokerStatus.maintenance_quiescent is true (no unreleased reservations).
       /// EndMaintenance restores the previous mode. Both are idempotent; a change
       /// commits status_changed and queue_changed events.
+      /// A BeginMaintenanceRequest.drain_deadline bounds the drain: if the broker
+      /// is still not quiescent when it passes, the broker itself restores the
+      /// previous mode exactly as EndMaintenance would, so a long job cannot hold
+      /// every other admission for its whole run. Reaching quiescence disarms the
+      /// deadline, so a quiescent broker is never reopened under an installer.
+      /// Older brokers ignore the field; a client that requested a deadline
+      /// detects that from BrokerStatus.maintenance_drain_deadline being unset.
       /// </summary>
       /// <param name="request">The request to send to the server.</param>
       /// <param name="options">The options for the call.</param>
@@ -2198,6 +2212,13 @@ namespace Tuna {
       /// BrokerStatus.maintenance_quiescent is true (no unreleased reservations).
       /// EndMaintenance restores the previous mode. Both are idempotent; a change
       /// commits status_changed and queue_changed events.
+      /// A BeginMaintenanceRequest.drain_deadline bounds the drain: if the broker
+      /// is still not quiescent when it passes, the broker itself restores the
+      /// previous mode exactly as EndMaintenance would, so a long job cannot hold
+      /// every other admission for its whole run. Reaching quiescence disarms the
+      /// deadline, so a quiescent broker is never reopened under an installer.
+      /// Older brokers ignore the field; a client that requested a deadline
+      /// detects that from BrokerStatus.maintenance_drain_deadline being unset.
       /// </summary>
       /// <param name="request">The request to send to the server.</param>
       /// <param name="headers">The initial metadata to send with the call. This parameter is optional.</param>
@@ -2220,6 +2241,13 @@ namespace Tuna {
       /// BrokerStatus.maintenance_quiescent is true (no unreleased reservations).
       /// EndMaintenance restores the previous mode. Both are idempotent; a change
       /// commits status_changed and queue_changed events.
+      /// A BeginMaintenanceRequest.drain_deadline bounds the drain: if the broker
+      /// is still not quiescent when it passes, the broker itself restores the
+      /// previous mode exactly as EndMaintenance would, so a long job cannot hold
+      /// every other admission for its whole run. Reaching quiescence disarms the
+      /// deadline, so a quiescent broker is never reopened under an installer.
+      /// Older brokers ignore the field; a client that requested a deadline
+      /// detects that from BrokerStatus.maintenance_drain_deadline being unset.
       /// </summary>
       /// <param name="request">The request to send to the server.</param>
       /// <param name="options">The options for the call.</param>

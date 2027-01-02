@@ -215,7 +215,7 @@ tuna resume
 tuna reorder --job JOB_UUID --front         # or --back/--before UUID/--after UUID
 tuna cancel --job JOB_UUID --reason 'stop'
 tuna force-start --job JOB_UUID
-tuna maintenance begin [--wait]             # upgrade barrier; --wait until quiescent
+tuna maintenance begin [--wait] [--deadline DURATION]  # upgrade barrier; --wait until quiescent
 tuna maintenance status
 tuna maintenance end                        # restore the mode before maintenance
 tuna version [--json]                       # this executable; no broker needed
@@ -224,11 +224,28 @@ tuna version [--json]                       # this executable; no broker needed
 Maintenance is a durable upgrade barrier: it blocks normal, no-wait and
 forced admission and `tuna resume`, survives broker restarts, and lets
 running jobs finish. It is quiescent once no reservation remains;
-`begin --wait` waits for that (default `--timeout 1h`, exit 75 if the wait
-expires after the broker acknowledges the begin). If the begin request itself
-times out, the outcome is unknown (exit 70); check `tuna maintenance status`.
-Queued runners keep their places and print that the broker is in
-maintenance. `end` restores the previous mode, so a paused queue stays
+`begin --wait` waits for that. With `--wait` the broker gets a ten-minute
+drain deadline by default (`--deadline DURATION` changes it; `--deadline 0`
+disables it; without `--wait` only an explicit `--deadline` sets one). If
+jobs still hold reservations when it passes, the broker restores the previous
+mode itself and the command exits 75 naming each job it waited on (ID,
+worklog or repository, running time and command). Only the begin that enters
+maintenance arms a deadline; repeating it keeps the current one. The wait's
+`--timeout` defaults to the deadline plus five minutes (one hour without a
+deadline) and also exits 75 if it expires after the broker acknowledges the
+begin. If the begin request itself times out, the outcome is unknown (exit
+70); check `tuna maintenance status`. If a begin that asked for a deadline
+finds maintenance on without one, because the broker predates `--deadline` or
+another client began maintenance first, it exits 70 and leaves maintenance
+on: run `tuna maintenance end` if this command began it, or pass
+`--deadline 0` for an unbounded drain. While broker storage is unavailable
+the wait cannot tell the mode, so it keeps waiting and exits 75 at the
+timeout if the state is still unconfirmed.
+`tuna status` reports the drain, for example
+`Maintenance: draining, waiting on 1 job (grobid-rs#31, 3h 12m); gives up at 14:32`
+or `Maintenance: drained, ready to upgrade`. Jobs submitted during
+maintenance queue normally; queued runners keep their places and print that
+the broker is in maintenance. `end` restores the previous mode, so a paused queue stays
 paused. See [supervision](supervision.md#upgrade-and-uninstall).
 
 Controls default to port 49783 and a total five-second RPC deadline

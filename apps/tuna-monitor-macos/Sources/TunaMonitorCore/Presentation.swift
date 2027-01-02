@@ -1,4 +1,5 @@
 import Foundation
+import SwiftProtobuf
 import Synchronization
 import TunaContract
 
@@ -113,8 +114,13 @@ public enum Presentation {
         }
     }
 
-    /// Queue and capacity summary, or nil before any status is known.
-    public static func statusLine(_ state: MonitorState) -> String? {
+    /// Queue and capacity summary, or nil before any status is known. Its
+    /// second line, when present, is the maintenance line or why the queue
+    /// head waits. Times are measured at `now`'s observation time and
+    /// clock times shown in `timeZone`.
+    public static func statusLine(
+        _ state: MonitorState, now: Date, timeZone: TimeZone = Presentation.displayTimeZone
+    ) -> String? {
         guard let status = state.status else { return nil }
         let occupied = state.occupied
         var parts = ["Capacity \(occupied)/\(status.capacity)"]
@@ -132,12 +138,90 @@ public enum Presentation {
         ].compactMap { $0 }
         if !loads.isEmpty { parts.append("load " + loads.joined(separator: " / ")) }
         var line = parts.joined(separator: " · ")
-        if let head = Self.headResourceText(state)
+        if let maintenance = Self.maintenanceText(state, now: now, timeZone: timeZone) {
+            line += "\n\(maintenance)"
+        } else if let head = Self.headResourceText(state)
             ?? Self.blockedText(state.headBlockedReason, job: nil, capacity: status.capacity)
         {
             line += "\nQueue head: \(head)"
         }
         return line
+    }
+
+    public static func maintenanceText(
+        _ state: MonitorState, now: Date, timeZone: TimeZone = Presentation.displayTimeZone
+    ) -> String? {
+        guard let status = state.status, status.queueMode == .maintenance else { return nil }
+        if status.maintenanceQuiescent { return "Maintenance: drained, ready to upgrade" }
+        let at = Self.observationTime(state, now: now) ?? now
+        var holders: [(index: Int, label: String, running: TimeInterval)] = []
+        for (index, id) in status.maintenanceBlockingJobIds.enumerated() {
+            let job: Tuna_Job? = state.active.first { $0.jobID == id }
+            let running: TimeInterval = job.map { Self.runningFor($0, at: at) } ?? 0
+            holders.append((index: index, label: Self.jobLabel(job, id: id), running: running))
+        }
+        holders.sort { $0.running != $1.running ? $0.running > $1.running : $0.index < $1.index }
+        // A broker that does not name the blocking jobs still counts them.
+        let count = holders.isEmpty ? Int(status.unreleasedReservations) : holders.count
+        var text = "Maintenance: draining, waiting on \(count) job" + (count == 1 ? "" : "s")
+        if !holders.isEmpty {
+            var named = holders.prefix(2).map {
+                $0.running > 0 ? "\($0.label), \(Self.compactDuration(seconds: Int64($0.running)))" : $0.label
+            }
+            if holders.count > named.count { named.append("+\(holders.count - named.count) more") }
+            text += " (" + named.joined(separator: "; ") + ")"
+        }
+        if status.hasMaintenanceDrainDeadline {
+            text += "; gives up at " + Self.clockTime(status.maintenanceDrainDeadline.date, now: at, timeZone: timeZone)
+        }
+        return text
+    }
+
+    static func maintenanceNeedsClock(_ state: MonitorState) -> Bool {
+        guard let status = state.status, status.queueMode == .maintenance, !status.maintenanceQuiescent else {
+            return false
+        }
+        return status.maintenanceBlockingJobIds.contains { id in
+            state.active.contains { $0.jobID == id && ($0.hasStartedAt || $0.hasAdmittedAt) }
+        }
+    }
+
+    static func jobLabel(_ job: Tuna_Job?, id: String) -> String {
+        if let job, let worklog = WorklogReference(job), let repository = worklog.repository, !repository.isEmpty {
+            return Self.shortName(repository) + "#\(worklog.number)"
+        }
+        if let job, !job.attribution.repository.isEmpty { return Self.shortName(job.attribution.repository) }
+        return String(id.prefix(8))
+    }
+
+    private static func shortName(_ repository: String) -> String {
+        repository.split(separator: "/", omittingEmptySubsequences: false).last.map(String.init) ?? repository
+    }
+
+    static func runningFor(_ job: Tuna_Job, at: Date) -> TimeInterval {
+        let since: Google_Protobuf_Timestamp? =
+            job.hasStartedAt ? job.startedAt : job.hasAdmittedAt ? job.admittedAt : nil
+        return since.map { max(0, at.timeIntervalSince($0.date)) } ?? 0
+    }
+
+    static func compactDuration(seconds: Int64) -> String {
+        if seconds >= 3600 {
+            let minutes = seconds % 3600 / 60
+            return minutes == 0 ? "\(seconds / 3600)h" : "\(seconds / 3600)h \(minutes)m"
+        }
+        if seconds >= 60 { return "\(seconds / 60)m" }
+        return "\(seconds)s"
+    }
+
+    static func clockTime(_ date: Date, now: Date, timeZone: TimeZone) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let pattern = calendar.isDate(date, inSameDayAs: now) ? "HH:mm" : "MMM d HH:mm"
+        let formatter = DateFormatter()
+        formatter.locale = Self.invariant
+        formatter.timeZone = timeZone
+        formatter.dateFormat = pattern
+        return formatter.string(from: date)
     }
 
     private static func headResourceText(_ state: MonitorState) -> String? {
@@ -394,10 +478,11 @@ public enum Presentation {
     }
 
     /// Whether the header shows text that changes with time: the age of the
-    /// last known state while the broker is unavailable.
+    /// last known state while the broker is unavailable, or the running time
+    /// of a job the maintenance line names while live.
     public static func headerNeedsClock(_ state: MonitorState) -> Bool {
         if case .unavailable = state.connection { return state.lastUpdate != nil }
-        return false
+        return state.isLive && Self.maintenanceNeedsClock(state)
     }
 
     /// Whether Running & queued shows text that changes with time: runtimes

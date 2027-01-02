@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -400,4 +401,103 @@ func TestMaintenanceSwapKeepsQueuedRunner(t *testing.T) {
 	if !strings.Contains(queued.stderr.String(), "maintenance") {
 		t.Fatalf("queued runner did not report maintenance; stderr=%s", queued.stderr.String())
 	}
+}
+
+func TestMaintenanceDrainDeadlineRestoresAdmission(t *testing.T) {
+	t.Setenv("TUNA_TEST_LOCK_DIR", filepath.Join(t.TempDir(), "singleton"))
+	port, dir := freePort(t), filepath.Join(t.TempDir(), "state")
+	startService(t, port, dir, "--capacity", "2")
+	ps := fmt.Sprint(port)
+	status := func(t *testing.T) *pb.BrokerStatus {
+		t.Helper()
+		code, out, errOut := tuna(t, "maintenance", "status", "--port", ps, "--json")
+		var s pb.BrokerStatus
+		if code != 0 || protojson.Unmarshal([]byte(out), &s) != nil {
+			t.Fatalf("maintenance status = %d %q %q", code, out, errOut)
+		}
+		return &s
+	}
+	running := startRunner(t, append([]string{"--port", ps, "--"}, testWork("sleep")...)...)
+	runningID := running.jobID(t)
+	waitJobState(t, ps, runningID, "JOB_STATE_RUNNING")
+
+	if code, out, errOut := tuna(t, "maintenance", "begin", "--port", ps); code != 0 {
+		t.Fatalf("maintenance begin = %d %q %q", code, out, errOut)
+	}
+	late := startRunner(t, append([]string{"--port", ps, "--worklog", "boumenot/grobid-rs#31", "--"}, testWork("sleep")...)...)
+	lateID := late.jobID(t)
+
+	if !t.Run("runner submitted during an unbounded drain stays queued and hears the notice", func(t *testing.T) {
+		waitJobState(t, ps, lateID, "JOB_STATE_QUEUED")
+		noticed := time.Now().Add(20 * time.Second)
+		for !strings.Contains(late.stderr.String(), "broker is in maintenance; job "+lateID+" stays queued") {
+			if time.Now().After(noticed) {
+				t.Fatalf("late runner never heard the maintenance notice; stderr=%s", late.stderr.String())
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		if s := status(t); s.MaintenanceDrainDeadline != nil || !slices.Equal(s.MaintenanceBlockingJobIds, []string{runningID}) {
+			t.Fatalf("unbounded drain status = %v", s)
+		}
+		if code, out, errOut := tuna(t, "maintenance", "end", "--port", ps); code != 0 {
+			t.Fatalf("maintenance end = %d %q %q", code, out, errOut)
+		}
+	}) {
+		return
+	}
+	if !t.Run("waiting retry keeps an explicit deadline and reports the restore naming the holder", func(t *testing.T) {
+		if code, out, errOut := tuna(t, "maintenance", "begin", "--deadline", "3s", "--port", ps); code != 0 {
+			t.Fatalf("maintenance begin --deadline 3s = %d %q %q", code, out, errOut)
+		}
+		if s := status(t); s.MaintenanceDrainDeadline == nil || !slices.Equal(s.MaintenanceBlockingJobIds, []string{runningID}) {
+			t.Fatalf("bounded drain status = %v", s)
+		}
+		code, out, errOut := tuna(t, "maintenance", "begin", "--wait", "--port", ps)
+		if code != 75 || !strings.Contains(errOut, runningID) || !strings.Contains(errOut, "Nothing was changed") {
+			t.Fatalf("maintenance begin --wait after the deadline = %d %q %q", code, out, errOut)
+		}
+		if s := status(t); s.QueueMode != pb.QueueMode_QUEUE_MODE_ENABLED || s.MaintenanceDrainDeadline != nil || len(s.MaintenanceBlockingJobIds) != 0 {
+			t.Fatalf("status after the drain deadline = %v", s)
+		}
+	}) {
+		return
+	}
+	if !t.Run("queued runner starts once the holder ends", func(t *testing.T) {
+		if code, out, errOut := tuna(t, "cancel", "--port", ps, "--job", runningID); code != 0 {
+			t.Fatalf("cancel running = %d %q %q", code, out, errOut)
+		}
+		if code := running.exitCode(t); code != 137 {
+			t.Fatalf("running runner = %d; stderr=%s", code, running.stderr.String())
+		}
+		waitJobState(t, ps, lateID, "JOB_STATE_RUNNING")
+	}) {
+		return
+	}
+	t.Run("status names the bounded drain's holder until it is released", func(t *testing.T) {
+		if code, out, errOut := tuna(t, "maintenance", "begin", "--deadline", "10m", "--port", ps); code != 0 {
+			t.Fatalf("maintenance begin --deadline 10m = %d %q %q", code, out, errOut)
+		}
+		waitStatusLine(t, ps, regexp.MustCompile(`(?m)^Maintenance: draining, waiting on 1 job \(grobid-rs#31, [0-9]+[smh][^)]*\); gives up at ([A-Z][a-z]{2} [0-9]{1,2} )?[0-9]{2}:[0-9]{2}$`))
+		if code, out, errOut := tuna(t, "cancel", "--port", ps, "--job", lateID); code != 0 {
+			t.Fatalf("cancel late job = %d %q %q", code, out, errOut)
+		}
+		if code := late.exitCode(t); code != 137 {
+			t.Fatalf("late runner = %d; stderr=%s", code, late.stderr.String())
+		}
+		waitStatusLine(t, ps, regexp.MustCompile(`(?m)^Maintenance: drained, ready to upgrade$`))
+	})
+}
+
+func waitStatusLine(t *testing.T, port string, want *regexp.Regexp) {
+	t.Helper()
+	deadline := time.Now().Add(20 * time.Second)
+	var code int
+	var out, errOut string
+	for time.Now().Before(deadline) {
+		if code, out, errOut = tuna(t, "status", "--port", port); code == 0 && want.MatchString(out) {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("tuna status never matched %s: %d %q %q", want, code, out, errOut)
 }

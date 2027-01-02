@@ -65,7 +65,8 @@ public static class Presentation
 
     /// <summary>
     /// Which parts show the clock: the header only while the broker is
-    /// unavailable with a last update, and the page only on Running &amp;
+    /// unavailable with a last update, or while live with a maintenance line
+    /// that names a job's running time, and the page only on Running &amp;
     /// queued while live with active or queued jobs.
     /// </summary>
     public static ClockParts NeedsClock(MonitorState state, MonitorPage page)
@@ -73,6 +74,10 @@ public static class Presentation
         ArgumentNullException.ThrowIfNull(state);
         var parts = ClockParts.None;
         if (state.Connection.Kind == ConnectionKind.Unavailable && state.LastUpdate is not null)
+        {
+            parts |= ClockParts.Header;
+        }
+        if (state.IsLive && MaintenanceNeedsClock(state))
         {
             parts |= ClockParts.Header;
         }
@@ -140,9 +145,13 @@ public static class Presentation
 
     /// <summary>
     /// Queue and capacity summary, or null before any status is known. Load
-    /// averages and free memory are shown only when present.
+    /// averages and free memory are shown only when present. Its second
+    /// line, when present, is the maintenance line or why the queue head
+    /// waits. Times are measured at <paramref name="now"/>'s observation time
+    /// and clock times shown in <paramref name="zone"/>, else
+    /// <see cref="DisplayTimeZone"/>.
     /// </summary>
-    public static string? StatusLine(MonitorState state)
+    public static string? StatusLine(MonitorState state, DateTimeOffset now, TimeZoneInfo? zone = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         if (state.Status is not { } status)
@@ -167,11 +176,114 @@ public static class Presentation
             parts.Add(load);
         }
         var line = string.Join(" · ", parts);
-        if ((HeadResourceText(state) ?? BlockedText(state.HeadBlockedReason, null, status.Capacity)) is { } head)
+        if (MaintenanceText(state, now, zone) is { } maintenance)
+        {
+            line += $"\n{maintenance}";
+        }
+        else if ((HeadResourceText(state) ?? BlockedText(state.HeadBlockedReason, null, status.Capacity)) is { } head)
         {
             line += $"\nQueue head: {head}";
         }
         return line;
+    }
+
+    public static string? MaintenanceText(MonitorState state, DateTimeOffset now, TimeZoneInfo? zone = null)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.Status is not { QueueMode: QueueMode.Maintenance } status)
+        {
+            return null;
+        }
+        if (status.MaintenanceQuiescent)
+        {
+            return "Maintenance: drained, ready to upgrade";
+        }
+        var at = ObservationTime(state, now) ?? now;
+        var holders = status.MaintenanceBlockingJobIds
+            .Select(id =>
+            {
+                var job = state.Active.FirstOrDefault(job => job.JobId == id);
+                return (Label: JobLabel(job, id), Running: job is null ? TimeSpan.Zero : RunningFor(job, at));
+            })
+            .OrderByDescending(holder => holder.Running)
+            .ToList();
+        // A broker that does not name the blocking jobs still counts them.
+        var count = holders.Count == 0 ? (long)status.UnreleasedReservations : holders.Count;
+        var text = string.Create(CultureInfo.InvariantCulture, $"Maintenance: draining, waiting on {count} job")
+            + (count == 1 ? "" : "s");
+        if (holders.Count > 0)
+        {
+            var named = holders.Take(2)
+                .Select(holder => holder.Running > TimeSpan.Zero
+                    ? $"{holder.Label}, {CompactDuration((long)holder.Running.TotalSeconds)}"
+                    : holder.Label)
+                .ToList();
+            if (holders.Count > named.Count)
+            {
+                named.Add(string.Create(CultureInfo.InvariantCulture, $"+{holders.Count - named.Count} more"));
+            }
+            text += " (" + string.Join("; ", named) + ")";
+        }
+        if (status.MaintenanceDrainDeadline is { } deadline)
+        {
+            text += "; gives up at " + ClockTime(deadline.ToDateTimeOffset(), at, zone ?? DisplayTimeZone);
+        }
+        return text;
+    }
+
+    private static bool MaintenanceNeedsClock(MonitorState state) =>
+        state.Status is { QueueMode: QueueMode.Maintenance, MaintenanceQuiescent: false } status
+        && status.MaintenanceBlockingJobIds.Any(id =>
+            state.Active.Any(job => job.JobId == id && (job.StartedAt is not null || job.AdmittedAt is not null)));
+
+    internal static string JobLabel(Job? job, string id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        if (job is not null && WorklogReference.From(job) is { Repository: { Length: > 0 } repository } worklog)
+        {
+            return string.Create(CultureInfo.InvariantCulture, $"{ShortName(repository)}#{worklog.Number}");
+        }
+        if (job?.Attribution?.Repository is { Length: > 0 } jobRepository)
+        {
+            return ShortName(jobRepository);
+        }
+        return id.Length > 8 ? id[..8] : id;
+    }
+
+    private static string ShortName(string repository) => repository[(repository.LastIndexOf('/') + 1)..];
+
+    internal static TimeSpan RunningFor(Job job, DateTimeOffset at)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        if ((job.StartedAt ?? job.AdmittedAt) is not { } since)
+        {
+            return TimeSpan.Zero;
+        }
+        var running = at - since.ToDateTimeOffset();
+        return running > TimeSpan.Zero ? running : TimeSpan.Zero;
+    }
+
+    internal static string CompactDuration(long seconds)
+    {
+        if (seconds >= 3600)
+        {
+            var minutes = seconds % 3600 / 60;
+            return minutes == 0
+                ? string.Create(CultureInfo.InvariantCulture, $"{seconds / 3600}h")
+                : string.Create(CultureInfo.InvariantCulture, $"{seconds / 3600}h {minutes}m");
+        }
+        return seconds >= 60
+            ? string.Create(CultureInfo.InvariantCulture, $"{seconds / 60}m")
+            : string.Create(CultureInfo.InvariantCulture, $"{seconds}s");
+    }
+
+    internal static string ClockTime(DateTimeOffset time, DateTimeOffset now, TimeZoneInfo zone)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        var local = TimeZoneInfo.ConvertTime(time, zone);
+        var today = TimeZoneInfo.ConvertTime(now, zone);
+        var format = local.Date == today.Date ? "HH:mm" : "MMM d HH:mm";
+        return local.ToString(format, CultureInfo.InvariantCulture);
     }
 
     private static string? RawLoad(BrokerStatus status)

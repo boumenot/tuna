@@ -841,15 +841,22 @@ stop announces shutdown to some connected runners; queued runners that saw a
 maintenance or shutdown announcement keep the long reconnect window, others
 only the short one. Activation can fail before or after the migration
 commits; the rollback guard compares the executables' schema versions and
-keeps the new executable stopped when they differ.
+keeps the new executable stopped when they differ. `BeginMaintenance` may arm
+a drain deadline, but only when it enters maintenance; `DrainExpire` is the
+broker restoring the previous mode when an armed deadline passes while a
+reservation is still held, and `Disarm` drops the deadline once the broker is
+quiescent. `ExpiryGuard` is the same-transaction quiescence check that keeps a
+restore from happening after the installer may have seen quiescence.
 
 | Configuration | Mutation | Result |
 |---|---|---|
-| `MaintenanceUpgradeSafe` | none | passes: 3,795 generated / 1,274 distinct states, depth 15 |
-| `MaintenanceUpgradeSameSchema` | `SchemaChange = FALSE` | passes: 6,171 / 1,850, depth 16; rollback restores the previous executable |
-| `MaintenanceUpgradeForceStart` | `ForceInMaintenance = TRUE` | `QuiescentSwap` (77 distinct): a forced start after the quiescence check runs while the broker is replaced |
-| `MaintenanceUpgradeRollbackRestart` | `RollbackGuard = FALSE` | `NoOldOnNewSchema` (211): activation migrates, fails, and the restored old broker opens the new schema |
-| `MaintenanceUpgradeSwapReached` | none | witness `NeverWaitingRunnerResumes` reached (216): an announced runner reconnects to the new broker |
+| `MaintenanceUpgradeSafe` | none | passes: 12,483 generated / 3,904 distinct states, depth 17 |
+| `MaintenanceUpgradeSameSchema` | `SchemaChange = FALSE` | passes: 19,977 / 5,388, depth 18; rollback restores the previous executable |
+| `MaintenanceUpgradeForceStart` | `ForceInMaintenance = TRUE` | `QuiescentSwap` (125 distinct): a forced start after the quiescence check runs while the broker is replaced |
+| `MaintenanceUpgradeRollbackRestart` | `RollbackGuard = FALSE` | `NoOldOnNewSchema` (414): activation migrates, fails, and the restored old broker opens the new schema |
+| `MaintenanceUpgradeSwapReached` | none | witness `NeverWaitingRunnerResumes` reached (419): an announced runner reconnects to the new broker |
+| `MaintenanceUpgradeExpiryNoGuard` | `ExpiryGuard = FALSE` | `QuiescentSwap` (376): the installer sees quiescence, the drain deadline then restores admission, and a job starts before the broker stops |
+| `MaintenanceUpgradeExpiryReached` | none | witness `NeverReadmittedAfterExpiry` reached (132): an expired drain restores the previous mode and a queued job is admitted |
 
 Timing is abstract: the long window is assumed to outlast the swap, and the
 operator is assumed not to end maintenance between the installer's
@@ -868,6 +875,7 @@ v6 are covered by tests, not the model. Run with:
 cd docs/model && nix develop ../.. -c python3 check.py MaintenanceUpgradeSafe \
   MaintenanceUpgradeSameSchema MaintenanceUpgradeForceStart \
   MaintenanceUpgradeRollbackRestart MaintenanceUpgradeSwapReached \
+  MaintenanceUpgradeExpiryNoGuard MaintenanceUpgradeExpiryReached \
   --logs ../../build/tuna-model
 ```
 

@@ -182,7 +182,12 @@ tuna maintenance end              # restore the previous queue mode
 ```
 
 `maintenance begin --wait` returns once maintenance is quiescent: no
-reservation remains. Queued runners stay attached and keep their places.
+reservation remains. Queued runners stay attached and keep their places. If
+running jobs still hold reservations after the drain deadline (ten minutes by
+default; `--deadline DURATION` changes it, `--deadline 0` waits without one),
+the broker restores the previous queue mode, nothing is changed, and the
+command exits 75 naming the jobs it waited on; retry after they finish or
+with a longer deadline. `tuna status` shows what the drain is waiting on.
 Quit the monitor first. `install all` asks the installed `tuna` for broker
 status and compares the installed and replacement executables' protocol
 ranges. It refuses a live swap if either range is unavailable or the new
@@ -384,7 +389,9 @@ Let jobs drain and exit the monitor from its notification-area menu first;
 closing its window only hides it.
 
 For compatible protocols, to upgrade without draining, run `tuna maintenance begin --wait` first and
-`tuna maintenance end` after `install all`. When broker status reports
+`tuna maintenance end` after `install all`. If running jobs outlast the drain
+deadline (ten minutes by default), the broker restores the previous mode and
+the command exits 75 naming them; retry later or pass a longer `--deadline`. When broker status reports
 quiescent maintenance and the task is running, `install all` tolerates
 runners waiting in the queue and waits only for the broker processes to
 exit; the waiting runners reconnect to the new broker, which stays in

@@ -12,7 +12,7 @@ import (
 
 // SchemaVersion is the version schema.sql creates and every opened database
 // is migrated to.
-const SchemaVersion = 2
+const SchemaVersion = 3
 
 // A migration upgrades a database from version-1 to version inside the
 // caller's transaction. expected holds the current schema's object
@@ -27,6 +27,12 @@ type migration struct {
 // records the same versions and descriptions for a new database.
 var migrations = []migration{
 	{version: 2, description: "automatic job weights", apply: migrateAutomaticWeights},
+	{version: 3, description: "bounded maintenance drain", apply: migrateMaintenanceDrainDeadline},
+}
+
+func migrateMaintenanceDrainDeadline(ctx context.Context, conn *sql.Conn, _ map[string]string) error {
+	_, err := conn.ExecContext(ctx, "ALTER TABLE broker_state ADD COLUMN maintenance_drain_deadline_ns INTEGER CHECK (maintenance_drain_deadline_ns IS NULL OR queue_mode = 'maintenance')")
+	return err
 }
 
 // migrateAutomaticWeights adds #205's columns and tables and backfills every

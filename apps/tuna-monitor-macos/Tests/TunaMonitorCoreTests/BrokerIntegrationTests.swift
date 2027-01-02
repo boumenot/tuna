@@ -81,9 +81,22 @@ struct BrokerIntegrationTests {
         #expect(await waitFor { session.state.queueState == .idle })
         #expect(session.state.controlError == nil)
 
-        runners.append(try launch(tuna, ["--port", "\(port)", "--", "/bin/sleep", "30"]))
+        runners.append(
+            try launch(tuna, ["--port", "\(port)", "--worklog", "boumenot/grobid-rs#31", "--", "/bin/sleep", "30"]))
         #expect(await waitFor { session.state.active.contains { $0.state == .running } })
         let running = try #require(session.state.active.first { $0.state == .running })
+
+        let begin = try launch(tuna, ["maintenance", "begin", "--deadline", "10m", "--port", "\(port)"])
+        begin.waitUntilExit()
+        #expect(begin.terminationStatus == 0)
+        let draining = try Regex(
+            #"^Maintenance: draining, waiting on 1 job \(grobid-rs#31, [0-9]+[smh][^)]*\); gives up at ([A-Z][a-z]{2} [0-9]{1,2} )?[0-9]{2}:[0-9]{2}$"#
+        ).anchorsMatchLineEndings()
+        #expect(
+            await waitFor {
+                Presentation.statusLine(session.state, now: Date())?.contains(draining) == true
+            }, "\(Presentation.statusLine(session.state, now: Date()) ?? "no status")")
+
         let cancelRunning = ControlAction.cancel(JobReference(running))
         session.request(cancelRunning)
         #expect(session.pendingConfirmation == cancelRunning)
@@ -95,6 +108,11 @@ struct BrokerIntegrationTests {
                         && $0.hasCancelRequestedAt
                 }
             })
+        #expect(
+            await waitFor {
+                Presentation.statusLine(session.state, now: Date())?.hasSuffix("\nMaintenance: drained, ready to upgrade")
+                    == true
+            }, "\(Presentation.statusLine(session.state, now: Date()) ?? "no status")")
 
         broker.terminate()
         broker.waitUntilExit()

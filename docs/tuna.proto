@@ -285,6 +285,13 @@ service ControlService {
   // BrokerStatus.maintenance_quiescent is true (no unreleased reservations).
   // EndMaintenance restores the previous mode. Both are idempotent; a change
   // commits status_changed and queue_changed events.
+  // A BeginMaintenanceRequest.drain_deadline bounds the drain: if the broker
+  // is still not quiescent when it passes, the broker itself restores the
+  // previous mode exactly as EndMaintenance would, so a long job cannot hold
+  // every other admission for its whole run. Reaching quiescence disarms the
+  // deadline, so a quiescent broker is never reopened under an installer.
+  // Older brokers ignore the field; a client that requested a deadline
+  // detects that from BrokerStatus.maintenance_drain_deadline being unset.
   rpc BeginMaintenance(BeginMaintenanceRequest) returns (BrokerStatus);
   rpc EndMaintenance(EndMaintenanceRequest) returns (BrokerStatus);
 
@@ -961,6 +968,16 @@ message BrokerStatus {
   optional uint32 processor_count = 24; // processor count used by the load sampler
   optional double cpu_load_percent = 25; // normalized 1m load or Windows utilization
   ResourceBlock head_resource_block = 26;
+  // Set only while queue_mode is MAINTENANCE with an armed drain deadline
+  // (BeginMaintenanceRequest.drain_deadline): the broker-clock time at which
+  // it restores mode_before_maintenance unless the drain became quiescent
+  // first. Cleared when maintenance ends, expires or becomes quiescent.
+  google.protobuf.Timestamp maintenance_drain_deadline = 27;
+  // While queue_mode is MAINTENANCE and maintenance_quiescent is false: the
+  // jobs whose unreleased reservations the drain is waiting on, earliest
+  // reservation first (ties by job_id); one entry per reservation, read
+  // atomically with unreleased_reservations. Empty otherwise.
+  repeated string maintenance_blocking_job_ids = 28;
 }
 
 message GetQueueRequest {}
@@ -1054,7 +1071,13 @@ message WeightReport {
   uint32 capacity = 2;
   double cores_per_slot = 3;
 }
-message BeginMaintenanceRequest {}
+message BeginMaintenanceRequest {
+  // Optional positive bound on the drain, measured from this request by the
+  // broker's clock. Honored only by the call that enters maintenance: a
+  // retry while already in maintenance keeps the existing deadline (or
+  // none). Absent or zero means no deadline. See BeginMaintenance.
+  google.protobuf.Duration drain_deadline = 1;
+}
 message EndMaintenanceRequest {}
 
 message DeleteJobRequest {

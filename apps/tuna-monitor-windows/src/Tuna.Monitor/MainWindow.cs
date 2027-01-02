@@ -228,10 +228,7 @@ internal sealed class MainWindow : Window, IMonitorSurface
     {
         var state = this.session.State;
         var inFlight = this.session.InFlight;
-        var banner = this.ShowBanner(state);
-        var status = Presentation.StatusLine(state)?.Split('\n', 2);
-        SetText(this.statusLine, status?[0]);
-        SetText(this.queueLine, status is { Length: 2 } ? status[1] : null);
+        var banner = this.ShowHeader(state);
         SetText(this.notice, state.Notice);
 
         this.queueAction = Presentation.QueueAction(state.Status);
@@ -254,7 +251,7 @@ internal sealed class MainWindow : Window, IMonitorSurface
         this.ShowConfirmation();
     }
 
-    void IMonitorSurface.RefreshHeader() => this.ShowBanner(this.session.State);
+    void IMonitorSurface.RefreshHeader() => this.ShowHeader(this.session.State);
 
     void IMonitorSurface.RefreshPage(MonitorPage page)
     {
@@ -293,9 +290,13 @@ internal sealed class MainWindow : Window, IMonitorSurface
 
     private void ShowWorkload() => this.workload.SetVisible(this.workspaces.SelectedIndex == 2 && this.refresh.Shown);
 
-    private Banner ShowBanner(MonitorState state)
+    private Banner ShowHeader(MonitorState state)
     {
-        var banner = Presentation.Banner(state, this.Port, Clock());
+        var now = Clock();
+        var status = Presentation.StatusLine(state, now)?.Split('\n', 2);
+        SetText(this.statusLine, status?[0]);
+        SetText(this.queueLine, status is { Length: 2 } ? status[1] : null);
+        var banner = Presentation.Banner(state, this.Port, now);
         this.bannerTitle.Text = banner.Title;
         this.bannerLight.Fill = banner.Tone switch
         {

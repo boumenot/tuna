@@ -230,7 +230,8 @@ public struct MonitorDiagnostics: Encodable, Equatable, Sendable {
             }
         self.header = Header(
             title: banner.title, detail: banner.detail, tone: tone,
-            statusLine: Presentation.statusLine(state), notice: state.notice, controlError: state.controlError)
+            statusLine: Presentation.statusLine(state, now: now), notice: state.notice, controlError: state.controlError
+        )
         let lastKnownMode = state.status.map { status in
             switch status.queueMode {
             case .enabled: "enabled"

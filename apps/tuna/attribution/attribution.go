@@ -314,6 +314,26 @@ func LinkWorklog(a *pb.Attribution) (link WorklogLink, ok bool) {
 	return link, true
 }
 
+// JobLabel is a short human label for a job: the worklog's repository name
+// (without owner or host) and number, such as "grobid-rs#31"; else the
+// job's repository name; else the first eight characters of its ID.
+func JobLabel(a *pb.Attribution, jobID string) string {
+	if link, ok := LinkWorklog(a); ok && link.Number > 0 && link.Repo != "" {
+		return shortName(link.Repo) + "#" + strconv.FormatUint(link.Number, 10)
+	}
+	if a.GetRepository() != "" {
+		return shortName(a.GetRepository())
+	}
+	if len(jobID) > 8 {
+		return jobID[:8]
+	}
+	return jobID
+}
+
+func shortName(repository string) string {
+	return repository[strings.LastIndex(repository, "/")+1:]
+}
+
 // SessionLink returns the Copilot app link for the job's agent session, or
 // "" when the session was not reported by the Copilot app.
 func SessionLink(a *pb.Attribution) string {

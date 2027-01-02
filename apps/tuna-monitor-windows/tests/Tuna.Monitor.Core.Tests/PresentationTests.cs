@@ -196,6 +196,57 @@ public sealed class PresentationTests
         CollectionAssert.Contains(row.Details.ToList(), "Broker took over termination: cancellation not acknowledged in time");
     }
 
+    private static string? MaintenanceLine(
+        string[]? blocking = null, DateTimeOffset? deadline = null, List<Job>? active = null, bool quiescent = false,
+        QueueMode mode = QueueMode.Maintenance)
+    {
+        var maintenance = Status(capacity: 4, occupied: 2);
+        maintenance.QueueMode = mode;
+        maintenance.UnreleasedReservations = 2;
+        maintenance.MaintenanceBlockingJobIds.Add(blocking ?? []);
+        maintenance.MaintenanceQuiescent = quiescent;
+        if (deadline is { } at)
+        {
+            maintenance.MaintenanceDrainDeadline = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(at);
+        }
+        var state = new MonitorState { Status = maintenance, Active = active ?? [] };
+        return Presentation.MaintenanceText(state, Now, TimeZoneInfo.Utc);
+    }
+
+    [TestMethod]
+    public void MaintenanceLineFromBrokerWithoutJobIdsCountsReservations() =>
+        Assert.AreEqual("Maintenance: draining, waiting on 2 jobs", MaintenanceLine());
+
+    [TestMethod]
+    public void MaintenanceLineNamesJobMissingFromSnapshotByShortIdWithoutDuration() =>
+        Assert.AreEqual(
+            "Maintenance: draining, waiting on 1 job (01234567)",
+            MaintenanceLine(blocking: ["0123456789abcdef"]));
+
+    [TestMethod]
+    public void MaintenanceLineDatesDeadlineOnAnotherDay() =>
+        Assert.AreEqual(
+            "Maintenance: draining, waiting on 1 job (01234567); gives up at Jan 2 00:16",
+            MaintenanceLine(blocking: ["0123456789abcdef"], deadline: Now.AddDays(1)));
+
+    [TestMethod]
+    public void MaintenanceLineNamesRepositoryWithoutWorklogByShortName()
+    {
+        var holder = Attributed("0123456789abcdef", JobState.Running, repository: "acme/storefront");
+        holder.StartedAt = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(Now.AddSeconds(-45));
+        Assert.AreEqual(
+            "Maintenance: draining, waiting on 1 job (storefront, 45s)",
+            MaintenanceLine(blocking: ["0123456789abcdef"], active: [holder]));
+    }
+
+    [TestMethod]
+    public void MaintenanceLineReportsQuiescentDrainAsReady() =>
+        Assert.AreEqual("Maintenance: drained, ready to upgrade", MaintenanceLine(quiescent: true));
+
+    [TestMethod]
+    public void MaintenanceLineIsAbsentOutsideMaintenance() =>
+        Assert.IsNull(MaintenanceLine(mode: QueueMode.Enabled));
+
     [TestMethod]
     public void OverCapacityIsExplained()
     {
@@ -204,7 +255,7 @@ public sealed class PresentationTests
             Status = Status(capacity: 2),
             Active = [Job("a", JobState.Running, weight: 2, forced: true), Job("b", JobState.Running, weight: 1)],
         };
-        Assert.StartsWith("Capacity 3/2 · over capacity ·", Presentation.StatusLine(state)!);
+        Assert.StartsWith("Capacity 3/2 · over capacity ·", Presentation.StatusLine(state, DateTimeOffset.UtcNow)!);
     }
 
     [TestMethod]
@@ -212,9 +263,9 @@ public sealed class PresentationTests
     {
         var state = new MonitorState();
         state.Apply(Snapshot(1, [Job("q", JobState.Queued, weight: 2)], status: Status(capacity: 2)), Now);
-        Assert.StartsWith("Capacity 0/2 · 0 running · 1 queued", Presentation.StatusLine(state)!);
+        Assert.StartsWith("Capacity 0/2 · 0 running · 1 queued", Presentation.StatusLine(state, DateTimeOffset.UtcNow)!);
         state.Apply(JobEvent(2, Job("q", JobState.Running, weight: 2)), Now);
-        Assert.StartsWith("Capacity 2/2 · 1 running · 0 queued", Presentation.StatusLine(state)!);
+        Assert.StartsWith("Capacity 2/2 · 1 running · 0 queued", Presentation.StatusLine(state, DateTimeOffset.UtcNow)!);
     }
 
     [TestMethod]
@@ -224,7 +275,7 @@ public sealed class PresentationTests
         sample.LoadAverage1M = 0;
         sample.LoadAverage15M = 2.5;
         var state = new MonitorState { Status = sample };
-        var line = Presentation.StatusLine(state)!;
+        var line = Presentation.StatusLine(state, DateTimeOffset.UtcNow)!;
         Assert.Contains("load 1m 0.00 / 15m 2.50", line);
         Assert.DoesNotContain(" / 5m ", line);
 
@@ -268,7 +319,7 @@ public sealed class PresentationTests
         var sample = Status(capacity: 4);
         sample.FreeMemoryBytes = 8L * 1024 * 1024 * 1024;
         var state = new MonitorState { Status = sample, Connection = Connection.Live, QueueState = QueueState.Idle };
-        Assert.AreEqual("Capacity 0/4 · 0 running · 0 queued · queue idle · 8 GB free", Presentation.StatusLine(state));
+        Assert.AreEqual("Capacity 0/4 · 0 running · 0 queued · queue idle · 8 GB free", Presentation.StatusLine(state, DateTimeOffset.UtcNow));
     }
 
     [TestMethod]
@@ -309,7 +360,7 @@ public sealed class PresentationTests
         initial.CpuLoadPercent = 91.4;
         initial.LoadLimitPercent = 80;
         state.Apply(Snapshot(1, status: initial), Now);
-        Assert.IsFalse(Presentation.StatusLine(state)!.Contains('%'));
+        Assert.IsFalse(Presentation.StatusLine(state, DateTimeOffset.UtcNow)!.Contains('%'));
 
         var queue = new Queue
         {
@@ -322,11 +373,11 @@ public sealed class PresentationTests
             },
         };
         state.Apply(new BrokerEvent { EventSeq = 2, QueueChanged = queue }, Now);
-        Assert.Contains("Queue head: Waiting for CPU utilization: 91% (limit 80%)", Presentation.StatusLine(state)!);
+        Assert.Contains("Queue head: Waiting for CPU utilization: 91% (limit 80%)", Presentation.StatusLine(state, DateTimeOffset.UtcNow)!);
 
         initial.HeadBlockedReason = BlockedReason.ResourceCheck;
         state.Apply(new BrokerEvent { EventSeq = 3, StatusChanged = initial }, Now);
-        Assert.Contains("Queue head: Waiting for memory/load checks", Presentation.StatusLine(state)!);
+        Assert.Contains("Queue head: Waiting for memory/load checks", Presentation.StatusLine(state, DateTimeOffset.UtcNow)!);
     }
 
     [TestMethod]
@@ -339,13 +390,13 @@ public sealed class PresentationTests
         snapshot.Snapshot.Queue.QueueState = QueueState.Idle;
         state.Apply(snapshot, Now);
         Assert.AreEqual(QueueState.Idle, state.QueueState);
-        Assert.Contains("queue idle", Presentation.StatusLine(state)!);
+        Assert.Contains("queue idle", Presentation.StatusLine(state, DateTimeOffset.UtcNow)!);
 
         var blocked = new Queue { QueueState = QueueState.Blocked, HeadBlockedReason = BlockedReason.InsufficientSlots };
         state.Apply(new BrokerEvent { EventSeq = 2, QueueChanged = blocked }, Now);
         Assert.AreEqual(QueueState.Blocked, state.QueueState);
-        Assert.Contains("queue blocked", Presentation.StatusLine(state)!);
-        Assert.Contains("Queue head: Waiting for capacity", Presentation.StatusLine(state)!);
+        Assert.Contains("queue blocked", Presentation.StatusLine(state, DateTimeOffset.UtcNow)!);
+        Assert.Contains("Queue head: Waiting for capacity", Presentation.StatusLine(state, DateTimeOffset.UtcNow)!);
 
         var paused = Status(paused: true);
         paused.QueueMode = QueueMode.Paused;

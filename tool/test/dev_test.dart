@@ -765,6 +765,8 @@ void main() {
             'MaintenanceUpgradeForceStart',
             'MaintenanceUpgradeRollbackRestart',
             'MaintenanceUpgradeSwapReached',
+            'MaintenanceUpgradeExpiryNoGuard',
+            'MaintenanceUpgradeExpiryReached',
           ]),
         );
 

@@ -937,17 +937,66 @@ func (s *Scheduler) SetQueueMode(ctx context.Context, mode pb.QueueMode) ([]*pb.
 
 // BeginMaintenance durably enters maintenance mode, a full admission
 // barrier that remembers the previous mode. Already reserved and running
-// work is unaffected. It is idempotent.
-func (s *Scheduler) BeginMaintenance(ctx context.Context) ([]*pb.BrokerEvent, error) {
+// work is unaffected. A positive drain arms a deadline after which
+// ExpireMaintenanceDrain restores the previous mode unless the broker is
+// quiescent. It is idempotent: a retry keeps the existing deadline. It
+// returns the status read in the same transaction, so an expiry cannot
+// come between the transition and the status.
+func (s *Scheduler) BeginMaintenance(ctx context.Context, drain time.Duration) (*pb.BrokerStatus, []*pb.BrokerEvent, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.usable(false); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return s.write(ctx, func(tx *storage.Tx) error {
+	var st *pb.BrokerStatus
+	events, err := s.write(ctx, func(tx *storage.Tx) error {
 		tx.ProjectEvent = s.project(s.ready)
-		return tx.BeginMaintenance()
+		if err := tx.BeginMaintenance(drain); err != nil {
+			return err
+		}
+		var err error
+		if st, err = tx.Status(); err != nil {
+			return err
+		}
+		return s.projectStatus(&tx.Reader, st, s.ready)
 	})
+	if err != nil {
+		return nil, events, err
+	}
+	return st, events, nil
+}
+
+// ExpireMaintenanceDrain settles an armed maintenance drain deadline at
+// wall-clock time now: it disarms a quiescent drain, or restores the
+// previous mode once the deadline passed and resumes admission. It returns
+// the jobs that held the drain when it expired, earliest reservation first.
+func (s *Scheduler) ExpireMaintenanceDrain(ctx context.Context, now time.Time) ([]*pb.Job, []*pb.BrokerEvent, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.usable(false); err != nil {
+		return nil, nil, err
+	}
+	var holders []*pb.Job
+	events, err := s.write(ctx, func(tx *storage.Tx) error {
+		tx.ProjectEvent = s.project(s.ready)
+		holders = holders[:0]
+		ids, err := tx.ExpireMaintenanceDrain(now.UnixNano())
+		for _, id := range ids {
+			if err != nil {
+				break
+			}
+			var job *pb.Job
+			if job, err = tx.Job(id); err == nil {
+				holders = append(holders, job)
+			}
+		}
+		return err
+	})
+	if err != nil || len(holders) == 0 {
+		return nil, events, err
+	}
+	more, err := s.admitLocked(ctx)
+	return holders, append(events, more...), err
 }
 
 // EndMaintenance restores the mode from before maintenance and resumes

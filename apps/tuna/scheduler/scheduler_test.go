@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -661,7 +662,7 @@ func TestLiveCapacityDoesNotLiftQueueBarriers(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.expectState(waiting, pb.JobState_JOB_STATE_QUEUED)
-	if _, err := h.s.BeginMaintenance(h.ctx); err != nil {
+	if _, _, err := h.s.BeginMaintenance(h.ctx, 0); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.s.SetCapacity(h.ctx, 3); err != nil {
@@ -1129,10 +1130,10 @@ func TestMaintenanceBarrierBlocksAllAdmissionAndRestoresMode(t *testing.T) {
 				}
 			}
 			h.expectState(running, pb.JobState_JOB_STATE_RESERVED)
-			if _, err := h.s.BeginMaintenance(h.ctx); err != nil {
+			if _, _, err := h.s.BeginMaintenance(h.ctx, 0); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := h.s.BeginMaintenance(h.ctx); err != nil {
+			if _, _, err := h.s.BeginMaintenance(h.ctx, 0); err != nil {
 				t.Fatalf("repeated begin: %v", err)
 			}
 			_, queued, _ := h.queued(1)
@@ -1166,5 +1167,55 @@ func TestMaintenanceBarrierBlocksAllAdmissionAndRestoresMode(t *testing.T) {
 				t.Fatalf("after end: %+v", st)
 			}
 		})
+	}
+}
+
+func TestBeginMaintenanceReturnsTheStatusItEntered(t *testing.T) {
+	h := newHarness(t, 4, nil)
+	_, running, _ := h.queued(1)
+	h.expectState(running, pb.JobState_JOB_STATE_RESERVED)
+	st, _, err := h.s.BeginMaintenance(h.ctx, time.Nanosecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.QueueMode != pb.QueueMode_QUEUE_MODE_MAINTENANCE || st.MaintenanceDrainDeadline == nil ||
+		!slices.Equal(st.MaintenanceBlockingJobIds, []string{running}) {
+		t.Fatalf("begin status: %+v", st)
+	}
+}
+
+func TestMaintenanceDrainDeadlineRestoresAdmission(t *testing.T) {
+	h := newHarness(t, 4, nil)
+	_, running, _ := h.queued(1)
+	h.expectState(running, pb.JobState_JOB_STATE_RESERVED)
+	if _, _, err := h.s.BeginMaintenance(h.ctx, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	_, queued, _ := h.queued(1)
+	h.expectState(queued, pb.JobState_JOB_STATE_QUEUED)
+	st := h.snapshot().Status
+	if st.MaintenanceDrainDeadline == nil || !slices.Equal(st.MaintenanceBlockingJobIds, []string{running}) {
+		t.Fatalf("armed status: %+v", st)
+	}
+	deadline := st.MaintenanceDrainDeadline.AsTime()
+	if holders, events, err := h.s.ExpireMaintenanceDrain(h.ctx, deadline.Add(-time.Nanosecond)); err != nil || holders != nil || len(events) != 0 {
+		t.Fatalf("before the deadline: holders %v events %v error %v", holders, events, err)
+	}
+	h.expectState(queued, pb.JobState_JOB_STATE_QUEUED)
+	holders, events, err := h.s.ExpireMaintenanceDrain(h.ctx, deadline)
+	if err != nil || len(holders) != 1 || holders[0].JobId != running || holders[0].Command == "" {
+		t.Fatalf("expiry: holders %v error %v", holders, err)
+	}
+	var restored, admitted bool
+	for _, e := range events {
+		restored = restored || e.GetStatusChanged().GetQueueMode() == pb.QueueMode_QUEUE_MODE_ENABLED
+		admitted = admitted || e.GetJobChanged().GetJobId() == queued && e.GetJobChanged().GetState() == pb.JobState_JOB_STATE_RESERVED
+	}
+	if !restored || !admitted {
+		t.Fatalf("expiry events (restored %v, admitted %v): %v", restored, admitted, events)
+	}
+	h.expectState(queued, pb.JobState_JOB_STATE_RESERVED)
+	if st := h.snapshot().Status; st.QueueMode != pb.QueueMode_QUEUE_MODE_ENABLED || st.MaintenanceDrainDeadline != nil {
+		t.Fatalf("restored status: %+v", st)
 	}
 }

@@ -390,6 +390,38 @@ public sealed class MonitorSessionTests
     }
 
     [TestMethod]
+    public async Task MaintenanceLineFollowsBoundedDrainUntilHolderIsReleased()
+    {
+        var holder = Attributed("r", JobState.Running, worklog: "boumenot/grobid-rs#31");
+        holder.StartedAt = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(Now.AddSeconds(-45));
+        var draining = new BrokerStatus
+        {
+            Capacity = 2,
+            Occupied = 1,
+            QueueMode = QueueMode.Maintenance,
+            UnreleasedReservations = 1,
+            MaintenanceDrainDeadline = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(Now.AddMinutes(10)),
+        };
+        draining.MaintenanceBlockingJobIds.Add("r");
+        var (session, stream) = await this.LiveSession(new FakeBroker(), Snapshot(3, [], [holder], draining));
+        string? Line() => Presentation.StatusLine(session.State, Now, TimeZoneInfo.Utc);
+        Assert.EndsWith("\nMaintenance: draining, waiting on 1 job (grobid-rs#31, 45s); gives up at 00:26", Line()!);
+
+        var released = holder.Clone();
+        released.State = JobState.Finished;
+        var drained = draining.Clone();
+        drained.Occupied = 0;
+        drained.UnreleasedReservations = 0;
+        drained.MaintenanceBlockingJobIds.Clear();
+        drained.MaintenanceQuiescent = true;
+        await stream.WriteAsync(JobEvent(4, released));
+        await stream.WriteAsync(new BrokerEvent { EventSeq = 5, StatusChanged = drained });
+
+        Assert.IsTrue(await Eventually(() => Line()?.EndsWith("\nMaintenance: drained, ready to upgrade", StringComparison.Ordinal) == true), Line());
+        Assert.IsEmpty(session.State.Active);
+    }
+
+    [TestMethod]
     public async Task RoutineControlsAreSentImmediately()
     {
         var broker = new FakeBroker();
